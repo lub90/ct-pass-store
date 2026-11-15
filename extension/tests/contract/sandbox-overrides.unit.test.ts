@@ -81,7 +81,7 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
             ...['0', '-10', '10.0', 'abc', ' 10', '1e2'].map((id) => ({ CPS_SANDBOX_SETTINGS: '{"allowCustomPassword":false}', CPS_SANDBOX_SETTINGS_CATEGORY_ID: id })),
             ...['0', '-7', '7a', '1.5'].map((id) => ({ CPS_SANDBOX_ADMIN_GROUP_ID: id })),
         ];
-        refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json', '[1e400]', `${'['.repeat(511)}${']'.repeat(511)}`].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
+        refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json', '[1e400]', `${'['.repeat(512)}${']'.repeat(512)}`].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
         for (const env of refused) expect(php(env, `return $attempt(fn () => SandboxChurchTools::wrap($inner, getenv()));`), JSON.stringify(env)).toBe('InvalidArgumentException');
     });
 
