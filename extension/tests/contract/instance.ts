@@ -1,3 +1,4 @@
+import { createBackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import type { ContractEnv, FixtureUser } from './setup';
@@ -121,13 +122,12 @@ export async function createTempOAuthClient(env: ContractEnv, admin: CtSession, 
         }
     }
     const redirectUri = `${env.root}/ccm/ctpassstore/auth/callback`;
-    const created = await admin.ok('POST', '/oauthclients', { json: { name: TEMP_NAME, redirectUri, confidential: true }, csrf: true });
-    const raw = (created.json as { data?: unknown }).data;
-    const data = (Array.isArray(raw) ? raw[0] : raw) as Record<string, unknown> | undefined;
-    const client = { identifier: String(data?.identifier ?? ''), secret: String(data?.clientSecret ?? ''), numericId: Number(data?.id), redirectUri };
-    if (client.identifier !== '') cleanup.add('temporary OAuth client deleted', () => deleteOAuthClient(admin, client.identifier));
-    if (client.identifier === '' || client.secret === '' || !Number.isSafeInteger(client.numericId)) throw new Error('creating the OAuth client gave no identifier, secret or id');
-    return client;
+    // The wizard's own module creates the client (the same call as the wizard), under the contract layer's name.
+    const api = ctApiFor(env, { jar: admin.jar });
+    const created = await createBackendOAuthClient(api, env.root, TEMP_NAME);
+    // Registered right after the create, before anything else can fail.
+    cleanup.add('temporary OAuth client deleted', () => deleteOAuthClient(admin, created.identifier));
+    return { identifier: created.identifier, secret: created.secret, numericId: created.id, redirectUri };
 }
 
 /** The person's own (not inherited) grants as sorted "authId:dataId" strings. */

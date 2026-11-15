@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveRightsOf, serviceUserFindings } from '@/setup/check-rights';
+import { createBackendOAuthClient, deleteBackendOAuthClient } from '@/setup/provision/oauth-client';
 import { changesFor, type RightIds } from '@/setup/rights';
 import { cmsUserIdTaken, type CtApi } from './api';
-import { CtForbiddenError, CtPasswordNotSetError, CtValidationError, NotAuthenticatedError } from './errors';
+import { CtForbiddenError, CtHttpError, CtPasswordNotSetError, CtValidationError, NotAuthenticatedError } from './errors';
 import type { NewPerson } from './types';
 
 /**
@@ -573,6 +574,26 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             expect(cmsUserIdTaken(again)).toBe(true);
             await admin.deletePerson(id);
             await expect(admin.personCmsUserId(id)).rejects.toMatchObject({ status: 404 });
+        });
+
+        it('create and delete an OAuth client', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo } = s.rights;
+            // The name is the contract layer's (tests/contract/instance.ts TEMP_NAME): a crashed run's leftover is found by it.
+            const created = await createBackendOAuthClient(admin, 'https://example.church.tools', TEMP_PERSON_LAST_NAME);
+            // Registered right after the create, before anything can fail; once deleted, there is nothing left to undo.
+            let deleted = false;
+            undo('temporary OAuth client deleted', async () => {
+                if (!deleted) await deleteBackendOAuthClient(admin, created.identifier);
+            });
+            expect(created.id).toBeGreaterThan(0);
+            expect(created.identifier).not.toBe('');
+            expect(created.secret).not.toBe('');
+            await deleteBackendOAuthClient(admin, created.identifier);
+            deleted = true;
+            // Gone: a second delete is refused.
+            await expect(deleteBackendOAuthClient(admin, created.identifier)).rejects.toBeInstanceOf(CtHttpError);
         });
 
         it('setPersonPassword answers status', async (ctx) => {

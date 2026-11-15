@@ -979,3 +979,43 @@ describe('service-user endpoints', () => {
         });
     });
 });
+
+describe('OAuth clients', () => {
+    const CSRF = (s: Seen) => (s.url.endsWith('/csrftoken') ? { status: 200, data: { data: 'tok' } } : undefined);
+
+    it('createOAuthClient posts name, redirectUri and confidential and returns id, identifier and secret', async () => {
+        const { api, seen } = setup((s) => CSRF(s) ?? { status: 200, data: { data: { id: 5, identifier: 'abc', clientSecret: 's3cret', name: 'x' } } });
+        expect(await api.createOAuthClient('CtPassStore', 'https://a.example/cb')).toEqual({ id: 5, identifier: 'abc', clientSecret: 's3cret' });
+        const post = seen.find((s) => s.method === 'post');
+        expect(post?.url).toBe('https://example.invalid/api/oauthclients');
+        expect(JSON.parse(String(post?.data))).toEqual({ name: 'CtPassStore', redirectUri: 'https://a.example/cb', confidential: true });
+    });
+
+    it('a list answer is unwrapped', async () => {
+        const { api } = setup((s) => CSRF(s) ?? { status: 200, data: { data: [{ id: 5, identifier: 'abc', clientSecret: 's3cret' }] } });
+        expect(await api.createOAuthClient('n', 'https://a.example/cb')).toEqual({ id: 5, identifier: 'abc', clientSecret: 's3cret' });
+    });
+
+    it.each([
+        ['an empty list', []],
+        ['two entries', [{ id: 5, identifier: 'a', clientSecret: 's' }, { id: 6, identifier: 'b', clientSecret: 't' }]],
+        ['no secret', { id: 5, identifier: 'a' }],
+        ['no identifier', { id: 5, clientSecret: 's' }],
+        ['a bad id', { id: 'x', identifier: 'a', clientSecret: 's' }],
+        ['nothing', null],
+    ])('an answer with %s throws without naming the secret', async (_name, data) => {
+        const { api } = setup((s) => CSRF(s) ?? { status: 200, data: { data } });
+        const error = await api.createOAuthClient('n', 'https://a.example/cb').catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(Error);
+        expect(String((error as Error).message) + JSON.stringify(error)).not.toMatch(/"s"|'s'|\bs3cret\b|clientSecret":"/);
+    });
+
+    it('deleteOAuthClient deletes by identifier, encoded, and refuses an empty one', async () => {
+        const { api, seen } = setup((s) => CSRF(s) ?? { status: 204 });
+        await api.deleteOAuthClient('a/b c');
+        const del = seen.find((s) => s.method === 'delete');
+        expect(del?.url).toBe('https://example.invalid/api/oauthclients/a%2Fb%20c');
+        await expect(api.deleteOAuthClient('')).rejects.toBeInstanceOf(CtInvalidIdError);
+    });
+});
+

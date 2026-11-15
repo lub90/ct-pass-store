@@ -166,6 +166,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     const memberships = new Map<number, Map<number, number>>();
     let nextValueId = Math.max(0, ...values.map((v) => v.id)) + 1;
     let failure: number | null = null;
+    const oauthClients = new Map<string, { name: string; redirectUri: string }>();
+    let nextOAuthClientId = 1;
     const grants = new Map<string, Grant>();
     /** The whole catalog: `"module:key"` → auth ID and whether the right is a plain flag. */
     const catalog = new Map<string, { authId: number; boolean: boolean }>([
@@ -572,6 +574,18 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             if (current === null || !seed.superAdminIds?.includes(current)) throw new CtPasswordNotSetError({ answer: 'fail' });
             if (!persons.some((p) => p.id === personId)) throw new CtPasswordNotSetError({ httpStatus: 404 });
             passwordsSet.push(personId);
+        },
+        async createOAuthClient(name, redirectUri) {
+            step();
+            requireAdmin();
+            const created = { id: nextOAuthClientId++, identifier: `fake-client-${nextOAuthClientId}`, clientSecret: `fake-secret-${nextOAuthClientId}` };
+            oauthClients.set(created.identifier, { name, redirectUri });
+            return { ...created };
+        },
+        async deleteOAuthClient(identifier) {
+            step();
+            requireAdmin();
+            if (!oauthClients.delete(identifier)) throw new CtHttpError(404, 'OAuth client not found');
         },
         async groupDetails(groupId): Promise<CtGroupDetails> {
             step();

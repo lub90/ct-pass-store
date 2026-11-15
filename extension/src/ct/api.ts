@@ -9,6 +9,7 @@ import type {
     CtGroupDetails,
     CtGroupRole,
     CtMasterdataEntry,
+    CtOAuthClient,
     CtPersonMasterdata,
     CtValue,
     CtWhoAmI,
@@ -133,6 +134,13 @@ export interface CtApi {
      * without the token, `404` for an unknown person). The password is never logged and never part of an error.
      */
     setPersonPassword(personId: number, password: string): Promise<void>;
+    /**
+     * Creates a confidential OAuth client (`POST /oauthclients`). QUIRK: `data` may be a list of one entry; anything
+     * else (none, several, a missing field) is an error that names no value. The secret is returned only once.
+     */
+    createOAuthClient(name: string, redirectUri: string): Promise<CtOAuthClient>;
+    /** Deletes an OAuth client by its `identifier` (`DELETE /oauthclients/{identifier}`, not by the numeric ID). */
+    deleteOAuthClient(identifier: string): Promise<void>;
 }
 
 /** A taken login name: `createPerson`'s `400` names the field `cmsUserId` (measured: `validation.cmsuserid`). */
@@ -450,6 +458,21 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             const created = await guarded(() => client.post<Json>('/groups', { name, groupTypeId, groupStatusId: 1, force: true }));
             if (!positiveInt(created.id)) throw new Error('ChurchTools created the group without an id');
             return created.id;
+        },
+
+        async createOAuthClient(name, redirectUri) {
+            const created = await guarded(() => client.post<unknown>('/oauthclients', { name, redirectUri, confidential: true }));
+            const entry = Array.isArray(created) ? (created.length === 1 ? created[0] : undefined) : created;
+            // No value of the answer goes into an error: it holds the secret.
+            if (!isRecord(entry) || !positiveInt(entry.id) || typeof entry.identifier !== 'string' || entry.identifier === '' || typeof entry.clientSecret !== 'string' || entry.clientSecret === '') {
+                throw new Error('ChurchTools answered the OAuth client without exactly one entry with id, identifier and secret');
+            }
+            return { id: entry.id, identifier: entry.identifier, clientSecret: entry.clientSecret };
+        },
+
+        async deleteOAuthClient(identifier) {
+            if (typeof identifier !== 'string' || identifier === '') throw new CtInvalidIdError(identifier);
+            await guarded(() => client.deleteApi<unknown>(`/oauthclients/${encodeURIComponent(identifier)}`));
         },
 
         async defaultRole(groupTypeId) {

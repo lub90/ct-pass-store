@@ -128,3 +128,12 @@ export interface NewPerson {
     campusId: number;
     privacy?: { typeId: number; whoId: number; /** `Y-m-d` */ date: string };
 }
+
+/** A freshly created OAuth client. `clientSecret` is returned only once and must never be logged or stored. */
+export interface CtOAuthClient {
+    /** The numeric ID (the `dataId` of "login to external system"). */
+    id: number;
+    /** The client's public identifier (the `client_id`; single-client calls use it, not the numeric ID). */
+    identifier: string;
+    clientSecret: string;
+}
