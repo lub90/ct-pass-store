@@ -45,7 +45,8 @@ final class CredentialsWriter
                 throw new AlreadyConfiguredException();
             }
             $temporary = @tempnam($this->configDir, '.credentials-');
-            if ($temporary === false) {
+            // tempnam() falls back to the system temp folder if config/ isn't writable; nothing may be written there.
+            if ($temporary === false || realpath(dirname($temporary)) !== realpath($this->configDir)) {
                 throw self::notWritable();
             }
             $content = "<?php\n\nreturn " . var_export($values, true) . ";\n";

@@ -196,6 +196,36 @@ final class CredentialsWriterTest extends TestCase
         self::assertSame(['.setup.lock'], $this->names());
     }
 
+    public function testNothingIsWrittenToTheSystemTempFolderWhenConfigIsNotWritable(): void
+    {
+        // tempnam() falls back to the system temp folder when config/ is read-only. A child process with its own temp
+        // folder and unlink() disabled keeps whatever the writer leaves there, so content that was written shows.
+        $this->skipAsRoot();
+        touch($this->config . '/.setup.lock');
+        chmod($this->config, 0o500);
+        mkdir($this->root . '/tmp', 0o700);
+        $script = $this->root . '/child.php';
+        file_put_contents($script, sprintf(
+            '<?php require %s; try { (new CtPassStore\Infrastructure\Setup\CredentialsWriter(%s))->write(["JWT_SECRET" => "child-secret"]); }'
+            . ' catch (Throwable) {}',
+            var_export(dirname(__DIR__, 4) . '/vendor/autoload.php', true),
+            var_export($this->config, true),
+        ));
+
+        PhpProcess::run(['-d', 'disable_functions=unlink', $script], ['PATH' => (string) getenv('PATH'), 'TMPDIR' => $this->root . '/tmp'], $this->root);
+
+        chmod($this->config, 0o700);
+        $leftovers = glob($this->root . '/tmp/.credentials-*') ?: [];
+        self::assertNotSame([], $leftovers, 'the child must have reached the fallback or the test proves nothing');
+        foreach ($leftovers as $file) {
+            self::assertSame('', (string) file_get_contents($file), 'no secret may reach the system temp folder');
+            unlink($file);
+        }
+        rmdir($this->root . '/tmp');
+        unlink($script);
+        self::assertSame(['.setup.lock'], $this->names());
+    }
+
     public function testUntraversableConfigFolderFailsWithoutWriting(): void
     {
         $this->skipAsRoot();
