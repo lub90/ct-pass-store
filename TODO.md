@@ -209,6 +209,9 @@ These items belong to the separate repository [lub90/ct-radius](https://github.c
 - [ ] **Keep the password character set in sync with the backend**
   ct-radius rejects passwords with characters outside `[A-Za-z0-9!@$%&*-_+=?.]` (`typescript/src/types/isAllowedString.ts`). The backend's password policy must use the same set. Treat it as a shared contract and document it in both projects.
 
+- [ ] **Key loader for the setup's key pair (wizard spec 14.4)**
+  The setup writes the private key as PKCS#8 `ENCRYPTED PRIVATE KEY` (AES-256, PBES2) with a password of base64 of 24 random bytes. ct-radius' key loader has to read that format with a password. This can't be tested in this repository; check it against a key from the setup.
+
 - [ ] **Guest passwords are stored in cleartext**
   The ct-guests module stores guest passwords in cleartext in the `ctradius` extension's KV category `guests` and in its SQLite cache. That contradicts the README, which says passwords are never stored. Decide whether to encrypt them like ct-pass-store does, or document the risk.
 
