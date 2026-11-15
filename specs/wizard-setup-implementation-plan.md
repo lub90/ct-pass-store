@@ -432,6 +432,32 @@ security-reviewer runs **only at review point B** (whole branch, with both plans
 - [ ] **Step 7: Run** `npm run check` and `composer check` — PASS.
 - [ ] **Step 8: Commit** `Extension: setup demo, browser test, docs and spec updates (part A)`
 
+### Task E15: Reconnect to a new backend address; leftover texts [security-critical]
+
+*Added 2026-11-15 during execution (found by E14's browser test; controller ruling W25 in the ledger).*
+
+**Files:**
+- Modify: `extension/src/app/useAppState.ts` and/or `extension/src/app/app-state.ts` (state while the wizard runs),
+  `extension/src/setup/SetupView.vue`, `extension/e2e/setup.spec.ts` (remove the `test.fixme`),
+  `extension/src/i18n/de.ts`, `en.ts`, `backend/docs/operations.md` (re-check "Moving the backend")
+- Test: `extension/src/setup/SetupView.test.ts`, `extension/src/app/app-state.test.ts`, the browser test
+
+**Interfaces:** none new.
+
+- [ ] **Step 1: Write the failing tests:** reconnect to a different backend address runs from step 2 to step 10
+  without the app state switching (no `version-mismatch` or other state page replacing the wizard after the step-9
+  login); the binding login for the new address doesn't replace the app's login state before step 10 writes
+  `settings`; the `test.fixme` in `e2e/setup.spec.ts` becomes a normal test.
+- [ ] **Step 2: Run** — FAIL. **Step 3: Implement** the smallest fix (e.g. the app state ignores the wizard's
+  binding login until step 10, or the wizard keeps rendering while it runs). **Step 4: Run** `npm run check` and the
+  browser test — PASS.
+- [ ] **Step 5: Leftover texts:** remove „sobald es ihn gibt“ and similar texts that say the setup assistant doesn't
+  exist (`settings.noRepairBackend`, `noRepairVersion`, `settingsNote`, `setupNote`); the „Einrichtung“ card text
+  matches what the page does (setup, reconnect); both languages.
+- [ ] **Step 6: Guard 13.4.6:** a guard test that the rights table in `extension/docs/user-guide.md` matches
+  `src/setup/rights.ts` (extension spec 13.4.6, wizard spec 13).
+- [ ] **Step 7: Commit** `Extension: reconnect to a new backend address; leftover setup texts`
+
 ### Review point B (end of the branch)
 
 - [ ] Dispatch the `security-reviewer` (standard mode) on the full branch diff with `wizard-spec.md`, this plan and
