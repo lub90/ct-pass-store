@@ -396,18 +396,24 @@ over (new secrets), delete `config/credentials.php` over FTP and run the wizard 
 Nothing was written. The wizard lists every check with its message; fix what it names and run the wizard again.
 Frequent causes:
 
-- **HTTPS or certificate errors:** the backend must be served over HTTPS with a valid certificate, or the extension
-  can't reach it. For a certificate error of the *ChurchTools* side, see the first troubleshooting entry.
-- **The web root ignores `.htaccess`:** every request is answered over plain HTTP or without the protection of
-  `public/.htaccess`. Check `AllowOverride` (step 5) or ask your host.
-- **`Config folder writable` fails:** PHP can't write `config/`, or the folder doesn't support hard links (the backend
-  publishes `credentials.php` with a hard link so it never overwrites an existing file). Make `config/` writable for
-  the PHP user, or write `credentials.php` by hand (step 4).
+- **`Config folder writable` fails:** PHP can't write `config/`, or the folder doesn't support hard links (the
+  backend publishes `credentials.php` with a hard link so it never overwrites an existing file). Make `config/`
+  writable for the PHP user, or write `credentials.php` by hand (step 4).
 - **`Cache folder`, `Log folder`, `File locking`:** `cache/` and `logs/` must be writable and on a local disk.
-- **The service user needs a second factor:** the instance requires two-factor login for this person, which the
-  backend can't do. Turn the second factor off for the service user if your ChurchTools allows it, or write `credentials.php` by hand.
+- **The service user can't log in with a password only:** ChurchTools must not ask it for a second factor. The
+  backend can't answer one, so exempt this person from it, or write `credentials.php` by hand.
 - **`Service user write rights` fails:** the service user lacks create, edit or delete rights for `passwordStore`
   (step 1). The wizard grants them; check the person's rights if you changed them.
+
+### The wizard can't reach the backend
+
+If the wizard shows a network or CORS error instead of a list of checks, the request never got a proper answer from
+the backend:
+
+- **HTTPS or certificate errors:** the backend must be served over HTTPS with a valid certificate, or the browser
+  refuses the connection. (A certificate error of the *ChurchTools* side is the first troubleshooting entry.)
+- **The web root ignores `.htaccess`:** the backend answers `400 https-required` for plain HTTP, or a request ends in
+  an error page of the web server instead of the backend's answer. Check `AllowOverride` (step 5) or ask your host.
 
 ### A self-hosted ChurchTools that is reachable only internally
 
