@@ -24,7 +24,8 @@ export interface SettingsVariant {
     allowCustomPassword: boolean;
 }
 
-export interface SandboxOptions {
+export interface ConfiguredSandboxOptions {
+    setupMode?: false;
     oauthClientId: string;
     oauthClientSecret: string;
     /** The https address the client is given for this sandbox (several sandboxes run side by side). */
@@ -34,6 +35,18 @@ export interface SandboxOptions {
     /** The backend sees an `access` value naming this group as the admin group (the instance has none). */
     adminGroupId?: number;
 }
+
+/**
+ * A backend in setup mode (backend spec 4.10.1): it gets no configuration at all, only an empty `config/` folder in
+ * its sandbox folder, so `credentials.php` doesn't exist. It never calls ChurchTools unless a `POST /v1/setup` passes
+ * the `Origin` check, which a request from Node (no `Origin`) never does.
+ */
+export interface SetupSandboxOptions {
+    setupMode: true;
+    base?: string;
+}
+
+export type SandboxOptions = ConfiguredSandboxOptions | SetupSandboxOptions;
 
 /** A request the extension sent to the sandbox, as seen on the wire (for the CORS checks). */
 export interface SeenRequest {
@@ -78,7 +91,10 @@ export class BackendSandbox {
         liveDirs.add(this.dir);
         fs.mkdirSync(path.join(this.dir, 'cache'), { mode: 0o700 });
         fs.mkdirSync(path.join(this.dir, 'logs'), { mode: 0o700 });
-        const childEnv = sandboxChildEnv(this.env, this.options, path.join(this.dir, 'cache'), this.jwtSecret);
+        if (this.options.setupMode) fs.mkdirSync(path.join(this.dir, 'config'), { mode: 0o700 });
+        const childEnv = this.options.setupMode
+            ? sandboxSetupEnv(path.join(this.dir, 'cache'), path.join(this.dir, 'config'))
+            : sandboxChildEnv(this.env, this.options, path.join(this.dir, 'cache'), this.jwtSecret);
         // Output is discarded: the built-in server logs request lines, which must not end up in the test output.
         this.process = spawn('php', ['-S', `127.0.0.1:${this.port}`, path.join(import.meta.dirname, 'sandbox/router.php')], {
             env: childEnv,
@@ -98,12 +114,14 @@ export class BackendSandbox {
         process.once('exit', this.onExit);
         process.once('SIGINT', this.onSignal);
         process.once('SIGTERM', this.onSignal);
-        // An unknown route answers 404 once the app is up; a misconfigured backend answers 500 to everything.
+        // An unknown route answers 404 once the app is up (503 not-configured in setup mode); a misconfigured backend
+        // answers 500 to everything.
+        const ready = this.options.setupMode ? 503 : 404;
         let last = 'no answer';
         for (let i = 0; i < 50; i++) {
             try {
                 const r = await fetch(`${this.httpBase}/v1/no-such-route`);
-                if (r.status === 404) return;
+                if (r.status === ready) return;
                 last = `HTTP ${r.status}`;
             } catch {
                 // not up yet
@@ -171,7 +189,7 @@ export class BackendSandbox {
 }
 
 /** The whole environment of a sandbox's PHP process: its configuration and its override, nothing else. */
-export function sandboxChildEnv(env: ContractEnv, options: SandboxOptions, cacheDir: string, jwtSecret: string): NodeJS.ProcessEnv {
+export function sandboxChildEnv(env: ContractEnv, options: ConfiguredSandboxOptions, cacheDir: string, jwtSecret: string): NodeJS.ProcessEnv {
     return {
         PATH: process.env.PATH,
         PHP_CLI_SERVER_WORKERS: '4',
@@ -187,8 +205,20 @@ export function sandboxChildEnv(env: ContractEnv, options: SandboxOptions, cache
     };
 }
 
+/** The whole environment of a sandbox in setup mode: where its folders are, and no configuration or secret at all. */
+export function sandboxSetupEnv(cacheDir: string, configDir: string): NodeJS.ProcessEnv {
+    return {
+        PATH: process.env.PATH,
+        PHP_CLI_SERVER_WORKERS: '4',
+        CPS_SANDBOX_BACKEND_DIR: BACKEND_DIR,
+        CPS_SANDBOX_CACHE_DIR: cacheDir,
+        CPS_SANDBOX_SETUP_MODE: '1',
+        CPS_SANDBOX_CONFIG_DIR: configDir,
+    };
+}
+
 /** The environment of `sandbox/SandboxChurchTools.php` for the options (nothing when there is no override). */
-export function sandboxOverrideEnv(options: Pick<SandboxOptions, 'settings' | 'adminGroupId'>): Record<string, string> {
+export function sandboxOverrideEnv(options: Pick<ConfiguredSandboxOptions, 'settings' | 'adminGroupId'>): Record<string, string> {
     const env: Record<string, string> = {};
     if (options.settings) {
         const { requirePasswordForPasswordChange, allowCustomPassword } = options.settings.variant;

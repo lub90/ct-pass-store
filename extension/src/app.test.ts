@@ -715,6 +715,16 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(wrapper.find('main').text()).toBe('Anmeldung wird abgeschlossen …');
     });
 
+    it('in a popup hands the code over also while the settings have no backendUrl (the setup wizard\'s binding login)', async () => {
+        const opener = { postMessage: vi.fn() };
+        const state = `p.${'y'.repeat(43)}`;
+        const withoutBackend: Partial<typeof SETTINGS> = { ...SETTINGS };
+        delete withoutBackend.backendUrl;
+        const { win } = await start({ path: `/auth/callback?code=c3&state=${state}`, opener, settings: withoutBackend });
+        expect(opener.postMessage).toHaveBeenCalledExactlyOnceWith({ type: POPUP_MESSAGE, code: 'c3', state }, ORIGIN);
+        expect(win.close).toHaveBeenCalledOnce();
+    });
+
     it('a popup callback without an opener is a failed login; nothing is posted', async () => {
         const { wrapper, router, calls } = await start({ path: `/auth/callback?code=c2&state=p.${'x'.repeat(43)}`, token: null });
         expect(wrapper.text()).toContain(TEXT.loginFailed);

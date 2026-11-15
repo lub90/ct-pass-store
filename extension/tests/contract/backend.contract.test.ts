@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createBackendApi, type BackendApi } from '@/backend/api';
-import { defineBackendContract, type BackendContractSubject } from '@/backend/contract-cases';
+import { defineBackendContract, defineSetupContract, type BackendContractSubject } from '@/backend/contract-cases';
 import { backendBase, createHttp } from '@/backend/http';
 import { BackendProblem } from '@/backend/problems';
 import { tokenPerson } from '@/backend/jwt';
@@ -33,6 +33,11 @@ import { contractEnv } from './setup';
  *   stay as they are). Membership is read from ChurchTools with the user's own token, as in production.
  * - Entries are only written for persons that have none before (checked first); the run refuses to start otherwise.
  *   Whatever is left after a failure is removed in `afterAll`.
+ * - `/v1/setup`: a sandbox in setup mode (no `credentials.php`, no configuration) and the configured wire sandbox.
+ *   A complete `POST /v1/setup` isn't run here: it needs a service user's real login on the instance, and the
+ *   backend takes the instance from the browser's `Origin`, which a request from Node doesn't carry. So the refused
+ *   setup fails at the address check and never reaches ChurchTools. The complete setup is covered by the fake's run
+ *   of the same cases and by the backend's own `SetupApiTest`.
  */
 // Rate-limited calls are waited out (`patience.ts`, `CtSession.login`), so a case may take a few minutes. The set-up
 // makes three fixture logins (each may wait 2 × 90 s, 9 minutes in all); the hooks get 15 minutes, so set-up never
@@ -60,6 +65,8 @@ const WIRE_VARIANT = VARIANTS[0]!;
 const sandboxes = new Map<string, { user: BackendSandbox; admin: BackendSandbox }>();
 /** The sandbox of the wire checks below: the user sandbox of `WIRE_VARIANT`. */
 let sandbox: BackendSandbox;
+/** A backend in setup mode. */
+let setupBox: BackendSandbox;
 let client: TempOAuthClient;
 let instance: { passwordLength: number; settingsCategoryId: number };
 const touched = [env.normal.id, env.persons.active, env.persons.archived, env.persons.deleted];
@@ -164,6 +171,10 @@ beforeAll(async () => {
             if (!pair.user.folderExists() || !pair.admin.folderExists()) throw new Error(`a folder of the ${key} sandboxes is gone after the start`);
         }
         sandbox = sandboxes.get(WIRE_VARIANT.key)!.user;
+        setupBox = new BackendSandbox(env, { setupMode: true, base: 'https://setup.backend.contract.invalid' });
+        cleanup.add('backend sandbox in setup mode stopped, its folders deleted', () => setupBox.stop());
+        await setupBox.start();
+        fetchChain = setupBox.fetchFor(fetchChain);
         vi.stubGlobal('fetch', fetchChain);
         cleanup.add('fetch restored', async () => void vi.unstubAllGlobals());
     } catch (e) {
@@ -228,6 +239,13 @@ for (const variant of VARIANTS) {
         });
     }
 }
+
+defineSetupContract('real backend, a sandbox in setup mode and a configured one', async () => ({
+    unconfigured: createBackendApi(setupBox.base, () => null),
+    configured: apiOn(sandbox, () => null),
+    // Made-up values: the request has no Origin, so the address check refuses it before any of them is used.
+    failingSetup: { serviceLogin: 'ctpassstore-contract-nobody', servicePassword: 'not-a-password', oauthClientId: 'contract-client', oauthClientSecret: 'not-a-secret' },
+}));
 
 describe('ChurchTools OAuth, measured on the test instance', () => {
     it('refuses to exchange a code without the client secret (invalid_request) or with a wrong one (invalid_client)', async () => {
@@ -310,6 +328,16 @@ describe('Backend on the wire, as the browser sees it', () => {
 
         const fromElsewhere = await realFetch(`${sandbox.httpBase}/v1/entries/${env.normal.id}`, { headers: { Accept: 'application/json', Origin: 'https://evil.example' } });
         expect(fromElsewhere.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+
+    it('/v1/setup answers every origin with *, without credentials, in setup mode and configured', async () => {
+        for (const box of [setupBox, sandbox]) {
+            const answer = await realFetch(`${box.httpBase}/v1/setup`, { headers: { Accept: 'application/json', Origin: 'https://any.example' } });
+            expect(answer.status).toBe(box === setupBox ? 200 : 409);
+            expect(answer.headers.get('Access-Control-Allow-Origin')).toBe('*');
+            expect(answer.headers.get('Access-Control-Allow-Credentials')).toBeNull();
+            record(env, `backend-setup-${answer.status}`, await answer.json());
+        }
     });
 
     it('an admin gets person-not-found for an archived person too', async () => {

@@ -21,6 +21,19 @@ if (!is_string($backend) || $backend === '' || !is_string($cache) || $cache === 
 }
 
 require $backend . '/vendor/autoload.php';
+
+// Setup mode (backend spec 4.10.1): the backend as public/index.php starts it, with a config/ folder of the sandbox's
+// own that has no credentials.php. No configuration, no secret and no ChurchTools override.
+if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
+    $configDir = getenv('CPS_SANDBOX_CONFIG_DIR');
+    if (!is_string($configDir) || $configDir === '') {
+        http_response_code(500);
+        exit;
+    }
+    CtPassStore\Kernel::bootstrap($configDir . '/credentials.php', $cache, dirname($cache) . '/logs/app.log')->run();
+    exit;
+}
+
 require_once __DIR__ . '/SandboxChurchTools.php';
 
 $credentials = __DIR__ . '/credentials.php';

@@ -12,6 +12,7 @@ describe('problemFromBody', () => {
         expect(p).toMatchObject({ slug: 'entry-not-found', status: 404, detail: 'Person 1 has none.' });
         expect(p?.violations).toBeUndefined();
         expect(p?.retryAfter).toBeUndefined();
+        expect(p?.tests).toBeUndefined();
     });
 
     it('takes the slug after the last "#"', () => {
@@ -64,6 +65,19 @@ describe('problemFromBody', () => {
         expect(problemFromBody(400, { type, violations: [] })?.violations).toEqual([]);
         expect(problemFromBody(400, { type, violations: 'too-short' })?.violations).toBeUndefined();
         expect(problemFromBody(400, { type, violations: { 0: 'too-short' } })?.violations).toBeUndefined();
+    });
+
+    it('keeps the tests of setup-check-failed with name, status and message; drops malformed entries and extra fields', () => {
+        const type = `${TYPE}#setup-check-failed`;
+        const good = { name: 'Service user login', status: 'fail', message: 'Login failed.' };
+        expect(problemFromBody(422, { type, tests: [good, { name: 'PHP', status: 'ok', message: 'PHP 8.3' }] })?.tests).toEqual([
+            good,
+            { name: 'PHP', status: 'ok', message: 'PHP 8.3' },
+        ]);
+        const bad = [{ name: 'x', status: 'broken', message: 'm' }, { name: 1, status: 'ok', message: 'm' }, { name: 'x', status: 'ok' }, null, 'x'];
+        expect(problemFromBody(422, { type, tests: [...bad, { ...good, secret: 's' }] })?.tests).toEqual([good]);
+        expect(problemFromBody(422, { type, tests: 'x' })?.tests).toBeUndefined();
+        expect(problemFromBody(422, { type })?.tests).toBeUndefined();
     });
 
     it('accepts retryAfter only as a finite, non-negative number', () => {

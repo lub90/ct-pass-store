@@ -1001,6 +1001,40 @@ describe('Auth.loginInPopup', () => {
         expect(h.storage.getItem(TOKEN_KEY)).toBeNull();
     });
 
+    it('the setup wizard: completes for a passed-in address while the settings have no backendUrl, bound to that address', async () => {
+        // Startup with settings without backendUrl configures nothing (useAppState); the wizard passes its own values.
+        const h = harness();
+        const backend = fakeBackend();
+        const auth = new Auth(backend.factory, h.env);
+        const wizardBackend = 'https://new-backend.example.org/pw';
+        auth.configure({ backendUrl: wizardBackend, clientId: 'wizard-client' });
+        auth.bindPerson(PERSON);
+        const done = auth.loginInPopup();
+        await vi.waitFor(() => expect(h.popup!.urls).toHaveLength(1));
+        const url = new URL(h.popup!.urls[0]!);
+        expect(url.searchParams.get('client_id')).toBe('wizard-client');
+        h.send({ origin: ORIGIN, source: h.popup, data: { type: POPUP_MESSAGE, code: 'c', state: url.searchParams.get('state') } });
+        await done;
+        expect(backend.factory).toHaveBeenCalledExactlyOnceWith(wizardBackend);
+        expect(auth.info()).toEqual({ admin: true, version: '0.1.0' });
+        expect(storedToken(h).backend).toBe(`${wizardBackend}/v1`);
+        expect(auth.tokenFor(wizardBackend)).toBe(TOKEN);
+        expect(auth.tokenFor(BACKEND)).toBeNull();
+    });
+
+    it('the setup wizard: without a bound person the login gives no usable token (the binding check fails closed)', async () => {
+        const h = harness();
+        const auth = new Auth(fakeBackend().factory, h.env);
+        auth.configure({ backendUrl: 'https://new-backend.example.org', clientId: 'wizard-client' });
+        const done = auth.loginInPopup();
+        await vi.waitFor(() => expect(h.popup!.urls).toHaveLength(1));
+        const state = new URL(h.popup!.urls[0]!).searchParams.get('state');
+        h.send({ origin: ORIGIN, source: h.popup, data: { type: POPUP_MESSAGE, code: 'c', state } });
+        await done;
+        expect(auth.info()).toBeNull();
+        expect(auth.token()).toBeNull();
+    });
+
     it('ignores a replayed message after the login', async () => {
         const { h, backend, done, good } = await openPopup();
         h.send(good());

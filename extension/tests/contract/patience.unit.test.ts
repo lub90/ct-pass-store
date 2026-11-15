@@ -72,6 +72,8 @@ describe('patientApi', () => {
             putEntry: (...a) => fail('put', ...a),
             deleteEntry: (...a) => fail('delete', ...a),
             selfTest: (...a) => fail('selfTest', ...a),
+            getSetup: (...a) => fail('getSetup', ...a),
+            postSetup: (...a) => fail('postSetup', ...a),
         };
         return { api, calls, args };
     };

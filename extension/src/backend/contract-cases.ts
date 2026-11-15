@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { BackendApi } from './api';
+import type { BackendApi, SetupBody, SetupPrecheck } from './api';
 import { tokenPerson } from './jwt';
 import { BackendProblem } from './problems';
 
@@ -266,6 +266,82 @@ export function defineBackendContract(
             expect(result.version).toMatch(/^\d+\.\d+\.\d+/);
             expect(result.tests.length).toBeGreaterThan(0);
             for (const t of result.tests) expect(['ok', 'fail']).toContain(t.status);
+        });
+    });
+}
+
+/**
+ * What a run of the `/v1/setup` cases needs (backend spec 4.10). The extension sends neither a token nor the instance:
+ * the backend takes the instance from the browser's `Origin` header.
+ */
+export interface SetupContractSubject {
+    /** A backend in setup mode (no `credentials.php`). The cases leave it in setup mode. */
+    unconfigured: BackendApi;
+    /** A configured backend. */
+    configured: BackendApi;
+    /** Values the setup checks refuse (`422`); nothing may be written. */
+    failingSetup: SetupBody;
+    /** A complete setup on a fresh backend in setup mode, when the subject can do one (not against the test instance). */
+    completeSetup?: () => { api: BackendApi; body: SetupBody; instanceOrigin: string };
+}
+
+const SETUP_FIELDS = ['serviceLogin', 'servicePassword', 'oauthClientId', 'oauthClientSecret'] as const;
+
+const expectTests = (tests: SetupPrecheck['tests'] | undefined) => {
+    expect(Array.isArray(tests)).toBe(true);
+    expect(tests!.length).toBeGreaterThan(0);
+    for (const t of tests!) {
+        expect(typeof t.name).toBe('string');
+        expect(['ok', 'fail']).toContain(t.status);
+        expect(typeof t.message).toBe('string');
+    }
+};
+
+export function defineSetupContract(name: string, make: () => Promise<SetupContractSubject>, { describe, it }: ContractRegistrar = vitest): void {
+    describe(`Backend setup contract: ${name}`, () => {
+        it('GET /v1/setup in setup mode answers state, version and the local checks', async () => {
+            const s = await make();
+            const precheck = await s.unconfigured.getSetup();
+            expect(precheck.state).toBe('unconfigured');
+            expect(precheck.version).toMatch(/^\d+\.\d+\.\d+/);
+            expectTests(precheck.tests);
+        });
+
+        it('GET and POST /v1/setup on a configured backend give 409 already-configured', async () => {
+            const s = await make();
+            expect(await problemOf(s.configured.getSetup())).toMatchObject({ slug: 'already-configured', status: 409 });
+            expect(await problemOf(s.configured.postSetup(s.failingSetup))).toMatchObject({ slug: 'already-configured', status: 409 });
+        });
+
+        it('POST /v1/setup with an empty field gives 400 invalid-body and leaves setup mode on', async () => {
+            const s = await make();
+            for (const field of SETUP_FIELDS) {
+                expect(await problemOf(s.unconfigured.postSetup({ ...s.failingSetup, [field]: '' })), field).toMatchObject({ slug: 'invalid-body', status: 400 });
+            }
+            expect((await s.unconfigured.getSetup()).state).toBe('unconfigured');
+        });
+
+        it('POST /v1/setup with values the checks refuse gives 422 setup-check-failed with every check, and writes nothing', async () => {
+            const s = await make();
+            const p = await problemOf(s.unconfigured.postSetup(s.failingSetup));
+            expect(p).toMatchObject({ slug: 'setup-check-failed', status: 422 });
+            expectTests(p.tests);
+            expect(p.tests!.some((t) => t.status === 'fail')).toBe(true);
+            expect((await s.unconfigured.getSetup()).state).toBe('unconfigured');
+        });
+
+        it('a complete setup answers 201 bound to our instance and client, with a cleanup token; then 409', async (ctx) => {
+            const s = await make();
+            if (!s.completeSetup) return ctx.skip();
+            const { api, body, instanceOrigin } = s.completeSetup();
+            const done = await api.postSetup(body);
+            expect(done.instanceUrl).toBe(instanceOrigin);
+            expect(done.oauthClientId).toBe(body.oauthClientId);
+            expect(done.cleanupToken.length).toBeGreaterThan(0);
+            expect(done.version).toMatch(/^\d+\.\d+\.\d+/);
+            expectTests(done.tests);
+            expect(await problemOf(api.getSetup())).toMatchObject({ slug: 'already-configured', status: 409 });
+            expect(await problemOf(api.postSetup(body))).toMatchObject({ slug: 'already-configured', status: 409 });
         });
     });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeBackend, type FakeBackendOptions } from '@/dev/fake-backend';
-import { defineBackendContract, type BackendContractSubject, type ContractCase } from './contract-cases';
+import { defineBackendContract, defineSetupContract, type BackendContractSubject, type ContractCase } from './contract-cases';
 import { BackendProblem } from './problems';
 
 const PRIMARY = 'ct-Secret-1';
@@ -79,6 +79,16 @@ defineBackendContract('fake, admin, length 64', async () => subject({ admin: tru
 defineBackendContract('fake, no primary password, no custom passwords, length 20', async () =>
     subject({ requirePasswordForPasswordChange: false, allowCustomPassword: false, passwordLength: 20 }),
 );
+
+const SERVICE = { serviceLogin: 'ctpassstore-api', servicePassword: 'Service-Pass-1' };
+const SETUP_BODY = { ...SERVICE, oauthClientId: 'client-7', oauthClientSecret: 'oauth-Secret-1' };
+
+defineSetupContract('fake', async () => ({
+    unconfigured: createFakeBackend({ unconfigured: true, serviceUser: SERVICE }),
+    configured: createFakeBackend(),
+    failingSetup: { ...SETUP_BODY, servicePassword: 'wrong-Pass-1' },
+    completeSetup: () => ({ api: createFakeBackend({ unconfigured: true, serviceUser: SERVICE, ctOrigin: 'https://ct.example' }), body: SETUP_BODY, instanceOrigin: 'https://ct.example' }),
+}));
 
 const problem = async (call: Promise<unknown>) => (await call.then(() => null, (e: unknown) => e)) as BackendProblem;
 
@@ -235,5 +245,46 @@ describe('fake backend rules', () => {
         const write = await admin.selfTest(true);
         expect(plain.version).toBe('3.0.0');
         expect(write.tests.length).toBe(plain.tests.length + 1);
+    });
+
+    it('setup: the precheck lists the local checks; failingPrechecks fails the named ones', async () => {
+        const plain = await make({ unconfigured: true }).getSetup();
+        expect(plain.tests.map((t) => t.name)).toEqual(['PHP version and extensions', 'Config folder writable', 'Cache folder', 'Log folder', 'File locking']);
+        expect(plain.tests.every((t) => t.status === 'ok')).toBe(true);
+        const failing = await make({ unconfigured: true, failingPrechecks: ['Log folder'] }).getSetup();
+        expect(failing.tests.filter((t) => t.status === 'fail').map((t) => t.name)).toEqual(['Log folder']);
+    });
+
+    it('setup: a failed precheck or a wrong service login is 422 with the checks; the instance is ctOrigin', async () => {
+        const failing = make({ unconfigured: true, failingPrechecks: ['File locking'], serviceUser: SERVICE });
+        const p = await problem(failing.postSetup(SETUP_BODY));
+        expect(p).toMatchObject({ slug: 'setup-check-failed', status: 422 });
+        expect(p.tests!.find((t) => t.name === 'File locking')!.status).toBe('fail');
+        const wrongLogin = await problem(make({ unconfigured: true, serviceUser: SERVICE }).postSetup({ ...SETUP_BODY, serviceLogin: 'someone' }));
+        expect(wrongLogin.tests!.find((t) => t.name === 'Service user login')!.status).toBe('fail');
+        const done = await make({ unconfigured: true, serviceUser: SERVICE, ctOrigin: 'https://ct.other.example' }).postSetup(SETUP_BODY);
+        expect(done.instanceUrl).toBe('https://ct.other.example');
+    });
+
+    it('setup: the cleanup token is random; no secret of the body is in the answer', async () => {
+        const a = await make({ unconfigured: true, serviceUser: SERVICE }).postSetup(SETUP_BODY);
+        const b = await make({ unconfigured: true, serviceUser: SERVICE }).postSetup(SETUP_BODY);
+        expect(a.cleanupToken).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(a.cleanupToken).not.toBe(b.cleanupToken);
+        expect(JSON.stringify(a)).not.toContain(SETUP_BODY.servicePassword);
+        expect(JSON.stringify(a)).not.toContain(SETUP_BODY.oauthClientSecret);
+    });
+
+    it('setup: failNext with tests gives a 422 that carries them', async () => {
+        const fake = make({ unconfigured: true });
+        const tests = [{ name: 'OAuth client', status: 'fail' as const, message: 'unknown client' }];
+        fake.failNext('setup-check-failed', 422, { tests });
+        expect(await problem(fake.postSetup(SETUP_BODY))).toMatchObject({ slug: 'setup-check-failed', tests });
+    });
+
+    it('setup: the other routes of a backend in setup mode give 503 not-configured', async () => {
+        const fake = make({ unconfigured: true });
+        expect(await problem(fake.getEntry(1))).toMatchObject({ slug: 'not-configured', status: 503 });
+        expect(await problem(fake.login('valid-code', 'v', REDIRECT))).toMatchObject({ slug: 'not-configured', status: 503 });
     });
 });

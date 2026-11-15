@@ -1,5 +1,5 @@
 import { createHttp, backendBase, TIMEOUT_MS } from './http';
-import { BackendConfigError, BackendProblem, UnexpectedResponse } from './problems';
+import { BackendConfigError, BackendProblem, isCheck, UnexpectedResponse } from './problems';
 
 export { backendBase, TIMEOUT_MS };
 
@@ -16,6 +16,31 @@ export interface SelfTestResult {
     tests: { name: string; status: 'ok' | 'fail'; message: string }[];
 }
 
+/** `GET /v1/setup` of a backend in setup mode (backend spec 4.10.3): its version and the local checks. */
+export interface SetupPrecheck {
+    state: 'unconfigured';
+    version: string;
+    tests: SelfTestResult['tests'];
+}
+
+/** The body of `POST /v1/setup`. The password and the secret are sent only here and live only in memory. */
+export interface SetupBody {
+    serviceLogin: string;
+    servicePassword: string;
+    oauthClientId: string;
+    oauthClientSecret: string;
+}
+
+/** The `201` of `POST /v1/setup` (backend spec 4.10.8). `cleanupToken` is shown once and never stored. */
+export interface SetupDone {
+    /** The instance the backend is now connected to: the `Origin` the browser sent. */
+    instanceUrl: string;
+    oauthClientId: string;
+    version: string;
+    tests: SelfTestResult['tests'];
+    cleanupToken: string;
+}
+
 /** Everything the app asks of the backend (backend spec 4.4 to 4.8). Rejects as documented in `problems.ts`. */
 export interface BackendApi {
     /** Exchanges the OAuth code for a backend token. Sends no `Authorization` header. */
@@ -28,6 +53,13 @@ export interface BackendApi {
     deleteEntry(personId: number, primaryPwd?: string): Promise<void>;
     /** Admins only. `write` also tries a test write. */
     selfTest(write?: boolean): Promise<SelfTestResult>;
+    /** The setup wizard's pre-check. Sends no `Authorization` header (setup mode has nothing to authenticate against). */
+    getSetup(): Promise<SetupPrecheck>;
+    /**
+     * Connects the backend. Sends no `Authorization` header and exactly the four fields; the instance is the browser's
+     * `Origin`. `422 setup-check-failed` carries `tests`.
+     */
+    postSetup(body: SetupBody): Promise<SetupDone>;
 }
 
 /** A person id that would end up in a path isn't a positive safe integer. Thrown before any request. */
@@ -44,6 +76,9 @@ function personPath(personId: number): string {
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v !== '';
+const checksOf = (v: unknown): SelfTestResult['tests'] | null =>
+    Array.isArray(v) && v.every(isCheck) ? v.map((t) => ({ name: t.name, status: t.status, message: t.message })) : null;
 
 /** Throws `BackendConfigError` unless the address is `https:` without credentials. */
 function checkBaseUrl(baseUrl: string): void {
@@ -119,25 +154,43 @@ export function createBackendApi(baseUrl: string, token: () => string | null): B
 
         async selfTest(write = false) {
             const { status, body } = await request('GET', write ? '/test?write=1' : '/test');
+            const tests = isObject(body) ? checksOf(body.tests) : null;
+            if ((status !== 200 && status !== 207) || !isObject(body) || !nonEmpty(body.version) || typeof body.summary !== 'string' || tests === null) {
+                throw new UnexpectedResponse(status);
+            }
+            return { version: body.version, summary: body.summary, tests };
+        },
+
+        async getSetup() {
+            const { status, body } = await request('GET', '/setup', { auth: false });
+            const tests = isObject(body) ? checksOf(body.tests) : null;
+            if (status !== 200 || !isObject(body) || body.state !== 'unconfigured' || !nonEmpty(body.version) || tests === null) {
+                throw new UnexpectedResponse(status);
+            }
+            return { state: 'unconfigured', version: body.version, tests };
+        },
+
+        async postSetup(fields) {
+            const payload: SetupBody = {
+                serviceLogin: fields.serviceLogin,
+                servicePassword: fields.servicePassword,
+                oauthClientId: fields.oauthClientId,
+                oauthClientSecret: fields.oauthClientSecret,
+            };
+            const { status, body } = await request('POST', '/setup', { body: payload, auth: false });
+            const tests = isObject(body) ? checksOf(body.tests) : null;
             if (
-                (status !== 200 && status !== 207) ||
+                status !== 201 ||
                 !isObject(body) ||
-                typeof body.version !== 'string' ||
-                body.version === '' ||
-                typeof body.summary !== 'string' ||
-                !Array.isArray(body.tests) ||
-                !body.tests.every(
-                    (t: unknown) =>
-                        isObject(t) && typeof t.name === 'string' && (t.status === 'ok' || t.status === 'fail') && typeof t.message === 'string',
-                )
+                !nonEmpty(body.instanceUrl) ||
+                !nonEmpty(body.oauthClientId) ||
+                !nonEmpty(body.version) ||
+                !nonEmpty(body.cleanupToken) ||
+                tests === null
             ) {
                 throw new UnexpectedResponse(status);
             }
-            return {
-                version: body.version,
-                summary: body.summary,
-                tests: body.tests.map((t: { name: string; status: 'ok' | 'fail'; message: string }) => ({ name: t.name, status: t.status, message: t.message })),
-            };
+            return { instanceUrl: body.instanceUrl, oauthClientId: body.oauthClientId, version: body.version, tests, cleanupToken: body.cleanupToken };
         },
     };
 }

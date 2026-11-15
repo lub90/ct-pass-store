@@ -214,6 +214,8 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         putEntry: (id, body) => (syncSettings(), kept(() => fakeBackend.putEntry(id, body))),
         deleteEntry: (id, pwd) => (syncSettings(), kept(() => fakeBackend.deleteEntry(id, pwd))),
         selfTest: (write) => (syncSettings(), fakeBackend.selfTest(write)),
+        getSetup: () => fakeBackend.getSetup(),
+        postSetup: (body) => fakeBackend.postSetup(body),
     };
 
     // The login is already done: the token belongs to the backend the stored settings name, so a changed address in

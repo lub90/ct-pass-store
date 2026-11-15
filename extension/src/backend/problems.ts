@@ -14,6 +14,8 @@ export class BackendProblem extends Error {
     violations?: string[];
     /** Seconds, for `too-many-attempts`, `upstream-rate-limited` and `cleanup-too-soon`. */
     retryAfter?: number;
+    /** `setup-check-failed`: every check of `POST /v1/setup` (names and messages, never a secret). */
+    tests?: { name: string; status: 'ok' | 'fail'; message: string }[];
     constructor(slug: string, status: number) {
         super(`Backend problem ${slug} (HTTP ${status})`);
         this.name = 'BackendProblem';
@@ -51,6 +53,13 @@ export class UnexpectedResponse extends Error {
 /** The rule codes of backend spec 5.1; anything else in `violations` is dropped. */
 const VIOLATION_CODES = new Set(['too-short', 'too-long', 'missing-letter', 'missing-digit', 'missing-symbol', 'invalid-character']);
 
+/** One check of `/v1/test` or `/v1/setup`: `name`, `status` (`ok` or `fail`) and `message`, all strings. */
+export function isCheck(v: unknown): v is { name: string; status: 'ok' | 'fail'; message: string } {
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return false;
+    const t = v as Record<string, unknown>;
+    return typeof t.name === 'string' && (t.status === 'ok' || t.status === 'fail') && typeof t.message === 'string';
+}
+
 /**
  * A problem body as an error, or `null` when it isn't one (no string `type` with a `#slug` of 1 to 64 characters from a-z, 0-9, `-`). The HTTP
  * status is the transport's, not the body's. Odd extension members are dropped rather than trusted.
@@ -71,6 +80,9 @@ export function problemFromBody(status: number, body: unknown): BackendProblem |
     }
     if (typeof record.retryAfter === 'number' && Number.isInteger(record.retryAfter) && record.retryAfter >= 0) {
         problem.retryAfter = record.retryAfter;
+    }
+    if (Array.isArray(record.tests)) {
+        problem.tests = record.tests.filter(isCheck).map((t) => ({ name: t.name, status: t.status, message: t.message }));
     }
     return problem;
 }
@@ -117,6 +129,7 @@ export const PROBLEM_KEYS: Readonly<Record<string, string>> = {
     // Endpoints the extension does not call.
     'cleanup-running': GENERIC,
     'cleanup-too-soon': GENERIC,
+    // The setup wizard (`setup/provision/connect.ts`) has its own texts for these; this is only a fallback.
     'already-configured': GENERIC,
     'setup-check-failed': GENERIC,
 };

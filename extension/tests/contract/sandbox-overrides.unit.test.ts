@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { sandboxSetupEnv } from './backend-sandbox';
 import { BACKEND_DIR } from './setup';
 
 /**
@@ -160,13 +161,15 @@ const ROUTER_READY_MS = 20_000;
  * server binds port 0 (a free port the system picks) and names it in its start line, so no other process can take
  * the port between choosing and binding it.
  */
-async function routerStatus(extraEnv: Record<string, string>): Promise<number> {
+async function routerStatus(extraEnv: Record<string, string>, options: { setupMode?: boolean; path?: string } = {}): Promise<number> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cps-router-unit-'));
     fs.mkdirSync(path.join(dir, 'cache'));
+    fs.mkdirSync(path.join(dir, 'logs'));
+    fs.mkdirSync(path.join(dir, 'config'));
     const child = spawn('php', ['-S', '127.0.0.1:0', path.join(import.meta.dirname, 'sandbox/router.php')], {
         cwd: path.join(BACKEND_DIR, 'public'),
         stdio: ['ignore', 'ignore', 'pipe'],
-        env: {
+        env: options.setupMode ? { ...sandboxSetupEnv(path.join(dir, 'cache'), path.join(dir, 'config')), ...extraEnv } : {
             PATH: process.env.PATH,
             CPS_SANDBOX_BACKEND_DIR: BACKEND_DIR,
             CPS_SANDBOX_CACHE_DIR: path.join(dir, 'cache'),
@@ -201,7 +204,7 @@ async function routerStatus(extraEnv: Record<string, string>): Promise<number> {
         const deadline = Date.now() + ROUTER_READY_MS;
         for (;;) {
             try {
-                return (await fetch(`http://127.0.0.1:${port}/v1/no-such-route`)).status;
+                return (await fetch(`http://127.0.0.1:${port}${options.path ?? '/v1/no-such-route'}`)).status;
             } catch (e) {
                 if (Date.now() > deadline) throw new Error(`the router did not answer within ${ROUTER_READY_MS} ms`, { cause: e });
                 await new Promise((r) => setTimeout(r, 100));
@@ -221,4 +224,11 @@ describe.skipIf(!phpReady)('the backend sandbox router (sandbox/router.php)', ()
         expect(await routerStatus({ ...settings, CPS_SANDBOX_SETTINGS: '{"passwordLength":64}' })).toBe(500);
         expect(await routerStatus({ ...settings, CPS_SANDBOX_ADMIN_GROUP_ID: '0' })).toBe(500);
     }, 4 * 2 * ROUTER_READY_MS);
+
+    it('in setup mode starts the backend without credentials.php: /v1/setup answers 200, any other route 503', async () => {
+        expect(await routerStatus({}, { setupMode: true })).toBe(503);
+        expect(await routerStatus({}, { setupMode: true, path: '/v1/setup' })).toBe(200);
+        // Without its config folder named, the sandbox doesn't start.
+        expect(await routerStatus({ CPS_SANDBOX_CONFIG_DIR: '' }, { setupMode: true })).toBe(500);
+    }, 3 * 2 * ROUTER_READY_MS);
 });

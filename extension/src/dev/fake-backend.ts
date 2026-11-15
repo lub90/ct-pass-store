@@ -1,4 +1,4 @@
-import type { BackendApi, LoginResult, SelfTestResult } from '@/backend/api';
+import type { BackendApi, LoginResult, SelfTestResult, SetupBody, SetupDone, SetupPrecheck } from '@/backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '@/backend/problems';
 import { checkPassword, DIGITS, LETTERS, SYMBOLS } from '@/password/rules';
 import { tagDemo } from './marker';
@@ -31,6 +31,16 @@ export interface FakeBackendOptions {
     ctOrigin?: string;
     /** Codes `login` accepts, each once. Default `['valid-code']`. */
     validCodes?: string[];
+    /**
+     * Setup mode (backend spec 4.10.1): only `getSetup` and `postSetup` work, everything else is `503 not-configured`;
+     * a successful `postSetup` ends it. Default: configured (both setup calls give `409 already-configured`). The
+     * instance a setup binds to is `ctOrigin` (the real backend takes the browser's `Origin`).
+     */
+    unconfigured?: boolean;
+    /** Local checks of the pre-check that fail, by name. */
+    failingPrechecks?: string[];
+    /** The service user's login `postSetup` accepts. Default `ctpassstore-api` / `Service-Pass-1`. */
+    serviceUser?: { serviceLogin: string; servicePassword: string };
 }
 
 export interface FakeBackendSettings {
@@ -41,7 +51,7 @@ export interface FakeBackendSettings {
 
 export interface FakeBackendControls {
     /** The next call fails with this problem (once). */
-    failNext(slug: string, status: number, extra?: { retryAfter?: number; violations?: string[]; detail?: string }): void;
+    failNext(slug: string, status: number, extra?: ProblemExtra): void;
     /**
      * The next call fails like the transport would: `unreachable` (network, CORS, timeout) or `unexpected` (an answer
      * off the contract, HTTP 502). `afterWrite`: the call still does its work first, like a timeout after the backend
@@ -57,7 +67,14 @@ export interface FakeBackendControls {
     readonly entries: ReadonlyMap<number, string>;
 }
 
+type ProblemExtra = { retryAfter?: number; violations?: string[]; detail?: string; tests?: SelfTestResult['tests'] };
+
 const ALLOWED = LETTERS + DIGITS + SYMBOLS;
+/** The checks of `GET /v1/setup`, named as the backend names them. */
+const PRECHECKS = ['PHP version and extensions', 'Config folder writable', 'Cache folder', 'Log folder', 'File locking'];
+/** The checks `POST /v1/setup` adds with the new values (backend `FileInstaller`). */
+const SETUP_CHECKS = ['Service user login', 'Extension module', 'Service user rights', 'Service user write rights', 'Password store readable', 'OAuth client'];
+const SETUP_FIELDS = ['serviceLogin', 'servicePassword', 'oauthClientId', 'oauthClientSecret'] as const;
 // The policy check itself is `checkPassword` (`password/rules.ts`), one source with the extension's own feedback.
 
 
@@ -101,12 +118,19 @@ function fakeJwt(personId: number): string {
     return `${part({ alg: 'HS256', typ: 'JWT' })}.${part({ sub: String(personId), iss: 'fake' })}.ZmFrZQ`;
 }
 
-function problem(slug: string, status: number, extra: { retryAfter?: number; violations?: string[]; detail?: string } = {}): BackendProblem {
+function problem(slug: string, status: number, extra: ProblemExtra = {}): BackendProblem {
     const p = new BackendProblem(slug, status);
     p.detail = extra.detail ?? `Fake backend: ${slug}`;
     if (extra.violations) p.violations = extra.violations;
     if (extra.retryAfter !== undefined) p.retryAfter = extra.retryAfter;
+    if (extra.tests) p.tests = extra.tests;
     return p;
+}
+
+/** 32 random bytes, base64url, like the backend's `CLEANUP_TOKEN`. */
+function cleanupToken(): string {
+    const bytes = crypto.getRandomValues(new Uint8Array(32));
+    return btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
 export function createFakeBackend(options: FakeBackendOptions = {}): BackendApi & FakeBackendControls {
@@ -126,9 +150,14 @@ export function createFakeBackend(options: FakeBackendOptions = {}): BackendApi 
     let expired = false;
     let failure: BackendProblem | null = null;
     let broken: { kind: 'unreachable' | 'unexpected'; afterWrite: boolean } | null = null;
+    let setupMode = options.unconfigured ?? false;
+    const failingPrechecks = new Set(options.failingPrechecks ?? []);
+    const serviceUser = options.serviceUser ?? { serviceLogin: 'ctpassstore-api', servicePassword: 'Service-Pass-1' };
+    const check = (name: string, ok: boolean) => ({ name, status: ok ? ('ok' as const) : ('fail' as const), message: ok ? `${name}: ok.` : `${name}: failed.` });
+    const prechecks = () => PRECHECKS.map((name) => check(name, !failingPrechecks.has(name)));
 
     const transportError = (kind: 'unreachable' | 'unexpected'): Error => (kind === 'unreachable' ? new BackendUnreachable() : new UnexpectedResponse(502));
-    const step = () => {
+    const step = (route: 'setup' | 'other' = 'other') => {
         if (broken && !broken.afterWrite) {
             const { kind } = broken;
             broken = null;
@@ -139,6 +168,7 @@ export function createFakeBackend(options: FakeBackendOptions = {}): BackendApi 
             failure = null;
             throw f;
         }
+        if (route === 'other' && setupMode) throw problem('not-configured', 503);
     };
     /** The end of a call: a break meant for after the work happens here. */
     const finish = <T>(result: T): T => {
@@ -250,6 +280,25 @@ export function createFakeBackend(options: FakeBackendOptions = {}): BackendApi 
             ];
             if (write) tests.push({ name: 'write', status: 'ok', message: 'The service user can write a test value.' });
             return { version, summary: `${tests.length} of ${tests.length} checks passed`, tests };
+        },
+
+        async getSetup(): Promise<SetupPrecheck> {
+            step('setup');
+            if (!setupMode) throw problem('already-configured', 409);
+            return { state: 'unconfigured', version, tests: prechecks() };
+        },
+
+        async postSetup(body: SetupBody): Promise<SetupDone> {
+            step('setup');
+            if (!setupMode) throw problem('already-configured', 409);
+            for (const field of SETUP_FIELDS) {
+                if (typeof body[field] !== 'string' || body[field] === '') throw problem('invalid-body', 400, { detail: `${field} is required.` });
+            }
+            const loginOk = body.serviceLogin === serviceUser.serviceLogin && body.servicePassword === serviceUser.servicePassword;
+            const tests = [check('Instance address', true), ...prechecks(), ...SETUP_CHECKS.map((name) => check(name, loginOk))];
+            if (tests.some((t) => t.status === 'fail')) throw problem('setup-check-failed', 422, { tests });
+            setupMode = false;
+            return finish({ instanceUrl: options.ctOrigin ?? 'https://ct.example', oauthClientId: body.oauthClientId, version, tests, cleanupToken: cleanupToken() });
         },
     });
 }

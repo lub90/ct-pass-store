@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { BackendSandbox, sandboxChildEnv, sandboxOverrideEnv, sweepStaleDirs } from './backend-sandbox';
+import { BackendSandbox, sandboxChildEnv, sandboxOverrideEnv, sandboxSetupEnv, sweepStaleDirs } from './backend-sandbox';
 import { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, retryAfterSeconds, scrubAxiosError } from './ct-session';
 import { record } from './record';
@@ -311,6 +311,19 @@ describe('sandboxChildEnv', () => {
         });
         expect(child.CPS_SANDBOX_SETTINGS).toBe('{"requirePasswordForPasswordChange":true,"allowCustomPassword":false}');
         expect(child.CPS_SANDBOX_ADMIN_GROUP_ID).toBe('7');
+    });
+});
+
+describe('sandboxSetupEnv', () => {
+    it('names the folders and setup mode only: no ChurchTools address, token, OAuth client or JWT secret', () => {
+        expect(sandboxSetupEnv('/tmp/cps-unit-7f3a/cache', '/tmp/cps-unit-7f3a/config')).toEqual({
+            PATH: process.env.PATH,
+            PHP_CLI_SERVER_WORKERS: '4',
+            CPS_SANDBOX_BACKEND_DIR: expect.stringMatching(/backend$/),
+            CPS_SANDBOX_CACHE_DIR: '/tmp/cps-unit-7f3a/cache',
+            CPS_SANDBOX_SETUP_MODE: '1',
+            CPS_SANDBOX_CONFIG_DIR: '/tmp/cps-unit-7f3a/config',
+        });
     });
 });
 
