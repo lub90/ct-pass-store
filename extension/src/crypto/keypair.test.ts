@@ -51,15 +51,20 @@ describe('generateKeyPair', () => {
     });
 
     it("the wrong password doesn't", () => {
-        // forge answers a wrong password with `null` or with an Error from the failed padding/ASN.1 parse, depending on
-        // the random bytes the wrong key happens to decrypt to; what must never happen is a usable private key.
+        // The right password gives a key, so this can't pass on a broken code path.
+        expect(forge.pki.decryptRsaPrivateKey(pair.encryptedPrivateKeyPem, pair.password)).not.toBeNull();
+        // forge answers a wrong password with `null` or, depending on the bytes the wrong key decrypts to, with an
+        // Error from its own DER/ASN.1 parse (messages measured over 300 wrong passwords); never with a usable key.
         let outcome: unknown;
         try {
             outcome = forge.pki.decryptRsaPrivateKey(pair.encryptedPrivateKeyPem, pair.password + 'x');
         } catch (error) {
             outcome = error;
         }
-        expect(outcome === null || outcome instanceof Error).toBe(true);
+        if (outcome !== null) {
+            expect(outcome).toBeInstanceOf(Error);
+            expect((outcome as Error).message).toMatch(/DER|ASN\.1|bits supported/);
+        }
     });
 
     it.skipIf(!hasOpenssl)('openssl reads the private key with the password', () => {
@@ -87,6 +92,14 @@ describe('generateKeyPair without WebCrypto', () => {
         const worker = vi.fn();
         vi.stubGlobal('Worker', worker);
         vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+        await expect(generateKeyPair()).rejects.toBeInstanceOf(KeyGenerationUnavailableError);
+        expect(worker).not.toHaveBeenCalled();
+    });
+
+    it('rejects without crypto.subtle.exportKey and starts no Worker', async () => {
+        const worker = vi.fn();
+        vi.stubGlobal('Worker', worker);
+        vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto), subtle: { generateKey: crypto.subtle.generateKey.bind(crypto.subtle) } });
         await expect(generateKeyPair()).rejects.toBeInstanceOf(KeyGenerationUnavailableError);
         expect(worker).not.toHaveBeenCalled();
     });

@@ -40,7 +40,9 @@ const PASSWORD_BYTES = 24;
  * 8-byte salt, AES-256-CBC.
  */
 export async function generateKeyPair(): Promise<GeneratedKeyPair> {
-    if (typeof globalThis.crypto?.subtle?.generateKey !== 'function' || typeof globalThis.crypto?.getRandomValues !== 'function') {
+    // forge's native path needs both generateKey and exportKey of `crypto.subtle`.
+    const subtle = globalThis.crypto?.subtle;
+    if (typeof subtle?.generateKey !== 'function' || typeof subtle?.exportKey !== 'function' || typeof globalThis.crypto?.getRandomValues !== 'function') {
         throw new KeyGenerationUnavailableError();
     }
     const { privateKey, publicKey } = await new Promise<forge.pki.rsa.KeyPair>((resolve, reject) => {
