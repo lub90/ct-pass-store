@@ -1032,6 +1032,16 @@ final class GuzzleChurchToolsClientTest extends TestCase
         self::assertSame(5.0, $options[RequestOptions::CONNECT_TIMEOUT]);
     }
 
+    public function testPinnedOptionsDoNotDecodeContent(): void
+    {
+        $pin = self::pin();
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+
+        // The 1 MiB limit counts wire bytes, so a compressed body must never be expanded.
+        self::assertArrayHasKey(RequestOptions::DECODE_CONTENT, $options);
+        self::assertFalse($options[RequestOptions::DECODE_CONTENT]);
+    }
+
     public function testOptionsWithoutPinAreUnchanged(): void
     {
         $options = GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api');

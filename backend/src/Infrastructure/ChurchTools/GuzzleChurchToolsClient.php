@@ -88,6 +88,8 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
             // Connect to the checked IP, whatever DNS says now. The host name stays in the URL, so TLS and SNI still
             // verify against it.
             $ip = str_contains($pin->ip, ':') ? '[' . $pin->ip . ']' : $pin->ip;
+            // The limit below counts bytes on the wire, so the body must not be decompressed (no Accept-Encoding).
+            $options[RequestOptions::DECODE_CONTENT] = false;
             $options['curl'] = [CURLOPT_RESOLVE => ["{$pin->host}:{$pin->port}:{$ip}"]];
             $options[RequestOptions::PROGRESS] = static function (int|float $downloadTotal = 0, int|float $downloaded = 0): void {
                 if ($downloaded > self::MAX_PINNED_RESPONSE_BYTES) {
