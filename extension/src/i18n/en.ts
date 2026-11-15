@@ -252,7 +252,11 @@ const en: Messages = {
             notEffective: 'The new group’s rights aren’t effective yet ({rights}).',
             nothingWritten: 'Nothing was changed.',
             failed: 'Something went wrong. Try again.',
-            partial: 'The change stopped at the step “{step}”. Everything before it is saved; the groups have too many rights rather than too few. The rights check shows what’s left. Try again.',
+            partial: 'The change stopped at the step “{step}”. “Access” still uses the old group; the new one may already have rights. Try again.',
+            remainingRevoke: '“Access” uses the new group already, but the old group “{name}” still has its CtPassStore rights. Repeat the remaining steps, or remove the rights in ChurchTools yourself.',
+            remainingDelete: '“Access” uses the new group already, and the old group “{name}” has lost its rights. But it isn’t deleted yet. Repeat the remaining step, or delete it in ChurchTools yourself.',
+            finish: 'Repeat the remaining steps',
+            reused: 'The new group “{name}” exists already; the next try uses it.',
             steps: {
                 group: 'Group',
                 grant: 'Grant rights',

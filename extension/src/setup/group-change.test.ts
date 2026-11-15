@@ -2,18 +2,21 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CtApi } from '@/ct/api';
 import type { PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CtHttpError } from '@/ct/errors';
 import { ConflictError } from '@/model/errors';
 import { ChurchToolsKv } from '@/store/churchtools-kv';
 import { ExtensionStore } from '@/store/repository';
 import {
     changeGroup,
     chunked,
+    finishGroupChange,
     GroupChangedElsewhereError,
     GroupChangeError,
     groupChanges,
     NotOperatorError,
     OAuthClientUnknownError,
     planItems,
+    revokeChanges,
     RightsNotEffectiveError,
     type GroupChangeRequest,
 } from './group-change';
@@ -89,6 +92,33 @@ describe('groupChanges (extension spec 16.5)', () => {
         const without: RightIds = { ...IDS };
         delete without.oauthClientId;
         expect(() => groupChanges('users', without, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] })).toThrow('oauthClient');
+    });
+});
+
+describe('revokeChanges (ruling W24: independent of how ChurchTools deletes a selection)', () => {
+    const table = [role(400, 'delete', 2050), role(400, 'delete', 2055, [1]), role(400, 'delete', 104, [9]), role(410, 'delete', 105, [40])];
+
+    it('writes each selection right as `replace` with what stays besides the table’s IDs; flags are deleted', () => {
+        const current = new Map([
+            [400, [{ authId: 2050, dataId: null }, { authId: 2055, dataId: [1, 3] }, { authId: 104, dataId: [9, 77] }]],
+            [410, [{ authId: 105, dataId: [40, 50] }]],
+        ]);
+        expect(sorted(revokeChanges(table, current))).toEqual(sorted([role(400, 'delete', 2050), role(400, 'replace', 2055, [3]), role(400, 'replace', 104, [77]), role(410, 'replace', 105, [50])]));
+    });
+
+    it('a selection holding only the table’s IDs becomes an empty replace (removes it)', () => {
+        const current = new Map([[400, [{ authId: 2050, dataId: null }, { authId: 2055, dataId: [1] }, { authId: 104, dataId: [9] }]]]);
+        expect(sorted(revokeChanges(table.slice(0, 3), current))).toEqual(sorted([role(400, 'delete', 2050), role(400, 'replace', 2055, []), role(400, 'replace', 104, [])]));
+    });
+
+    it('sends nothing for a right the role doesn’t hold, or holds without any of the table’s IDs', () => {
+        const current = new Map([[400, [{ authId: 2055, dataId: [3] }]]]);
+        expect(revokeChanges(table.slice(1, 3), current)).toEqual([]);
+        expect(revokeChanges(table.slice(1, 3), new Map())).toEqual([]);
+    });
+
+    it('a flag the role doesn’t hold is not sent', () => {
+        expect(revokeChanges([role(400, 'delete', 2050)], new Map([[400, []]]))).toEqual([]);
     });
 });
 
@@ -185,7 +215,7 @@ async function world(o: { access?: unknown; oauthClients?: { id: number; identif
     const events: string[] = [];
     const ct: CtApi = {
         ...fake,
-        applyPermissions: (changes) => (events.push(changes[0]?.operation === 'delete' ? 'revoke' : 'grant'), fake.applyPermissions(changes)),
+        applyPermissions: (changes) => (events.push(changes[0]?.operation === 'save' ? 'grant' : 'revoke'), fake.applyPermissions(changes)),
         deleteGroup: (id) => (events.push(`delete ${id}`), fake.deleteGroup(id)),
         createGroup: (name, type) => (events.push(`create ${name}`), fake.createGroup(name, type)),
     };
@@ -318,5 +348,94 @@ describe('changeGroup (16.5 write order)', () => {
         const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 41 }), yes).catch((e: unknown) => e));
         expect(error.step).toBe('prepare');
         expect(w.events).toEqual([]);
+    });
+});
+
+describe('changeGroup: church rights, resuming and reuse (fix round 1)', () => {
+    /** The worst case W24 guards against: a `delete` with selections drops the whole assignment. */
+    const deleteDropsAll = (ct: CtApi): CtApi => ({
+        ...ct,
+        applyPermissions: (changes) => ct.applyPermissions(changes.map((c) => (c.operation === 'delete' ? { domainType: c.domainType, domainId: c.domainId, operation: 'delete', authId: c.authId } : c))),
+    });
+
+    it('keeps the church’s selections on the old roles: login for another OAuth client, view group on another group', async () => {
+        const w = await world();
+        const login = w.ids.catalog.get('churchcore:login to external system')!;
+        const viewGroup = w.ids.catalog.get('churchgroup:view group')!;
+        await w.fake.applyPermissions([
+            { domainType: 'group_role', domainId: 400, operation: 'save', authId: login, dataId: [77] },
+            { domainType: 'group_role', domainId: 410, operation: 'save', authId: viewGroup, dataId: [99] },
+        ]);
+        await changeGroup(deleteDropsAll(w.ct), w.store, usersTo({ kind: 'existing', groupId: 43 }), yes);
+        expect(await w.rights(400)).toEqual({ 'churchdb:view': null, 'churchcore:login to external system': [77] });
+        expect([...((await w.rights(410))['churchgroup:view group'] as number[])].sort()).toEqual([43, 99]);
+    });
+
+    it('a failed revoke: access holds the new group; the remaining steps can be finished later', async () => {
+        const w = await world();
+        let fail = true;
+        const flaky: CtApi = { ...w.ct, applyPermissions: (c) => (c[0]?.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : w.ct.applyPermissions(c)) };
+        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('revoke');
+        expect((await w.storedAccess()).groups.users.groupId).toBe(43);
+        expect((await w.rights(400))['ctpassstore:view']).toBeNull();
+        expect(error.remaining).toBeDefined();
+        w.events.length = 0;
+        await finishGroupChange(w.ct, error.remaining!, yes);
+        expect(w.events).toEqual(['revoke', 'delete 40']);
+        await expect(w.fake.groupDetails(40)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('a failed revoke without delete: finishing removes exactly the table’s rights', async () => {
+        const w = await world();
+        let fail = true;
+        const flaky: CtApi = { ...w.ct, applyPermissions: (c) => (c[0]?.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : w.ct.applyPermissions(c)) };
+        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e));
+        expect(error.remaining?.deleteGroupId).toBeNull();
+        await finishGroupChange(w.ct, error.remaining!, yes);
+        expect(await w.rights(400)).toEqual({ 'churchdb:view': null });
+        expect((await w.rights(410))['churchgroup:view group']).toEqual([43]);
+    });
+
+    it('a failed delete: the revoke is done; finishing deletes the old group only', async () => {
+        const w = await world();
+        const flaky: CtApi = { ...w.ct, deleteGroup: () => Promise.reject(new CtHttpError(500)) };
+        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('delete');
+        expect(error.remaining).toEqual({ revoke: [], deleteGroupId: 40 });
+        w.events.length = 0;
+        await finishGroupChange(w.ct, error.remaining!, yes);
+        expect(w.events).toEqual(['delete 40']);
+    });
+
+    it('finishing re-checks the operator first: nothing is written without', async () => {
+        const w = await world();
+        const flaky: CtApi = { ...w.ct, deleteGroup: () => Promise.reject(new CtHttpError(500)) };
+        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
+        w.events.length = 0;
+        const again = failure(await finishGroupChange(w.ct, error.remaining!, () => Promise.resolve(false)).catch((e: unknown) => e));
+        expect(again.cause).toBeInstanceOf(NotOperatorError);
+        expect(again.remaining).toEqual(error.remaining);
+        expect(w.events).toEqual([]);
+    });
+
+    it('a stored createdBySetup that differs from the plan’s: nothing is written', async () => {
+        const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 40, createdBySetup: false } } } });
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('prepare');
+        expect(error.cause).toBeInstanceOf(GroupChangedElsewhereError);
+        expect(w.events).toEqual([]);
+    });
+
+    it('a failure after creating the new group names it; the retry reuses it as created by the setup', async () => {
+        const w = await world();
+        let fail = true;
+        const flaky: CtApi = { ...w.ct, applyPermissions: (c) => (fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : w.ct.applyPermissions(c)) };
+        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'new', name: 'Neue Nutzer', members: [2] }), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('grant');
+        expect(error.createdGroupId).toBeGreaterThan(0);
+        await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: error.createdGroupId!, createdBySetup: true }), yes);
+        expect(w.events.filter((e) => e.startsWith('create'))).toEqual(['create Neue Nutzer']);
+        expect((await w.storedAccess()).groups.users).toEqual({ groupId: error.createdGroupId, createdBySetup: true });
     });
 });

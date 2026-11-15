@@ -38,7 +38,18 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
 });
 
 defineCtContract('in-memory fake', async () => {
-    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10, isDefault: true }], superAdminIds: [1], permissions: { ...all([5]), 'create custom category': true } }));
+    // A second category, so the revoke case has an assignment with two selections.
+    const fake = createFakeChurchTools(
+        seed({
+            groupRoles: [{ id: 100, groupId: 10, isDefault: true }],
+            superAdminIds: [1],
+            categories: [
+                { id: 5, name: 'Settings', shorty: 'settings' },
+                { id: 6, name: 'Access', shorty: 'access' },
+            ],
+            permissions: { ...all([5, 6]), 'create custom category': true },
+        }),
+    );
     return {
         ...fake,
         provision: { adminId: 1, removeCategory: async () => undefined, removeGroup: async () => undefined, removePerson: async () => undefined },

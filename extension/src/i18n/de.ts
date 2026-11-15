@@ -261,7 +261,11 @@ const de = {
             notEffective: 'Die Rechte der neuen Gruppe wirken noch nicht ({rights}).',
             nothingWritten: 'Es wurde nichts geändert.',
             failed: 'Etwas ist schiefgelaufen. Versuch es noch einmal.',
-            partial: 'Die Änderung ist beim Schritt „{step}“ stehen geblieben. Alles davor ist gespeichert; die Gruppen haben eher zu viele Rechte als zu wenige. Die Rechteprüfung zeigt, was übrig ist. Versuch es noch einmal.',
+            partial: 'Die Änderung ist beim Schritt „{step}“ stehen geblieben. „Zugriff“ verwendet noch die alte Gruppe; die neue hat eventuell schon Rechte. Versuch es noch einmal.',
+            remainingRevoke: '„Zugriff“ verwendet schon die neue Gruppe, aber der alten Gruppe „{name}“ sind ihre CtPassStore-Rechte noch nicht entzogen. Wiederhol die restlichen Schritte, oder entferne die Rechte in ChurchTools selbst.',
+            remainingDelete: '„Zugriff“ verwendet schon die neue Gruppe, und der alten Gruppe „{name}“ sind ihre Rechte entzogen. Sie ist aber noch nicht gelöscht. Wiederhol den restlichen Schritt, oder lösch sie in ChurchTools selbst.',
+            finish: 'Restliche Schritte wiederholen',
+            reused: 'Die neue Gruppe „{name}“ ist schon angelegt; der nächste Versuch verwendet sie.',
             steps: {
                 group: 'Gruppe',
                 grant: 'Rechte vergeben',

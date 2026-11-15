@@ -21,6 +21,7 @@ import type { AccessV2 } from '../../model/schemas';
 import { loadOperator } from '../../setup/facts';
 import {
     changeGroup,
+    finishGroupChange,
     GroupChangedElsewhereError,
     GroupChangeError,
     NotOperatorError,
@@ -29,6 +30,7 @@ import {
     RightsNotEffectiveError,
     type GroupRole,
     type PlanItem,
+    type RemainingSteps,
 } from '../../setup/group-change';
 import Banner from '../../ui/Banner.vue';
 import ChoiceCard from '../../ui/ChoiceCard.vue';
@@ -43,7 +45,8 @@ import { useConfirm } from '../../ui/useConfirm';
 const DEFAULT_NAMES: Record<GroupRole, string> = { users: 'CtPassStore Nutzer', admins: 'CtPassStore Admins' };
 
 const props = defineProps<{ role: GroupRole; access: AccessV2; oldName: string }>();
-const emit = defineEmits<{ done: []; cancel: [] }>();
+/** `cancel`: `stale` when `access` changed already (steps were left), so the page reads again. */
+const emit = defineEmits<{ done: []; cancel: [stale: boolean] }>();
 const { t } = useI18n();
 const services = useServices();
 const confirm = useConfirm();
@@ -123,6 +126,10 @@ const planError = ref(false);
 const deleteOld = ref(false);
 const running = ref(false);
 const error = ref<string | null>(null);
+/** `access` holds the new group already; these steps are left (revoke, delete). */
+const remaining = shallowRef<RemainingSteps | null>(null);
+/** A group this panel created on a failed try: chosen as „existing“ and stored as created by the setup. */
+const reused = ref<number | null>(null);
 
 // Another choice makes the plan shown stale.
 watch(
@@ -183,6 +190,10 @@ const itemText = (item: PlanItem): string => {
 function failureText(e: unknown): string {
     const step = e instanceof GroupChangeError ? e.step : 'prepare';
     const cause = e instanceof GroupChangeError ? e.cause : e;
+    if (e instanceof GroupChangeError && e.remaining) {
+        const left = e.remaining.revoke.length > 0 ? t('access.change.remainingRevoke', { name: isolate(props.oldName) }) : t('access.change.remainingDelete', { name: isolate(props.oldName) });
+        return cause instanceof NotOperatorError ? `${t('access.change.notOperator')} ${left}` : left;
+    }
     const partial = t('access.change.partial', { step: t(`access.change.steps.${step}`) });
     const nothing = step === 'prepare' || (step === 'group' && cause instanceof NotOperatorError);
     const after = nothing ? t('access.change.nothingWritten') : partial;
@@ -214,6 +225,9 @@ async function run(): Promise<void> {
         const moduleId = await services.ct.moduleId(EXTENSION_KEY);
         if (moduleId === null) throw new Error('The module is missing');
         const existing = choice.kind === 'existing' ? found.value : null;
+        const target = existing
+            ? { kind: 'existing' as const, groupId: existing.id, ...(reused.value === existing.id ? { createdBySetup: true } : {}) }
+            : { kind: 'new' as const, name: shown.name, members: choice.members.map((m) => m.id) };
         await changeGroup(
             services.ct,
             services.store,
@@ -222,7 +236,7 @@ async function run(): Promise<void> {
                 moduleId,
                 me: operator.id,
                 oldGroup: { ...oldGroup.value },
-                target: existing ? { kind: 'existing', groupId: existing.id } : { kind: 'new', name: shown.name, members: choice.members.map((m) => m.id) },
+                target,
                 deleteOld: deleteOld.value && oldGroup.value.createdBySetup,
             },
             async () => (await loadOperator(services.ct, operator.id)).operator,
@@ -230,6 +244,35 @@ async function run(): Promise<void> {
         emit('done');
     } catch (e) {
         error.value = failureText(e);
+        if (e instanceof GroupChangeError && e.remaining) {
+            remaining.value = e.remaining;
+            plan.value = null;
+        } else if (e instanceof GroupChangeError && e.createdGroupId !== undefined) {
+            // The next try uses the group created now instead of creating a second one.
+            reused.value = e.createdGroupId;
+            choice.kind = 'existing';
+            choice.idText = String(e.createdGroupId);
+            choice.found = { id: e.createdGroupId, name: shown.name };
+            error.value = `${error.value} ${t('access.change.reused', { name: isolate(shown.name) })}`;
+        }
+    } finally {
+        running.value = false;
+    }
+}
+
+/** The steps left after a failed revoke or delete, with the operator check before each. */
+async function finishLeft(): Promise<void> {
+    const left = remaining.value;
+    const operator = me.value;
+    if (!left || !operator || running.value) return;
+    running.value = true;
+    error.value = null;
+    try {
+        await finishGroupChange(services.ct, left, async () => (await loadOperator(services.ct, operator.id)).operator);
+        emit('done');
+    } catch (e) {
+        error.value = failureText(e);
+        if (e instanceof GroupChangeError && e.remaining) remaining.value = e.remaining;
     } finally {
         running.value = false;
     }
@@ -242,120 +285,143 @@ async function run(): Promise<void> {
         :class="`cps-groupchange--${role}`"
     >
         <h3>{{ t('access.change.title', { role: t(`access.roles.${role}`) }) }}</h3>
-        <div class="cps-groupchange__choices">
-            <ChoiceCard
-                v-model="choice.kind"
-                value="new"
-                :name="`cps-groupchange-${role}-kind`"
-                :label="t('access.change.new')"
-            />
-            <ChoiceCard
-                v-model="choice.kind"
-                value="existing"
-                :name="`cps-groupchange-${role}-kind`"
-                :label="t('access.change.existing')"
-            />
-        </div>
-        <template v-if="choice.kind === 'new'">
-            <Field
-                :id="`cps-groupchange-${role}-name`"
-                v-slot="{ id, describedby, invalid }"
-                :label="t('access.change.name')"
-                :error="choice.name.trim() === '' ? t('access.change.nameMissing') : undefined"
-            >
-                <input
-                    :id="id"
-                    v-model="choice.name"
-                    type="text"
-                    autocomplete="off"
-                    :aria-describedby="describedby"
-                    :aria-invalid="invalid"
-                >
-            </Field>
-            <h4>{{ t('access.change.members') }}</h4>
-            <ul class="cps-groupchange__members">
-                <li v-if="role === 'admins' && me">
-                    <bdi>{{ me.name }}</bdi>
-                    <Pill kind="neutral">
-                        {{ t('access.change.always') }}
-                    </Pill>
-                </li>
-                <li
-                    v-for="person in choice.members"
-                    :key="person.id"
-                >
-                    <bdi>{{ person.name }}</bdi>
-                    <button
-                        type="button"
-                        class="cps-btn cps-btn--ghost"
-                        @click="removeMember(person.id)"
-                    >
-                        {{ t('access.change.removeMember', { name: person.name }) }}
-                    </button>
-                </li>
-            </ul>
-            <p
-                v-if="role === 'admins'"
-                class="cps-groupchange__muted"
-            >
-                {{ t('access.change.operatorNote') }}
-            </p>
-            <PersonPicker
-                v-model:selected="choice.picked"
-                :search="searchPersons"
-                :label="t('access.change.addMember')"
-                :empty-text="t('access.change.noHits')"
-                :error-text="t('access.change.lookupFailed')"
-            />
-        </template>
-        <template v-else>
-            <Field
-                :id="`cps-groupchange-${role}-id`"
-                v-slot="{ id, describedby, invalid }"
-                :label="t('access.change.groupId')"
-                :help="t('access.change.groupIdHelp')"
-                :error="choice.found === 'missing' ? t('access.change.notFound') : (refusal ?? undefined)"
-            >
-                <input
-                    :id="id"
-                    v-model="choice.idText"
-                    type="text"
-                    inputmode="numeric"
-                    autocomplete="off"
-                    :aria-describedby="describedby"
-                    :aria-invalid="invalid"
-                    @change="lookup()"
-                >
-            </Field>
-            <p v-if="found">
-                {{ t('access.change.found') }} <bdi>{{ found.name }}</bdi>
-            </p>
-            <p
-                v-else-if="choice.found === 'failed'"
-                role="alert"
-            >
-                {{ t('access.change.lookupFailed') }}
-            </p>
-        </template>
-
-        <div class="cps-form-actions">
+        <div
+            v-if="remaining"
+            class="cps-form-actions"
+        >
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
-                :disabled="!valid || running"
-                @click="showPlan()"
+                class="cps-btn cps-btn--primary"
+                :disabled="running"
+                @click="finishLeft()"
             >
-                {{ t('access.change.showPlan') }}
+                {{ t('access.change.finish') }}
             </button>
             <button
                 type="button"
                 class="cps-btn cps-btn--ghost"
                 :disabled="running"
-                @click="emit('cancel')"
+                @click="emit('cancel', true)"
             >
                 {{ t('common.cancel') }}
             </button>
         </div>
+        <template v-else>
+            <div class="cps-groupchange__choices">
+                <ChoiceCard
+                    v-model="choice.kind"
+                    value="new"
+                    :name="`cps-groupchange-${role}-kind`"
+                    :label="t('access.change.new')"
+                />
+                <ChoiceCard
+                    v-model="choice.kind"
+                    value="existing"
+                    :name="`cps-groupchange-${role}-kind`"
+                    :label="t('access.change.existing')"
+                />
+            </div>
+            <template v-if="choice.kind === 'new'">
+                <Field
+                    :id="`cps-groupchange-${role}-name`"
+                    v-slot="{ id, describedby, invalid }"
+                    :label="t('access.change.name')"
+                    :error="choice.name.trim() === '' ? t('access.change.nameMissing') : undefined"
+                >
+                    <input
+                        :id="id"
+                        v-model="choice.name"
+                        type="text"
+                        autocomplete="off"
+                        :aria-describedby="describedby"
+                        :aria-invalid="invalid"
+                    >
+                </Field>
+                <h4>{{ t('access.change.members') }}</h4>
+                <ul class="cps-groupchange__members">
+                    <li v-if="role === 'admins' && me">
+                        <bdi>{{ me.name }}</bdi>
+                        <Pill kind="neutral">
+                            {{ t('access.change.always') }}
+                        </Pill>
+                    </li>
+                    <li
+                        v-for="person in choice.members"
+                        :key="person.id"
+                    >
+                        <bdi>{{ person.name }}</bdi>
+                        <button
+                            type="button"
+                            class="cps-btn cps-btn--ghost"
+                            @click="removeMember(person.id)"
+                        >
+                            {{ t('access.change.removeMember', { name: person.name }) }}
+                        </button>
+                    </li>
+                </ul>
+                <p
+                    v-if="role === 'admins'"
+                    class="cps-groupchange__muted"
+                >
+                    {{ t('access.change.operatorNote') }}
+                </p>
+                <PersonPicker
+                    v-model:selected="choice.picked"
+                    :search="searchPersons"
+                    :label="t('access.change.addMember')"
+                    :empty-text="t('access.change.noHits')"
+                    :error-text="t('access.change.lookupFailed')"
+                />
+            </template>
+            <template v-else>
+                <Field
+                    :id="`cps-groupchange-${role}-id`"
+                    v-slot="{ id, describedby, invalid }"
+                    :label="t('access.change.groupId')"
+                    :help="t('access.change.groupIdHelp')"
+                    :error="choice.found === 'missing' ? t('access.change.notFound') : (refusal ?? undefined)"
+                >
+                    <input
+                        :id="id"
+                        v-model="choice.idText"
+                        type="text"
+                        inputmode="numeric"
+                        autocomplete="off"
+                        :aria-describedby="describedby"
+                        :aria-invalid="invalid"
+                        @change="lookup()"
+                    >
+                </Field>
+                <p v-if="found">
+                    {{ t('access.change.found') }} <bdi>{{ found.name }}</bdi>
+                </p>
+                <p
+                    v-else-if="choice.found === 'failed'"
+                    role="alert"
+                >
+                    {{ t('access.change.lookupFailed') }}
+                </p>
+            </template>
+
+            <div class="cps-form-actions">
+                <button
+                    type="button"
+                    class="cps-btn cps-btn--ghost"
+                    :disabled="!valid || running"
+                    @click="showPlan()"
+                >
+                    {{ t('access.change.showPlan') }}
+                </button>
+                <button
+                    type="button"
+                    class="cps-btn cps-btn--ghost"
+                    :disabled="running"
+                    @click="emit('cancel', false)"
+                >
+                    {{ t('common.cancel') }}
+                </button>
+            </div>
+        </template>
         <p
             v-if="planError"
             role="alert"

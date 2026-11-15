@@ -842,7 +842,7 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         const h = await operatorPage();
         const order: string[] = [];
         const apply = h.ct.applyPermissions.bind(h.ct);
-        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((changes) => (order.push(changes[0]!.operation === 'delete' ? 'revoke' : 'grant'), apply(changes)));
+        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((changes) => (order.push(changes[0]!.operation === 'save' ? 'grant' : 'revoke'), apply(changes)));
         const remove = h.ct.deleteGroup.bind(h.ct);
         vi.spyOn(h.ct, 'deleteGroup').mockImplementation((id) => (order.push(`delete ${id}`), remove(id)));
         const save = h.store.saveAccess.bind(h.store);
@@ -934,5 +934,72 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         await click(wrapper, 'Plan anzeigen');
         expect(panel(wrapper).find('.cps-groupchange__grant').text()).toContain('<b>{x}</b>');
         expect(panel(wrapper).find('.cps-groupchange__grant b').exists()).toBe(false);
+    });
+});
+
+describe('Zugriff: „Gruppe ändern“ after a failure (fix round 1)', () => {
+    async function runTo43(h: Awaited<ReturnType<typeof operatorPage>>, remove = false): Promise<void> {
+        await openChange(h.wrapper, 'users');
+        await chooseExisting(h.wrapper, 43);
+        await click(h.wrapper, 'Plan anzeigen');
+        if (remove) await panel(h.wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]').setValue(true);
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+    }
+    const usersGroupId = async (h: Awaited<ReturnType<typeof operatorPage>>) => ((await h.storedAccess()).groups as Record<string, { groupId: number; createdBySetup: boolean }>).users!;
+
+    it('a failed revoke names the old group, says its rights are still there, and finishes on „Restliche Schritte wiederholen“', async () => {
+        const h = await operatorPage();
+        const apply = h.ct.applyPermissions.bind(h.ct);
+        let fail = true;
+        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((c) => (c[0]!.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : apply(c)));
+        await runTo43(h);
+        const alert = plain(panel(h.wrapper).find('[role="alert"]').text());
+        expect(alert).toContain('„CtPassStore Nutzer“');
+        expect(alert).toContain('in ChurchTools selbst');
+        expect((await usersGroupId(h)).groupId).toBe(43);
+        expect(button(h.wrapper, 'Gruppe jetzt ändern')).toBeUndefined();
+        await click(h.wrapper, 'Restliche Schritte wiederholen');
+        expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
+        const view = (await h.fakeCt.permissionDefinitions()).get('ctpassstore:view')!;
+        expect((await h.fakeCt.domainPermissions('group_role', 400)).some((r) => r.authId === view)).toBe(false);
+    });
+
+    it('a failed delete says the old group is still there; repeating deletes it', async () => {
+        const h = await operatorPage();
+        const remove = h.ct.deleteGroup.bind(h.ct);
+        let fail = true;
+        vi.spyOn(h.ct, 'deleteGroup').mockImplementation((id) => (fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : remove(id)));
+        await runTo43(h, true);
+        expect(plain(panel(h.wrapper).find('[role="alert"]').text())).toContain('nicht gelöscht');
+        await click(h.wrapper, 'Restliche Schritte wiederholen');
+        await expect(h.fakeCt.groupDetails(40)).rejects.toMatchObject({ status: 404 });
+        expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
+    });
+
+    it('cancelling with steps left reads the page again (it shows the new group)', async () => {
+        const h = await operatorPage();
+        vi.spyOn(h.ct, 'deleteGroup').mockRejectedValue(new CtHttpError(500));
+        await runTo43(h, true);
+        await click(h.wrapper, 'Abbrechen');
+        expect(group(h.wrapper, 'users').find('.cps-access__group-name').text()).toBe('Gemeinde');
+    });
+
+    it('a failure after creating the new group: the retry reuses it instead of creating a second one', async () => {
+        const h = await operatorPage();
+        const create = vi.spyOn(h.ct, 'createGroup');
+        const apply = h.ct.applyPermissions.bind(h.ct);
+        let fail = true;
+        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((c) => (fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : apply(c)));
+        await openChange(h.wrapper, 'users');
+        await panel(h.wrapper).find<HTMLInputElement>('input[type="text"]').setValue('Neue Nutzer');
+        await click(h.wrapper, 'Plan anzeigen');
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        expect(plain(panel(h.wrapper).find('[role="alert"]').text())).toContain('„Neue Nutzer“ ist schon angelegt');
+        await click(h.wrapper, 'Plan anzeigen');
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        expect(create).toHaveBeenCalledTimes(1);
+        const stored = await usersGroupId(h);
+        expect(stored.createdBySetup).toBe(true);
+        expect(stored.groupId).toBe(await create.mock.results[0]!.value);
     });
 });

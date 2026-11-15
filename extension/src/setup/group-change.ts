@@ -9,7 +9,7 @@
  */
 import type { CtApi } from '@/ct/api';
 import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import type { PermissionChange } from '@/ct/types';
+import type { DomainRight, PermissionChange } from '@/ct/types';
 import type { AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { checkRights, loadRightsInput, type RightsFinding } from './check-rights';
@@ -40,6 +40,23 @@ function minus(revoke: PermissionChange[], keep: PermissionChange[]): Permission
         if (c.dataId === undefined) return [];
         const rest = c.dataId.filter((id) => !(k.dataId ?? []).includes(id));
         return rest.length > 0 ? [{ ...c, dataId: rest }] : [];
+    });
+}
+
+/**
+ * Ruling W24: the revoke doesn't rely on how ChurchTools deletes single selections. `table` holds the table's rights
+ * to remove (as `groupChanges` builds them); `current` the rights each role holds now (`domainPermissions`). A
+ * selection right becomes `replace` with what the role holds besides the table's IDs (empty removes it); a flag is
+ * deleted. A right the role doesn't hold, or holds without any of the table's IDs, is not sent.
+ */
+export function revokeChanges(table: PermissionChange[], current: ReadonlyMap<number, DomainRight[]>): PermissionChange[] {
+    return table.flatMap((c): PermissionChange[] => {
+        const held = current.get(c.domainId)?.find((r) => r.authId === c.authId);
+        if (!held) return [];
+        if (c.dataId === undefined) return [{ domainType: c.domainType, domainId: c.domainId, operation: 'delete', authId: c.authId }];
+        const remove = c.dataId;
+        if (held.dataId === null || !held.dataId.some((id) => remove.includes(id))) return [];
+        return [{ domainType: c.domainType, domainId: c.domainId, operation: 'replace', authId: c.authId, dataId: held.dataId.filter((id) => !remove.includes(id)) }];
     });
 }
 
@@ -115,7 +132,11 @@ export function planItems(role: GroupRole): PlanItem[] {
     return items;
 }
 
-export type NewGroup = { kind: 'new'; name: string; members: number[] } | { kind: 'existing'; groupId: number };
+/**
+ * `createdBySetup` on an existing group: one this change created on an earlier, failed try (`GroupChangeError.createdGroupId`),
+ * reused instead of creating a second one.
+ */
+export type NewGroup = { kind: 'new'; name: string; members: number[] } | { kind: 'existing'; groupId: number; createdBySetup?: boolean };
 
 export interface GroupChangeRequest {
     role: GroupRole;
@@ -131,15 +152,27 @@ export interface GroupChangeRequest {
 
 export type GroupChangeStep = 'prepare' | 'group' | 'grant' | 'readBack' | 'access' | 'revoke' | 'delete';
 
+/** What is left once `access` holds the new group: the table's rights to remove from the old roles, and the delete. */
+export interface RemainingSteps {
+    revoke: PermissionChange[];
+    deleteGroupId: number | null;
+}
+
 /** A step failed; `step` says how far the change got (everything before it is written). */
 export class GroupChangeError extends Error {
     readonly step: GroupChangeStep;
     readonly cause: unknown;
-    constructor(step: GroupChangeStep, cause: unknown) {
+    /** Set once `access` holds the new group: `finishGroupChange` runs these. */
+    readonly remaining?: RemainingSteps;
+    /** A group this change created before `access` held it: reuse it on the next try. */
+    readonly createdGroupId?: number;
+    constructor(step: GroupChangeStep, cause: unknown, extra: { remaining?: RemainingSteps; createdGroupId?: number } = {}) {
         super(`The group change stopped at step ${step}`);
         this.name = 'GroupChangeError';
         this.step = step;
         this.cause = cause;
+        if (extra.remaining) this.remaining = extra.remaining;
+        if (extra.createdGroupId !== undefined) this.createdGroupId = extra.createdGroupId;
     }
 }
 
@@ -215,24 +248,73 @@ async function addOperator(ct: CtApi, groupId: number, me: number): Promise<void
     await ct.addMember(groupId, me, await ct.defaultRole(type));
 }
 
+/** The rights each role holds now, read fresh right before the revoke. */
+async function currentRights(ct: CtApi, roleIds: number[]): Promise<Map<number, DomainRight[]>> {
+    const out = new Map<number, DomainRight[]>();
+    for (const id of new Set(roleIds)) out.set(id, await ct.domainPermissions('group_role', id));
+    return out;
+}
+
+/** Revoke, then delete; on a failure the error carries what is still left. */
+async function finish(ct: CtApi, remaining: RemainingSteps, recheck: () => Promise<boolean>): Promise<void> {
+    let left = remaining;
+    let step: GroupChangeStep = left.revoke.length > 0 ? 'revoke' : 'delete';
+    try {
+        if (left.revoke.length > 0) {
+            step = 'revoke';
+            if (!(await recheck())) throw new NotOperatorError();
+            const changes = revokeChanges(left.revoke, await currentRights(ct, left.revoke.map((c) => c.domainId)));
+            for (const part of chunked(changes)) await withRightsRetry(() => ct.applyPermissions(part));
+            left = { ...left, revoke: [] };
+        }
+        if (left.deleteGroupId !== null) {
+            step = 'delete';
+            if (!(await recheck())) throw new NotOperatorError();
+            try {
+                await ct.deleteGroup(left.deleteGroupId);
+            } catch (e) {
+                // Already gone: nothing left to delete.
+                if (!gone(e)) throw e;
+            }
+        }
+    } catch (e) {
+        throw new GroupChangeError(step, e, { remaining: left });
+    }
+}
+
+/**
+ * The steps left after a failed revoke or delete (`GroupChangeError.remaining`), with the operator check before each
+ * and the old roles' rights read fresh. Throws a `GroupChangeError` with what is still left.
+ */
+export function finishGroupChange(ct: CtApi, remaining: RemainingSteps, recheck: () => Promise<boolean>): Promise<void> {
+    return finish(ct, remaining, recheck);
+}
+
 /**
  * Runs the change. `recheck` is the operator check with fresh rights; it runs before each write step and a `false`
- * stops the change there (`NotOperatorError`). Every failure is a `GroupChangeError` naming the step it stopped at.
+ * stops the change there (`NotOperatorError`). Every failure is a `GroupChangeError` naming the step it stopped at;
+ * past the `access` write it carries the remaining steps, before it the ID of a group it created.
  * Returns the new group as stored in `access`.
  */
 export async function changeGroup(ct: CtApi, store: ExtensionStore, request: GroupChangeRequest, recheck: () => Promise<boolean>): Promise<{ groupId: number; createdBySetup: boolean }> {
     const { role } = request;
     const other: GroupRole = role === 'users' ? 'admins' : 'users';
     let step: GroupChangeStep = 'prepare';
+    let createdGroupId: number | undefined;
     const write = async <T>(next: GroupChangeStep, run: () => Promise<T>): Promise<T> => {
         step = next;
         if (!(await recheck())) throw new NotOperatorError();
         return run();
     };
+    let remaining: RemainingSteps;
+    let result: { groupId: number; createdBySetup: boolean };
     try {
         // Everything is read before the first write: a missing ID stops the change while nothing is written.
         const read = await store.readAccess();
-        if (read.state !== 'ok' || read.value.groups[role].groupId !== request.oldGroup.groupId) throw new GroupChangedElsewhereError();
+        if (read.state !== 'ok') throw new GroupChangedElsewhereError();
+        const stored = read.value.groups[role];
+        // The delete relies on the stored `createdBySetup`: it must be the one the plan showed.
+        if (stored.groupId !== request.oldGroup.groupId || stored.createdBySetup !== request.oldGroup.createdBySetup) throw new GroupChangedElsewhereError();
         const access: AccessV2 = read.value;
         const settings = await store.readSettings();
         const identifier = settings.state === 'ok' ? settings.value.oauthClientId : undefined;
@@ -249,10 +331,10 @@ export async function changeGroup(ct: CtApi, store: ExtensionStore, request: Gro
         const created = await write('group', async () => {
             if (target.kind === 'new') {
                 const members = role === 'admins' ? [request.me, ...target.members] : target.members;
-                return ensureGroup(ct, { kind: 'new', name: target.name }, members);
+                return ensureGroup(ct, { kind: 'new', name: target.name }, members, (id) => (createdGroupId = id));
             }
             if (role === 'admins') await addOperator(ct, target.groupId, request.me);
-            return ensureGroup(ct, { kind: 'existing', groupId: target.groupId }, []);
+            return { ...(await ensureGroup(ct, { kind: 'existing', groupId: target.groupId }, [])), createdBySetup: target.createdBySetup === true };
         });
         const groups: AccessV2['groups'] = { ...access.groups, [role]: { groupId: created.groupId, createdBySetup: created.createdBySetup } };
         const { grant, revoke } = groupChanges(
@@ -276,21 +358,12 @@ export async function changeGroup(ct: CtApi, store: ExtensionStore, request: Gro
             (e) => e instanceof RightsNotEffectiveError,
         );
         await write('access', () => store.saveAccess({ ...access, groups }, access.revision));
-        await write('revoke', async () => {
-            for (const part of chunked(revoke)) await withRightsRetry(() => ct.applyPermissions(part));
-        });
-        if (request.deleteOld && request.oldGroup.createdBySetup && request.oldGroup.groupId !== otherGroupId) {
-            await write('delete', async () => {
-                try {
-                    await ct.deleteGroup(request.oldGroup.groupId);
-                } catch (e) {
-                    // Already gone: nothing left to delete.
-                    if (!gone(e)) throw e;
-                }
-            });
-        }
-        return groups[role];
+        const deletable = request.deleteOld && stored.createdBySetup && request.oldGroup.groupId !== otherGroupId;
+        remaining = { revoke, deleteGroupId: deletable ? request.oldGroup.groupId : null };
+        result = groups[role];
     } catch (e) {
-        throw new GroupChangeError(step, e);
+        throw new GroupChangeError(step, e, createdGroupId === undefined ? {} : { createdGroupId });
     }
+    await finish(ct, remaining, recheck);
+    return result;
 }

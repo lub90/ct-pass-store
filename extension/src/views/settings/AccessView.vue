@@ -199,6 +199,11 @@ function changeDone(): void {
         changed.value = true;
     });
 }
+/** Closing the panel; `stale`: `access` changed already (steps were left), so the page reads again. */
+function changeCancelled(stale: boolean): void {
+    changing.value = null;
+    if (stale) void load();
+}
 const groupName = (role: Role): string => {
     const view = groups.value[role];
     return view?.state === 'ok' ? view.name : String(value.value?.groups[role].groupId ?? '');
@@ -569,7 +574,7 @@ async function remove(row: Row): Promise<void> {
                             :access="value"
                             :old-name="groupName(role)"
                             @done="changeDone()"
-                            @cancel="changing = null"
+                            @cancel="changeCancelled"
                         />
                     </div>
                 </section>

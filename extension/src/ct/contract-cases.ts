@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { effectiveRightsOf, serviceUserFindings } from '@/setup/check-rights';
+import { revokeChanges } from '@/setup/group-change';
 import { createBackendOAuthClient, deleteBackendOAuthClient } from '@/setup/provision/oauth-client';
 import { changesFor, type RightIds } from '@/setup/rights';
 import { cmsUserIdTaken, type CtApi } from './api';
@@ -451,6 +452,35 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
                 await eventually(async () => expect((await row())?.dataId).toEqual([categoryId]));
             } finally {
                 await revoke();
+            }
+            await eventually(async () => expect(await row()).toBeUndefined());
+        });
+
+        it('the group change’s revoke (W24: replace with the rest) keeps the other selection of an assignment', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, categoryId, undo, groupRoleIds } = s.rights;
+            const moduleId = (await s.moduleId(s.moduleKey)) as number;
+            const other = (await admin.categories(moduleId)).find((c) => c.id !== categoryId);
+            if (!other) return ctx.skip();
+            const roleId = groupRoleIds[0]!;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+            const row = async () => (await admin.domainPermissions('group_role', roleId)).find((r) => r.authId === authId);
+            // Only on a role without this right: the cleanup removes the whole assignment.
+            if ((await row()) !== undefined) return ctx.skip();
+            const clear = () => admin.applyPermissions([{ domainType: 'group_role', domainId: roleId, operation: 'replace', authId, dataId: [] }]);
+            undo(`group role ${roleId}: view custom data removed (revoke case)`, async () => {
+                if ((await row()) !== undefined) await clear();
+            });
+            await admin.applyPermissions([{ domainType: 'group_role', domainId: roleId, operation: 'save', authId, dataId: [categoryId, other.id] }]);
+            try {
+                await eventually(async () => expect([...((await row())?.dataId ?? [])].sort((a, b) => a - b)).toEqual([categoryId, other.id].sort((a, b) => a - b)));
+                const changes = revokeChanges([{ domainType: 'group_role', domainId: roleId, operation: 'delete', authId, dataId: [categoryId] }], new Map([[roleId, await admin.domainPermissions('group_role', roleId)]]));
+                expect(changes).toEqual([{ domainType: 'group_role', domainId: roleId, operation: 'replace', authId, dataId: [other.id] }]);
+                await admin.applyPermissions(changes);
+                await eventually(async () => expect((await row())?.dataId).toEqual([other.id]));
+            } finally {
+                if ((await row()) !== undefined) await clear();
             }
             await eventually(async () => expect(await row()).toBeUndefined());
         });
