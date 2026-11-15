@@ -458,6 +458,74 @@ security-reviewer runs **only at review point B** (whole branch, with both plans
   `src/setup/rights.ts` (extension spec 13.4.6, wizard spec 13).
 - [ ] **Step 7: Commit** `Extension: reconnect to a new backend address; leftover setup texts`
 
+### Tasks E16–E19: findings of review point B, round 1
+
+*Added 2026-11-15 from the security-reviewer (CHANGES_REQUIRED) and the final whole-branch review ("with fixes").*
+
+#### Task E16: A stored service user is reused only when it is ours [security-critical]
+
+Security IMPORTANT 1: a planted `access.serviceUser.personId` becomes a grant of S1–S4 and a password reset of any
+person.
+- [ ] Step 1 (red tests): a stored service user whose login isn't `ctpassstore-api` or `ctpassstore-api-N` is not
+  reused automatically; the page shows its name and login and needs an explicit confirmation, and the default is
+  "create a new one". A stored service user with `excess` rights is refused **before** any `applyPermissions` or
+  `setPersonPassword`. No grant and no password reset happen on a refused or unconfirmed person.
+- [ ] Step 2: implement in `src/setup/provision/service-user.ts` (`ensureServiceUser`, `grantServiceUser`: read
+  effective rights first) and `src/setup/pages/ServiceUserPage.vue`; texts in de and en.
+- [ ] Step 3: `npm run check`; commit.
+
+#### Task E17: ChurchTools behaviours the provisioning relies on [security-critical]
+
+Final review IMPORTANT 1 and minors.
+- [ ] Contract case: a role holds right X with `[a]`; `bulk save [b]`; `domainPermissions` shows `[a, b]`. If
+  ChurchTools replaces instead, build every save as "current ∪ new" from a fresh `domainPermissions` read (like
+  `revokeChanges`) for `grantLogin`, group grants, O1 and the view-all grant, with unit tests.
+- [ ] Mark every unmeasured rule in the fake (`fake-churchtools.ts`) as `ASSUMPTION (not measured)` or as measured
+  with the date.
+- [ ] Confirm the W24 revoke, `deleteGroup` and `oauthClientNumericId` contract cases really run (not `ctx.skip()`)
+  and record it in the report.
+- [ ] `contract-cases.ts` `setPersonPassword(987654321, …)`: use an ID that was just deleted (security M8).
+- [ ] `npm run check`, the contract run; commit.
+
+#### Task E18: Backend pinning, proxy, ranges and logging [security-critical]
+
+Security M2–M4, final review IMPORTANT 4–5 and minors.
+- [ ] Pinned calls set `RequestOptions::PROXY => ''` (and `CURLOPT_NOPROXY => '*'`); test.
+- [ ] Tests that the production wiring pins: the `GuzzleServiceTokenFetcher` default constructor and the client
+  factory of `Kernel::installer` build a client whose config has `CURLOPT_RESOLVE` with the checked IP, the progress
+  cap and `decode_content` false; replace the hollow `testThePinIsPassedToTheDefaultClient`.
+- [ ] `InstanceAddress::isPublic` adds `FILTER_FLAG_GLOBAL_RANGE` (CGNAT, NAT64, 6to4, `::/96` refused); tests.
+- [ ] `SetupApiTest`: the no-secret log assertion reads a log that really exists (create `logs/`), and covers the
+  wrong-password and TOTP paths.
+- [ ] `FileInstaller::install` logs the success line right after `write()` (a later failure doesn't lose it).
+- [ ] `SetupCorsMiddleware` docblock corrected.
+- [ ] `composer check`; commit.
+
+#### Task E19: After the setup: settings, texts and docs
+
+Security M1, final review IMPORTANT 2–3 and minors.
+- [ ] After step 10 writes a changed `backendUrl`, the app reloads its settings (or the page) before any other
+  page can send a request; view test.
+- [ ] Step 2 `409 configured`: the text names both causes (an earlier, interrupted run of this assistant, or
+  someone else) and says what to do; `extension/docs/setup.md` says an interruption after „Verbinden“ needs
+  `config/credentials.php` deleted.
+- [ ] Done page after the `409` path: hint that the cron token wasn't shown (set `CLEANUP_TOKEN` by hand, backend
+  docs).
+- [ ] The fake backend answers normal routes in setup and misconfigured mode like the real one (no CORS → transport
+  error), or the mapping is documented as demo-only.
+- [ ] Steps 8–10 show the typed backend host prominently before anything is sent there (threat model #64's cheap
+  mitigation).
+- [ ] „Gruppe ändern“ shows the old group's member count next to the delete offer (security M6).
+- [ ] Docs: `operations.md` "Moving" (the old server stops at step 6; delete `credentials.php` on the **new**
+  server); user guide's O1 row includes the unrestricted `view custom category`; `extension/docs/setup.md:38` stale
+  line; backend spec D6 says the CORS equality is what makes the binding login meaningful.
+- [ ] `npm run check`; commit.
+
+Not fixed, with reasons (final report): security M5 (no rate limit in setup mode — accepted under D6/#53), M7
+(forge's Fortuna seeded from `getRandomValues` is sound), the E12 login race (closed by both reviewers: `bound()`
+drops a late token), final-review minors 7–8 (duplicated group chooser and small helpers — a refactor across two
+screens after review; deferred to part B, which reuses them).
+
 ### Review point B (end of the branch)
 
 - [ ] Dispatch the `security-reviewer` (standard mode) on the full branch diff with `wizard-spec.md`, this plan and
