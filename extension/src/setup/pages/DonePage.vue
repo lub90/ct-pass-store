@@ -21,8 +21,18 @@ import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
 import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
 
-const props = defineProps<{ session: SetupSession; facts: SetupFacts; mode: SetupMode; recheck: () => Promise<boolean> }>();
-const emit = defineEmits<{ finished: [written: { backendUrl: string; oauthClientId: string }] }>();
+const props = defineProps<{
+    session: SetupSession;
+    facts: SetupFacts;
+    mode: SetupMode;
+    recheck: () => Promise<boolean>;
+    /**
+     * Called right after `settings` name the new backend and client, also when the page was left during the save (an
+     * unmounted page can't emit): the app must follow what is stored (security M1).
+     */
+    written: (values: { backendUrl: string; oauthClientId: string }) => void;
+}>();
+const emit = defineEmits<{ finished: [] }>();
 const { t } = useI18n();
 const services = useServices();
 
@@ -52,11 +62,13 @@ async function finish(): Promise<void> {
         const expected = props.mode === 'reconnect' ? props.session.staleOAuthIdentifier : oauth.identifier;
         if (read.state !== 'ok' || expected === undefined || read.value.oauthClientId !== expected) throw new Error('settings no longer hold the client of this setup');
         await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
+        // Read before `finished`: the wizard drops the session's step-8 result with its secrets.
+        const missed = props.session.done?.conflict === true;
+        props.written({ backendUrl, oauthClientId: oauth.identifier });
         if (!alive) return;
         finished.value = true;
-        // Read before `finished`: the wizard drops the session's step-8 result with its secrets.
-        cronMissed.value = props.session.done?.conflict === true;
-        emit('finished', { backendUrl, oauthClientId: oauth.identifier });
+        cronMissed.value = missed;
+        emit('finished');
     } catch (e) {
         if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
         return;

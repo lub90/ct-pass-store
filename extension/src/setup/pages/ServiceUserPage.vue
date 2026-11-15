@@ -66,7 +66,7 @@ const existing = computed<{ personId: number; createdBySetup: boolean } | null>(
     return noted ? { personId: Number(noted.id), createdBySetup: true } : null;
 });
 
-/** The person to reuse as ChurchTools names it; `null` while it is read. */
+/** The person to reuse as ChurchTools names it; `null` while it is read. `SetupView.test.ts` sets it (and `storedChoice`) during a run to reach the choice-changed guard. */
 const stored = shallowRef<StoredServiceUser | null>(null);
 const storedFailed = ref(false);
 /** For a person whose login isn't ours: the operator's choice, „create a new service user“ by default. */

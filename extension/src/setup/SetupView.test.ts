@@ -1385,6 +1385,34 @@ describe('reconnect', () => {
         expect(lookup).not.toHaveBeenCalledWith(SETTINGS.oauthClientId);
     });
 
+    it('a new backend address: leaving while step 10 saves still gives the app the new address and client', async () => {
+        const h = await start(RECONNECT);
+        const record = recordSetup(h);
+        await reconnectToBinding(h, MOVED_URL);
+        await click(h.wrapper, TEXT.bindingLogin);
+        const save = h.store.saveSettings.bind(h.store);
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        vi.spyOn(h.store, 'saveSettings').mockImplementationOnce(async (...args) => {
+            await gate;
+            return save(...args);
+        });
+        const configure = vi.spyOn(h.auth, 'configure');
+        await click(h.wrapper, TEXT.finish);
+        await h.router.push('/settings');
+        await settle();
+        const used = h.backendUrls.length;
+        release();
+        await settle();
+        expect(await storedSettings(h)).toMatchObject({ backendUrl: MOVED_URL, oauthClientId: record.bodies[0]!.oauthClientId });
+        // Auth follows what was written (the wizard's token went when it was left: a new login goes to the new backend).
+        expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: MOVED_URL, clientId: record.bodies[0]!.oauthClientId }]);
+        await h.router.push('/settings/backend');
+        await settle();
+        expect(h.backendUrls.slice(used).every((url) => url === MOVED_URL)).toBe(true);
+        expect(h.wrapper.text()).not.toContain(SETTINGS.backendUrl);
+    });
+
     it('a new backend address, refused binding: starting over keeps the wizard (step 2) and the app’s own login configuration', async () => {
         const h = await start({ ...RECONNECT, admin: false });
         await reconnectToBinding(h, MOVED_URL);

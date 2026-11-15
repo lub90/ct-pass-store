@@ -9,12 +9,12 @@ import { createAppI18n } from '../../i18n';
 import type { SetupSession } from '../session';
 import DonePage from './DonePage.vue';
 
-function mountPage(session: SetupSession) {
+function mountPage(session: SetupSession, written: (values: { backendUrl: string; oauthClientId: string }) => void = () => undefined) {
     const saveSettings = vi.fn(async () => undefined);
     const readSettings = vi.fn(async () => ({ state: 'ok', value: { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'c1' }, valueId: 1 }));
     const services = { store: { saveSettings, readSettings }, backend: () => ({ selfTest: async () => ({ version: '0.1.0', summary: '', tests: [] }) }) } as unknown as Services;
     const wrapper = mount(DonePage, {
-        props: { session, mode: 'setup', facts: { settings: { oauthClientId: 'c1' } } as never, recheck: async () => true },
+        props: { session, mode: 'setup', facts: { settings: { oauthClientId: 'c1' } } as never, recheck: async () => true, written },
         global: { plugins: [createAppI18n('de')], provide: { [SERVICES_KEY as symbol]: services } },
     });
     return { wrapper, saveSettings };
@@ -31,6 +31,20 @@ describe('DonePage', () => {
             expect(saveSettings).not.toHaveBeenCalled();
             wrapper.unmount();
         }
+    });
+
+    it('leaving during the save still reports what was written, so the app adopts the new address', async () => {
+        let release!: () => void;
+        const written = vi.fn();
+        const { wrapper, saveSettings } = mountPage({ ...base, binding: 'ok' }, written);
+        saveSettings.mockImplementationOnce(() => new Promise<undefined>((resolve) => (release = () => resolve(undefined))));
+        await wrapper.find('button').trigger('click');
+        await flushPromises();
+        expect(saveSettings).toHaveBeenCalledOnce();
+        wrapper.unmount();
+        release();
+        await flushPromises();
+        expect(written).toHaveBeenCalledExactlyOnceWith({ backendUrl: 'https://pw.example', oauthClientId: 'c1' });
     });
 
     it('writes backendUrl after a passed binding check', async () => {

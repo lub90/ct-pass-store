@@ -157,11 +157,19 @@ function authConfigured(): void {
     authTouched = true;
 }
 
-function finish(written: { backendUrl: string; oauthClientId: string }): void {
+/**
+ * Step 10 wrote `settings`: they name the wizard's backend and client now. Its login is the app's, and so are the
+ * address and the client for every other page of this tab (taken at once, before any of them can send a request).
+ * Also runs when the wizard was left during the save: the unmount gave `Auth` the startup configuration back (and
+ * dropped the wizard's token), so it is pointed at what is stored; the next login goes there.
+ */
+function written(values: { backendUrl: string; oauthClientId: string }): void {
+    if (!alive) services.auth.configure({ backendUrl: values.backendUrl, clientId: values.oauthClientId });
+    void app.releaseLogin(values);
+}
+
+function finish(): void {
     finished.value = true;
-    // `settings` name the wizard's backend and client now: its login is the app's, and so are the address and the
-    // client for every other page of this tab (taken at once, before any of them can send a request).
-    void app.releaseLogin(written);
     dropSecrets();
 }
 
@@ -297,6 +305,7 @@ onBeforeUnmount(() => {
                 :facts="facts"
                 :mode="mode"
                 :recheck="recheck"
+                :written="written"
                 @finished="finish"
             />
         </template>
