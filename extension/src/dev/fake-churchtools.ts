@@ -429,7 +429,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async applyPermissions(changes: PermissionChange[]) {
             step();
-            // Measured 2026-11-15: without `administer persons` 403 (`Forbidden to update permission of type: …`).
+            // Measured 2026-11-15 for a `person` domain: without `administer persons` 403 (`Forbidden to update
+            // permission of type: person[<id>]`). ASSUMPTION (not measured): the same for `group_role` domains.
             requireAdmin();
             // At most 100 per request: the layer's limit (api.ts MAX_BULK_CHANGES); ChurchTools' own limit is not measured.
             if (changes.length > 100) throw new Error('At most 100 permission changes per request');
@@ -455,8 +456,9 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
                     // ASSUMPTION (not measured; the bulk endpoint's documentation says so): an empty `dataId` writes a
                     // row without data.
                     if (ids.length === 0) row.plain = true;
-                    // Measured 2026-11-15 (contract case "bulk save adds to the selection …", group role and person):
-                    // `save` adds to the selection already assigned, it never replaces it.
+                    // Measured 2026-11-15 (contract cases "bulk save adds …"): `save` adds to the selection already
+                    // assigned, never replaces it; on a group role and a person with a category right, and on a group
+                    // role with `login to external system` (OAuth client IDs).
                     ids.forEach((id) => row.ids.add(id));
                 } else if (c.operation === 'replace') {
                     // Measured 2026-11-15 (contract case W24 revoke): `replace` sets the whole selection, `[]` removes
@@ -468,7 +470,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
                     row.ids.clear();
                     row.plain = false;
                 } else {
-                    // Measured 2026-11-15: `delete` with `dataId` removes exactly those selections.
+                    // Measured 2026-11-15 with a single ID: `delete` with `dataId: [id]` removes that selection.
+                    // ASSUMPTION (not measured): with several IDs it removes exactly those and keeps the rest.
                     ids.forEach((id) => row.ids.delete(id));
                 }
                 if (row.ids.size === 0 && !row.plain) grants.delete(key);

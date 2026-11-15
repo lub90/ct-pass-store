@@ -5,7 +5,7 @@ import { createBackendOAuthClient, deleteBackendOAuthClient } from '@/setup/prov
 import { changesFor, type RightIds } from '@/setup/rights';
 import { cmsUserIdTaken, type CtApi } from './api';
 import { CtForbiddenError, CtHttpError, CtPasswordNotSetError, CtValidationError, NotAuthenticatedError } from './errors';
-import type { NewPerson } from './types';
+import type { DomainRight, NewPerson } from './types';
 
 /**
  * What a contract run needs. `anonymous` and `limited` are optional because not every subject can offer them
@@ -116,6 +116,52 @@ async function caseCategory(s: CtContractSubject, moduleId: number) {
     const category = s.writeCategoryId === undefined ? categories[0] : categories.find((c) => c.id === s.writeCategoryId);
     expect(category, 'the subject sees the category the cases use').toBeDefined();
     return category!;
+}
+
+/**
+ * A precondition of a case that writes and then removes a whole assignment. A leftover (e.g. from a crashed run) fails
+ * the case with what to remove, instead of skipping it silently.
+ */
+function requireUnassigned(row: DomainRight | undefined, what: string): void {
+    if (row !== undefined) throw new Error(`Leftover assignment of ${what} (dataId ${JSON.stringify(row.dataId)}); remove it on the test instance and run again`);
+}
+
+/** A second category the admin sees besides the cases' own; its absence fails the case (the subject must offer one). */
+async function secondCategory(s: CtContractSubject, moduleId: number) {
+    const other = (await s.rights!.admin.categories(moduleId)).find((c) => c.id !== s.rights!.categoryId);
+    if (!other) throw new Error('The admin sees no second category of the module; the save and revoke cases need one');
+    return other;
+}
+
+/**
+ * `save [a]`, then `save [b]` on one assignment that doesn't exist yet: reads back `[a, b]` (`save` adds, never
+ * replaces). The assignment is removed again (registered before the first write), also when the case fails.
+ */
+async function expectSaveAdds(
+    admin: CtApi,
+    undo: (label: string, run: () => Promise<void>) => void,
+    target: { domainType: 'group_role' | 'person'; domainId: number; authId: number; what: string },
+    a: number,
+    b: number,
+): Promise<void> {
+    const { domainType, domainId, authId, what } = target;
+    const row = async () => (await admin.domainPermissions(domainType, domainId)).find((r) => r.authId === authId);
+    const sorted = (ids: readonly number[] | null | undefined) => [...(ids ?? [])].sort((x, y) => x - y);
+    requireUnassigned(await row(), `${what} on ${domainType} ${domainId}`);
+    const clear = () => admin.applyPermissions([{ domainType, domainId, operation: 'replace', authId, dataId: [] }]);
+    undo(`${domainType} ${domainId}: ${what} removed (save-adds case)`, async () => {
+        if ((await row()) !== undefined) await clear();
+    });
+    const save = (id: number) => admin.applyPermissions([{ domainType, domainId, operation: 'save', authId, dataId: [id] }]);
+    try {
+        await save(a);
+        await eventually(async () => expect((await row())?.dataId).toEqual([a]));
+        await save(b);
+        await eventually(async () => expect(sorted((await row())?.dataId)).toEqual(sorted([a, b])));
+    } finally {
+        if ((await row()) !== undefined) await clear();
+    }
+    await eventually(async () => expect(await row()).toBeUndefined());
 }
 
 /** The cases are written once and run against the fake now and against the real test instance later. */
@@ -461,13 +507,12 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             if (!s.rights) return ctx.skip();
             const { admin, categoryId, undo, groupRoleIds } = s.rights;
             const moduleId = (await s.moduleId(s.moduleKey)) as number;
-            const other = (await admin.categories(moduleId)).find((c) => c.id !== categoryId);
-            if (!other) return ctx.skip();
+            const other = await secondCategory(s, moduleId);
             const roleId = groupRoleIds[0]!;
             const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
             const row = async () => (await admin.domainPermissions('group_role', roleId)).find((r) => r.authId === authId);
             // Only on a role without this right: the cleanup removes the whole assignment.
-            if ((await row()) !== undefined) return ctx.skip();
+            requireUnassigned(await row(), `view custom data on group role ${roleId}`);
             const clear = () => admin.applyPermissions([{ domainType: 'group_role', domainId: roleId, operation: 'replace', authId, dataId: [] }]);
             undo(`group role ${roleId}: view custom data removed (revoke case)`, async () => {
                 if ((await row()) !== undefined) await clear();
@@ -492,31 +537,42 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
                 const s = await make();
                 if (!s.rights) return ctx.skip();
                 const { admin, categoryId, undo, groupRoleIds, personId } = s.rights;
-                const moduleId = (await s.moduleId(s.moduleKey)) as number;
-                const other = (await admin.categories(moduleId)).find((c) => c.id !== categoryId);
-                if (!other) return ctx.skip();
+                const other = await secondCategory(s, (await s.moduleId(s.moduleKey)) as number);
                 const domainId = domainType === 'group_role' ? groupRoleIds[0]! : personId;
                 const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
-                const row = async () => (await admin.domainPermissions(domainType, domainId)).find((r) => r.authId === authId);
-                const sorted = (ids: readonly number[] | null | undefined) => [...(ids ?? [])].sort((a, b) => a - b);
-                // Only where this right isn't assigned yet: the cleanup removes the whole assignment.
-                if ((await row()) !== undefined) return ctx.skip();
-                const clear = () => admin.applyPermissions([{ domainType, domainId, operation: 'replace', authId, dataId: [] }]);
-                undo(`${domainType} ${domainId}: view custom data removed (save-adds case)`, async () => {
-                    if ((await row()) !== undefined) await clear();
-                });
-                const save = (id: number) => admin.applyPermissions([{ domainType, domainId, operation: 'save', authId, dataId: [id] }]);
-                try {
-                    await save(categoryId);
-                    await eventually(async () => expect((await row())?.dataId).toEqual([categoryId]));
-                    await save(other.id);
-                    await eventually(async () => expect(sorted((await row())?.dataId)).toEqual(sorted([categoryId, other.id])));
-                } finally {
-                    if ((await row()) !== undefined) await clear();
-                }
-                await eventually(async () => expect(await row()).toBeUndefined());
+                await expectSaveAdds(admin, undo, { domainType, domainId, authId, what: 'view custom data' }, categoryId, other.id);
             });
         }
+
+        // The right the finding is about: grantLogin saves the backend's OAuth client into `login to external system` on
+        // every role of an existing group, which may hold the church's other OAuth clients already.
+        it('bulk save adds to the OAuth clients a group role holds in login to external system ([a], save [b] → [a, b])', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo, groupRoleIds } = s.rights;
+            const authId = (await admin.permissionDefinitions()).get('churchcore:login to external system')!;
+            // Measured 2026-11-15: ChurchTools refuses a second client with the same name (400), so the second one has its
+            // own (tests/contract/instance.ts removes leftovers of both names). Both are deleted at the end of this case,
+            // not only by the undo list, so the later OAuth client cases can use the name again.
+            const clients: { id: number; identifier: string; deleted: boolean }[] = [];
+            try {
+                for (const name of [TEMP_PERSON_LAST_NAME, `${TEMP_PERSON_LAST_NAME} 2`]) {
+                    const created = await createBackendOAuthClient(admin, 'https://example.church.tools', name);
+                    const client = { id: created.id, identifier: created.identifier, deleted: false };
+                    clients.push(client);
+                    // Registered right after the create; undone after the assignment that names it (LIFO).
+                    undo(`temporary OAuth client ${created.id} deleted (login save-adds case)`, async () => {
+                        if (!client.deleted) await deleteBackendOAuthClient(admin, client.identifier);
+                    });
+                }
+                await expectSaveAdds(admin, undo, { domainType: 'group_role', domainId: groupRoleIds[0]!, authId, what: 'login to external system' }, clients[0]!.id, clients[1]!.id);
+            } finally {
+                for (const client of [...clients].reverse()) {
+                    await deleteBackendOAuthClient(admin, client.identifier);
+                    client.deleted = true;
+                }
+            }
+        });
 
         it('groupRoles lists every role of a group, one of them the default', async (ctx) => {
             const s = await make();

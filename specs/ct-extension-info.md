@@ -217,6 +217,9 @@ seeing their password or login token. Observed behavior:
   - `POST /api/oauthclients` accepts the `redirectUri` string `https://<instance>/ccm/ctpassstore/auth/callback` (`200`;
     the answer holds `data.identifier`, `data.clientSecret` and `redirectUri` as a list) and `DELETE
     /api/oauthclients/{identifier}` removes it.
+  - **Client names are unique** (measured 2026-11-15, extension contract run): while a client named `X` exists, a
+    second `POST /api/oauthclients` with the name `X` (and another `redirectUri`) answers `400 There are validation
+    errors`. A setup that creates a client under a fixed name fails while an older client of that name is left.
   - `GET /oauth/authorize` with a session cookie answers `200` with the consent page on the first use of a client
     (a Vue page, not a form: the authorize query sits in `window.grantPermissionData.queryParams`). Its approve button
     submits `POST /oauth/authorize_granted?<the same query>` with the form fields `grant_access=1` and `CSRF-Token`
@@ -439,17 +442,19 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     validation errors`) and the valid one is not applied. **A non-existing person or group role ID is accepted
     (`204`) without any visible effect**, so the caller must pass real IDs. A person who may not administer persons
     gets `403` (`Forbidden to update permission of type: person[<id>]`).
-  - **`save` adds, `replace` replaces** (measured 2026-11-15 on the test instance, contract cases `bulk save adds to
-    the selection a group_role / person already holds` and `the group change's revoke (W24)`): on a group role and on
-    a person that hold `view custom data` with `[a]`, `save` with `dataId: [b]` leaves `[a, b]` in
-    `GET /api/permissions/{domainType}/{id}`; the selection already assigned is kept. `replace` with `[b]` sets exactly
-    `[b]`, and `replace` with `[]` removes the assignment. So a setup can `save` its own selection into an existing
-    group or onto the operator without removing anything else (e.g. the church's other OAuth clients in `login to
-    external system`). Measured with a category right; the same operation is assumed for other selectable rights.
+  - **`save` adds, `replace` replaces** (measured 2026-11-15 on the test instance, contract cases `bulk save adds …`
+    and `the group change's revoke (W24)`): an assignment that holds `[a]` reads back `[a, b]` in
+    `GET /api/permissions/{domainType}/{id}` after a `save` with `dataId: [b]`; the selection already assigned is kept.
+    Measured on a group role and on a person with `view custom data` (category IDs), and on a group role with
+    `churchcore:login to external system` (the numeric IDs of two throwaway OAuth clients). `replace` with `[b]` sets
+    exactly `[b]`, and `replace` with `[]` removes the assignment. So a setup can `save` its own selection into an
+    existing group or onto the operator without removing anything else (e.g. the church's other OAuth clients in
+    `login to external system`). `delete` with `dataId: [id]` removes that one selection.
     **Not measured:** a `save` with an empty `dataId` (the bulk endpoint's documentation says it writes a row without
-    data), a `delete` without `dataId`, the same (domain, right) twice in one bulk, `dataId` on a boolean right, and
-    ChurchTools' own limit of changes per bulk (the extension sends at most 100). The extension's fake marks these as
-    `ASSUMPTION (not measured)`.
+    data), a `delete` without `dataId` or with several IDs, the same (domain, right) twice in one bulk, `dataId` on a
+    boolean right, the `403` for a non-admin on a `group_role` domain (measured for `person`), and ChurchTools' own
+    limit of changes per bulk (the extension sends at most 100). The extension's fake marks these as `ASSUMPTION (not
+    measured)`.
   - **Holders (14.3):** `GET /permissions/global/auths/{authId}/persons?data_id=<categoryId>&include=origins&limit=100`.
     `data_id` is required for selectable rights (`400`, `data_id is required for permissions with selection values`)
     and forbidden for boolean ones (`400`, `data_id must be omitted for permissions without selection values`).
@@ -481,9 +486,10 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
     "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before
     (2026-11-15): `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is
-    invalid`; without "simulate persons" `200` with `status: 'fail'` (2026-11-11). The JS client's `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to
-    `/?q=churchdb/ajax`, CSRF token from `GET /csrftoken`) sets the password just like the form-encoded call to
-    `/index.php?q=churchdb/ajax`: the person could log in with it right after either.
+    invalid`; without "simulate persons" `200` with `status: 'fail'` (2026-11-11). The JS client's
+    `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to `/?q=churchdb/ajax`, CSRF token from
+    `GET /csrftoken`) sets the password just like the form-encoded call to `/index.php?q=churchdb/ajax`: the person
+    could log in with it right after either.
 
 ## 7. API behaviour and limits
 

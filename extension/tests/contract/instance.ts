@@ -112,11 +112,12 @@ async function loginAuthId(env: ContractEnv, admin: CtSession): Promise<number> 
 
 /**
  * A confidential OAuth client with the extension's deep redirect URI, removed by `cleanup`. The secret stays in memory.
- * Clients named `TEMP_NAME` left by a crashed run are removed first, after `user`'s login right for each of them
+ * Clients named `TEMP_NAME` (or `TEMP_NAME 2`) left by a crashed run are removed first, after `user`'s login right for each of them
  * (the right is granted for nothing else, so this removes only what such a run left).
  */
 export async function createTempOAuthClient(env: ContractEnv, admin: CtSession, cleanup: Cleanup, user: FixtureUser): Promise<TempOAuthClient> {
-    const stale = (await oauthClients(admin)).filter((c) => c.name === TEMP_NAME && typeof c.identifier === 'string');
+    // `TEMP_NAME 2`: the second client of the login save-adds case (src/ct/contract-cases.ts; client names are unique).
+    const stale = (await oauthClients(admin)).filter((c) => (c.name === TEMP_NAME || c.name === `${TEMP_NAME} 2`) && typeof c.identifier === 'string');
     if (stale.length > 0) {
         const authId = await loginAuthId(env, admin);
         for (const c of stale) {
