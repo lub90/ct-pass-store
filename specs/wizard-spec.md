@@ -131,7 +131,7 @@ starts; the OAuth secret and the service-user password exist only in memory.
 | 4 | Schlüssel | Existing `publicKey`: keep it (W7) and skip. Otherwise generate (W6); offer both PEM files for download; show the password once with a copy button; tell the operator to store the password separately from the file and that a synced Downloads folder copies the key to the cloud. Continue only after the checkbox „Ich habe den privaten Schlüssel und das Passwort sicher und getrennt gespeichert.“ Then write `publicKey`. | not written; the page can be repeated (a new pair) |
 | 5 | Gruppen | For `users` and `admins` each: create a new group (default names „CtPassStore Nutzer“, „CtPassStore Admins“) or pick an existing one, then pick members (admins: operator preselected; warning if removed, W11). Grant U1, U2, A1, A2, A4, A5 with one `bulk` per group; the order of extension spec 16.5 with "no old group". | `bulk` is atomic; repeatable |
 | 6 | Dienstnutzer | Create the person: first name `CtPassStore`, last name `API`, `cmsUserId` `ctpassstore-api` (`-2`, `-3` … if taken), no email; status chosen by the operator (no preselection); department and campus chosen automatically when there is only one, otherwise by the operator; privacy fields only if required (first `validOptions`, today's date). Grant S1–S4 with one `bulk`. Generate a password (32 characters; ASCII upper and lower case and digits always present; no part of the name) and set it (W8). | an existing `access.serviceUser` is reused (new password); `bulk` repeatable |
-| 7 | OAuth-Client | `POST /api/oauthclients` with name „CtPassStore“, confidential, redirect `https://<instance>/ccm/ctpassstore/auth/callback`; grant U3 for that client to the users group. | – |
+| 7 | OAuth-Client | `POST /api/oauthclients` with name „CtPassStore“, confidential, redirect `https://<instance>/ccm/ctpassstore/auth/callback`; grant U3 for that client to the users group and the admins group (A1). | – |
 | 8 | Verbinden | Write `settings` (policy defaults, `oauthClientId`, **no** `backendUrl`) and `access` (groups, `serviceUser`). Then `POST /v1/setup` with `serviceLogin`, `servicePassword`, `oauthClientId`, `oauthClientSecret`. On 201: show the web-cron URL with `CLEANUP_TOKEN` once (W12), with a copy button and „Diese Adresse wird nur jetzt angezeigt.“ | `422`: list the failed tests, fix, retry with the same values. Network error: retry. `409` on a retry: first try the login of step 9; if it works, the setup was ours. |
 | 9 | Bindungsprüfung | Compare `instanceUrl` and `oauthClientId` of the 201 answer with the wizard's values; then one OAuth login of the operator in a popup, expecting `admin: true` (or `false` if they left the admin group). | mismatch or failed login: „Jemand anderes hat dieses Backend eingerichtet. Lösche `config/credentials.php` auf dem Server und beginne mit Schritt 2.“ `backendUrl` is not written |
 | 10 | Fertig | Write `backendUrl` (E6: last). Show the self-check (`GET /v1/test`, if admin). Offer a backup download. Show the list of created objects. | – |
@@ -150,7 +150,10 @@ starts; the OAuth secret and the service-user password exist only in memory.
    one from `settings`. The login record (`sessionStorage`) is bound to that address as for every login.
 5. **Secrets:** the OAuth secret, the service-user password and the cron token are never logged, never stored in KV,
    `sessionStorage` or `localStorage`, and dropped from memory when the wizard ends.
-6. **`settings` defaults:** `requirePasswordForPasswordChange: true`, `allowCustomPassword: false`, `passwordLength:
+6. **The operator stays in at least one group.** The binding check (step 9) needs the operator's own backend login,
+   so step 5 doesn't let the operator leave both the admins and the users group. Leaving the admins group adds them to
+   the users group, with the warning of W11.
+7. **`settings` defaults:** `requirePasswordForPasswordChange: true`, `allowCustomPassword: false`, `passwordLength:
    16`, no `texts` (proposed 2026-11-15, to be confirmed in the spec review). The operator changes them later on
    „Passwortregeln“.
 
@@ -179,7 +182,7 @@ by hand, and an old API user, often with administrative rights.
 | 1 | Voraussetzungen | As setup step 1 |
 | 2 | Sicherung | Mandatory download of every existing category in the backup format (section 8) with `layout: "old"`. Continue only after the download. |
 | 3 | Backend | Guide: delete **all** files of the old backend, upload the new version, continue right away. Then as setup step 2, with the old `backendUrl` prefilled. |
-| 4 | Kategorien | Create `access`; grant O1. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
+| 4 | Kategorien | Create `access`; grant O1. If `setupCompleted` doesn't exist (an old installation detected by `adminUsers`/`readAccessUsers` only), create it with `{setupCompleted: true}` as a marker, so the state stays `migration-needed` after `settings` becomes layout 2 in step 9. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
 | 5 | Gruppen | As setup step 5; the admin group is prefilled with the old `adminUsers` who still exist; missing ones are listed. |
 | 6 | Maschinen-Clients | Valid entries of the old `settings.machineClients` go into `access.machineClients`; invalid ones are listed and dropped. `readAccessUsers` is dropped, with a note that ct-radius must be registered as a machine client (needs the new ct-radius version). |
 | 7 | Rechte aufräumen | Rights check (section 3.4) over all holders of a `ctpassstore` right. Preselected for removal: every write right and every right on `encryptionSettings` or `passwordStore`, except O1 and S1–S4. View rights are listed, not preselected. One `bulk` call after confirmation. |
@@ -229,7 +232,7 @@ Page `/settings/backup`, operators only.
 | 3 | Bestätigen | If anything exists: confirm by typing the instance host. A changed `backendUrl` goes through the existing warning dialog. A `publicKey` different from the stored one needs its own confirmation: every entry written since the backup can no longer be decrypted. |
 | 4 | Vorbereiten | Create missing categories (after a reinstall) and grant O1. |
 | 5 | Schreiben | `encryptionSettings` and `passwordStore` (only both or neither), then `access`, then `settings` (with `backendUrl` last). Each category: delete the existing values, then write the file's. A progress bar; throttled to stay under the ChurchTools rate limit (about 600 requests per minute). |
-| 6 | Rechte, Verbindung | After a reinstall the module has new IDs and no rights. The page hands over to setup steps 5–10 with the restored `access` prefilled. |
+| 6 | Rechte, Verbindung | After a reinstall the module has new IDs and no module rights; groups, persons, the OAuth client and its login right (churchcore) survive, and the backend is still configured. The page grants the rights of section 3.2 again (groups and service user from the restored `access`, one `bulk` each) and runs the self-check. Only if that fails (e.g. the service user or OAuth client is gone) it offers a reconnect (section 6). |
 
 **Rules**
 
