@@ -52,14 +52,15 @@ export function nextStep(facts: SetupFacts, session: SetupSession, mode: SetupMo
 
 /**
  * The old OAuth client to delete (by `identifier`) when a new one is created: setup resumed with the secret lost
- * (spec 5 rule 2, deleted before the new one is created), reconnect (spec 6, only after the binding check).
+ * (spec 5 rule 2, deleted before the new one is created), reconnect (spec 6, only after the binding check). With a
+ * `backendUrl` in settings the installation works, so the old client is deleted only after the binding check in any mode.
  */
 export function staleOAuthClient(
     facts: SetupFacts,
     session: SetupSession,
     mode: SetupMode,
 ): { identifier: string; deleteWhen: 'beforeCreate' | 'afterBinding' } | null {
-    const identifier = session.staleOAuthIdentifier ?? (session.oauth === undefined ? facts.settings?.oauthClientId : undefined);
+    const identifier = session.staleOAuthIdentifier ?? facts.settings?.oauthClientId;
     if (identifier === undefined || identifier === session.oauth?.identifier) return null;
-    return { identifier, deleteWhen: mode === 'reconnect' ? 'afterBinding' : 'beforeCreate' };
+    return { identifier, deleteWhen: mode === 'reconnect' || facts.settings?.backendUrl !== undefined ? 'afterBinding' : 'beforeCreate' };
 }

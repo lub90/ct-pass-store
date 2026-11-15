@@ -115,6 +115,15 @@ describe('staleOAuthClient', () => {
         expect(staleOAuthClient(facts({ settings: { oauthClientId: 'new' } }), s, 'reconnect')).toEqual({ identifier: 'old-client', deleteWhen: 'afterBinding' });
     });
 
+    it('still names the old client after the new one exists while settings name the old one (reconnect)', () => {
+        expect(staleOAuthClient(facts(), full(), 'reconnect')).toEqual({ identifier: 'old-client', deleteWhen: 'afterBinding' });
+    });
+
+    it('never deletes before creating when settings has a backendUrl (a working installation)', () => {
+        const live = facts({ settings: { oauthClientId: 'old-client', backendUrl: 'https://b.example.church.tools' } });
+        expect(staleOAuthClient(live, session(), 'setup')).toEqual({ identifier: 'old-client', deleteWhen: 'afterBinding' });
+    });
+
     it('marks nothing when there is no old client or the stored one is ours', () => {
         expect(staleOAuthClient(facts({ settings: null }), session(), 'setup')).toBeNull();
         expect(staleOAuthClient(facts({ settings: {} }), session(), 'setup')).toBeNull();
