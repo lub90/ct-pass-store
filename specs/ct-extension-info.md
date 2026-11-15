@@ -85,6 +85,9 @@ may change between versions, so verify anything critical against your own instan
   - Add a catch-all route that shows a proper error page; otherwise an unknown path renders an empty content area.
   - An unknown extension key (`/ccm/<unknown>/`) returns `404`.
   - Without the module's `view` permission, the page is served **without the extension's script**.
+  - **Static files from the ZIP are served as files** (measured 2026-11-14): `/ccm/<key>/THIRD-PARTY-LICENSES.txt`
+    answered `200 text/plain` with the file's content for a logged-in user. Anonymous requests got `200` with
+    ChurchTools' login page (`index.html`) instead, so static files of an extension aren't public.
 - **The page embeds settings** as JSON in `<script type="application/json" id="ct-settings-json">`: `base_url`,
   `files_url`, `csrfToken`, version, the module list, the current user and a copy of the permissions. **Don't read
   permissions from it.** That copy is pruned and encoded differently (objects instead of arrays, empty entries
@@ -159,6 +162,9 @@ may change between versions, so verify anything critical against your own instan
   - The response is `{"data": {"status", "message", "personId", "location"}}`. `status` is `success` for a complete
     login, or `totp` / `twoFactorSetup` when the password was correct but a second factor is still required. The
     `personId` is included in all three cases. A wrong password gives `400`.
+  - **Lockout after failed logins: not measured.** ChurchTools' policy for repeated wrong passwords isn't known.
+    Keep deliberate failed logins in tests to a minimum (the contract run makes 3 per run) and never resend a
+    deliberately wrong password on a retry.
 
 ### OAuth: ChurchTools as authorization server
 
@@ -339,6 +345,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     `GET /api/groups/{id}/roles`, `PUT/DELETE /permissions/person/{id}` with `{authId}`).
   - The catalog that maps IDs to names is only available from the legacy AJAX API (`POST ?q=churchauth/ajax`,
     `func=getMasterData`).
+  - **ChurchTools will soon switch off all legacy AJAX functions** (`?q=<module>/ajax`, e.g. `getMasterData` and
+    `setPersonPassword`; maintainer's information, 2026-11-15). Don't build on them; use only REST `/api` endpoints,
+    and look for the REST replacement on a test instance when a design names an AJAX function.
   - Module permission IDs are assigned at install time; don't hard-code them across instances.
 - `/permissions/global` may be cached briefly after changes. Other lists (e.g. `GET /groups`) can also be stale for a
   few seconds after deletes.
@@ -352,7 +361,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
   - `GET /api/permissions/{domainType}/{id}` with `domainType` `person`, `status` or `group_role` returns the rights
     granted to that one domain (`authId`, `dataId`, `isInherited`, `type`). `GET /api/permissions/group_role/{id}` for a
     role without rights answers `200` with an empty list.
-  - **All holders at once:** the legacy `POST ?q=churchauth/ajax`, `func=getMasterData` returns, besides the catalog
+  - **All holders at once:** the legacy `POST ?q=churchauth/ajax`, `func=getMasterData` returns (legacy AJAX: about to be switched off, see above), besides the catalog
     (`auth_table`, per module: `id`, `datenfeld`, German `bezeichnung`), the field `churchauth` with an `auth` map for
     **every** person (`churchauth.person`), status (`status`), group role (`groupMemberstatus`, with `group_id` and
     `group_type_role_id`) and group-type role (`grouptypeMemberstatus`). Each map goes from auth ID to `"<authId>"`
@@ -383,6 +392,20 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     (filter for `active`). An archived person can be added (`200`), but ChurchTools leaves it out of the member list
     itself.
   - `GET /persons/{id}` of a person the caller may not see answers `403`; of a deleted person `404`.
+  - **Telling deleted, archived and active persons apart** (measured for the gone-persons cleanup, Nov 2026):
+    - A deleted person: `GET /persons/{id}` answers `404` with a JSON body whose `message` is exactly
+      `Person [<id>] not found.` (`messageKey` `error.notfound`, content type `application/json`). Other `404`
+      answers (a proxy or maintenance page, an HTML body, another message) are not proof that the person is gone.
+    - An archived person: `200`, with `isArchived: true`. An active person: `200`, with `isArchived: false`.
+    - Seeing archived persons needs the `churchdb` right „Personenarchiv sehen“ (`view archive`) in addition to
+      `view`. Without it they can't be told apart from deleted ones.
+    - **Batch lookup:** `GET /persons?ids[]=1&ids[]=2&limit=<n>` returns the asked-for persons the caller can see,
+      each with `isArchived`, and `meta.pagination.total`. Deleted persons are simply missing, so the batch call can
+      only confirm "active"; use the single lookup above to prove "gone". Check that `total` matches the list and
+      that every returned ID was asked for. Build the query by hand: Guzzle's `query` option encodes arrays as
+      `ids[0]=…`.
+    - Send the single lookups **one after another**: parallel calls ran into connection timeouts at ChurchTools.
+    - In all our test and load runs, ChurchTools never reported an existing person as gone.
   - Creating and deleting a group needs an admin: `POST /groups` with `name`, `groupTypeId`, `groupStatusId` and
     `force: true` answers `201`; `DELETE /groups/{id}` answers `204`, then `GET` gives `404`.
   - `churchgroup` „view group“ („Gruppe inkl. ihrer Gruppenmitglieder sehen“, data = group ID) on one group lets a
@@ -403,6 +426,13 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
 - **Response envelope:** REST responses wrap their payload in `{ "data": … }`. Paginated endpoints add
   `meta.pagination` (with `lastPage`) and accept `page` and `limit` parameters.
 - The legacy API returns `200` with `{ "message": "Session expired!" }` instead of `401` when the session is gone.
+- **KV performance at size** (load test 2026-11-13, `specs/backend-load-test-2026-11-13.md`):
+  - Reading one entry means listing the whole category: at 500 values (about 400 KB) the list grows with every
+    entry, and so does the read time.
+  - A round trip to ChurchTools took 100–400 ms from a home network, but only about 0.13 s (cached in the backend) and
+    0.19 s (uncached) per read from a shared web host in a German data centre at 500 values. Measure from where your
+    backend will run.
+  - Creating values one by one took about 240–260 ms each, including pacing for the rate limit.
 
 ### The JavaScript client (`@churchtools/churchtools-client`)
 
