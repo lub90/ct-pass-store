@@ -2,16 +2,19 @@ import type { ChurchToolsClient } from '@churchtools/churchtools-client';
 import { EXTENSION_KEY } from '@/config';
 import type { PersonOption } from '@/ui';
 import { createClient, retryAfterMs } from './client';
-import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtRateLimitedError, NotAuthenticatedError } from './errors';
+import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtPasswordNotSetError, CtRateLimitedError, CtValidationError, NotAuthenticatedError, type CtFieldError } from './errors';
 import type {
     CtCategory,
     CtGroup,
     CtGroupDetails,
     CtGroupRole,
+    CtMasterdataEntry,
+    CtPersonMasterdata,
     CtValue,
     CtWhoAmI,
     DomainRight,
     Holder,
+    NewPerson,
     OriginEntry,
     PermissionCatalog,
     PermissionChange,
@@ -105,6 +108,36 @@ export interface CtApi {
     defaultRole(groupTypeId: number): Promise<number>;
     /** Adds a person as an active member with a role of the group's type (`PUT /groups/{id}/members/{personId}`). */
     addMember(groupId: number, personId: number, roleId: number): Promise<void>;
+    /** Statuses, departments and campuses for a new person (`GET /person/masterdata`). IDs may be 0 (measured). */
+    personMasterdata(): Promise<CtPersonMasterdata>;
+    /**
+     * Whether new persons need the privacy fields (`GET /config`, `privacy_policy_fields_mandatory`; the answer has no
+     * `data` wrapper, measured). Only `false` counts as not mandatory.
+     */
+    privacyFieldsMandatory(): Promise<boolean>;
+    /**
+     * Creates a person (`POST /persons?force=true`: the name may be a duplicate on purpose, the login name may not) and
+     * returns its ID. A `400` with field errors is `CtValidationError`: a taken `cmsUserId` (see `cmsUserIdTaken`), and,
+     * when required, the privacy fields with their `validOptions` (the only place ChurchTools names them, measured).
+     */
+    createPerson(person: NewPerson): Promise<number>;
+    /** Deletes a person completely (`DELETE /persons/{id}`, `204`, then `404`). */
+    deletePerson(personId: number): Promise<void>;
+    /** The login name (`cmsUserId`) of a person, `''` if it has none; `404` (`CtHttpError`) for a deleted person. */
+    personCmsUserId(personId: number): Promise<string>;
+    /**
+     * Sets another person's password with the legacy AJAX call `churchdb/ajax` `setPersonPassword` (wizard spec W8; no
+     * REST call can, and `PUT /persons/{id}/password` changes the caller's own). Through the client's `oldApi`: it
+     * fetches the CSRF token, sends it as `CSRF-Token` and resolves only on a JSON answer with `status: 'success'`.
+     * Every other outcome is `CtPasswordNotSetError` (measured: `200 status fail` without "simulate persons", `401`
+     * without the token, `404` for an unknown person). The password is never logged and never part of an error.
+     */
+    setPersonPassword(personId: number, password: string): Promise<void>;
+}
+
+/** A taken login name: `createPerson`'s `400` names the field `cmsUserId` (measured: `validation.cmsuserid`). */
+export function cmsUserIdTaken(error: unknown): boolean {
+    return error instanceof CtValidationError && error.fields.some((f) => f.fieldId === 'cmsUserId');
 }
 
 /** ChurchTools' limit for one `POST /permissions/bulk`. */
@@ -151,9 +184,28 @@ const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isRecord) : []
 const originTypes = (origins: unknown): string[] => list(origins).flatMap((o) => (typeof o.type === 'string' ? [o.type] : []));
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const intList = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isSafeInteger(x));
-/** Fail closed: a value of an unexpected shape counts as granted (see `OriginEntry.effectiveValue`). */
-const effectiveValue = (v: unknown): boolean | number | number[] =>
-    typeof v === 'boolean' || (typeof v === 'number' && Number.isSafeInteger(v)) ? v : intList(v) ? [...v] : true;
+/**
+ * Fail closed: a value of an unexpected shape counts as granted (see `OriginEntry.effectiveValue`). A level (a plain
+ * integer, measured for `security level person`) becomes a list of one, the shape `GET /permissions/global` uses.
+ */
+const effectiveValue = (v: unknown): boolean | number[] =>
+    typeof v === 'boolean' ? v : typeof v === 'number' && Number.isSafeInteger(v) ? [v] : intList(v) ? [...v] : true;
+/** A master-data ID or one in a request body: unlike path IDs, `0` is valid (measured: status 0, campus 0). */
+const bodyId = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v >= 0;
+function assertBodyId(n: unknown): asserts n is number {
+    if (!bodyId(n)) throw new CtInvalidIdError(n);
+}
+const masterdataList = (v: unknown): CtMasterdataEntry[] =>
+    list(v).flatMap((e) => (bodyId(e.id) ? [{ id: e.id, name: text(e.nameTranslated) || text(e.name) }] : []));
+/** `validOptions` come as a string `"1, 2, 3, 4"` (measured) or a list; only non-negative integers are kept. */
+const options = (v: unknown): number[] =>
+    (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map((x) => (typeof x === 'string' && /^\s*\d+\s*$/.test(x) ? Number(x) : x)).filter(bodyId);
+const fieldErrors = (v: unknown): CtFieldError[] =>
+    list(v).flatMap((e) =>
+        typeof e.fieldId === 'string' ? [{ fieldId: e.fieldId, messageKey: text(e.messageKey), validOptions: isRecord(e.args) ? options(e.args.validOptions) : [] }] : [],
+    );
+/** A JSON `status` worth naming in an error: a short word, never anything that could carry request data. */
+const statusWord = (v: unknown): string | undefined => (typeof v === 'string' && /^[a-z]{1,20}$/.test(v) ? v : undefined);
 const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
 const optionalInt = (v: unknown): number | undefined => (positiveInt(v) ? v : undefined);
 const fullName = (first: unknown, last: unknown): string => `${text(first)} ${text(last)}`.trim();
@@ -413,6 +465,75 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             assertId(personId);
             assertId(roleId);
             await guarded(() => client.put<unknown>(`/groups/${groupId}/members/${personId}`, { groupMemberStatus: 'active', groupTypeRoleId: roleId }));
+        },
+
+        async personMasterdata() {
+            const data = await guarded(() => client.get<unknown>('/person/masterdata'));
+            const d = isRecord(data) ? data : {};
+            return { statuses: masterdataList(d.statuses), departments: masterdataList(d.departments), campuses: masterdataList(d.campuses) };
+        },
+
+        async privacyFieldsMandatory() {
+            const config = await guarded(() => client.get<unknown>('/config'));
+            return !(isRecord(config) && config.privacy_policy_fields_mandatory === false);
+        },
+
+        async createPerson(person) {
+            assertBodyId(person.statusId);
+            assertBodyId(person.campusId);
+            if (!Array.isArray(person.departmentIds) || person.departmentIds.length === 0) throw new CtInvalidIdError(person.departmentIds);
+            person.departmentIds.forEach(assertBodyId);
+            const body = {
+                firstName: person.firstName,
+                lastName: person.lastName,
+                cmsUserId: person.cmsUserId,
+                statusId: person.statusId,
+                departmentIds: [...person.departmentIds],
+                campusId: person.campusId,
+                ...(person.privacy
+                    ? {
+                          privacyPolicyAgreementTypeId: person.privacy.typeId,
+                          privacyPolicyAgreementWhoId: person.privacy.whoId,
+                          privacyPolicyAgreementDate: person.privacy.date,
+                      }
+                    : {}),
+            };
+            let created: Json;
+            try {
+                created = await client.post<Json>('/persons?force=true', body);
+            } catch (error) {
+                const response = (error as HttpErrorLike | null)?.response;
+                const data = response?.data as { message?: unknown; errors?: unknown } | undefined;
+                if (response?.status === 400 && isRecord(data)) throw new CtValidationError(text(data.message) || undefined, fieldErrors(data.errors));
+                throw mapCtError(error);
+            }
+            if (!positiveInt(created?.id)) throw new Error('ChurchTools created the person without an id');
+            return created.id;
+        },
+
+        async deletePerson(personId) {
+            assertId(personId);
+            await guarded(() => client.deleteApi<unknown>(`/persons/${personId}`));
+        },
+
+        async personCmsUserId(personId) {
+            assertId(personId);
+            const p = await guarded(() => client.get<Json>(`/persons/${personId}`));
+            return text(p.cmsUserId);
+        },
+
+        async setPersonPassword(personId, password) {
+            assertId(personId);
+            try {
+                await client.oldApi('churchdb/ajax', 'setPersonPassword', { id: personId, password });
+            } catch (error) {
+                // `oldApi` rejects with `{response}` for a 200 without `status: 'success'`, and with the axios error
+                // otherwise. Both carry the request (with the password), so only the status is kept, never the error.
+                const response = (error as HttpErrorLike | null)?.response;
+                const status = response?.status;
+                const answer = statusWord((response?.data as { status?: unknown } | undefined)?.status);
+                throw new CtPasswordNotSetError(typeof status === 'number' && status !== 200 ? { httpStatus: status } : { answer });
+            }
         },
 
         async groupRoles(groupId) {

@@ -57,10 +57,11 @@ export interface OriginEntry {
     authId: number;
     originTypes: string[];
     /**
-     * What all origins together give: a flag, a level, or the selected IDs. A value of any other shape is `true`, so
-     * it counts as granted where too many rights are looked for, and as missing where a list or level is required.
+     * What all origins together give: a flag or the selected IDs. A level (measured 2026-11-15: `security level person`
+     * is a plain `1`) is a list of one, `[1]`, as `GET /permissions/global` reports it. A value of any other shape is
+     * `true`, so it counts as granted where too many rights are looked for, and as missing where a list is required.
      */
-    effectiveValue: boolean | number | number[];
+    effectiveValue: boolean | number[];
 }
 
 /** A person who holds a right, and the origin types of it. */
@@ -100,4 +101,30 @@ export interface CtGroupDetails {
     isOpenForMembers: boolean | undefined;
     autoAccept: boolean | undefined;
     dynamicGroupStatus: string | null | undefined;
+}
+
+/** One entry of the person master data (`GET /person/masterdata`). IDs may be `0` (measured: status 0, campus 0). */
+export interface CtMasterdataEntry {
+    id: number;
+    /** The instance's label (`nameTranslated`), else the raw `name` (e.g. `status.friend`). */
+    name: string;
+}
+
+/** What creating a person needs from the master data. */
+export interface CtPersonMasterdata {
+    statuses: CtMasterdataEntry[];
+    departments: CtMasterdataEntry[];
+    campuses: CtMasterdataEntry[];
+}
+
+/** A person for `POST /persons`. `privacy` only on instances that require it (`privacy_policy_fields_mandatory`). */
+export interface NewPerson {
+    firstName: string;
+    lastName: string;
+    /** The login name; ChurchTools refuses a taken one (`400`, field `cmsUserId`). */
+    cmsUserId: string;
+    statusId: number;
+    departmentIds: number[];
+    campusId: number;
+    privacy?: { typeId: number; whoId: number; /** `Y-m-d` */ date: string };
 }

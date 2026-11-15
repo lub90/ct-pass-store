@@ -445,6 +445,33 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     given `data_id`; `dataId: null` for boolean rights) and `data.meta {total, page, limit}`; `total` counts persons.
     A group-role grant is reported as `{type: 'groupRole', groupId, groupRoleId, groupTypeRoleId, inherited,
     value: [<categoryId>], revokedByGroupRoleId: null}`; the same origin shows in the person's own origins list.
+- **The service user: creating it, its rights and its password** (measured 2026-11-15 on the test instance for the
+  wizard's service-user step; the shared contract cases `create and delete a person`, `setPersonPassword answers
+  status` and `S1–S4 on a new person` in `extension/src/ct/contract-cases.ts` run against it):
+  - **`security level person` in the origins is a plain number:** `GET /permissions/origins/global/persons/{id}`
+    answered `effectiveValue: 1` (not `[1]`) for a new person with status 0, both from the `status` origin alone and
+    with an extra `person` grant of level 1 (`origins: [{type: 'status', statusId: 0, value: 1}, {type: 'person',
+    value: 1}]`). `security level view own data` (1) and `edit own data` (2) are plain numbers too. The extension's
+    layer turns such a level into a list of one (`[1]`), the shape `GET /permissions/global` uses and the shared
+    service-user cases expect; without that every correct service user failed the rights check.
+  - **Master data:** `GET /person/masterdata` lists `statuses` (with `securityLevelId`), `departments` and
+    `campuses`; IDs start at **0** (status 0 „status.potential“, campus 0), so 0 is a valid ID in a person body. Each
+    status of the test instance gives security level 1.
+  - **`GET /config`** answers without the usual `data` wrapper; `privacy_policy_fields_mandatory` is `true` there.
+  - **`POST /persons`:** `201` with `data.id`. Without the privacy fields: `400 There are validation errors` with
+    `errors[]` for `privacyPolicyAgreementTypeId` and `…WhoId` (`args.validOptions` as a **string** `"1, 2, 3, 4"` /
+    `"1, 2, 10000"`) and `…Date` (`args.sample: 'Y-m-d'`). A taken login name: field `cmsUserId`, `messageKey`
+    `validation.cmsuserid` („Der Benutzername ist bereits vergeben.“), in the same `errors[]` as the privacy fields.
+    A second person with the same first and last name is refused before validation (`400 Duplicate found`, `errors:
+    []`, `args.duplicatePersonId`) unless `?force=true`; the wizard always sends `force`, the login name keeps it
+    unique. `DELETE /persons/{id}` → `204`.
+  - **`setPersonPassword` (wizard spec 14.5):** no password was refused: an empty one and one containing
+    `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
+    "switched off"; the wizard applies its own rules. An unknown person ID: `404` (JSON `Person [<id>] not found.`);
+    without the `CSRF-Token` header `401 CSRF-Token is invalid`; without "simulate persons" `200` with `status: 'fail'`
+    (2026-11-11). The JS client's `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to
+    `/?q=churchdb/ajax`, CSRF token from `GET /csrftoken`) sets the password just like the form-encoded call to
+    `/index.php?q=churchdb/ajax`: the person could log in with it right after either.
 
 ## 7. API behaviour and limits
 

@@ -29,6 +29,18 @@ export async function removeStaleGroups(admin: CtSession): Promise<void> {
     for (const id of await staleGroups(admin)) await deleteGroup(admin, id);
 }
 
+/** Deletes a person; one that is already gone (`404`) counts as deleted. */
+export async function deletePerson(admin: CtSession, id: number): Promise<void> {
+    const a = await admin.request('DELETE', `/persons/${id}`, { csrf: true });
+    if (a.status !== 204 && a.status !== 404) throw new Error(`DELETE person ${id} answered ${a.status}`);
+}
+
+/** Persons with the last name `TEMP_NAME` (left by crashed runs of the person cases) are deleted. */
+export async function removeStalePersons(admin: CtSession): Promise<void> {
+    const a = await admin.ok('GET', `/persons?lastName=${encodeURIComponent(TEMP_NAME)}&limit=100`);
+    for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === 'CtPassStore')) await deletePerson(admin, Number(p.id));
+}
+
 /** The category the provisioning case creates; one left by a crashed run is removed first. */
 export const TEMP_CATEGORY = 'ctpassstore extension contract test category';
 

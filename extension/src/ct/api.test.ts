@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { createCtApi, mapCtError } from './api';
+import { cmsUserIdTaken, createCtApi, mapCtError } from './api';
 import { createClient } from './client';
-import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtRateLimitedError, NotAuthenticatedError } from './errors';
+import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtPasswordNotSetError, CtRateLimitedError, CtValidationError, NotAuthenticatedError } from './errors';
 
 interface Seen {
     method: string;
@@ -615,12 +615,33 @@ describe('rights endpoints', () => {
         expect(seen[0]?.params).not.toHaveProperty('data_id');
     });
 
-    it('permissionOrigins keeps boolean, level and ID-list values and turns anything else into true (fail closed)', async () => {
+    it('permissionOrigins keeps boolean and ID-list values, makes a level a list of one and turns anything else into true (fail closed)', async () => {
         const entry = (authId: number, effectiveValue: unknown) => ({ authId, module: 'churchdb', auth: `a${authId}`, effectiveValue, origins: [] });
         const { api } = setup(() =>
-            ok({ permissions: [entry(1, [1, 2]), entry(2, 3), entry(3, false), entry(4, 'all'), entry(5, [1, 'x']), entry(6, null), entry(7, { a: 1 })] }),
+            ok({ permissions: [entry(1, [1, 2]), entry(2, 3), entry(3, false), entry(4, 'all'), entry(5, [1, 'x']), entry(6, null), entry(7, { a: 1 }), entry(8, 1.5)] }),
         );
-        expect((await api.permissionOrigins(8)).map((o) => o.effectiveValue)).toEqual([[1, 2], 3, false, true, true, true, true]);
+        expect((await api.permissionOrigins(8)).map((o) => o.effectiveValue)).toEqual([[1, 2], [3], false, true, true, true, true, true]);
+    });
+
+    it('permissionOrigins gives the measured security level person (a plain 1) as [1], as GET /permissions/global does', async () => {
+        // Measured 2026-11-15 on a new person with status 0 and a person grant of level 1.
+        const { api } = setup(() =>
+            ok({
+                permissions: [
+                    {
+                        authId: 125,
+                        module: 'churchdb',
+                        auth: 'security level person',
+                        effectiveValue: 1,
+                        origins: [
+                            { type: 'status', statusId: 0, value: 1, revokedByGroupRoleId: null },
+                            { type: 'person', personId: 3040, value: 1, revokedByGroupRoleId: null },
+                        ],
+                    },
+                ],
+            }),
+        );
+        expect(await api.permissionOrigins(3040)).toEqual([{ module: 'churchdb', auth: 'security level person', authId: 125, originTypes: ['status', 'person'], effectiveValue: [1] }]);
     });
 
     it('domainPermissions reads the grant rows of one domain and groups them per authId', async () => {
@@ -737,5 +758,224 @@ describe('provisioning endpoints', () => {
         await expect(none.api.addMember(44, 5, 0)).rejects.toBeInstanceOf(CtInvalidIdError);
         await expect(none.api.addMember(-1, 5, 3)).rejects.toBeInstanceOf(CtInvalidIdError);
         expect(none.seen).toEqual([]);
+    });
+});
+
+describe('service-user endpoints', () => {
+    const csrf = (s: Seen) => s.url.endsWith('/csrftoken');
+    const reply = (data: unknown) => (s: Seen): Reply => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 200, data: { data } });
+    const writes = (seen: Seen[]) => seen.filter((s) => !csrf(s));
+    const PASSWORD = 'Secret0Password0Value0123456789x';
+
+    it('personMasterdata reads statuses, departments and campuses, keeps ID 0 and prefers the translated name', async () => {
+        const { api, seen } = setup(
+            reply({
+                statuses: [
+                    { id: 0, name: 'status.potential', nameTranslated: 'Interessent', securityLevelId: 1 },
+                    { id: 3, name: 'status.member', nameTranslated: '' },
+                    { id: -1, name: 'bad' },
+                    { id: 'x', name: 'bad' },
+                ],
+                departments: [{ id: 1, name: 'Gemeindeliste', nameTranslated: 'Gemeindeliste' }],
+                campuses: [
+                    { id: 0, name: 'Winterhude' },
+                    { id: 1, name: 'Hafencity' },
+                ],
+            }),
+        );
+        expect(await api.personMasterdata()).toEqual({
+            statuses: [
+                { id: 0, name: 'Interessent' },
+                { id: 3, name: 'status.member' },
+            ],
+            departments: [{ id: 1, name: 'Gemeindeliste' }],
+            campuses: [
+                { id: 0, name: 'Winterhude' },
+                { id: 1, name: 'Hafencity' },
+            ],
+        });
+        expect(seen[0]?.url).toBe('https://example.invalid/api/person/masterdata');
+        expect(await setup(reply({})).api.personMasterdata()).toEqual({ statuses: [], departments: [], campuses: [] });
+    });
+
+    it('privacyFieldsMandatory reads GET /config (no data wrapper, measured); only false means not mandatory', async () => {
+        const answer = (body: unknown) => setup(() => ({ status: 200, data: body })).api.privacyFieldsMandatory();
+        expect(await answer({ privacy_policy_fields_mandatory: false, site_url: 'x' })).toBe(false);
+        expect(await answer({ privacy_policy_fields_mandatory: true })).toBe(true);
+        expect(await answer({})).toBe(true);
+        expect(await answer({ privacy_policy_fields_mandatory: 'no' })).toBe(true);
+        const { api, seen } = setup(() => ({ status: 200, data: {} }));
+        await api.privacyFieldsMandatory();
+        expect(seen[0]?.url).toBe('https://example.invalid/api/config');
+    });
+
+    it('createPerson posts the person with force (the name is a duplicate on purpose) and returns the id', async () => {
+        const { api, seen } = setup(reply({ id: 3040, cmsUserId: 'ctpassstore-api' }));
+        const person = { firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api', statusId: 0, departmentIds: [1], campusId: 0 };
+        expect(await api.createPerson(person)).toBe(3040);
+        const post = writes(seen)[0];
+        expect(post).toMatchObject({ method: 'post', url: 'https://example.invalid/api/persons?force=true' });
+        expect(JSON.parse(String(post?.data))).toEqual(person);
+        expect(JSON.stringify(post?.headers)).toContain('tok');
+    });
+
+    it('createPerson sends the privacy fields only when given', async () => {
+        const { api, seen } = setup(reply({ id: 5 }));
+        await api.createPerson({
+            firstName: 'CtPassStore',
+            lastName: 'API',
+            cmsUserId: 'ctpassstore-api',
+            statusId: 1,
+            departmentIds: [1],
+            campusId: 0,
+            privacy: { typeId: 1, whoId: 2, date: '2026-11-15' },
+        });
+        expect(JSON.parse(String(writes(seen)[0]?.data))).toMatchObject({
+            privacyPolicyAgreementTypeId: 1,
+            privacyPolicyAgreementWhoId: 2,
+            privacyPolicyAgreementDate: '2026-11-15',
+        });
+        expect(JSON.parse(String(writes(seen)[0]?.data))).not.toHaveProperty('privacy');
+    });
+
+    it('createPerson refuses bad IDs before any request (0 is a valid status and campus, measured)', async () => {
+        const { api, seen } = setup(reply({ id: 5 }));
+        const base = { firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api', statusId: 0, departmentIds: [1], campusId: 0 };
+        await expect(api.createPerson({ ...base, statusId: -1 })).rejects.toBeInstanceOf(CtInvalidIdError);
+        await expect(api.createPerson({ ...base, campusId: 1.5 })).rejects.toBeInstanceOf(CtInvalidIdError);
+        await expect(api.createPerson({ ...base, departmentIds: [] })).rejects.toBeInstanceOf(CtInvalidIdError);
+        await expect(api.createPerson({ ...base, departmentIds: [Number.NaN] })).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(writes(seen)).toEqual([]);
+        await expect(setup(reply({})).api.createPerson(base)).rejects.toThrow('without an id');
+    });
+
+    it('createPerson turns the measured 400 into CtValidationError with the fields and their validOptions as numbers', async () => {
+        const errors = [
+            { fieldId: 'cmsUserId', message: 'Der Benutzername ist bereits vergeben.', messageKey: 'validation.cmsuserid', args: { regex: '/^[a-z0-9_\\-\\.]*$/', name: 'cmsUserId', value: 'ctpassstore-api' } },
+            { fieldId: 'privacyPolicyAgreementTypeId', message: 'x', messageKey: 'validation.db.field.option', args: { validOptions: '1, 2, 3, 4' } },
+            { fieldId: 'privacyPolicyAgreementWhoId', message: 'x', messageKey: 'validation.db.field.option', args: { validOptions: [1, 2, 10000] } },
+            { fieldId: 'privacyPolicyAgreementDate', message: 'x', messageKey: 'validation.date.invalid', args: { sample: 'Y-m-d' } },
+        ];
+        const { api } = setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 400, data: { message: 'There are validation errors', args: [], errors } }));
+        const error = await api
+            .createPerson({ firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api', statusId: 0, departmentIds: [1], campusId: 0 })
+            .catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(CtValidationError);
+        expect(error).toBeInstanceOf(CtHttpError);
+        expect((error as CtValidationError).status).toBe(400);
+        expect((error as CtValidationError).fields).toEqual([
+            { fieldId: 'cmsUserId', messageKey: 'validation.cmsuserid', validOptions: [] },
+            { fieldId: 'privacyPolicyAgreementTypeId', messageKey: 'validation.db.field.option', validOptions: [1, 2, 3, 4] },
+            { fieldId: 'privacyPolicyAgreementWhoId', messageKey: 'validation.db.field.option', validOptions: [1, 2, 10000] },
+            { fieldId: 'privacyPolicyAgreementDate', messageKey: 'validation.date.invalid', validOptions: [] },
+        ]);
+        expect(cmsUserIdTaken(error)).toBe(true);
+    });
+
+    it('createPerson maps other errors as usual (403, 500, a 400 without errors)', async () => {
+        const failing = (status: number, data: unknown = {}) =>
+            setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status, data })).api.createPerson({
+                firstName: 'CtPassStore',
+                lastName: 'API',
+                cmsUserId: 'ctpassstore-api',
+                statusId: 0,
+                departmentIds: [1],
+                campusId: 0,
+            });
+        await expect(failing(403)).rejects.toBeInstanceOf(CtForbiddenError);
+        await expect(failing(500)).rejects.toMatchObject({ name: 'CtHttpError', status: 500 });
+        const duplicate = await failing(400, { message: 'Duplicate found.', args: { duplicatePersonId: 2841 }, errors: [] }).catch((e: unknown) => e);
+        expect(duplicate).toMatchObject({ name: 'CtValidationError', status: 400, fields: [] });
+        expect(cmsUserIdTaken(duplicate)).toBe(false);
+    });
+
+    it('cmsUserIdTaken is true only for a validation error on the cmsUserId field', () => {
+        expect(cmsUserIdTaken(new CtValidationError('x', [{ fieldId: 'cmsUserId', messageKey: 'validation.cmsuserid', validOptions: [] }]))).toBe(true);
+        expect(cmsUserIdTaken(new CtValidationError('x', [{ fieldId: 'lastName', messageKey: 'validation.cmsuserid', validOptions: [] }]))).toBe(false);
+        expect(cmsUserIdTaken(new CtHttpError(400, 'cmsUserId'))).toBe(false);
+        expect(cmsUserIdTaken(null)).toBe(false);
+    });
+
+    it('deletePerson deletes by id and checks it first', async () => {
+        const { api, seen } = setup(() => ({ status: 204, data: '' }));
+        await api.deletePerson(3040);
+        expect(writes(seen)[0]).toMatchObject({ method: 'delete', url: 'https://example.invalid/api/persons/3040' });
+        const none = setup(reply({}));
+        await expect(none.api.deletePerson(0)).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(none.seen).toEqual([]);
+    });
+
+    it('personCmsUserId reads the login name of a person; a deleted one is 404', async () => {
+        const { api, seen } = setup(reply({ id: 3040, cmsUserId: 'ctpassstore-api-2' }));
+        expect(await api.personCmsUserId(3040)).toBe('ctpassstore-api-2');
+        expect(seen[0]?.url).toBe('https://example.invalid/api/persons/3040');
+        expect(await setup(reply({ id: 3040, cmsUserId: null })).api.personCmsUserId(3040)).toBe('');
+        await expect(setup(() => ({ status: 404, data: { message: 'Person [3040] not found.' } })).api.personCmsUserId(3040)).rejects.toMatchObject({ status: 404 });
+    });
+
+    describe('setPersonPassword', () => {
+        const ajax = (answer: (s: Seen) => Reply) => setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : answer(s)));
+
+        it('posts func, id and password to the churchdb AJAX with the CSRF token, and resolves on status success', async () => {
+            const { api, seen } = ajax(() => ({ status: 200, data: { status: 'success', data: null } }));
+            await api.setPersonPassword(3040, PASSWORD);
+            const post = writes(seen)[0];
+            expect(post).toMatchObject({ method: 'post', url: 'https://example.invalid/?q=churchdb/ajax' });
+            expect(JSON.parse(String(post?.data))).toEqual({ func: 'setPersonPassword', id: 3040, password: PASSWORD });
+            expect(JSON.stringify(post?.headers)).toContain('tok');
+            expect(seen.some(csrf)).toBe(true);
+        });
+
+        it('throws CtPasswordNotSetError for every other answer', async () => {
+            const cases: [string, Reply, Partial<CtPasswordNotSetError>][] = [
+                ['status fail (missing right, measured)', { status: 200, data: { status: 'fail', data: 'Keine ausreichende Berechtigung.' } }, { answer: 'fail' }],
+                ['status error', { status: 200, data: { status: 'error', data: null } }, { answer: 'error' }],
+                ['no status', { status: 200, data: { data: null } }, {}],
+                ['HTML', { status: 200, data: '<html>ChurchTools</html>' }, {}],
+                ['404 unknown person (measured)', { status: 404, data: { message: 'Person [1] not found.' } }, { httpStatus: 404 }],
+                ['401 bad CSRF token (measured)', { status: 401, data: { message: 'CSRF-Token is invalid' } }, { httpStatus: 401 }],
+                ['500', { status: 500, data: 'oops' }, { httpStatus: 500 }],
+            ];
+            for (const [label, answer, expected] of cases) {
+                const error = await ajax(() => answer).api.setPersonPassword(3040, PASSWORD).catch((e: unknown) => e);
+                expect(error, label).toBeInstanceOf(CtPasswordNotSetError);
+                expect(error, label).toMatchObject(expected);
+            }
+        });
+
+        it('a network error becomes CtPasswordNotSetError too', async () => {
+            const client = createClient('https://example.invalid/');
+            const ax = (client as unknown as { ax: { defaults: { adapter: unknown } } }).ax;
+            ax.defaults.adapter = async (config: { url: string; data?: unknown }) => {
+                if (config.url.endsWith('/csrftoken')) return { status: 200, statusText: '', data: { data: 'tok' }, headers: {}, config, request: {} };
+                throw Object.assign(new Error(`Network Error while sending ${String(config.data)}`), { code: 'ERR_NETWORK', config });
+            };
+            const error = await createCtApi(client, 'ctpassstore').setPersonPassword(3040, PASSWORD).catch((e: unknown) => e);
+            expect(error).toBeInstanceOf(CtPasswordNotSetError);
+            expect((error as CtPasswordNotSetError).httpStatus).toBeUndefined();
+        });
+
+        it('the password never appears in an error, its message, its properties or its stack', async () => {
+            const answers: Reply[] = [
+                { status: 200, data: { status: 'fail', data: `refused ${PASSWORD}` } },
+                { status: 500, data: { message: `boom ${PASSWORD}` } },
+                { status: 200, data: `<html>${PASSWORD}</html>` },
+            ];
+            for (const answer of answers) {
+                const error = await ajax(() => answer).api.setPersonPassword(3040, PASSWORD).catch((e: unknown) => e);
+                expect(error).toBeInstanceOf(CtPasswordNotSetError);
+                const e = error as Error;
+                expect(e.message).not.toContain(PASSWORD);
+                expect(String(e.stack)).not.toContain(PASSWORD);
+                expect(JSON.stringify(e)).not.toContain(PASSWORD);
+                expect(e.cause).toBeUndefined();
+            }
+        });
+
+        it('checks the id before any request', async () => {
+            const { api, seen } = ajax(() => ({ status: 200, data: { status: 'success' } }));
+            await expect(api.setPersonPassword(0, PASSWORD)).rejects.toBeInstanceOf(CtInvalidIdError);
+            expect(seen).toEqual([]);
+        });
     });
 });

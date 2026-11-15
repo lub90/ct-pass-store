@@ -41,7 +41,7 @@ defineCtContract('in-memory fake', async () => {
     const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10, isDefault: true }], superAdminIds: [1], permissions: { ...all([5]), 'create custom category': true } }));
     return {
         ...fake,
-        provision: { adminId: 1, removeCategory: async () => undefined, removeGroup: async () => undefined },
+        provision: { adminId: 1, removeCategory: async () => undefined, removeGroup: async () => undefined, removePerson: async () => undefined },
         rights: { admin: fake, personId: 2, personApi: async () => fake.as(2), categoryId: 5, undo: () => undefined, groupRoleIds: [100], memberId: 2 },
         knownPersonId: 1,
         knownGroupId: 10,

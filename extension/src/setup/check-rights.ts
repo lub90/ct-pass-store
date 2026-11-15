@@ -173,8 +173,11 @@ function groupFindings(holder: 'users' | 'admins', group: GroupInput, ids: Right
     return out;
 }
 
-/** The service user against S1–S4 and the backend's rules (spec 4.8): everything is a fail, as in the backend. */
-function serviceUserFindings(input: ServiceUserInput | null, ids: RightIds): RightsFinding[] {
+/**
+ * The service user against S1–S4 and the backend's rules (spec 4.8): everything is a fail, as in the backend. Also
+ * the read-back after granting S1–S4 (`grantServiceUser`), so both use one rule set.
+ */
+export function serviceUserFindings(input: ServiceUserInput | null, ids: RightIds): RightsFinding[] {
     const f = (rule: RightsFinding['rule'], detail: string, right = '', level: RightsFinding['level'] = 'fail'): RightsFinding => ({
         level,
         rule,

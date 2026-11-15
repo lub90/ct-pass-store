@@ -1,6 +1,6 @@
 import type { CtApi } from '@/ct/api';
-import { CtForbiddenError, CtHttpError, CtRateLimitedError, NotAuthenticatedError } from '@/ct/errors';
-import type { CtCategory, CtGroupDetails, CtValue, DomainRight, Holder, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
+import { CtForbiddenError, CtHttpError, CtPasswordNotSetError, CtRateLimitedError, CtValidationError, NotAuthenticatedError, type CtFieldError } from '@/ct/errors';
+import type { CtCategory, CtGroupDetails, CtPersonMasterdata, CtValue, DomainRight, Holder, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
 import type { PersonOption } from '@/ui';
 import { tagDemo } from './marker';
 
@@ -14,7 +14,7 @@ export interface FakeCtSeed {
     moduleId: number;
     /** `null` = nobody logged in. */
     currentPersonId: number | null;
-    persons: { id: number; firstName: string; lastName: string; archived?: boolean }[];
+    persons: FakePerson[];
     groups: FakeGroup[];
     categories: CtCategory[];
     values: CtValue[];
@@ -33,7 +33,38 @@ export interface FakeCtSeed {
      * them. Default: a team (type 2) with a non-default and a default role, and a distribution list (type 4) with one.
      */
     groupTypeRoles?: { id: number; groupTypeId: number; isDefault?: boolean }[];
+    /** Statuses, departments and campuses for new persons. Default: one department and one campus, two statuses. */
+    masterdata?: CtPersonMasterdata;
+    /** `privacy_policy_fields_mandatory` (default `true`, as on the measured instance). */
+    privacyMandatory?: boolean;
+    /** The `security level person` each status gives its persons (default 1 for every status, as measured). */
+    statusSecurityLevels?: Record<number, number>;
+    /** The legacy AJAX API is switched off: `setPersonPassword` fails (see `setAjaxDisabled`). */
+    ajaxDisabled?: boolean;
 }
+
+export interface FakePerson {
+    id: number;
+    firstName: string;
+    lastName: string;
+    archived?: boolean;
+    /** The login name. */
+    cmsUserId?: string;
+    /** A person with a status gets that status' `security level person` (origin `status`, measured). */
+    statusId?: number;
+}
+
+const DEFAULT_MASTERDATA: CtPersonMasterdata = {
+    statuses: [
+        { id: 0, name: 'Interessent' },
+        { id: 1, name: 'Freund' },
+    ],
+    departments: [{ id: 1, name: 'Gemeindeliste' }],
+    campuses: [{ id: 0, name: 'Hauptstandort' }],
+};
+/** The privacy options the measured instance names in its `400` (types 1–4, who 1, 2, 10000). */
+const PRIVACY_TYPES = [1, 2, 3, 4];
+const PRIVACY_WHO = [1, 2, 10000];
 
 /** The rights of the fake's catalog, in the order of the measured test instance (auth IDs 2050 … 2058). */
 const RIGHT_KEYS: (keyof Permissions)[] = [
@@ -101,6 +132,10 @@ export interface FakeControls {
     memberRoles(groupId: number): { personId: number; roleId: number }[];
     /** The next call (of any method) fails with the error ChurchTools' status maps to. */
     failNext(status: number): void;
+    /** Switches the legacy AJAX API off or on: while off, `setPersonPassword` fails (ASSUMPTION: as a `404`). */
+    setAjaxDisabled(disabled: boolean): void;
+    /** The persons whose password `setPersonPassword` set, in order (the passwords themselves aren't kept). */
+    passwordsSet(): number[];
     /**
      * The same fake as another person (shared rights and groups). `base` replaces the rights that person has besides
      * the granted ones (default: none, the seed's `permissions` belong to the seeded person).
@@ -110,6 +145,10 @@ export interface FakeControls {
 
 export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     let current = seed.currentPersonId;
+    const persons: FakePerson[] = seed.persons.map((p) => ({ ...p }));
+    const masterdata = seed.masterdata ?? DEFAULT_MASTERDATA;
+    let ajaxDisabled = seed.ajaxDisabled === true;
+    const passwordsSet: number[] = [];
     let permissions = seed.permissions;
     let groups: FakeGroup[] = seed.groups.map((g) => ({ ...g, memberIds: [...g.memberIds], inactiveMemberIds: [...(g.inactiveMemberIds ?? [])] }));
     let viewGroups = [...(seed.viewGroupIds ?? [])];
@@ -169,6 +208,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         // Measured: a super admin has the origin `superAdmin` on almost every right; `churchgroup:view group` was one of
         // the three without it.
         if (seed.superAdminIds?.includes(personId)) for (const right of catalog.keys()) if (right !== 'churchgroup:view group') add(right, 'superAdmin', true, [-1]);
+        const status = persons.find((p) => p.id === personId)?.statusId;
+        if (status !== undefined) add('churchdb:security level person', 'status', false, [seed.statusSecurityLevels?.[status] ?? 1]);
         const roleIds = roleList.filter((r) => groups.find((g) => g.id === r.groupId)?.memberIds.includes(personId)).map((r) => r.id);
         for (const [rowKey, grant] of grants) {
             const [type, id, authId] = rowKey.split(':');
@@ -201,13 +242,13 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     };
 
     const nameOf = (id: number): string => {
-        const p = seed.persons.find((x) => x.id === id);
+        const p = persons.find((x) => x.id === id);
         return p ? `${p.firstName} ${p.lastName}`.trim() : '';
     };
     // Like the real layer: active, non-archived members only.
     const listedMembers = (g: FakeGroup): PersonOption[] =>
         g.memberIds
-            .filter((id) => seed.persons.find((p) => p.id === id)?.archived !== true)
+            .filter((id) => persons.find((p) => p.id === id)?.archived !== true)
             .map((id) => ({ id, name: nameOf(id) }));
     const canSeeGroup = (g: FakeGroup) => viewGroups.includes(g.id) || (current !== null && g.memberIds.includes(current));
     const readableGroup = (id: number): FakeGroup => {
@@ -258,6 +299,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         setGroups: (g) => void (groups = g.map((x) => ({ ...x, memberIds: [...x.memberIds] }))),
         setViewGroups: (ids) => void (viewGroups = [...ids]),
         failNext: (status) => void (failure = status),
+        setAjaxDisabled: (disabled) => void (ajaxDisabled = disabled),
+        passwordsSet: () => [...passwordsSet],
         memberRoles: (groupId) => [...(memberships.get(groupId) ?? [])].map(([personId, roleId]) => ({ personId, roleId })),
         as(personId, base) {
             // Every method of the fake runs synchronously up to its result (no awaits inside), so swapping the
@@ -266,7 +309,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             for (const [name, method] of Object.entries(api)) {
                 if (
                     typeof method !== 'function' ||
-                    ['as', 'dumpValues', 'setCurrentPerson', 'setPermissions', 'setGroups', 'setViewGroups', 'failNext', 'memberRoles'].includes(name)
+                    ['as', 'dumpValues', 'setCurrentPerson', 'setPermissions', 'setGroups', 'setViewGroups', 'failNext', 'memberRoles', 'setAjaxDisabled', 'passwordsSet'].includes(name)
                 )
                     continue;
                 view[name] = (...args: unknown[]) => {
@@ -289,7 +332,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             // Real ChurchTools answers 200 with id -1 for an anonymous caller.
             const id = current ?? -1;
             if (id <= 0) throw new NotAuthenticatedError();
-            const p = seed.persons.find((x) => x.id === id);
+            const p = persons.find((x) => x.id === id);
             return { id, firstName: p?.firstName ?? '', lastName: p?.lastName ?? '' };
         },
         async globalPermissions() {
@@ -354,7 +397,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             step();
             // Persons are visible through readable groups (member or "view group"), and the caller sees themselves.
             const visible = id === current || groups.some((g) => canSeeGroup(g) && g.memberIds.includes(id));
-            if (!visible || !seed.persons.some((p) => p.id === id)) throw new CtHttpError(404, 'Person not found');
+            if (!visible || !persons.some((p) => p.id === id)) throw new CtHttpError(404, 'Person not found');
             return { id, name: nameOf(id) };
         },
 
@@ -401,7 +444,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async permissionOrigins(personId): Promise<OriginEntry[]> {
             step();
             requireAdmin();
-            if (!seed.persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
+            if (!persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
             const origins = originsOf(personId, personId === current ? permissions : emptyBase());
             return [...origins].map(([right, byType]) => {
                 const [module, ...rest] = right.split(':');
@@ -421,7 +464,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             // Measured API rule: data_id is required for selectable rights and forbidden for boolean ones.
             if (isBoolean(right) === (dataId !== undefined)) throw new CtHttpError(400, 'data_id');
             const holders: Holder[] = [];
-            for (const person of seed.persons) {
+            for (const person of persons) {
                 const byType = originsOf(person.id, person.id === current ? permissions : emptyBase()).get(right);
                 const types = [...(byType ?? [])].filter(([, e]) => dataId === undefined || e.ids.includes(dataId) || e.ids.includes(-1)).map(([t]) => t);
                 if (types.length > 0) holders.push({ personId: person.id, originTypes: types });
@@ -472,10 +515,63 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async addMember(groupId, personId, roleId) {
             step();
             const g = visibleGroup(groupId);
-            if (!seed.persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
+            if (!persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
             if (!typeRoles.some((r) => r.id === roleId && r.groupTypeId === (g.details?.groupTypeId ?? 2))) throw new CtHttpError(400, 'groupTypeRoleId');
             if (!g.memberIds.includes(personId)) g.memberIds.push(personId);
             memberships.set(groupId, (memberships.get(groupId) ?? new Map()).set(personId, roleId));
+        },
+        async personMasterdata() {
+            step();
+            return structuredClone(masterdata);
+        },
+        async privacyFieldsMandatory() {
+            step();
+            return seed.privacyMandatory ?? true;
+        },
+        async createPerson(person) {
+            step();
+            requireAdmin();
+            // Like ChurchTools: every field error in one 400 (measured: a taken login together with the privacy fields).
+            const fields: CtFieldError[] = [];
+            const field = (fieldId: string, messageKey: string, validOptions: number[] = []) => fields.push({ fieldId, messageKey, validOptions });
+            if (!masterdata.statuses.some((x) => x.id === person.statusId)) field('statusId', 'validation.db.field.option', masterdata.statuses.map((x) => x.id));
+            if (!masterdata.campuses.some((x) => x.id === person.campusId)) field('campusId', 'validation.db.field.option', masterdata.campuses.map((x) => x.id));
+            if (person.departmentIds.length === 0 || !person.departmentIds.every((id) => masterdata.departments.some((x) => x.id === id))) field('departmentIds', 'validation.not.empty');
+            if (!/^[a-z0-9_\-.]*$/.test(person.cmsUserId) || persons.some((p) => p.cmsUserId === person.cmsUserId)) field('cmsUserId', 'validation.cmsuserid');
+            if (seed.privacyMandatory ?? true) {
+                const privacy = person.privacy;
+                if (!privacy || !PRIVACY_TYPES.includes(privacy.typeId)) field('privacyPolicyAgreementTypeId', 'validation.db.field.option', PRIVACY_TYPES);
+                if (!privacy || !PRIVACY_WHO.includes(privacy.whoId)) field('privacyPolicyAgreementWhoId', 'validation.db.field.option', PRIVACY_WHO);
+                if (!privacy || !/^\d{4}-\d{2}-\d{2}$/.test(privacy.date)) field('privacyPolicyAgreementDate', 'validation.date.invalid');
+            }
+            if (fields.length > 0) throw new CtValidationError('There are validation errors', fields);
+            const id = Math.max(0, ...persons.map((p) => p.id)) + 1;
+            persons.push({ id, firstName: person.firstName, lastName: person.lastName, cmsUserId: person.cmsUserId, statusId: person.statusId });
+            return id;
+        },
+        async deletePerson(personId) {
+            step();
+            requireAdmin();
+            const index = persons.findIndex((p) => p.id === personId);
+            if (index < 0) throw new CtHttpError(404, `Person [${personId}] not found.`);
+            persons.splice(index, 1);
+            for (const key of [...grants.keys()]) if (key.startsWith(`person:${personId}:`)) grants.delete(key);
+            for (const g of groups) g.memberIds = g.memberIds.filter((id) => id !== personId);
+        },
+        async personCmsUserId(personId) {
+            step();
+            requireAdmin();
+            const p = persons.find((x) => x.id === personId);
+            if (!p) throw new CtHttpError(404, `Person [${personId}] not found.`);
+            return p.cmsUserId ?? '';
+        },
+        async setPersonPassword(personId) {
+            step();
+            if (ajaxDisabled) throw new CtPasswordNotSetError({ httpStatus: 404 });
+            // Measured: without "simulate persons" ChurchTools answers 200 with status fail; an unknown person is a 404.
+            if (current === null || !seed.superAdminIds?.includes(current)) throw new CtPasswordNotSetError({ answer: 'fail' });
+            if (!persons.some((p) => p.id === personId)) throw new CtPasswordNotSetError({ httpStatus: 404 });
+            passwordsSet.push(personId);
         },
         async groupDetails(groupId): Promise<CtGroupDetails> {
             step();

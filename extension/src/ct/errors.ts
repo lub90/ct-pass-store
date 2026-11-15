@@ -45,3 +45,37 @@ export class CtInvalidIdError extends Error {
         this.name = 'CtInvalidIdError';
     }
 }
+
+/** One field of a `400 There are validation errors` answer. `validOptions` are the allowed IDs ChurchTools names, if any. */
+export interface CtFieldError {
+    fieldId: string;
+    messageKey: string;
+    validOptions: number[];
+}
+
+/** A `400` with field errors (`errors[]`), e.g. of `POST /persons`. A duplicate-person answer has no fields. */
+export class CtValidationError extends CtHttpError {
+    fields: CtFieldError[];
+    constructor(message: string | undefined, fields: CtFieldError[]) {
+        super(400, message);
+        this.name = 'CtValidationError';
+        this.fields = fields;
+    }
+}
+
+/**
+ * `setPersonPassword` did not answer JSON `status: 'success'`. `httpStatus` is the HTTP status of a failed request
+ * (none for a network error or a `200` with another status), `answer` the JSON `status` (`fail`, `error`) if there was
+ * one. Carries nothing of the request: never the password.
+ */
+export class CtPasswordNotSetError extends Error {
+    httpStatus?: number;
+    answer?: string;
+    constructor(detail: { httpStatus?: number; answer?: string }) {
+        const why = detail.httpStatus !== undefined ? `HTTP ${detail.httpStatus}` : detail.answer !== undefined ? `status ${detail.answer}` : 'no success answer';
+        super(`ChurchTools did not set the password (${why})`);
+        this.name = 'CtPasswordNotSetError';
+        if (detail.httpStatus !== undefined) this.httpStatus = detail.httpStatus;
+        if (detail.answer !== undefined) this.answer = detail.answer;
+    }
+}

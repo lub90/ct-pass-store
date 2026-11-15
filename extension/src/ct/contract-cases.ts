@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import type { CtApi } from './api';
-import { CtForbiddenError, NotAuthenticatedError } from './errors';
+import { effectiveRightsOf, serviceUserFindings } from '@/setup/check-rights';
+import { changesFor, type RightIds } from '@/setup/rights';
+import { cmsUserIdTaken, type CtApi } from './api';
+import { CtForbiddenError, CtPasswordNotSetError, CtValidationError, NotAuthenticatedError } from './errors';
+import type { NewPerson } from './types';
 
 /**
  * What a contract run needs. `anonymous` and `limited` are optional because not every subject can offer them
@@ -53,8 +56,43 @@ export type CtContractSubject = CtApi & {
         adminId: number;
         removeCategory: (moduleId: number, categoryId: number) => Promise<void>;
         removeGroup: (groupId: number) => Promise<void>;
+        /** Deletes a person the cases created; one that is already gone counts as removed. */
+        removePerson: (personId: number) => Promise<void>;
     };
 };
+
+/** Every person the cases create has this last name (tests/contract/instance.ts TEMP_NAME), so leftovers can be found. */
+const TEMP_PERSON_LAST_NAME = 'ctpassstore extension contract test';
+
+/**
+ * A throwaway person through `createPerson`, as the wizard creates one: without the privacy fields first and, if the
+ * instance requires them, again with the first of each `validOptions` and today's date. Its removal is registered
+ * before anything else happens to it.
+ */
+async function throwawayPerson(s: CtContractSubject): Promise<{ id: number; cmsUserId: string; person: NewPerson }> {
+    const { admin, undo } = s.rights!;
+    const md = await admin.personMasterdata();
+    const cmsUserId = `ctpassstore-contract-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    let person: NewPerson = {
+        firstName: 'CtPassStore',
+        lastName: TEMP_PERSON_LAST_NAME,
+        cmsUserId,
+        statusId: md.statuses[0]!.id,
+        departmentIds: [md.departments[0]!.id],
+        campusId: md.campuses[0]!.id,
+    };
+    let id: number;
+    try {
+        id = await admin.createPerson(person);
+    } catch (error) {
+        if (!(error instanceof CtValidationError) || !(await admin.privacyFieldsMandatory())) throw error;
+        const first = (fieldId: string) => error.fields.find((f) => f.fieldId === fieldId)?.validOptions[0];
+        person = { ...person, privacy: { typeId: first('privacyPolicyAgreementTypeId')!, whoId: first('privacyPolicyAgreementWhoId')!, date: new Date().toISOString().slice(0, 10) } };
+        id = await admin.createPerson(person);
+    }
+    undo(`temporary person ${id} deleted`, () => s.provision!.removePerson(id));
+    return { id, cmsUserId, person };
+}
 
 /** Rights and ChurchTools' brief cache of them: waits until `check` passes, at most `seconds`. */
 async function eventually(check: () => Promise<void>, seconds = 30): Promise<void> {
@@ -492,6 +530,91 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             const roles = await admin.groupRoles(groupId);
             expect(roles.length).toBeGreaterThan(0);
             expect(roles.filter((r) => r.isDefault)).toHaveLength(1);
+        });
+
+        it('personMasterdata names statuses, departments and campuses; privacyFieldsMandatory is a boolean', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const md = await s.rights.admin.personMasterdata();
+            for (const list of [md.statuses, md.departments, md.campuses]) {
+                expect(list.length).toBeGreaterThan(0);
+                for (const e of list) {
+                    // Measured: 0 is a real status and campus ID.
+                    expect(Number.isSafeInteger(e.id) && e.id >= 0).toBe(true);
+                    expect(e.name.length).toBeGreaterThan(0);
+                }
+            }
+            expect(typeof (await s.rights.admin.privacyFieldsMandatory())).toBe('boolean');
+        });
+
+        it('create and delete a person', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin } = s.rights;
+            if (await admin.privacyFieldsMandatory()) {
+                // Measured: without the privacy fields the 400 names their valid IDs (the only place they are listed).
+                const md = await admin.personMasterdata();
+                const refused = await admin
+                    .createPerson({ firstName: 'CtPassStore', lastName: TEMP_PERSON_LAST_NAME, cmsUserId: `ctpassstore-contract-np-${Date.now()}`, statusId: md.statuses[0]!.id, departmentIds: [md.departments[0]!.id], campusId: md.campuses[0]!.id })
+                    .catch((e: unknown) => e);
+                // A create that wrongly succeeded is removed by its id (registered right away).
+                if (typeof refused === 'number') s.rights.undo(`temporary person ${refused} deleted (privacy case)`, () => s.provision!.removePerson(refused));
+                expect(refused).toBeInstanceOf(CtValidationError);
+                const fields = (refused as CtValidationError).fields;
+                expect(fields.find((f) => f.fieldId === 'privacyPolicyAgreementTypeId')?.validOptions.length).toBeGreaterThan(0);
+                expect(fields.find((f) => f.fieldId === 'privacyPolicyAgreementWhoId')?.validOptions.length).toBeGreaterThan(0);
+            }
+            const { id, cmsUserId, person } = await throwawayPerson(s);
+            expect(id).toBeGreaterThan(0);
+            expect(await admin.personCmsUserId(id)).toBe(cmsUserId);
+            // The same login again (the name is a duplicate on purpose, `force`): refused on the cmsUserId field.
+            const again = await admin.createPerson(person).catch((e: unknown) => e);
+            if (typeof again === 'number') s.rights.undo(`temporary person ${again} deleted (duplicate case)`, () => s.provision!.removePerson(again));
+            expect(cmsUserIdTaken(again)).toBe(true);
+            await admin.deletePerson(id);
+            await expect(admin.personCmsUserId(id)).rejects.toMatchObject({ status: 404 });
+        });
+
+        it('setPersonPassword answers status', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin } = s.rights;
+            const { id } = await throwawayPerson(s);
+            await expect(admin.setPersonPassword(id, 'Contract0Probe0Password0Value0Ab')).resolves.toBeUndefined();
+            // Wizard spec 14.5, measured 2026-11-15: ChurchTools refuses no password through this call, not even one
+            // with a part of the name; so a refusal can't be told from a failure, and the wizard checks its own rules.
+            await expect(admin.setPersonPassword(id, 'xxCtPassStoreApi0xx')).resolves.toBeUndefined();
+            await expect(admin.setPersonPassword(987654321, 'Contract0Probe0Password0Value0Ab')).rejects.toMatchObject({ name: 'CtPasswordNotSetError', httpStatus: 404 });
+            if (s.limited) {
+                // Without "simulate persons": 200 with status fail (measured 2026-11-11).
+                const error = await (await s.limited()).setPersonPassword(id, 'Contract0Probe0Password0Value0Ab').catch((e: unknown) => e);
+                expect(error).toBeInstanceOf(CtPasswordNotSetError);
+                expect(error).toMatchObject({ answer: 'fail' });
+            }
+        });
+
+        it('S1–S4 on a new person: security level person is a list and the service-user check passes', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, categoryId, undo } = s.rights;
+            const { id } = await throwawayPerson(s);
+            const ids: RightIds = {
+                catalog: await admin.permissionDefinitions(),
+                // The cases may use one category only; S2/S3 on it for every name is enough for the shape.
+                categories: { settings: categoryId, access: categoryId, encryptionSettings: categoryId, passwordStore: categoryId },
+                departmentIds: (await admin.personMasterdata()).departments.map((d) => d.id),
+            };
+            const changes = changesFor('serviceUser', { kind: 'person', personId: id }, ids);
+            undo(`temporary person ${id}: S1–S4 removed`, () => admin.applyPermissions(changes.map((c) => ({ ...c, operation: 'delete' as const }))));
+            await admin.applyPermissions(changes);
+            await eventually(async () => {
+                const origins = await admin.permissionOrigins(id);
+                // Measured 2026-11-15: ChurchTools answers a plain number (1, from the status); the layer gives [1].
+                const level = origins.find((o) => o.module === 'churchdb' && o.auth === 'security level person');
+                if (level) expect(Array.isArray(level.effectiveValue)).toBe(true);
+                const failed = serviceUserFindings({ personId: id, createdBySetup: true, rights: effectiveRightsOf(origins) }, ids).filter((f) => f.level === 'fail');
+                expect(failed).toEqual([]);
+            });
         });
 
         it('person answers id and name', async () => {
