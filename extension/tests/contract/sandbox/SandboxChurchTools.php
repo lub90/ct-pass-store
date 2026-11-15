@@ -19,11 +19,16 @@ use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
  *   (booleans, nothing else). These keys replace the ones in the instance's `settings` value as the backend reads it
  *   (category `CPS_SANDBOX_SETTINGS_CATEGORY_ID`); every other setting stays the instance's.
  * - `CPS_SANDBOX_ADMIN_GROUP_ID`: the backend sees an `access` category whose only value names this group as the
- *   admin group (and no machine client), instead of the instance's (the test instance has none). Who is in the group
- *   is still read from ChurchTools with the user's own token.
+ *   admin group, instead of the instance's (the test instance has none). Who is in the group is still read from
+ *   ChurchTools with the user's own token.
+ * - `CPS_SANDBOX_MACHINE_CLIENTS`: a JSON list of machine client entries, put into the same `access` value as
+ *   `machineClients`. The backend's AccessParser judges the entries, as it does for the instance's: the sandbox only
+ *   checks that it is a list (an entry with an invalid key is disabled by the backend, not refused here). Given
+ *   alone, the value has no admin group.
  *
- * Without either variable the real client is used as it is. A malformed value is refused (the sandbox answers 500
- * and the test doesn't start). The sandbox never writes these two categories: a write to them is refused here.
+ * Without any of these variables the real client is used as it is. A malformed value is refused (the sandbox answers
+ * 500 and the test doesn't start). The sandbox never writes the categories it overrides: a write to them is refused
+ * here.
  */
 final class SandboxChurchTools implements ChurchToolsClient
 {
@@ -34,12 +39,14 @@ final class SandboxChurchTools implements ChurchToolsClient
 
     /**
      * @param array<string, bool> $settings
+     * @param list<mixed>|null $machineClients the entries as decoded (objects stay objects), null when not given
      */
     private function __construct(
         private readonly ChurchToolsClient $inner,
         private readonly array $settings,
         private readonly ?int $settingsCategoryId,
         private readonly ?int $adminGroupId,
+        private readonly ?array $machineClients,
     ) {}
 
     /**
@@ -50,7 +57,8 @@ final class SandboxChurchTools implements ChurchToolsClient
     {
         $rawSettings = self::present($env['CPS_SANDBOX_SETTINGS'] ?? false);
         $rawAdminGroup = self::present($env['CPS_SANDBOX_ADMIN_GROUP_ID'] ?? false);
-        if ($rawSettings === null && $rawAdminGroup === null) {
+        $rawMachineClients = self::present($env['CPS_SANDBOX_MACHINE_CLIENTS'] ?? false);
+        if ($rawSettings === null && $rawAdminGroup === null && $rawMachineClients === null) {
             return $inner;
         }
 
@@ -71,7 +79,15 @@ final class SandboxChurchTools implements ChurchToolsClient
         }
         $adminGroupId = $rawAdminGroup === null ? null : self::positiveInt($rawAdminGroup, 'CPS_SANDBOX_ADMIN_GROUP_ID');
 
-        return new self($inner, $settings, $categoryId, $adminGroupId);
+        $machineClients = null;
+        if ($rawMachineClients !== null) {
+            $machineClients = json_decode($rawMachineClients, false);
+            if (!is_array($machineClients) || !array_is_list($machineClients)) {
+                throw new \InvalidArgumentException('CPS_SANDBOX_MACHINE_CLIENTS must be a JSON list.');
+            }
+        }
+
+        return new self($inner, $settings, $categoryId, $adminGroupId, $machineClients);
     }
 
     private static function present(string|false $value): ?string
@@ -88,10 +104,15 @@ final class SandboxChurchTools implements ChurchToolsClient
         return (int) $value;
     }
 
+    private function accessOverridden(): bool
+    {
+        return $this->adminGroupId !== null || $this->machineClients !== null;
+    }
+
     public function getCategories(int $moduleId): array
     {
         $categories = $this->inner->getCategories($moduleId);
-        if ($this->adminGroupId === null) {
+        if (!$this->accessOverridden()) {
             return $categories;
         }
         $categories = array_values(array_filter($categories, static fn(array $c): bool => ($c['name'] ?? null) !== 'access'));
@@ -102,10 +123,14 @@ final class SandboxChurchTools implements ChurchToolsClient
 
     public function getValues(int $moduleId, int $categoryId): array
     {
-        if ($this->adminGroupId !== null && $categoryId === self::ACCESS_CATEGORY_ID) {
-            $access = ['groups' => ['admins' => ['groupId' => $this->adminGroupId]], 'machineClients' => []];
+        if ($this->accessOverridden() && $categoryId === self::ACCESS_CATEGORY_ID) {
+            $access = [];
+            if ($this->adminGroupId !== null) {
+                $access['groups'] = ['admins' => ['groupId' => $this->adminGroupId]];
+            }
+            $access['machineClients'] = $this->machineClients ?? [];
 
-            return [['id' => self::ACCESS_CATEGORY_ID, 'dataCategoryId' => self::ACCESS_CATEGORY_ID, 'value' => json_encode($access, JSON_THROW_ON_ERROR)]];
+            return [['id' => self::ACCESS_CATEGORY_ID, 'dataCategoryId' => self::ACCESS_CATEGORY_ID, 'value' => json_encode($access, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]];
         }
         $values = $this->inner->getValues($moduleId, $categoryId);
         if ($this->settingsCategoryId === null || $categoryId !== $this->settingsCategoryId) {
@@ -147,7 +172,7 @@ final class SandboxChurchTools implements ChurchToolsClient
 
     private function refuseOverridden(int $categoryId): void
     {
-        if ($categoryId === $this->settingsCategoryId || ($this->adminGroupId !== null && $categoryId === self::ACCESS_CATEGORY_ID)) {
+        if ($categoryId === $this->settingsCategoryId || ($this->accessOverridden() && $categoryId === self::ACCESS_CATEGORY_ID)) {
             throw new \LogicException('The backend sandbox never writes the settings or access it overrides.');
         }
     }

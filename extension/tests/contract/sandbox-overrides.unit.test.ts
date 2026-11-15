@@ -57,12 +57,18 @@ function php(env: Record<string, string>, code: string): unknown {
 }
 
 const WRAP = '$c = SandboxChurchTools::wrap($inner, getenv());';
+const KEY = 'AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=';
+const CLIENT = { id: 'ct-radius-test', name: 'ct-radius contract test', publicKeys: [KEY], permissions: ['entries:read'], createdAt: '2026-11-15' };
+const BAD_KEY_CLIENT = { ...CLIENT, id: 'bad-key', publicKeys: ['not-a-key'] };
+const machineClients = (list: unknown): Record<string, string> => ({ CPS_SANDBOX_MACHINE_CLIENTS: JSON.stringify(list) });
+// What the backend's own parser makes of the access value the sandbox hands out.
+const PARSE = String.raw`$p = \CtPassStore\Infrastructure\Kv\AccessParser::parseJson($c->getValues(5, SandboxChurchTools::ACCESS_CATEGORY_ID)[0]['value']);`;
 const SETTINGS = { CPS_SANDBOX_SETTINGS: '{"requirePasswordForPasswordChange":true,"allowCustomPassword":false}', CPS_SANDBOX_SETTINGS_CATEGORY_ID: '10' };
 
 describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', () => {
     it('without an override the real client is used as it is', () => {
         expect(php({}, `${WRAP} return $c === $inner;`)).toBe(true);
-        expect(php({ CPS_SANDBOX_SETTINGS: '', CPS_SANDBOX_ADMIN_GROUP_ID: '' }, `${WRAP} return $c === $inner;`)).toBe(true);
+        expect(php({ CPS_SANDBOX_SETTINGS: '', CPS_SANDBOX_ADMIN_GROUP_ID: '', CPS_SANDBOX_MACHINE_CLIENTS: '' }, `${WRAP} return $c === $inner;`)).toBe(true);
     });
 
     it('refuses a malformed override, so the sandbox does not start', () => {
@@ -75,6 +81,7 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
             ...['0', '-10', '10.0', 'abc', ' 10', '1e2'].map((id) => ({ CPS_SANDBOX_SETTINGS: '{"allowCustomPassword":false}', CPS_SANDBOX_SETTINGS_CATEGORY_ID: id })),
             ...['0', '-7', '7a', '1.5'].map((id) => ({ CPS_SANDBOX_ADMIN_GROUP_ID: id })),
         ];
+        refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json'].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
         for (const env of refused) expect(php(env, `return $attempt(fn () => SandboxChurchTools::wrap($inner, getenv()));`), JSON.stringify(env)).toBe('InvalidArgumentException');
     });
 
@@ -117,6 +124,35 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
         // Without one, the instance's categories are listed as they are.
         expect(php(SETTINGS, `${WRAP} return array_column($c->getCategories(5), 'name');`)).toEqual(['settings', 'access', 'passwordStore']);
         expect(php(SETTINGS, `${WRAP} $c->getValues(5, -1); return $inner->calls;`)).toEqual(['values:5:-1']);
+    });
+
+    it('with machine clients, the access value the backend reads carries the list, and a client from it is enabled with exactly its permissions', () => {
+        const code = `${WRAP} ${PARSE} return [json_decode($c->getValues(5, -1)[0]['value'], true), $p->adminGroupId, array_keys($p->machineClients), $p->machineClients['ct-radius-test']->permissions, array_column($c->getCategories(5), 'name')];`;
+        expect(php(machineClients([CLIENT]), code)).toEqual([{ machineClients: [CLIENT] }, null, ['ct-radius-test'], ['entries:read'], ['settings', 'passwordStore', 'access']]);
+    });
+
+    it('an entry with an invalid key is disabled by the backend, the sandbox still starts', () => {
+        const code = `${WRAP} ${PARSE} return [array_keys($p->machineClients), $p->entryReasons[1]];`;
+        expect(php(machineClients([CLIENT, BAD_KEY_CLIENT]), code)).toEqual([['ct-radius-test'], ['invalid-key']]);
+    });
+
+    it('hands objects on as objects', () => {
+        const code = `${WRAP} ${PARSE} return [array_keys($p->machineClients), $p->entryReasons[0]];`;
+        expect(php(machineClients([{ ...CLIENT, permissions: {} }]), code)).toEqual([[], ['invalid-permissions']]);
+    });
+
+    it('with admin group and machine clients, the access value carries both; an empty list is accepted', () => {
+        const code = `${WRAP} return json_decode($c->getValues(5, -1)[0]['value'], true);`;
+        expect(php({ ...machineClients([CLIENT]), CPS_SANDBOX_ADMIN_GROUP_ID: '7' }, code)).toEqual({ groups: { admins: { groupId: 7 } }, machineClients: [CLIENT] });
+        expect(php(machineClients([]), code)).toEqual({ machineClients: [] });
+    });
+
+    it('with only machine clients, writes to the access category are refused; other writes reach ChurchTools', () => {
+        const code = `${WRAP} return [
+            $attempt(fn () => $c->createValue(5, -1, '{}')), $attempt(fn () => $c->updateValue(5, -1, -1, '{}')), $attempt(fn () => $c->deleteValue(5, -1, -1)),
+            $attempt(fn () => $c->createValue(5, 12, '{}')), $attempt(fn () => $c->updateValue(5, 11, 4, '{}')), $inner->calls];`;
+        const refused = 'LogicException';
+        expect(php(machineClients([]), code)).toEqual([refused, refused, refused, 'ok', 'ok', ['create:12', 'update:11:4']]);
     });
 
     it('never writes the settings or access it overrides; other writes reach ChurchTools', () => {
@@ -223,7 +259,9 @@ describe.skipIf(!phpReady)('the backend sandbox router (sandbox/router.php)', ()
         expect(await routerStatus(settings)).toBe(404);
         expect(await routerStatus({ ...settings, CPS_SANDBOX_SETTINGS: '{"passwordLength":64}' })).toBe(500);
         expect(await routerStatus({ ...settings, CPS_SANDBOX_ADMIN_GROUP_ID: '0' })).toBe(500);
-    }, 4 * 2 * ROUTER_READY_MS);
+        expect(await routerStatus(machineClients([CLIENT, BAD_KEY_CLIENT]))).toBe(404);
+        expect(await routerStatus({ CPS_SANDBOX_MACHINE_CLIENTS: '{}' })).toBe(500);
+    }, 6 * 2 * ROUTER_READY_MS);
 
     it('in setup mode starts the backend without credentials.php: /v1/setup answers 200, any other route 503', async () => {
         expect(await routerStatus({}, { setupMode: true })).toBe(503);
