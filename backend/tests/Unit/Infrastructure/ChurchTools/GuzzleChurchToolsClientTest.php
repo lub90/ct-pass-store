@@ -20,6 +20,7 @@ use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
+use CtPassStore\Tests\Support\PinnedClientAssertions;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -995,7 +996,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
         $pin = self::pin();
         $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
 
-        self::assertSame([CURLOPT_RESOLVE => ['example.church.tools:443:93.184.216.34']], $options['curl']);
+        self::assertSame(['example.church.tools:443:93.184.216.34'], $options['curl'][CURLOPT_RESOLVE]);
     }
 
     public function testPinnedOptionsUseTheOriginsPortAndBracketIpv6(): void
@@ -1003,10 +1004,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
         $pin = self::pin('https://x.church.tools:8443', '2606:2800:220:1:248:1893:25c8:1946');
         $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
 
-        self::assertSame(
-            [CURLOPT_RESOLVE => ['x.church.tools:8443:[2606:2800:220:1:248:1893:25c8:1946]']],
-            $options['curl'],
-        );
+        self::assertSame(['x.church.tools:8443:[2606:2800:220:1:248:1893:25c8:1946]'], $options['curl'][CURLOPT_RESOLVE]);
     }
 
     public function testPinnedOptionsAbortAboveOneMebibyte(): void
@@ -1057,12 +1055,30 @@ final class GuzzleChurchToolsClientTest extends TestCase
         ], $options);
     }
 
+    public function testPinnedOptionsBypassAnyProxy(): void
+    {
+        $pin = self::pin();
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+
+        // https_proxy in the host environment would make libcurl connect to the proxy, and CURLOPT_RESOLVE pins nothing.
+        self::assertSame('', $options[RequestOptions::PROXY]);
+        self::assertSame('*', $options['curl'][CURLOPT_NOPROXY]);
+    }
+
+    public function testOptionsWithoutPinLeaveTheProxyToTheEnvironment(): void
+    {
+        $options = GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api');
+
+        self::assertArrayNotHasKey(RequestOptions::PROXY, $options);
+        self::assertArrayNotHasKey('curl', $options);
+    }
+
     public function testThePinIsPassedToTheDefaultClient(): void
     {
         $pin = self::pin();
         $client = new GuzzleChurchToolsClient($pin->apiUrl(), Credential::loginToken(self::SERVICE_TOKEN), pin: $pin);
 
-        self::assertInstanceOf(GuzzleChurchToolsClient::class, $client);
+        PinnedClientAssertions::assertPinned((new \ReflectionProperty(GuzzleChurchToolsClient::class, 'http'))->getValue($client), $pin);
     }
 
     public function testRedirectIsNotFollowed(): void

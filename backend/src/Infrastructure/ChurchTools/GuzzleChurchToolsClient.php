@@ -90,7 +90,12 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
             $ip = str_contains($pin->ip, ':') ? '[' . $pin->ip . ']' : $pin->ip;
             // The limit below counts bytes on the wire, so the body must not be decompressed (no Accept-Encoding).
             $options[RequestOptions::DECODE_CONTENT] = false;
-            $options['curl'] = [CURLOPT_RESOLVE => ["{$pin->host}:{$pin->port}:{$ip}"]];
+            // A proxy from the host environment (https_proxy) would make libcurl connect to the proxy and ignore the pin.
+            $options[RequestOptions::PROXY] = '';
+            $options['curl'] = [
+                CURLOPT_RESOLVE => ["{$pin->host}:{$pin->port}:{$ip}"],
+                CURLOPT_NOPROXY => '*',
+            ];
             $options[RequestOptions::PROGRESS] = static function (int|float $downloadTotal = 0, int|float $downloaded = 0): void {
                 if ($downloaded > self::MAX_PINNED_RESPONSE_BYTES) {
                     throw new InvalidResponseException('ChurchTools answered with more than 1 MiB.');

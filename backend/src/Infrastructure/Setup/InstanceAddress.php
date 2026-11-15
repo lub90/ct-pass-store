@@ -84,7 +84,7 @@ final readonly class InstanceAddress
 
     private static function isPublic(string $ip): bool
     {
-        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+        if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE | FILTER_FLAG_GLOBAL_RANGE) === false) {
             return false;
         }
         if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6) === false) {
@@ -99,7 +99,14 @@ final readonly class InstanceAddress
         $second = ord($bytes[1]);
         $mapped = str_starts_with($bytes, str_repeat("\0", 10) . "\xff\xff");
 
+        // PHP's global-range flag misses NAT64 (64:ff9b::/96, local-use 64:ff9b:1::/48) and 6to4 (2002::/16): they embed
+        // IPv4 addresses that the gateway reaches, whatever they are.
+        $nat64 = str_starts_with($bytes, "\x00\x64\xff\x9b");
+        $sixToFour = $first === 0x20 && $second === 0x02;
+
         return !$mapped
+            && !$nat64
+            && !$sixToFour
             && ($first & 0xFE) !== 0xFC                        // fc00::/7
             && !($first === 0xFE && ($second & 0xC0) === 0x80); // fe80::/10
     }

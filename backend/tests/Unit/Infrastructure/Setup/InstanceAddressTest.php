@@ -43,6 +43,13 @@ final class InstanceAddressTest extends TestCase
         self::assertSame('https://x.church.tools:8443/api', $address->apiUrl());
     }
 
+    public function testAcceptsPublicAddressesNextToTheRefusedRanges(): void
+    {
+        foreach (['100.63.255.255', '100.128.0.1', '8.8.8.8', '2001:4860:4860::8888', '2a00:1450:4001::1'] as $ip) {
+            self::assertSame($ip, InstanceAddress::fromOrigin('https://x.church.tools', self::lookup([$ip]))->ip);
+        }
+    }
+
     public function testAcceptsAPublicIpv6(): void
     {
         $address = InstanceAddress::fromOrigin('https://x.church.tools', self::lookup(['2606:2800:220:1:248:1893:25c8:1946']));
@@ -96,6 +103,14 @@ final class InstanceAddressTest extends TestCase
         yield 'public then private ipv6' => [['93.184.216.34', 'fd00::1']];
         yield 'garbage' => [['not-an-ip']];
         yield 'nothing' => [[]];
+        yield 'cgnat' => [['100.64.0.1']];
+        yield 'cgnat upper end' => [['100.127.255.254']];
+        yield 'nat64' => [['64:ff9b::1']];
+        yield 'nat64 embedding a public ipv4' => [['64:ff9b::5db8:d822']];
+        yield '6to4' => [['2002::1']];
+        yield 'ipv4-compatible ipv6' => [['::1.2.3.4']];
+        yield 'unspecified' => [['0.0.0.0']];
+        yield 'documentation' => [['2001:db8::1']];
     }
 
     /**

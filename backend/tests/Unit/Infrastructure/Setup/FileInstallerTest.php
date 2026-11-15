@@ -163,7 +163,7 @@ final class FileInstallerTest extends TestCase
             $this->logs,
             new CredentialsWriter($this->config),
             [$precheck],
-            static fn(string $origin): InstanceAddress => InstanceAddress::fromOrigin($origin, static fn(string $host): array => ['203.0.113.10']),
+            static fn(string $origin): InstanceAddress => InstanceAddress::fromOrigin($origin, static fn(string $host): array => ['93.184.216.34']),
             static fn(InstanceAddress $address): FakeChurchToolsClient => $churchTools,
             static fn(InstanceAddress $address, Credential $credential): ChurchToolsClient => $churchTools,
             function (BackendConfig $config, ChurchToolsClient $client) use ($logger): SelfCheck {
@@ -242,6 +242,21 @@ final class FileInstallerTest extends TestCase
             self::assertDirectoryExists($folder);
             self::assertSame(0o700, fileperms($folder) & 0o777);
         }
+        self::assertTrue($this->log->hasInfoThatContains('Backend set up for https://example.church.tools from ' . self::IP));
+    }
+
+    public function testTheSuccessLineIsLoggedEvenIfALaterStepFails(): void
+    {
+        // credentials.php is written, then the log folder can't be made: the installation happened and must be on record.
+        file_put_contents($this->logs, 'in the way');
+
+        try {
+            $this->install();
+            self::fail('The folder step must fail.');
+        } catch (\Throwable) {
+        }
+
+        self::assertFileExists($this->config . '/credentials.php');
         self::assertTrue($this->log->hasInfoThatContains('Backend set up for https://example.church.tools from ' . self::IP));
     }
 

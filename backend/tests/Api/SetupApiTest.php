@@ -6,9 +6,14 @@ namespace CtPassStore\Tests\Api;
 
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
+use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
+use CtPassStore\Infrastructure\ChurchTools\GuzzleServiceTokenFetcher;
+use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\Kv\KvSchema;
+use CtPassStore\Infrastructure\Setup\FileInstaller;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use CtPassStore\Kernel;
+use CtPassStore\Tests\Support\PinnedClientAssertions;
 use Firebase\JWT\JWT;
 use Psr\Http\Message\ResponseInterface;
 use Slim\App;
@@ -85,7 +90,7 @@ final class SetupApiTest extends ApiTestCase
                 $this->cache,
                 $this->logFile,
                 '1.2.3',
-                static fn(string $origin): InstanceAddress => InstanceAddress::fromOrigin($origin, static fn(string $host): array => ['203.0.113.10']),
+                static fn(string $origin): InstanceAddress => InstanceAddress::fromOrigin($origin, static fn(string $host): array => ['93.184.216.34']),
                 static fn(InstanceAddress $address) => $churchTools,
                 static fn(InstanceAddress $address, Credential $credential) => $churchTools,
             ),
@@ -225,25 +230,80 @@ final class SetupApiTest extends ApiTestCase
 
     public function testResponseContainsNoSecrets(): void
     {
+        // The log folder exists, so the setup logger writes to the real file and the assertions below can fail.
+        mkdir(dirname($this->logFile), 0o700);
         $response = $this->postSetup($this->setupApp());
 
         self::assertSame(201, $response->getStatusCode(), (string) $response->getBody());
         $raw = (string) $response->getBody();
         $credentials = require $this->credentials;
         self::assertIsArray($credentials);
-        foreach ([self::PASSWORD, self::TOKEN, self::OAUTH_CLIENT_SECRET, (string) $credentials['JWT_SECRET']] as $secret) {
+        $secrets = [self::PASSWORD, self::TOKEN, self::OAUTH_CLIENT_SECRET, (string) $credentials['JWT_SECRET'], (string) $credentials['CLEANUP_TOKEN']];
+        // The CLEANUP_TOKEN is the one secret the response returns, once (wizard spec 11.1).
+        foreach (array_slice($secrets, 0, 4) as $secret) {
             self::assertStringNotContainsString($secret, $raw);
         }
         $body = $this->json($response);
         self::assertSame(['instanceUrl', 'oauthClientId', 'version', 'tests', 'cleanupToken'], array_keys($body));
         self::assertSame($credentials['CLEANUP_TOKEN'], $body['cleanupToken']);
-        $logged = (string) @file_get_contents($this->root . '/logs/app-' . date('Y-m-d') . '.log');
-        self::assertStringNotContainsString((string) $body['cleanupToken'], $logged);
+        $logged = $this->loggedLines();
+        self::assertStringContainsString('Backend set up for ' . self::ORIGIN, $logged, 'The success line is in the log file.');
+        foreach ($secrets as $secret) {
+            self::assertStringNotContainsString($secret, $logged);
+        }
 
         // The web cron of the new backend takes that token (wizard spec 11.1).
         $cleanup = $this->call($this->bootstrapped(), 'POST', '/v1/cleanup', null, ['Authorization' => 'Bearer ' . $body['cleanupToken']]);
 
         self::assertSame(200, $cleanup->getStatusCode(), (string) $cleanup->getBody());
+    }
+
+    public function testFailedSetupsLogNoSecrets(): void
+    {
+        mkdir(dirname($this->logFile), 0o700);
+        $app = $this->setupApp();
+
+        $wrongPassword = $this->call($app, 'POST', '/v1/setup', [
+            'serviceLogin' => self::LOGIN,
+            'servicePassword' => 'Wrong-PASSWORD-0042',
+            'oauthClientId' => self::OAUTH_CLIENT_ID,
+            'oauthClientSecret' => self::OAUTH_CLIENT_SECRET,
+        ], ['Origin' => self::ORIGIN]);
+        self::assertSame(422, $wrongPassword->getStatusCode(), (string) $wrongPassword->getBody());
+
+        $this->churchTools->addLogin(self::LOGIN, self::PASSWORD, self::SERVICE_USER, LoginResult::STATUS_TOTP);
+        $totp = $this->postSetup($app);
+        self::assertSame(422, $totp->getStatusCode(), (string) $totp->getBody());
+
+        $logged = $this->loggedLines();
+        self::assertStringContainsString('Setup refused for a request from', $logged, 'The refusals are in the log file.');
+        foreach (['Wrong-PASSWORD-0042', self::PASSWORD, self::TOKEN, self::OAUTH_CLIENT_SECRET] as $secret) {
+            self::assertStringNotContainsString($secret, $logged);
+            self::assertStringNotContainsString($secret, (string) $wrongPassword->getBody() . (string) $totp->getBody());
+        }
+        self::assertFileDoesNotExist($this->credentials);
+    }
+
+    public function testTheProductionFactoriesOfTheInstallerPinTheConnection(): void
+    {
+        $installer = Kernel::installer($this->credentials, $this->cache, $this->logFile, '1.2.3');
+        $address = InstanceAddress::fromOrigin('https://example.church.tools', static fn(string $host): array => ['93.184.216.34']);
+        $property = static fn(string $name): \Closure => (new \ReflectionProperty(FileInstaller::class, $name))->getValue($installer);
+
+        $fetcher = $property('fetchers')($address);
+        self::assertInstanceOf(GuzzleServiceTokenFetcher::class, $fetcher);
+        PinnedClientAssertions::assertPinned((new \ReflectionProperty(GuzzleServiceTokenFetcher::class, 'http'))->getValue($fetcher), $address);
+
+        $client = $property('clients')($address, Credential::loginToken(self::TOKEN));
+        PinnedClientAssertions::assertPinned((new \ReflectionProperty(GuzzleChurchToolsClient::class, 'http'))->getValue($client), $address);
+    }
+
+    private function loggedLines(): string
+    {
+        $files = glob(dirname($this->logFile) . '/app-*.log') ?: [];
+        self::assertNotSame([], $files, 'The setup logger wrote a log file.');
+
+        return implode("\n", array_map(static fn(string $file): string => (string) file_get_contents($file), $files));
     }
 
     /** SU-18 */

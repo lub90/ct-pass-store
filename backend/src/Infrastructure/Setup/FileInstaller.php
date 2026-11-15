@@ -98,11 +98,12 @@ final class FileInstaller implements Installer
         [$credentials, $config, $client] = $passed;
 
         $this->writer->write($credentials);
+        // Right after the write: a later failure must not lose the record that the backend was set up.
+        $this->logger->info('Backend set up for ' . $origin . ' from ' . $clientIp . '.');
         $this->writer->ensureFolder($this->cacheDir);
         $this->writer->ensureFolder($this->logDir);
 
         $result = ($this->selfChecks)($config, $client)->run(false);
-        $this->logger->info('Backend set up for ' . $origin . ' from ' . $clientIp . '.');
 
         return new SetupReport($this->version, $result['tests'], $origin, $values->oauthClientId, $credentials['CLEANUP_TOKEN']);
     }

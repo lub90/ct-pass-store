@@ -10,6 +10,7 @@ use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceLoginRejectedExcepti
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleServiceTokenFetcher;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
+use CtPassStore\Tests\Support\PinnedClientAssertions;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -228,5 +229,13 @@ final class GuzzleServiceTokenFetcherTest extends TestCase
                 }
             }
         }
+    }
+
+    public function testTheDefaultClientIsPinned(): void
+    {
+        $address = new InstanceAddress('https://example.church.tools', 'example.church.tools', 443, '93.184.216.34');
+        $fetcher = new GuzzleServiceTokenFetcher($address);
+
+        PinnedClientAssertions::assertPinned((new \ReflectionProperty(GuzzleServiceTokenFetcher::class, 'http'))->getValue($fetcher), $address);
     }
 }

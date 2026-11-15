@@ -12,8 +12,9 @@ use Slim\Psr7\Response as SlimResponse;
 
 /**
  * CORS for `/v1/setup` only, in every mode (spec 4.2, 4.10): any origin may call it, because the backend doesn't know
- * the instance yet. Never `Access-Control-Allow-Credentials`. Sits outside {@see CorsMiddleware}, so the normal CORS
- * never sees this route; all other paths pass through untouched.
+ * the instance yet. Never `Access-Control-Allow-Credentials`. Sits outside {@see CorsMiddleware}: in the setup mode
+ * that one doesn't exist, in the normal mode a `/v1/setup` request that isn't a preflight passes through it too and
+ * this middleware then overrides its `Access-Control-Allow-Origin` with `*`. All other paths pass through untouched.
  */
 final class SetupCorsMiddleware implements MiddlewareInterface
 {
