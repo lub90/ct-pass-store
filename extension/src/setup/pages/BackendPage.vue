@@ -85,7 +85,7 @@ async function check(): Promise<void> {
         </template>
         <template v-else-if="outcome.kind === 'configured'">
             <p>{{ t('setup.backend.configured') }}</p>
-            <p>{{ t('setup.someoneElse') }}</p>
+            <p>{{ t('setup.backend.configuredCauses') }}</p>
         </template>
         <template v-else-if="outcome.kind === 'misconfigured'">
             <p>{{ t('setup.backend.misconfigured') }}</p>

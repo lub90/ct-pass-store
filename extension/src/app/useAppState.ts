@@ -48,8 +48,8 @@ export interface AppStateHandle {
     personId: Ref<number | null>;
     /**
      * Reads `settings` again (e.g. after `custom-password-not-allowed`); keeps the old ones if the read fails.
-     * `backendUrl` and `oauthClientId` stay as at startup: the login is configured with them, and a new address takes
-     * effect only with the next page load.
+     * `backendUrl` and `oauthClientId` stay as at startup (or as the setup wizard's step 10 wrote them, `releaseLogin`):
+     * the login is configured with them, and a new address saved elsewhere takes effect only with the next page load.
      */
     reloadSettings(): Promise<void>;
     /** `update-needed`: the stored `schema`. */
@@ -66,7 +66,12 @@ export interface AppStateHandle {
      * page load (the wizard gives `Auth` the startup configuration back, ruling W23).
      */
     holdLogin(): void;
-    releaseLogin(): void;
+    /**
+     * Step 10 wrote `backendUrl` and `oauthClientId`, the ones step 9 configured `Auth` with: they are the app's now.
+     * `settings` take them at once (security M1: no page of this tab builds a backend client for the old address any
+     * more, so no request body goes there), then the rest of `settings` is read again.
+     */
+    releaseLogin(written: { backendUrl: string; oauthClientId: string }): Promise<void>;
     /** True on `/auth/callback` until the login there is done. */
     onCallback: Ref<boolean>;
     /**
@@ -302,8 +307,11 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         held.value ??= { admin: session.admin.value, backendVersion: session.backendVersion.value };
     }
 
-    function releaseLogin(): void {
+    function releaseLogin(written: { backendUrl: string; oauthClientId: string }): Promise<void> {
         held.value = null;
+        // Without settings at startup (a first setup) the app state stays `setup-needed` until the next page load.
+        if (settings.value) settings.value = { ...settings.value, backendUrl: written.backendUrl, oauthClientId: written.oauthClientId };
+        return reloadSettings();
     }
 
     function loginAgain(): void {

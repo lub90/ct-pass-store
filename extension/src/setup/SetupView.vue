@@ -53,6 +53,19 @@ let alive = true;
 const step = computed<StepId | null>(() => (finished.value ? 'done' : facts.value ? nextStep(facts.value, session, mode.value) : null));
 const steps = computed(() => STEPS[mode.value]);
 const stepNumber = computed(() => (step.value ? steps.value.indexOf(step.value) + 1 : 0));
+/**
+ * Threat model #64: steps 8–10 send the secrets and the operator's login to the typed address, so its host (as the
+ * browser connects to it, `URL.host`: an IDN look-alike shows as `xn--…`) stands above them.
+ */
+const targetHost = computed(() => {
+    const url = session.backendUrl;
+    if (!url || (step.value !== 'connect' && step.value !== 'binding' && step.value !== 'done')) return null;
+    try {
+        return new URL(url).host;
+    } catch {
+        return url;
+    }
+});
 
 async function refresh(): Promise<void> {
     loading.value = true;
@@ -144,10 +157,11 @@ function authConfigured(): void {
     authTouched = true;
 }
 
-function finish(): void {
+function finish(written: { backendUrl: string; oauthClientId: string }): void {
     finished.value = true;
-    // `settings` name the wizard's backend and client now: its login is the app's.
-    app.releaseLogin();
+    // `settings` name the wizard's backend and client now: its login is the app's, and so are the address and the
+    // client for every other page of this tab (taken at once, before any of them can send a request).
+    void app.releaseLogin(written);
     dropSecrets();
 }
 
@@ -190,6 +204,12 @@ onBeforeUnmount(() => {
             <h2 class="cps-setup__step">
                 {{ t('setup.stepOf', { n: stepNumber, total: steps.length, name: t(`setup.steps.${step}`) }) }}
             </h2>
+            <p
+                v-if="targetHost"
+                class="cps-setup__target"
+            >
+                {{ t('setup.target') }} <strong><bdi>{{ targetHost }}</bdi></strong>
+            </p>
             <Banner
                 v-if="mode === 'reconnect' && step === 'backend'"
                 kind="info"
@@ -308,6 +328,11 @@ onBeforeUnmount(() => {
     margin: 0;
     font-size: var(--cps-size);
     font-weight: var(--cps-weight-strong);
+}
+.cps-setup__target {
+    margin: 0;
+    padding: var(--cps-space-2) var(--cps-space-3);
+    border-left: 3px solid var(--cps-divider);
 }
 .cps-setup__created {
     margin-top: var(--cps-space-4);

@@ -120,6 +120,8 @@ interface Plan {
     lose: number | 'unknown' | null;
     /** `admins`, existing group: the operator isn't a member. */
     notMember: boolean;
+    /** Security M6: the old group's active members, shown next to the delete offer (`null`: no offer). */
+    oldMembers: number | 'unknown' | null;
 }
 const plan = shallowRef<Plan | null>(null);
 const planError = ref(false);
@@ -149,16 +151,27 @@ async function showPlan(): Promise<void> {
     const existing = choice.kind === 'existing' ? found.value : null;
     let lose: Plan['lose'] = null;
     let notMember = false;
+    let oldMembers: Plan['oldMembers'] = null;
+    const offerDelete = oldGroup.value.createdBySetup;
     try {
         if (props.role === 'users') {
             try {
                 const before = await memberIds(oldGroup.value.groupId);
+                if (offerDelete) oldMembers = before.length;
                 const after = existing ? await memberIds(existing.id) : choice.members.map((m) => m.id);
                 lose = before.filter((id) => !after.includes(id)).length;
             } catch {
                 lose = 'unknown';
+                if (offerDelete && oldMembers === null) oldMembers = 'unknown';
             }
-        } else if (existing) {
+        } else if (offerDelete) {
+            try {
+                oldMembers = (await memberIds(oldGroup.value.groupId)).length;
+            } catch {
+                oldMembers = 'unknown';
+            }
+        }
+        if (props.role === 'admins' && existing) {
             try {
                 notMember = !(await memberIds(existing.id)).includes(me.value!.id);
             } catch (e) {
@@ -171,7 +184,7 @@ async function showPlan(): Promise<void> {
         planError.value = true;
         return;
     }
-    plan.value = { name: newName.value, items: planItems(props.role), lose, notMember };
+    plan.value = { name: newName.value, items: planItems(props.role), lose, notMember, oldMembers };
 }
 
 const targetText = (item: PlanItem): string => {
@@ -463,7 +476,11 @@ async function finishLeft(): Promise<void> {
                     v-model="deleteOld"
                     type="checkbox"
                 >
-                {{ t('access.change.deleteOld', { name: isolate(oldName) }) }}
+                <span>
+                    {{ t('access.change.deleteOld', { name: isolate(oldName) }) }}
+                    <template v-if="plan.oldMembers === 'unknown'">{{ t('access.change.oldMembersUnknown') }}</template>
+                    <template v-else-if="plan.oldMembers !== null">{{ t('access.change.oldMembers', { n: plan.oldMembers }, plan.oldMembers) }}</template>
+                </span>
             </label>
             <Banner
                 v-if="plan.notMember || (plan.lose !== null && plan.lose !== 0)"

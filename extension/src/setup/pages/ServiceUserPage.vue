@@ -145,11 +145,19 @@ async function saveServiceUser(serviceUser: { personId: number; createdBySetup: 
     await store.saveAccess({ ...read.value, serviceUser }, read.value.revision);
 }
 
+/** The submitted choice changed while the step read ChurchTools. */
+class ChoiceChangedError extends Error {}
+
+const sameChoice = (a: { personId: number; confirmed: boolean } | null, b: { personId: number; confirmed: boolean } | null): boolean =>
+    a === null ? b === null : b !== null && a.personId === b.personId && a.confirmed === b.confirmed;
+
 async function run(): Promise<void> {
     const f = form.value;
     if (running.value || !ready.value || !f) return;
     running.value = true;
     error.value = null;
+    // What the operator submitted; it must still hold after the reads below (E16 review).
+    const wanted = creating.value ? null : reuse.value;
     try {
         if (!(await props.recheck())) return;
         const { ct } = services;
@@ -160,18 +168,25 @@ async function run(): Promise<void> {
             departmentIds: f.departments.map((d) => d.id),
         };
         const kept = creating.value ? null : reuse.value;
+        // Neither a create nor the reuse the operator chose holds any more: never fall back to creating silently.
+        if (!sameChoice(wanted, kept) || (kept === null && chosen.value === null)) throw new ChoiceChangedError();
         // With a person to reuse, the choice isn't used (nothing is created).
         const person = await ensureServiceUser(ct, chosen.value ?? { statusId: 0, departmentId: 0, campusId: 0 }, kept ? { personId: kept.personId, confirmed: kept.confirmed } : undefined);
         if (person.created) emit('created', { type: 'person', name: NAME, id: person.personId });
-        await saveServiceUser({ personId: person.personId, createdBySetup: person.created || (kept?.createdBySetup ?? false) });
+        // A person the operator confirmed isn't the wizard's, whatever a planted `createdBySetup` said.
+        const createdBySetup = person.created || (kept !== null && !kept.confirmed && kept.createdBySetup);
+        await saveServiceUser({ personId: person.personId, createdBySetup });
         await grantServiceUser(ct, person.personId, ids);
         const password = generateServicePassword();
         if ((await setServicePassword(ct, person.personId, password)) === 'set') emit('done', { password, login: person.cmsUserId });
         else if (alive) manual.value = { personId: person.personId, password, login: person.cmsUserId };
     } catch (e) {
         if (!alive) return;
-        if (e instanceof ServiceUserRightsNotEffectiveError) {
-            error.value = e.excess.length > 0 ? t('setup.serviceUser.excess', { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
+        if (e instanceof ChoiceChangedError) error.value = t('setup.serviceUser.choiceChanged');
+        else if (e instanceof ServiceUserRightsNotEffectiveError) {
+            // A person the operator picked over a new one: a new service user is the fix, not taking its rights away.
+            const excess = wanted?.confirmed === true ? 'setup.serviceUser.excessForeign' : 'setup.serviceUser.excess';
+            error.value = e.excess.length > 0 ? t(excess, { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
         } else if (e instanceof ServiceUserLoginTakenError) error.value = t('setup.serviceUser.loginTaken');
         else if (e instanceof ServiceUserWithoutLoginError) error.value = t('setup.serviceUser.withoutLogin');
         else if (e instanceof ServiceUserNotOursError) error.value = t('setup.serviceUser.notConfirmed');

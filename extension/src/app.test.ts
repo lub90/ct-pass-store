@@ -1078,6 +1078,19 @@ describe('reloadSettings (Task 12 point A)', () => {
         expect(app.settings.value).toMatchObject({ revision: 2, passwordLength: 20, backendUrl: BACKEND, oauthClientId: CLIENT });
     });
 
+    it('releaseLogin takes the address and client step 10 wrote at once; a later reload keeps them', async () => {
+        const { app, stored } = await started();
+        stored.value = JSON.stringify({ ...SETTINGS, revision: 2, backendUrl: 'https://moved.example', oauthClientId: 'new-client' });
+        const pending = app.releaseLogin({ backendUrl: 'https://moved.example', oauthClientId: 'new-client' });
+        // Synchronously: no page may build a client for the old address in between.
+        expect(app.settings.value).toMatchObject({ backendUrl: 'https://moved.example', oauthClientId: 'new-client' });
+        await pending;
+        expect(app.settings.value).toMatchObject({ revision: 2, backendUrl: 'https://moved.example', oauthClientId: 'new-client' });
+        stored.value = JSON.stringify({ ...SETTINGS, revision: 3, backendUrl: 'https://evil.example', oauthClientId: 'other-client' });
+        await app.reloadSettings();
+        expect(app.settings.value).toMatchObject({ revision: 3, backendUrl: 'https://moved.example', oauthClientId: 'new-client' });
+    });
+
     it('without settings at startup, a later read doesn’t bring in an address or OAuth client', async () => {
         const stored = { value: JSON.stringify({ schema: 2, revision: 1, passwordLength: 'x' }) };
         const built = await build({

@@ -102,6 +102,8 @@ export interface HarnessOptions {
     /** Statuses, departments and campuses for new persons (default: two statuses, one department, one campus). */
     masterdata?: FakeCtSeed['masterdata'];
     statusSecurityLevels?: FakeCtSeed['statusSecurityLevels'];
+    /** More ChurchTools super admins (persons from `persons`) besides the operator. */
+    superAdmins?: number[];
     /** ChurchTools has switched the AJAX API off: `setPersonPassword` fails. */
     ajaxDisabled?: boolean;
     /** The service user's login the fake backend's `POST /v1/setup` accepts. */
@@ -192,7 +194,7 @@ export async function start(o: HarnessOptions) {
         ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
         values,
         permissions: o.permissions ?? permissions(o),
-        ...(o.operator ? { superAdminIds: [ME] } : {}),
+        ...(o.operator || o.superAdmins ? { superAdminIds: [...(o.operator ? [ME] : []), ...(o.superAdmins ?? [])] } : {}),
         ...(o.masterdata ? { masterdata: o.masterdata } : {}),
         ...(o.statusSecurityLevels ? { statusSecurityLevels: o.statusSecurityLevels } : {}),
         ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),

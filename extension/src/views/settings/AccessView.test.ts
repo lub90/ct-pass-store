@@ -809,8 +809,29 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         const remove = panel(wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]');
         expect(remove.element.checked).toBe(false);
         expect(plain(panel(wrapper).find('.cps-groupchange__delete').text())).toContain('„CtPassStore Nutzer“');
+        // Security M6: who would go with it (40 has Anna, Bert and Cleo active).
+        expect(panel(wrapper).find('.cps-groupchange__delete').text()).toContain('Sie hat derzeit 3 Mitglieder.');
         // Names are isolated (bidi).
         expect(panel(wrapper).find('.cps-groupchange__grant').text()).toContain('„\u2068Gemeinde\u2069“');
+    });
+
+    it('admins: the delete offer names the old group’s member count', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'admins');
+        await chooseExisting(wrapper, 44);
+        await click(wrapper, 'Plan anzeigen');
+        expect(panel(wrapper).find('.cps-groupchange__delete').text()).toContain('Sie hat derzeit ein Mitglied.');
+    });
+
+    it('a member count that can’t be read: says so next to the delete offer', async () => {
+        const { wrapper } = await operatorPage({}, async (h) => {
+            const members = h.ct.groupMembers.bind(h.ct);
+            vi.spyOn(h.ct, 'groupMembers').mockImplementation((id) => (id === 41 ? Promise.reject(new CtHttpError(500)) : members(id)));
+        });
+        await openChange(wrapper, 'admins');
+        await chooseExisting(wrapper, 44);
+        await click(wrapper, 'Plan anzeigen');
+        expect(panel(wrapper).find('.cps-groupchange__delete').text()).toContain('Wie viele Mitglieder sie hat, ließ sich nicht prüfen.');
     });
 
     it('no delete option for an old group the setup didn’t create', async () => {

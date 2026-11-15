@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from '../ct/types';
+import ServiceUserPage from './pages/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
@@ -51,6 +52,7 @@ const TEXT = {
     restart: 'Mit Schritt 2 neu beginnen',
     finish: 'Einrichtung abschließen',
     cronOnce: 'Diese Adresse wird nur jetzt angezeigt.',
+    cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/setup.md, Schritt 7).',
 };
 
 /** A fresh instance: the operator, no settings value, the backend waiting for the setup. */
@@ -222,13 +224,16 @@ describe('page 2: backend', () => {
         expect(h.wrapper.text()).toContain('Unter dieser Adresse antwortet kein CtPassStore-Backend, das auf die Einrichtung wartet.');
     });
 
-    it('409 on the second tab: the binding check text', async () => {
-        // Another tab (or person) finished the setup of this backend meanwhile: it answers 409 already-configured.
+    it('409: names both causes (an interrupted earlier run, or someone else) and what to do', async () => {
+        // Final review I3: usually the operator's own run, interrupted after step 8 („Verbinden“) and resumed.
         const h = await start({ ...FRESH, backendUnconfigured: false });
         await passBackend(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 2 von 10: Backend');
         expect(h.wrapper.text()).toContain('Dieses Backend ist schon eingerichtet.');
-        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect(h.wrapper.text()).toContain(
+            'Meist ist das ein früherer Durchlauf dieses Assistenten, der nach „Verbinden“ unterbrochen wurde; es kann aber auch jemand anderes gewesen sein. Lösche in beiden Fällen config/credentials.php auf dem Server (per FTP) und prüf erneut: Der Assistent macht dann weiter, wo er stand.',
+        );
+        expect(h.wrapper.text()).not.toContain(TEXT.someoneElse);
     });
 
     it('500 misconfigured: delete config/credentials.php, with the detail', async () => {
@@ -753,6 +758,12 @@ describe('page 6: service user', () => {
     });
 });
 
+/** The service-user page's own state, set by a test while the step runs. */
+interface PageState {
+    stored: unknown;
+    storedChoice: 'new' | 'reuse';
+}
+
 describe('page 6: a stored service user the wizard didn’t create (security review, task E16)', () => {
     const VICTIM = 9;
     const VERA = { id: VICTIM, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', statusId: 1 };
@@ -807,6 +818,58 @@ describe('page 6: a stored service user the wizard didn’t create (security rev
         expect(heading(w)).toBe('Schritt 7 von 10: OAuth-Client');
         expect(h.fakeCt.passwordsSet()).toEqual([VICTIM]);
         expect(await serviceUsers(h)).toEqual([]);
+        // The planted `createdBySetup: true` isn't carried over: the wizard didn't create this person.
+        expect((await storedAccess(h)).serviceUser).toEqual({ personId: VICTIM, createdBySetup: false });
+    });
+
+    it.each([
+        ['confirmed, without our login', 'vera', true],
+        ['with one of our logins, reused without asking', 'ctpassstore-api-4', false],
+    ])('a planted super admin (%s) is stopped by the excess check: no S1–S4, no password', async (_name, cmsUserId, confirm) => {
+        const { h, w } = await resumeWithPlanted({ persons: [{ ...VERA, cmsUserId }], superAdmins: [VICTIM] });
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        const setPassword = vi.spyOn(h.ct, 'setPersonPassword');
+        if (confirm) {
+            await w.find<HTMLInputElement>(USE).setValue(true);
+            await settle();
+        } else expect(w.find(USE).exists()).toBe(false);
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        expect(w.text()).toContain('Rechte, die das Backend ablehnt');
+        expect(apply).not.toHaveBeenCalled();
+        expect(setPassword).not.toHaveBeenCalled();
+        expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
+    });
+
+    it('a refused person the operator picked: suggests a new service user instead of removing its rights', async () => {
+        const { w } = await resumeWithPlanted({ statusSecurityLevels: { 1: 2 } });
+        await w.find<HTMLInputElement>(USE).setValue(true);
+        await settle();
+        await click(w, TEXT.serviceSubmit);
+        expect(w.text()).toContain('Die gewählte Person hat Rechte, die das Backend ablehnt (churchdb:security level person). Wähl „Neuen Dienstnutzer anlegen“, statt ihr diese Rechte zu entziehen: Der Assistent hat sie nicht angelegt.');
+        expect(w.text()).not.toContain('Entferne sie in ChurchTools');
+    });
+
+    it.each([
+        ['the stored person is read again (no choice holds)', (page: PageState) => void (page.stored = null)],
+        ['the choice flips to a new service user', (page: PageState) => void (page.storedChoice = 'new')],
+    ])('the choice changes while the step runs (%s): stops with an error, creates nobody', async (_name, change) => {
+        const { h, w } = await resumeWithPlanted();
+        await w.find<HTMLInputElement>(USE).setValue(true);
+        await settle();
+        const page = w.findComponent(ServiceUserPage).vm as unknown as PageState;
+        const catalog = h.ct.permissionDefinitions.bind(h.ct);
+        vi.spyOn(h.ct, 'permissionDefinitions').mockImplementationOnce(async () => {
+            change(page);
+            return catalog();
+        });
+        const create = vi.spyOn(h.ct, 'createPerson');
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        expect(w.text()).toContain('Die Auswahl hat sich geändert, während der Schritt lief. Prüf sie und versuch es noch einmal.');
+        expect(create).not.toHaveBeenCalled();
+        expect(h.fakeCt.passwordsSet()).toEqual([]);
+        expect(await serviceUsers(h)).toEqual([]);
     });
 
     it('a confirmed person with refused rights gets neither S1–S4 nor a new password', async () => {
@@ -816,7 +879,7 @@ describe('page 6: a stored service user the wizard didn’t create (security rev
         await w.find<HTMLInputElement>(USE).setValue(true);
         await settle();
         await click(w, TEXT.serviceSubmit);
-        expect(w.text()).toContain('Der Dienstnutzer hat Rechte, die das Backend ablehnt (churchdb:security level person)');
+        expect(w.text()).toContain('Die gewählte Person hat Rechte, die das Backend ablehnt (churchdb:security level person)');
         expect(apply).not.toHaveBeenCalled();
         expect(setPassword).not.toHaveBeenCalled();
         expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
@@ -858,6 +921,30 @@ describe('page 7: OAuth client', () => {
 });
 
 describe('page 8: connect', () => {
+    it('steps 8–10 show the typed backend host before anything is sent there (threat model #64)', async () => {
+        const h = await start(FULL);
+        const record = recordSetup(h);
+        await passOAuth(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 8 von 10: Verbinden');
+        const target = () => h.wrapper.find('.cps-setup__target');
+        expect(record.bodies).toEqual([]);
+        expect(target().text()).toBe('Die Einrichtung verbindet sich mit dem Backend auf pw.example');
+        expect(target().find('strong').text()).toBe('pw.example');
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
+        expect(target().find('strong').text()).toBe('pw.example');
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+        expect(target().find('strong').text()).toBe('pw.example');
+    });
+
+    it('earlier steps don’t show it', async () => {
+        const h = await start(FULL);
+        await passBackend(h.wrapper);
+        expect(h.wrapper.find('.cps-setup__target').exists()).toBe(false);
+    });
+
     it('writes settings without backendUrl and access with groups and serviceUser before POST /v1/setup', async () => {
         const h = await start(FULL);
         await passOAuth(h.wrapper);
@@ -934,6 +1021,17 @@ describe('page 8: connect', () => {
         expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+        await click(h.wrapper, TEXT.finish);
+        // The 201 with the cron token never arrived: the operator sets CLEANUP_TOKEN by hand.
+        expect(h.wrapper.text()).toContain(TEXT.cronMissed);
+    });
+
+    it('after a 201 the done page says nothing about a missed web-cron address', async () => {
+        const h = await start(FULL);
+        await passBinding(h.wrapper);
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
+        expect(h.wrapper.text()).not.toContain(TEXT.cronMissed);
     });
 });
 
@@ -1258,6 +1356,33 @@ describe('reconnect', () => {
         // Step 10 wrote settings: they name the wizard's backend and client, so its login is the app's now.
         expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
         expect(nav(h)).toContain(MANAGE);
+    });
+
+    it('a new backend address: after step 10 the other pages of the same tab talk to the new address and client', async () => {
+        // Security M1: no request body (a secondary password, a ChurchTools password) may still go to the old server.
+        const h = await start(RECONNECT);
+        const record = recordSetup(h);
+        await reconnectToBinding(h, MOVED_URL);
+        await click(h.wrapper, TEXT.bindingLogin);
+        await click(h.wrapper, TEXT.finish);
+        const used = h.backendUrls.length;
+        await h.router.push('/settings');
+        await settle();
+        await h.router.push('/settings/backend');
+        await settle();
+        expect(h.wrapper.text()).toContain(MOVED_URL);
+        expect(h.wrapper.text()).not.toContain(SETTINGS.backendUrl);
+        await h.router.push('/');
+        await settle();
+        const after = h.backendUrls.slice(used);
+        expect(after.length).toBeGreaterThan(0);
+        expect(new Set(after)).toEqual(new Set([MOVED_URL]));
+        // The rights check on „Zugriff“ looks up the new client, not the replaced one.
+        const lookup = vi.spyOn(h.ct, 'oauthClientNumericId');
+        await h.router.push('/settings/access');
+        await settle();
+        expect(lookup).toHaveBeenCalledWith(record.bodies[0]!.oauthClientId);
+        expect(lookup).not.toHaveBeenCalledWith(SETTINGS.oauthClientId);
     });
 
     it('a new backend address, refused binding: starting over keeps the wizard (step 2) and the app’s own login configuration', async () => {

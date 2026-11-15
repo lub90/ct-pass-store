@@ -35,6 +35,11 @@ export interface FakeBackendOptions {
      * Setup mode (backend spec 4.10.1): only `getSetup` and `postSetup` work, everything else is `503 not-configured`;
      * a successful `postSetup` ends it. Default: configured (both setup calls give `409 already-configured`). The
      * instance a setup binds to is `ctOrigin` (the real backend takes the browser's `Origin`).
+     *
+     * Demo and tests only: the fake gives the HTTP answer (`503 not-configured`, and `500 misconfigured` through
+     * `failNext`) that the contract cases check. In setup mode and when misconfigured the real backend sends CORS
+     * headers only on `/v1/setup`, so on every other route a browser sees a transport error (`BackendUnreachable`), not a
+     * readable problem.
      */
     unconfigured?: boolean;
     /** Local checks of the pre-check that fail, by name. */

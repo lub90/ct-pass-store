@@ -22,7 +22,7 @@ import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
 
 const props = defineProps<{ session: SetupSession; facts: SetupFacts; mode: SetupMode; recheck: () => Promise<boolean> }>();
-const emit = defineEmits<{ finished: [] }>();
+const emit = defineEmits<{ finished: [written: { backendUrl: string; oauthClientId: string }] }>();
 const { t } = useI18n();
 const services = useServices();
 
@@ -31,6 +31,8 @@ const finished = ref(false);
 const error = ref<string | null>(null);
 const selfTest = shallowRef<SelfTestResult | null>(null);
 const selfTestFailed = ref(false);
+/** Step 8 ended with `409` (the `201` got lost): the cron token was never shown here. Kept past the wizard's end. */
+const cronMissed = ref(false);
 /** The replaced client couldn't be deleted: the operator deletes it in ChurchTools. */
 const leftOver = ref<string | null>(null);
 let alive = true;
@@ -52,7 +54,9 @@ async function finish(): Promise<void> {
         await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
         if (!alive) return;
         finished.value = true;
-        emit('finished');
+        // Read before `finished`: the wizard drops the session's step-8 result with its secrets.
+        cronMissed.value = props.session.done?.conflict === true;
+        emit('finished', { backendUrl, oauthClientId: oauth.identifier });
     } catch (e) {
         if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
         return;
@@ -113,6 +117,12 @@ function reload(): void {
             kind="warning"
         >
             <p>{{ t('setup.done.selfTestFailed') }}</p>
+        </Banner>
+        <Banner
+            v-if="cronMissed"
+            kind="warning"
+        >
+            <p>{{ t('setup.done.cronMissed') }}</p>
         </Banner>
         <p>{{ t('setup.done.backup') }}</p>
         <div class="cps-form-actions">
