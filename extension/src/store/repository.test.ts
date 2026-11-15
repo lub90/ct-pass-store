@@ -163,7 +163,7 @@ describe('ExtensionStore writes', () => {
     });
 
     it('a stored groups.service is dropped on save, serviceUser and other unknown keys stay', async () => {
-        const stored = { ...access, groups: { ...access.groups, service: { groupId: 3, createdBySetup: true } }, serviceUser: { personId: 7, createdBySetup: true }, note: 1 };
+        const stored = { ...access, groups: { ...access.groups, service: { groupId: 3, createdBySetup: true }, future: { x: 1 } }, serviceUser: { personId: 7, createdBySetup: true }, note: 1 };
         const kv = new MemoryKv({ access: [JSON.stringify(stored)] });
         const store = new ExtensionStore(kv);
         const r = await store.readAccess();
@@ -172,7 +172,7 @@ describe('ExtensionStore writes', () => {
         expect('service' in r.value.groups).toBe(false);
         await store.saveAccess(r.value, 1);
         const written = JSON.parse(kv.writes[0]?.value ?? '{}') as { groups: Record<string, unknown>; serviceUser: unknown; note: unknown };
-        expect(Object.keys(written.groups)).toEqual(['users', 'admins']);
+        expect(Object.keys(written.groups).sort()).toEqual(['admins', 'future', 'users']);
         expect(written.serviceUser).toEqual({ personId: 7, createdBySetup: true });
         expect(written.note).toBe(1);
     });

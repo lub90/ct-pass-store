@@ -151,9 +151,12 @@ export function conflictingClients(clients: readonly MachineClient[]): Set<numbe
 export const AccessSchema = v.looseObject({
     schema: v.literal(SCHEMA_VERSION),
     revision: Revision,
-    // No service group any more (wizard spec W5): a stored `groups.service` is not read and dropped on the next save
-    // (`v.object` strips unknown keys). The service user's rights are granted to the person.
-    groups: v.object({ users: GroupRef, admins: GroupRef }),
+    // No service group any more (wizard spec W5): a stored `groups.service` is not read and dropped on the next save;
+    // other unknown keys survive (newer data). The service user's rights are granted to the person.
+    groups: v.pipe(
+        v.looseObject({ users: GroupRef, admins: GroupRef }),
+        v.transform((groups) => Object.fromEntries(Object.entries(groups).filter(([key]) => key !== 'service')) as typeof groups),
+    ),
     serviceUser: v.optional(ServiceUserRef),
     machineClients: v.pipe(
         v.array(MachineClientSchema),
