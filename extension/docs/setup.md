@@ -35,8 +35,8 @@ npm run deploy
 `extension/releases/`.
 
 Install backend and extension with the same first two version numbers (extension `0.1.x` with backend `0.1.x`; see
-[`specs/versioning.md`](../../specs/versioning.md)). The backend is installed by hand, see
-[`backend/docs/setup.md`](../../backend/docs/setup.md).
+[`specs/versioning.md`](../../specs/versioning.md)). The backend is uploaded right before the assistant runs, see
+[Upload the backend](#upload-the-backend) below.
 
 ## Upload the extension to ChurchTools
 
@@ -75,6 +75,9 @@ administration.
 Open the extension from the toolbar. As operator you see the assistant („Einrichtung“); everyone else sees „Die
 Erweiterung wird gerade eingerichtet“ until it is done. Each step is saved in ChurchTools before the next one starts,
 so you can reload the page or come back later: the assistant carries on where you stopped and reuses what exists.
+One exception: if you stop after „Verbinden“ (step 8) and before „Fertig“ (step 10), the backend is already set up,
+and step 2 says so when you come back. Delete `config/credentials.php` on the server (by FTP), check again in step 2
+and carry on.
 
 | # | Step | What happens |
 | --- | --- | --- |
@@ -85,7 +88,7 @@ so you can reload the page or come back later: the assistant carries on where yo
 | 5 | Gruppen | Creates the users group and the admin group („CtPassStore Nutzer“, „CtPassStore Admins“) or uses existing ones, adds the members you pick and grants the groups their rights. You stay a member of the admin group. |
 | 6 | Dienstnutzer | Creates the person the backend logs in as („CtPassStore API“, login `ctpassstore-api`), grants it only the rights it needs and sets a random password. If ChurchTools doesn't take the password, the assistant shows it once and you set it on the person yourself. |
 | 7 | OAuth-Client | Creates the OAuth client „CtPassStore“ that users log in to the backend with, and lets both groups use it. |
-| 8 | Verbinden | Sends the service user's login and the OAuth client to the backend, which checks everything with ChurchTools and writes its configuration itself. The web-cron address for the cleanup is shown **once**: save it right away (see `backend/docs/setup.md`, step 7). |
+| 8 | Verbinden | Sends the service user's login and the OAuth client to the backend, which checks everything with ChurchTools and writes its configuration itself. The web-cron address for the cleanup is shown **once**: save it right away (see `backend/docs/setup.md`, step 7). If the backend's first answer got lost and the retry finds it set up already, the address isn't shown; the last page says so, and you set `CLEANUP_TOKEN` by hand. |
 | 9 | Bindungsprüfung | You log in once in a popup: the assistant checks that the backend really belongs to this ChurchTools. If it doesn't, it stops and says so; nothing points to that backend. |
 | 10 | Fertig | Saves the backend address (the last write), shows the backend's self-test and the list of everything it created. |
 

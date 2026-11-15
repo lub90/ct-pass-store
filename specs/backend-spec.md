@@ -1490,6 +1490,11 @@ backend. Without a code, installing is "upload by FTP, click in the extension".
 `409`, values that don't match, or a failed login give the admin a clear warning with the fix (delete
 `credentials.php` over FTP and repeat). The remaining risk is a blocked setup (6.3).
 
+The login is meaningful because of the binding the setup writes (4.10): `CORS = [<Origin>]` and
+`CT_API_URL = <Origin>/api` come from the same `Origin`, so a backend that accepts this instance's page (CORS) also
+checks the login's `redirectUri` and the OAuth code against this instance and this client (4.4). A backend set up from
+another instance's page gives this page no CORS answer or refuses its code, and the check fails.
+
 **The backend fetches the service user's token** (decided 2026-11-11). The wizard sends the service user's login name
 and a random password instead of a token. Measured on the test instance: an admin can't read another person's token
 (`403`), not even while simulating that person, and logging in as the service user in the admin's browser replaces the

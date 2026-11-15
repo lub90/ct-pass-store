@@ -163,6 +163,10 @@ The setup grants exactly these ChurchTools rights and nothing else; â€žZugriffâ€
 | S4 | service user | `churchdb:view alldata` | every department | As above, for persons of every department. |
 | O1 | operator | `ctpassstore:view custom category`, `ctpassstore:view custom data`, `ctpassstore:create custom data`, `ctpassstore:edit custom data`, `ctpassstore:delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The operator writes the settings and, later, backs them up and restores them. |
 
+Besides O1, the operator also gets `ctpassstore:view custom category` on **all** categories of the extension, also later
+ones (selection `-1`), before step 3 lists them: a category an interrupted run created but couldn't grant yet is then
+seen and reused, not created a second time. The operator keeps this right after the setup.
+
 ## On a phone
 
 The extension works in a phone's browser:
