@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
- * `setup-needed` and `migration-needed` (spec 3.3, 5.2): everyone sees the waiting text; operator people also
- * learn that the setup assistant sets it up and isn't available yet (it replaces this page then).
+ * `setup-needed` for everyone but the operator (who gets the setup wizard instead) and `migration-needed` (spec 3.3,
+ * 5.2): the waiting text; operators in `migration-needed` also learn that the migration assistant (wizard spec part B)
+ * isn't available yet.
  */
 import { useI18n } from 'vue-i18n';
 import Banner from '../ui/Banner.vue';
@@ -16,6 +17,6 @@ const { t } = useI18n();
         v-if="operator"
         kind="info"
     >
-        <p>{{ t('state.setupNote') }}</p>
+        <p>{{ t('state.migrationNote') }}</p>
     </Banner>
 </template>

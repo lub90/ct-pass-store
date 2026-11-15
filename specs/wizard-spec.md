@@ -152,9 +152,10 @@ starts; the OAuth secret and the service-user password exist only in memory.
 1. **Resuming:** every page first checks whether its object exists and reuses it: categories by name; groups and the
    service user by the IDs stored in `access` (written in step 5 as soon as both groups exist, and in step 6 right
    after the person exists). Nothing is created twice.
-2. **Tab closed between steps 7 and 8:** the secret and the password are lost. Resuming creates a new OAuth client and
-   sets a new password. A client created before step 8 wrote `settings` is orphaned: nothing stored names it, and the
-   created-objects list shows it only in the same session (threat model #62), so the operator deletes it by hand. A
+2. **Tab closed after step 7:** the secret and the password are lost. Resuming creates a new OAuth client and sets a
+   new password. A client created before `settings` names it (step 8 in setup, step 10 in reconnect) is orphaned:
+   nothing stored names it, and the created-objects list shows it only in the same session (threat model #62), so the
+   operator deletes it by hand. A
    client `settings` already names is deleted by its `identifier` (before the new one is created; with a `backendUrl`,
    only after the binding check).
 3. **Created-objects list:** every page notes what it created (type, name, ID). The list is shown at the end and after
@@ -178,7 +179,10 @@ or a suspected leak of the service-user token or the OAuth secret.
    connected, step 10 not done) needs the file deleted again.
 2. Steps 2 and 6–10 of the setup. Step 6 reuses `access.serviceUser` (new password); step 7 creates a new OAuth client.
    `settings` stays untouched until step 10, which writes the new `oauthClientId` and, if it changed, `backendUrl` in
-   one save; the old OAuth client is deleted right after that write.
+   one save; the old OAuth client is deleted right after that write. Until then the app keeps the login state of the
+   configured backend (ruling W25): the step-9 login to a new address is the wizard's, not the app's, so no state page
+   (e.g. `version-mismatch`) replaces the wizard, and leaving it before step 10 gives the app its own login
+   configuration back (W23).
 3. Key, categories, groups and data stay. The backend writes a new `JWT_SECRET`, so all backend tokens end.
 
 ## 7. Migration (part B)

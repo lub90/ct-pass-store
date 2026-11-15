@@ -140,6 +140,29 @@ DELETE https://<instance>/api/custommodules/<moduleId>/customdatacategories/<cat
 
 The value ID is the number on the value's card („Wert 123“).
 
+### Rights the setup grants
+
+The setup grants exactly these ChurchTools rights and nothing else; „Zugriff“ checks them. Rights are named as
+`module:right`; the groups' rights go to every role of the group, the others to one person. Groups never get
+`create custom category`, any write right on `encryptionSettings` or any right on `passwordStore`.
+
+| Row | Who | Rights | On | Why |
+| --- | --- | --- | --- | --- |
+| U1 | users group | `ctpassstore:view` | – | The backend lets in only persons with this right. |
+| U2 | users group | `ctpassstore:view custom category`, `ctpassstore:view custom data` | `settings` | The password page reads the rules, the backend address and the texts. |
+| U3 | users group | `churchcore:login to external system` | the backend’s OAuth client | The login to the backend („Bei Drittsystem via ChurchTools-Benutzerkonto einloggen“). |
+| A1 | admin group | `ctpassstore:view` | – | Admins use their own password page too (as U1). |
+| A1 | admin group | `ctpassstore:view custom category`, `ctpassstore:view custom data` | `settings` | As U2. |
+| A1 | admin group | `churchcore:login to external system` | the backend’s OAuth client | As U3. |
+| A2 | admin group | `ctpassstore:view custom category`, `ctpassstore:view custom data` | `access` | The settings pages (read-only). |
+| A5 | admin group | `churchgroup:view group` | the users group | The person search on „Passwörter verwalten“ and the member count on „Zugriff“. |
+| S1 | service user | `ctpassstore:view` | – | The backend finds the module. |
+| S2 | service user | `ctpassstore:view custom category`, `ctpassstore:view custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The backend reads the rules, the groups, the machine clients, the public key and the passwords. |
+| S3 | service user | `ctpassstore:create custom data`, `ctpassstore:edit custom data`, `ctpassstore:delete custom data` | `passwordStore` | Only the backend writes passwords. |
+| S4 | service user | `churchdb:view`, `churchdb:view archive`, `churchdb:view hidden persons` | – | The backend checks that a person still exists and removes the passwords of persons who are gone. |
+| S4 | service user | `churchdb:view alldata` | every department | As above, for persons of every department. |
+| O1 | operator | `ctpassstore:view custom category`, `ctpassstore:view custom data`, `ctpassstore:create custom data`, `ctpassstore:edit custom data`, `ctpassstore:delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The operator writes the settings and, later, backs them up and restores them. |
+
 ## On a phone
 
 The extension works in a phone's browser:

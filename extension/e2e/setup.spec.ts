@@ -160,9 +160,9 @@ test('reconnect: steps 2 and 6–10 with a new service password and OAuth client
     await expect(page.getByText(t.finished)).toBeVisible();
 });
 
-// Found in E14: after the binding login to a changed address the app state turns `version-mismatch` (the token belongs
-// to the new backend, the stored settings still name the old one) and the state page replaces the wizard before step 10.
-test.fixme('reconnect to a moved backend (a new address) reaches step 10', async ({ page }) => {
+// Found in E14 (fixed in E15, ruling W25): the binding login to a changed address moves the token to the new backend
+// while the stored settings still name the old one; the app state holds the configured backend's login until step 10.
+test('reconnect to a moved backend (a new address) reaches step 10 and finishes', async ({ page }) => {
     const t = TEXT.de;
     await open(page, 'reconnect', 'settings/setup');
     await page.locator('#cps-setup-backend-url').fill(DEMO_SETUP_BACKEND_URL);
@@ -173,4 +173,6 @@ test.fixme('reconnect to a moved backend (a new address) reaches step 10', async
     await press(page, t.next);
     await press(page, t.login);
     await expect(heading(page)).toHaveText(t.step(7, 7, t.done));
+    await press(page, t.finish);
+    await expect(page.getByText(t.finished)).toBeVisible();
 });

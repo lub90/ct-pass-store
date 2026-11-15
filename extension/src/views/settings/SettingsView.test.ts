@@ -68,7 +68,7 @@ describe('settings overview (spec 4.4)', () => {
         const { wrapper } = await start({ path: '/settings', operator: true });
         expect(titles(wrapper)).toEqual([...Object.values(CARDS).map(([title]) => title), 'Einrichtung']);
         const c = card(wrapper, 'Einrichtung');
-        expect(c.find('.cps-linkcard__text').text()).toBe('Rechte und Gruppen prüfen oder reparieren');
+        expect(c.find('.cps-linkcard__text').text()).toBe('Einrichten oder das Backend neu verbinden');
         expect(c.attributes('href')).toBe('/settings/setup');
         expect(titles(wrapper)).not.toContain('Sicherung');
     });

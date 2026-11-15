@@ -31,7 +31,7 @@ const TEXT = {
     reload: 'Neu laden',
     removed: '✓ Entfernt. Wirkt innerhalb von 5 Minuten.',
     dupHint: 'Diese ID kommt mehrmals vor. Ist keiner dieser Einträge gewollt, entferne alle mit dieser ID.',
-    setupFix: 'Hier lassen sie sich nicht reparieren. Reparieren lässt sich das mit dem Einrichtungsassistenten, sobald es ihn gibt.',
+    setupFix: 'Hier lassen sie sich nicht reparieren.',
     askFix: 'Hier lassen sie sich nicht reparieren. Wende dich an jemanden, der die Einrichtung ausführen darf.',
     edit: 'Bearbeiten',
     remove: 'Entfernen',

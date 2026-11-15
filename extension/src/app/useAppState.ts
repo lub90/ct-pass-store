@@ -55,9 +55,18 @@ export interface AppStateHandle {
     /** `update-needed`: the stored `schema`. */
     storedSchema: Ref<number | null>;
     appVersion: string;
-    /** Display only (from the token), like `session.admin`. */
-    backendVersion: Ref<string | null>;
-    admin: Ref<boolean>;
+    /** Display only (from the token), like `session.admin`; held while the setup wizard's login is configured. */
+    backendVersion: Readonly<Ref<string | null>>;
+    admin: Readonly<Ref<boolean>>;
+    /**
+     * The setup wizard configures `Auth` for its own backend address and client (step 9) before `settings` name them
+     * (wizard spec 6, ruling W25): from then on the state keeps the role and version of the configured backend's login
+     * instead of following the wizard's token, so the wizard's login never counts as the app's login and no state page
+     * replaces the wizard. `releaseLogin()` once step 10 has written `settings`; otherwise it holds until the next
+     * page load (the wizard gives `Auth` the startup configuration back, ruling W23).
+     */
+    holdLogin(): void;
+    releaseLogin(): void;
     /** True on `/auth/callback` until the login there is done. */
     onCallback: Ref<boolean>;
     /**
@@ -100,6 +109,11 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
     const onCallback = ref(false);
     const selfTestCache = ref<{ baseUrl: string; at: number; failed: number } | null>(null);
 
+    /** Set by `holdLogin()`: the role and version of the configured backend's login when the wizard took over `Auth`. */
+    const held = ref<{ admin: boolean; backendVersion: string | null } | null>(null);
+    const admin = computed(() => (held.value ? held.value.admin : session.admin.value));
+    const backendVersion = computed(() => (held.value ? held.value.backendVersion : session.backendVersion.value));
+
     /** The session reports a login loop later on (a token problem right after a page login). */
     const effectiveLoginError = computed(() => loginError.value ?? (session.loginLoop.value ? { error: new LoginLoop() } : null));
 
@@ -114,9 +128,9 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             duplicates: duplicates.value,
             settingsReady: ready.value,
             login: loginOutcome(effectiveLoginError.value?.error ?? null),
-            backendVersion: session.backendVersion.value,
+            backendVersion: backendVersion.value,
             appVersion: deps.appVersion,
-            admin: session.admin.value,
+            admin: admin.value,
         }),
     );
 
@@ -284,6 +298,14 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         }
     }
 
+    function holdLogin(): void {
+        held.value ??= { admin: session.admin.value, backendVersion: session.backendVersion.value };
+    }
+
+    function releaseLogin(): void {
+        held.value = null;
+    }
+
     function loginAgain(): void {
         void auth.startPageLogin(router.currentRoute.value.fullPath).catch(() => undefined);
     }
@@ -299,8 +321,10 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         reloadSettings,
         storedSchema,
         appVersion: deps.appVersion,
-        backendVersion: session.backendVersion,
-        admin: session.admin,
+        backendVersion,
+        admin,
+        holdLogin,
+        releaseLogin,
         onCallback,
         selfTestCache,
         start,

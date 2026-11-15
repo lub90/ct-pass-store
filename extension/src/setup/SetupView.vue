@@ -134,8 +134,20 @@ function restoreAuth(): void {
     else auth.deconfigure();
 }
 
+/**
+ * Step 9 is about to configure `Auth` for the wizard's backend and client. The app state holds the configured
+ * backend's login until step 10 (ruling W25): with a new address the token changes backend, and the state must neither
+ * take the wizard's login as the app's nor replace the wizard by a state page.
+ */
+function authConfigured(): void {
+    app.holdLogin();
+    authTouched = true;
+}
+
 function finish(): void {
     finished.value = true;
+    // `settings` name the wizard's backend and client now: its login is the app's.
+    app.releaseLogin();
     dropSecrets();
 }
 
@@ -255,7 +267,7 @@ onBeforeUnmount(() => {
                 :context="context"
                 :session="session"
                 :recheck="recheck"
-                @auth-configured="authTouched = true"
+                @auth-configured="authConfigured"
                 @done="session.binding = 'ok'"
                 @restart="restart"
             />

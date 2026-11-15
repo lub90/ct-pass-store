@@ -7,9 +7,9 @@
 >
 > **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here).
 > Its **part A is built** (2026-11-15): the setup wizard and reconnect (`src/setup/`), the rights table in code, the
-> rights check and the group change (16.3, 16.4, 16.5) and the „Einrichtung“ page. **Still deferred**, marked
-> „*Deferred*“ where they occur: the migration (`src/migration/`, part B), „Sicherung“ (part C), and the guide test of
-> the rights table (13.4.6). The release of 0.1.0 waits for the migration. Also pending: a first run of the browser
+> rights check and the group change (16.3, 16.4, 16.5), the „Einrichtung“ page and the user guide's rights table with
+> its guard test (13.4.6). **Still deferred**, marked „*Deferred*“ where they occur: the migration (`src/migration/`,
+> part B) and „Sicherung“ (part C). The release of 0.1.0 waits for the migration. Also pending: a first run of the browser
 > tests in WebKit (13.1).
 >
 > **Related documents:**
@@ -205,7 +205,7 @@ it's blocked, a banner „Deine Sitzung ist abgelaufen. Sitzung erneuern“ appe
 | Zugriff | Admin-Gruppe und Maschinen-Clients | number of clients |
 | Backend & Status | Adresse und Selbsttest | ✓ or „⚠ n Probleme“ from `GET /v1/test` |
 | Sicherung | Daten sichern und wiederherstellen | wizard spec |
-| Einrichtung | Rechte und Gruppen prüfen oder reparieren | wizard spec |
+| Einrichtung | Einrichten oder das Backend neu verbinden | wizard spec |
 
 Cards the person can't use are shown disabled with the missing right, not hidden, except Sicherung and Einrichtung
 (wizard spec 3.1 rule 3): „Einrichtung“ is shown to operators only (built with part A); „Sicherung“ stays hidden until
@@ -700,8 +700,8 @@ Neither the unit nor the app layer needs network access.
 4. `ui/` imports nothing from outside `ui/`.
 5. Every slug in `backend/docs/problems.md` has a mapping in `backend/problems.ts`.
 6. Every right in the rights table (16.2, as code in `setup/rights.ts`) appears in the user guide's rights table, and
-   the other way round (as infoscreen's `rights-doc.test.ts`). *Deferred:* `setup/rights.ts` exists (part A), the
-   user guide's table and this test don't yet.
+   the other way round (as infoscreen's `rights-doc.test.ts`): `src/setup/rights-doc.test.ts` against
+   `docs/user-guide.md` „Rights the setup grants“.
 
 ### 13.5 Build check (`scripts/check-dist.js`, after every build)
 

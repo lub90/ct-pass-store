@@ -108,6 +108,8 @@ export interface HarnessOptions {
     setupLogin?: { serviceLogin: string; servicePassword: string };
     /** Replaces the fake backend's `postSetup`. */
     postSetup?: BackendApi['postSetup'];
+    /** The role in the stored token of the configured backend (default `admin`). */
+    startupAdmin?: boolean;
     /** The login popup opens and hands over a valid code (default: the popup is blocked). */
     popupLogin?: boolean;
     /** The ChurchTools base URL the app sees (default `ORIGIN`). */
@@ -268,7 +270,7 @@ export async function start(o: HarnessOptions) {
     };
     storage.setItem(
         TOKEN_KEY,
-        JSON.stringify({ accessToken: jwt(ME), expiresAt: NOW + 600_000, admin, version: o.backendVersion ?? '0.1.0', backend: backendBase(startupUrl(settings)), person: ME }),
+        JSON.stringify({ accessToken: jwt(ME), expiresAt: NOW + 600_000, admin: o.startupAdmin ?? admin, version: o.backendVersion ?? '0.1.0', backend: backendBase(startupUrl(settings)), person: ME }),
     );
     const router: Router = createAppRouter(createMemoryHistory());
     const auth = new Auth(() => backend, env);

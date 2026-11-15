@@ -62,9 +62,8 @@ How:
    service; the old token no longer works.
 
 Everyone's login to the backend ends with the new `JWT_SECRET`; users have to log in again (usually automatic on the
-next page load). If the
-reconnect is interrupted after the backend was connected but before the last step, delete `config/credentials.php`
-again before you repeat it.
+next page load). If the reconnect is interrupted after the backend was connected but before the last step, delete
+`config/credentials.php` again before you repeat it.
 
 ## Migration from the old CtPassStore
 
@@ -94,8 +93,10 @@ backend gets new secrets.
 1. Upload the backend to the new server as for a new installation (`setup.md`, „Install with the setup wizard“,
    steps 1–3), with HTTPS. Don't copy `config/credentials.php` from the old server.
 2. [Reconnect](#reconnect) with the new server's address in the assistant's step „Backend“. The last step saves the
-   new address together with the new OAuth client. Change the web-cron service to the new address and token.
-3. Check „Backend & Status“ and run the self-test.
+   new address together with the new OAuth client; until then the extension keeps using the old server. Change the
+   web-cron service to the new address and token.
+3. The last step runs the self-test against the new server. Click „Zur Erweiterung“ (it reloads the extension, which
+   then uses the new address) and check „Backend & Status“.
 4. Remove the old installation: delete all its files, above all `config/credentials.php`, which still holds the old
    secrets until you delete it.
 

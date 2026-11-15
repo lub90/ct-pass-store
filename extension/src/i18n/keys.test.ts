@@ -26,4 +26,9 @@ describe('message files', () => {
             }
         }
     });
+    it('never say the setup assistant isn’t there yet: it is (wizard spec part A); only migration and backup are to come', () => {
+        const value = (messages: Record<string, unknown>, key: string): string => String(key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages));
+        for (const key of keys(de)) expect(value(de, key), key).not.toMatch(/sobald es ihn gibt|Einrichtungsassistent[^.]*es gibt ihn noch nicht/);
+        for (const key of keys(en)) expect(value(en, key), key).not.toMatch(/setup assistant[^.]*(once it’s available|isn’t available yet)/);
+    });
 });

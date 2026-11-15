@@ -1128,6 +1128,76 @@ describe('reconnect', () => {
         expect(await settingsText(h)).toBe(before);
     });
 
+    /** The backend moved (wizard spec 6): another address than `settings.backendUrl`. */
+    const MOVED_URL = 'https://pw-moved.example';
+    const MANAGE = 'Passwörter verwalten';
+    /** The sidebar's entries: what the app state shows (admin: „Passwörter verwalten“). */
+    const nav = (h: Harness): string => h.wrapper.find('.cps-frame__nav').text();
+
+    async function reconnectToBinding(h: Harness, url: string): Promise<void> {
+        await typeUrl(h.wrapper, url);
+        await click(h.wrapper, TEXT.check);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+    }
+
+    it('a new backend address: the binding login doesn’t replace the wizard by a state page; step 10 writes the new address', async () => {
+        const h = await start(RECONNECT);
+        const record = recordSetup(h);
+        const before = await settingsText(h);
+        await reconnectToBinding(h, MOVED_URL);
+        expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        expect(nav(h)).toContain(MANAGE);
+        expect(await settingsText(h)).toBe(before);
+        await click(h.wrapper, TEXT.finish);
+        expect(await storedSettings(h)).toEqual({ ...SETTINGS, revision: SETTINGS.revision + 1, backendUrl: MOVED_URL, oauthClientId: record.bodies[0]!.oauthClientId });
+    });
+
+    it('a new backend address: until step 10 the app keeps its own login state, not the wizard’s login', async () => {
+        // The configured backend answered a non-admin login; the wizard's login at the new address answers admin.
+        const h = await start({ ...RECONNECT, startupAdmin: false });
+        await reconnectToBinding(h, MOVED_URL);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        // Display only, but it follows the configured backend's login: still the startup's role.
+        expect(nav(h)).not.toContain(MANAGE);
+        await click(h.wrapper, TEXT.finish);
+        // Step 10 wrote settings: they name the wizard's backend and client, so its login is the app's now.
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        expect(nav(h)).toContain(MANAGE);
+    });
+
+    it('a new backend address, refused binding: starting over keeps the wizard (step 2) and the app’s own login configuration', async () => {
+        const h = await start({ ...RECONNECT, admin: false });
+        await reconnectToBinding(h, MOVED_URL);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        const configure = vi.spyOn(h.auth, 'configure');
+        await click(h.wrapper, TEXT.restart);
+        expect(heading(h.wrapper)).toBe('Schritt 2 von 7: Backend');
+        expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: SETTINGS.backendUrl, clientId: SETTINGS.oauthClientId }]);
+        expect(h.auth.token()).toBeNull();
+    });
+
+    it('a new backend address: leaving before step 10 gives the app its own login configuration back, no state page', async () => {
+        const h = await start(RECONNECT);
+        await reconnectToBinding(h, MOVED_URL);
+        const configure = vi.spyOn(h.auth, 'configure');
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        await h.router.push('/settings');
+        await settle();
+        expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: SETTINGS.backendUrl, clientId: SETTINGS.oauthClientId }]);
+        expect(h.auth.token()).toBeNull();
+        // The app's own state stays (admin of the configured backend), not `version-mismatch` from the wizard's login.
+        expect(nav(h)).toContain(MANAGE);
+        expect(h.wrapper.find('.cps-frame__content').text()).toContain('Einstellungen');
+    });
+
     it('leaving the wizard before step 10 gives the app its own login configuration back', async () => {
         const h = await start(RECONNECT);
         await passBackend(h.wrapper);

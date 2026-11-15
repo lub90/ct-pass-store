@@ -222,7 +222,7 @@ const TEXT = {
     loading: 'Lade …',
     noAccess: 'Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.',
     waiting: 'Die Erweiterung wird gerade eingerichtet. Wende dich bei Fragen an die Verantwortlichen in deiner Gemeinde.',
-    setupNote: 'Eingerichtet wird die Erweiterung mit dem Einrichtungsassistenten; es gibt ihn noch nicht.',
+    migrationNote: 'Die alten Daten stellt der Assistent für die Datenumstellung um; es gibt ihn noch nicht.',
     update: 'Bitte aktualisiere die Erweiterung.',
     unavailable: 'Der Dienst ist gerade nicht erreichbar. Versuch es später noch einmal.',
     loginFailed: 'Die Anmeldung hat nicht geklappt. Lade die Seite neu.',
@@ -907,7 +907,7 @@ describe('app states as shown (spec 3.2)', () => {
     it('row 3 beats row 5: old layout without backendUrl is migration (waiting), setup-capable get the note', async () => {
         const { wrapper } = await start({ settings: { adminUsers: [1] }, perms: { 'create custom category': true }, superAdmin: true });
         expect(wrapper.text()).toContain(TEXT.waiting);
-        expect(wrapper.text()).toContain(TEXT.setupNote);
+        expect(wrapper.text()).toContain(TEXT.migrationNote);
     });
 
     it('row 4: newer settings schema → update-needed; no login', async () => {
@@ -1012,7 +1012,7 @@ describe('app states as shown (spec 3.2)', () => {
     it('row 5: create custom category alone (no super admin) is no operator: no note', async () => {
         const { wrapper } = await start({ settings: null, perms: { 'create custom category': true } });
         expect(wrapper.find('main').text()).toContain(TEXT.waiting);
-        expect(wrapper.find('main').text()).not.toContain(TEXT.setupNote);
+        expect(wrapper.find('main').text()).not.toContain(TEXT.migrationNote);
     });
 
     it('row 8: version mismatch, users see the short notice and no page', async () => {
