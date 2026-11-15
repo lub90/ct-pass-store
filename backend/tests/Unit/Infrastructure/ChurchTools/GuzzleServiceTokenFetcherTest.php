@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Unit\Infrastructure\ChurchTools;
 
 use CtPassStore\Infrastructure\ChurchTools\Exception\InvalidResponseException;
+use CtPassStore\Infrastructure\ChurchTools\Exception\RateLimitedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceLoginRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleServiceTokenFetcher;
@@ -179,5 +180,53 @@ final class GuzzleServiceTokenFetcherTest extends TestCase
 
         self::assertStringNotContainsString(self::TOKEN, $dump);
         self::assertStringContainsString('redacted', $dump);
+    }
+
+    public function testRateLimitIsRateLimitedWithRetryAfter(): void
+    {
+        foreach ([0, 1] as $step) {
+            $fetcher = $this->fetcher();
+            $limited = new Response(429, ['Retry-After' => '120']);
+            $step === 0 ? $this->mock->append($limited) : $this->mock->append(self::loginOk(), $limited);
+            try {
+                $fetcher->fetch(self::LOGIN, self::PASSWORD);
+                self::fail('A 429 must fail.');
+            } catch (RateLimitedException $e) {
+                self::assertSame(120, $e->retryAfterSeconds());
+            }
+        }
+    }
+
+    public function testStackTracesContainNoPasswordOrToken(): void
+    {
+        $previous = ini_set('zend.exception_ignore_args', '0');
+        try {
+            $this->assertTracesAreClean();
+        } finally {
+            ini_set('zend.exception_ignore_args', (string) $previous);
+        }
+    }
+
+    private function assertTracesAreClean(): void
+    {
+        $failures = [
+            [new ConnectException('down', new Request('POST', 'login'))],
+            [self::loginOk(), new ConnectException('down', new Request('GET', 'x'))],
+            [self::loginOk(), self::json(['data' => ''])],
+            [new Response(500, [], 'x')],
+        ];
+        foreach ($failures as $responses) {
+            $fetcher = $this->fetcher();
+            $this->mock->append(...$responses);
+            try {
+                $fetcher->fetch(self::LOGIN, self::PASSWORD);
+                self::fail('Expected a failure.');
+            } catch (\Throwable $e) {
+                $trace = print_r($e->getTrace(), true) . $e->getTraceAsString();
+                foreach ([self::PASSWORD, self::TOKEN] as $secret) {
+                    self::assertStringNotContainsString($secret, $trace);
+                }
+            }
+        }
     }
 }

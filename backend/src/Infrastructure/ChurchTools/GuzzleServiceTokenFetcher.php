@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Infrastructure\ChurchTools;
 
 use CtPassStore\Infrastructure\ChurchTools\Exception\InvalidResponseException;
+use CtPassStore\Infrastructure\ChurchTools\Exception\RateLimitedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceLoginRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\UnavailableException;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
@@ -36,7 +37,7 @@ final class GuzzleServiceTokenFetcher implements ServiceTokenFetcher
             RequestOptions::HEADERS => ['Accept' => 'application/json'],
         ];
 
-        $response = $this->request('POST', 'login', $options + [RequestOptions::JSON => ['username' => $login, 'password' => $password]]);
+        $response = $this->request('POST', 'login', $options, ['username' => $login, 'password' => $password]);
         $status = $response->getStatusCode();
         if (in_array($status, [400, 401, 403], true)) {
             throw new ServiceLoginRejectedException('ChurchTools rejected the service user\'s login name or password.');
@@ -71,11 +72,19 @@ final class GuzzleServiceTokenFetcher implements ServiceTokenFetcher
 
     /**
      * @param array<string, mixed> $options
+     * @param array<string, string>|null $json the body; it holds the password, so it stays out of stack traces
      */
-    private function request(string $method, string $path, array $options): ResponseInterface
-    {
+    private function request(
+        string $method,
+        string $path,
+        array $options,
+        #[\SensitiveParameter]
+        ?array $json = null,
+    ): ResponseInterface {
+        // A separate variable: a trace shows the current value of a parameter, so $options must stay free of the body.
+        $send = $json === null ? $options : $options + [RequestOptions::JSON => $json];
         try {
-            return $this->http->request($method, $path, $options);
+            return $this->http->request($method, $path, $send);
         } catch (GuzzleException $e) {
             // Guzzle's messages may contain the request body; only the class name is passed on.
             throw new UnavailableException(sprintf(
@@ -94,7 +103,13 @@ final class GuzzleServiceTokenFetcher implements ServiceTokenFetcher
             return;
         }
         $message = sprintf('%s: ChurchTools answered %d.', $what, $status);
-        throw $status >= 500 || $status === 429 ? new UnavailableException($message) : new InvalidResponseException($message);
+        if ($status === 429) {
+            throw new RateLimitedException(
+                $message,
+                GuzzleChurchToolsClient::retryAfterSecondsAt($response->getHeaderLine('Retry-After'), time()),
+            );
+        }
+        throw $status >= 500 ? new UnavailableException($message) : new InvalidResponseException($message);
     }
 
     /**

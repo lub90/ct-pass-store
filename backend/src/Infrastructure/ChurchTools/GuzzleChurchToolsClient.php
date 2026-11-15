@@ -460,6 +460,14 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
      */
     private function retryAfterSeconds(string $header): int
     {
+        return self::retryAfterSecondsAt($header, ($this->now)());
+    }
+
+    /**
+     * Same, for callers without a client (the setup's token fetcher).
+     */
+    public static function retryAfterSecondsAt(string $header, int $now): int
+    {
         $header = trim($header);
         $seconds = null;
 
@@ -468,7 +476,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         } elseif ($header !== '') {
             $date = \DateTimeImmutable::createFromFormat(\DateTimeInterface::RFC7231, $header);
             if ($date !== false) {
-                $seconds = $date->getTimestamp() - ($this->now)();
+                $seconds = $date->getTimestamp() - $now;
             }
         }
 
