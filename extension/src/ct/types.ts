@@ -56,10 +56,48 @@ export interface OriginEntry {
     auth: string;
     authId: number;
     originTypes: string[];
+    /**
+     * What all origins together give: a flag, a level, or the selected IDs. A value of any other shape is `true`, so
+     * it counts as granted where too many rights are looked for, and as missing where a list or level is required.
+     */
+    effectiveValue: boolean | number | number[];
 }
 
 /** A person who holds a right, and the origin types of it. */
 export interface Holder {
     personId: number;
     originTypes: string[];
+}
+
+/** The domains `GET /permissions/{domainType}/{domainId}` can read for one owner of rights. */
+export type PermissionDomain = 'person' | 'group_role' | 'status';
+
+/**
+ * A right granted directly to one domain (no other origins). `dataId` is `null` for a right without selection, else
+ * the selected IDs (`-1` = all, also future ones).
+ */
+export interface DomainRight {
+    authId: number;
+    dataId: number[] | null;
+}
+
+/** One role of a concrete group (`GET /groups/{id}/roles`); rights are granted per role. */
+export interface CtGroupRole {
+    id: number;
+    isDefault: boolean;
+}
+
+/**
+ * The parts of `GET /groups/{id}` the rights check needs (extension spec 16.4 rules 5 and 6 b), named as ChurchTools
+ * names them (`information.*`, `settings.*`). `undefined` = missing or of an unexpected type, so the check can say it
+ * couldn't verify. `dynamicGroupStatus` is `null` when no status is stored (not dynamic).
+ */
+export interface CtGroupDetails {
+    id: number;
+    name: string;
+    groupStatusId: number | undefined;
+    groupTypeId: number | undefined;
+    isOpenForMembers: boolean | undefined;
+    autoAccept: boolean | undefined;
+    dynamicGroupStatus: string | null | undefined;
 }

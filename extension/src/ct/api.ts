@@ -3,7 +3,21 @@ import { EXTENSION_KEY } from '@/config';
 import type { PersonOption } from '@/ui';
 import { createClient, retryAfterMs } from './client';
 import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtRateLimitedError, NotAuthenticatedError } from './errors';
-import type { CtCategory, CtGroup, CtValue, CtWhoAmI, Holder, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from './types';
+import type {
+    CtCategory,
+    CtGroup,
+    CtGroupDetails,
+    CtGroupRole,
+    CtValue,
+    CtWhoAmI,
+    DomainRight,
+    Holder,
+    OriginEntry,
+    PermissionCatalog,
+    PermissionChange,
+    PermissionDomain,
+    Permissions,
+} from './types';
 
 /**
  * Everything the app asks of ChurchTools. Only this module (with `store/` and `backend/`) talks to the network.
@@ -67,12 +81,23 @@ export interface CtApi {
      * rights on categories and forbidden for boolean ones. Needs `administer persons`.
      */
     permissionHolders(authId: number, dataId?: number): Promise<Holder[]>;
+    /**
+     * The rights granted directly to one person, status or group role (`GET /permissions/{domainType}/{domainId}`),
+     * grouped per `authId`. Only `grant` rows count; `revoke` rows are dropped. An unknown owner (or a role without
+     * rights) is `[]`, not an error. Needs `administer persons`.
+     */
+    domainPermissions(domainType: PermissionDomain, id: number): Promise<DomainRight[]>;
+    /** The roles of a group (`GET /groups/{id}/roles`). A right for a group goes to every one of them. */
+    groupRoles(groupId: number): Promise<CtGroupRole[]>;
+    /** Status, type and the membership settings of a group (`GET /groups/{id}`); `404` for a deleted group. */
+    groupDetails(groupId: number): Promise<CtGroupDetails>;
 }
 
 /** ChurchTools' limit for one `POST /permissions/bulk`. */
 const MAX_BULK_CHANGES = 100;
 const HOLDERS_PAGE_SIZE = 100;
 const DOMAIN_TYPES: readonly string[] = ['person', 'group_role'];
+const READ_DOMAIN_TYPES: readonly string[] = ['person', 'group_role', 'status'];
 const OPERATIONS: readonly string[] = ['save', 'replace', 'delete'];
 
 interface HttpErrorLike {
@@ -111,6 +136,12 @@ const positiveInt = (v: unknown): v is number => typeof v === 'number' && Number
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isRecord) : []);
 const originTypes = (origins: unknown): string[] => list(origins).flatMap((o) => (typeof o.type === 'string' ? [o.type] : []));
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
+const intList = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isSafeInteger(x));
+/** Fail closed: a value of an unexpected shape counts as granted (see `OriginEntry.effectiveValue`). */
+const effectiveValue = (v: unknown): boolean | number | number[] =>
+    typeof v === 'boolean' || (typeof v === 'number' && Number.isSafeInteger(v)) ? v : intList(v) ? [...v] : true;
+const bool = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+const optionalInt = (v: unknown): number | undefined => (positiveInt(v) ? v : undefined);
 const fullName = (first: unknown, last: unknown): string => `${text(first)} ${text(last)}`.trim();
 
 /** The real implementation. `client` and `moduleKey` are parameters for tests; the app uses the defaults. */
@@ -286,6 +317,7 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
                               auth: text(p.auth),
                               authId: p.authId,
                               originTypes: originTypes(p.origins),
+                              effectiveValue: effectiveValue(p.effectiveValue),
                           },
                       ]
                     : [],
@@ -323,6 +355,43 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
                 personId,
                 originTypes: [...types],
             }));
+        },
+
+        async domainPermissions(domainType, id) {
+            if (!READ_DOMAIN_TYPES.includes(domainType)) throw new Error(`Unknown permission domain type ${String(domainType)}`);
+            assertId(id);
+            const rows = await guarded(() => client.get<unknown>(`/permissions/${domainType}/${id}`), ADMIN_RIGHT);
+            const rights = new Map<number, number[] | null>();
+            for (const row of list(rows)) {
+                if (row.type !== 'grant' || !positiveInt(row.authId)) continue;
+                const ids = rights.get(row.authId) ?? null;
+                if (row.dataId === null) rights.set(row.authId, ids);
+                else if (typeof row.dataId === 'number' && Number.isSafeInteger(row.dataId)) rights.set(row.authId, [...(ids ?? []), row.dataId]);
+            }
+            return [...rights].map(([authId, dataId]) => ({ authId, dataId }));
+        },
+
+        async groupRoles(groupId) {
+            assertId(groupId);
+            const roles = await guarded(() => client.get<unknown>(`/groups/${groupId}/roles`), 'view group');
+            return list(roles).flatMap((r) => (positiveInt(r.id) ? [{ id: r.id, isDefault: r.isDefault === true }] : []));
+        },
+
+        async groupDetails(groupId) {
+            assertId(groupId);
+            const g = await guarded(() => client.get<Json>(`/groups/${groupId}`), 'view group');
+            const information = isRecord(g.information) ? g.information : {};
+            const settings = isRecord(g.settings) ? g.settings : {};
+            const dynamic = settings.dynamicGroupStatus;
+            return {
+                id: Number(g.id),
+                name: text(g.name),
+                groupStatusId: optionalInt(information.groupStatusId),
+                groupTypeId: optionalInt(information.groupTypeId),
+                isOpenForMembers: bool(settings.isOpenForMembers),
+                autoAccept: bool(settings.autoAccept),
+                dynamicGroupStatus: dynamic === null || typeof dynamic === 'string' ? dynamic : undefined,
+            };
         },
     };
 }

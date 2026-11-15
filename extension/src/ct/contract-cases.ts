@@ -300,6 +300,7 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             for (const o of origins) {
                 expect(o.authId).toBeGreaterThan(0);
                 expect(Array.isArray(o.originTypes)).toBe(true);
+                expect(typeof o.effectiveValue === 'boolean' || typeof o.effectiveValue === 'number' || Array.isArray(o.effectiveValue)).toBe(true);
                 for (const t of o.originTypes) expect(typeof t).toBe('string');
             }
             const catalog = await s.rights.admin.permissionDefinitions();
@@ -376,12 +377,53 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
                 });
                 const own = (await admin.permissionOrigins(memberId)).find((o) => o.authId === authId);
                 expect(own?.originTypes).toContain('groupRole');
+                expect(own?.effectiveValue).toContain(categoryId);
             } finally {
                 await revoke();
             }
             await eventually(async () =>
                 expect((await admin.permissionHolders(authId, categoryId)).some((h) => h.personId === memberId && h.originTypes.includes('groupRole'))).toBe(false),
             );
+        });
+
+        it('domainPermissions shows a bulk grant on a group role, and nothing for it before and after', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, categoryId, undo, groupRoleIds } = s.rights;
+            const roleId = groupRoleIds[0]!;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+            const change = (operation: 'save' | 'delete') => [{ domainType: 'group_role' as const, domainId: roleId, operation, authId, dataId: [categoryId] }];
+            const row = async () => (await admin.domainPermissions('group_role', roleId)).find((r) => r.authId === authId);
+            const revoke = () => admin.applyPermissions(change('delete'));
+            undo(`group role ${roleId}: view custom data on category ${categoryId} removed (domain case)`, revoke);
+            expect(await row()).toBeUndefined();
+            await admin.applyPermissions(change('save'));
+            try {
+                await eventually(async () => expect((await row())?.dataId).toEqual([categoryId]));
+            } finally {
+                await revoke();
+            }
+            await eventually(async () => expect(await row()).toBeUndefined());
+        });
+
+        it('groupRoles lists every role of a group, one of them the default', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const roles = await s.rights.admin.groupRoles(s.knownGroupId);
+            expect(roles.map((r) => r.id).sort((a, b) => a - b)).toEqual([...s.rights.groupRoleIds].sort((a, b) => a - b));
+            expect(roles.filter((r) => r.isDefault)).toHaveLength(1);
+        });
+
+        it('groupDetails answers status, type and the membership settings; a deleted group is 404', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const details = await s.rights.admin.groupDetails(s.knownGroupId);
+            // The cases' groups are teams (type 2) created with the active status 1.
+            expect(details).toMatchObject({ id: s.knownGroupId, groupStatusId: 1, groupTypeId: 2 });
+            expect(typeof details.isOpenForMembers).toBe('boolean');
+            expect(typeof details.autoAccept).toBe('boolean');
+            expect(details.dynamicGroupStatus === null || typeof details.dynamicGroupStatus === 'string').toBe(true);
+            await expect(s.rights.admin.groupDetails(987654321)).rejects.toMatchObject({ name: 'CtHttpError', status: 404 });
         });
 
         it('person answers id and name', async () => {

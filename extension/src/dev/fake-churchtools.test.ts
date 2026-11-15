@@ -56,7 +56,7 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
 describe('fake ChurchTools rights catalog and admin gate', () => {
     it('lists the rights in the order measured on the instance (2050 … 2058)', async () => {
         const catalog = await createFakeChurchTools(seed({ superAdminIds: [1] })).permissionDefinitions();
-        expect([...catalog]).toEqual([
+        expect([...catalog].filter(([key]) => key.startsWith('k:'))).toEqual([
             ['k:view', 2050],
             ['k:view custom category', 2051],
             ['k:create custom category', 2052],
@@ -67,6 +67,14 @@ describe('fake ChurchTools rights catalog and admin gate', () => {
             ['k:edit custom data', 2057],
             ['k:delete custom data', 2058],
         ]);
+    });
+
+    it('also has the rights of other modules the setup grants and the rights check reads, with their own auth IDs', async () => {
+        const catalog = await createFakeChurchTools(seed({ superAdminIds: [1] })).permissionDefinitions();
+        for (const key of ['churchcore:login to external system', 'churchcore:administer persons', 'churchgroup:view group', 'churchdb:view alldata', 'churchdb:view hidden persons', 'churchdb:edit group memberships of group']) {
+            expect(catalog.get(key), key).toBeGreaterThan(0);
+        }
+        expect(new Set(catalog.values()).size).toBe(catalog.size);
     });
 
     it('answers definitions, origins and holders with 403 (missing administer persons) for a non-admin', async () => {
@@ -81,12 +89,77 @@ describe('fake ChurchTools rights catalog and admin gate', () => {
     it('a super admin (seed superAdminIds) may read them, and has the superAdmin origin on every right', async () => {
         const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
         const origins = await fake.permissionOrigins(1);
-        expect(origins).toHaveLength(9);
+        expect(origins.filter((o) => o.module === 'k')).toHaveLength(9);
+        // Measured: `churchgroup:view group` has no superAdmin origin; every other right has it.
+        expect(origins.find((o) => o.module === 'churchgroup')).toBeUndefined();
         expect(origins.every((o) => o.originTypes.includes('superAdmin'))).toBe(true);
+        // It adds nothing to the module's effective rights, but administers persons.
+        expect(origins.find((o) => o.module === 'k' && o.auth === 'create custom category')?.effectiveValue).toBe(false);
+        expect(origins.find((o) => o.auth === 'administer persons')?.effectiveValue).toBe(true);
         await expect(fake.permissionHolders(2050)).resolves.toEqual([{ personId: 1, originTypes: expect.arrayContaining(['superAdmin']) }]);
         // The origin lists the right, but a super admin doesn't hold the module's rights by that alone.
         expect(await fake.globalPermissions()).toMatchObject({ 'create custom category': false });
         // The gate follows the current person: the same fake as a non-admin is refused.
         await expect(fake.as(2).permissionOrigins(2)).rejects.toBeInstanceOf(CtForbiddenError);
+    });
+});
+
+describe('fake ChurchTools domain rights and group data', () => {
+    const groups = [{ id: 10, name: 'Admins', memberIds: [2], details: { autoAccept: true } }, { id: 11, name: 'Other', memberIds: [] }];
+    const roles = [
+        { id: 100, groupId: 10, isDefault: true },
+        { id: 101, groupId: 10 },
+        { id: 110, groupId: 11 },
+    ];
+
+    it('domainPermissions lists the bulk grants of exactly that domain, flags with dataId null', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1], groups, groupRoles: roles }));
+        const catalog = await fake.permissionDefinitions();
+        const login = catalog.get('churchcore:login to external system')!;
+        await fake.applyPermissions([
+            { domainType: 'group_role', domainId: 100, operation: 'save', authId: 2050 },
+            { domainType: 'group_role', domainId: 100, operation: 'save', authId: login, dataId: [9] },
+            { domainType: 'person', domainId: 100, operation: 'save', authId: 2055, dataId: [4] },
+        ]);
+        expect(await fake.domainPermissions('group_role', 100)).toEqual([
+            { authId: 2050, dataId: null },
+            { authId: login, dataId: [9] },
+        ]);
+        expect(await fake.domainPermissions('person', 100)).toEqual([{ authId: 2055, dataId: [4] }]);
+        expect(await fake.domainPermissions('group_role', 101)).toEqual([]);
+        await expect(fake.as(2).domainPermissions('group_role', 100)).rejects.toMatchObject({ missing: 'administer persons' });
+    });
+
+    it('a granted right of another module shows in the origins with its effective value', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
+        const alldata = (await fake.permissionDefinitions()).get('churchdb:view alldata')!;
+        await fake.applyPermissions([{ domainType: 'person', domainId: 2, operation: 'save', authId: alldata, dataId: [1, 2] }]);
+        expect((await fake.permissionOrigins(2)).find((o) => o.authId === alldata)).toEqual({
+            module: 'churchdb',
+            auth: 'view alldata',
+            authId: alldata,
+            originTypes: ['person'],
+            effectiveValue: [1, 2],
+        });
+    });
+
+    it('groupRoles and groupDetails answer for members and super admins, 403 for others, 404 for a gone group', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1], groups, groupRoles: roles }));
+        expect(await fake.groupRoles(10)).toEqual([
+            { id: 100, isDefault: true },
+            { id: 101, isDefault: false },
+        ]);
+        expect(await fake.groupDetails(10)).toEqual({
+            id: 10,
+            name: 'Admins',
+            groupStatusId: 1,
+            groupTypeId: 2,
+            isOpenForMembers: false,
+            autoAccept: true,
+            dynamicGroupStatus: null,
+        });
+        expect((await fake.as(2).groupRoles(10)).map((r) => r.id)).toEqual([100, 101]);
+        await expect(fake.as(2).groupDetails(11)).rejects.toBeInstanceOf(CtForbiddenError);
+        await expect(fake.groupDetails(99)).rejects.toMatchObject({ status: 404 });
     });
 });

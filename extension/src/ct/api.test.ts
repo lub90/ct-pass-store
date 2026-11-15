@@ -348,6 +348,9 @@ describe('path ids are checked before any request (F3)', () => {
             () => api.deleteValue(7, 5, id),
             () => api.permissionOrigins(id),
             () => api.permissionHolders(id),
+            () => api.domainPermissions('person', id),
+            () => api.groupRoles(id),
+            () => api.groupDetails(id),
             () => api.applyPermissions([{ domainType: 'person', domainId: id, operation: 'save', authId: 5 }]),
             () =>
                 api.applyPermissions([
@@ -557,8 +560,9 @@ describe('rights endpoints', () => {
                 auth: 'view',
                 authId: 2050,
                 originTypes: ['superAdmin', 'groupRole'],
+                effectiveValue: true,
             },
-            { module: 'ctpassstore', auth: 'edit', authId: 2051, originTypes: [] },
+            { module: 'ctpassstore', auth: 'edit', authId: 2051, originTypes: [], effectiveValue: false },
         ]);
         expect(seen[0]?.url).toBe('https://example.invalid/api/permissions/origins/global/persons/8');
     });
@@ -607,5 +611,77 @@ describe('rights endpoints', () => {
         expect(await api.permissionHolders(2050)).toEqual([{ personId: 7, originTypes: ['person'] }]);
         expect(seen).toHaveLength(1);
         expect(seen[0]?.params).not.toHaveProperty('data_id');
+    });
+
+    it('permissionOrigins keeps boolean, level and ID-list values and turns anything else into true (fail closed)', async () => {
+        const entry = (authId: number, effectiveValue: unknown) => ({ authId, module: 'churchdb', auth: `a${authId}`, effectiveValue, origins: [] });
+        const { api } = setup(() =>
+            ok({ permissions: [entry(1, [1, 2]), entry(2, 3), entry(3, false), entry(4, 'all'), entry(5, [1, 'x']), entry(6, null), entry(7, { a: 1 })] }),
+        );
+        expect((await api.permissionOrigins(8)).map((o) => o.effectiveValue)).toEqual([[1, 2], 3, false, true, true, true, true]);
+    });
+
+    it('domainPermissions reads the grant rows of one domain and groups them per authId', async () => {
+        const row = (authId: unknown, dataId: unknown, type = 'grant') => ({ authId, dataId, domainId: 31, domainType: 'group_role', isInherited: false, type, meta: {}, reason: null });
+        const { api, seen } = setup(() =>
+            ok([row(2050, null), row(2055, 4), row(2055, 5), row(2056, -1), row(2057, 4, 'revoke'), row('x', 1), row(2058, 'all'), row(18, null), row(18, 9)]),
+        );
+        expect(await api.domainPermissions('group_role', 31)).toEqual([
+            { authId: 2050, dataId: null },
+            { authId: 2055, dataId: [4, 5] },
+            { authId: 2056, dataId: [-1] },
+            { authId: 18, dataId: [9] },
+        ]);
+        expect(seen[0]?.url).toBe('https://example.invalid/api/permissions/group_role/31');
+    });
+
+    it('domainPermissions names "administer persons" when it is forbidden, and an empty answer is []', async () => {
+        const { api } = setup(() => ({ status: 403 }));
+        await expect(api.domainPermissions('person', 3)).rejects.toMatchObject({ name: 'CtForbiddenError', missing: 'administer persons' });
+        expect(await setup(() => ok([])).api.domainPermissions('status', 3)).toEqual([]);
+        const unknown = setup(() => ok([]));
+        await expect(unknown.api.domainPermissions('group' as 'person', 3)).rejects.toThrow('Unknown permission domain type group');
+        expect(unknown.seen).toEqual([]);
+        expect(await setup(() => ok(null)).api.domainPermissions('status', 3)).toEqual([]);
+    });
+});
+
+describe('group endpoints for the rights check', () => {
+    it('groupRoles reads id and isDefault from GET /groups/{id}/roles', async () => {
+        const { api, seen } = setup(() => ok([{ id: 31, isDefault: true, name: 'Teilnehmer' }, { id: 32, isDefault: false }, { id: 33 }, { id: 'x', isDefault: true }]));
+        expect(await api.groupRoles(12)).toEqual([
+            { id: 31, isDefault: true },
+            { id: 32, isDefault: false },
+            { id: 33, isDefault: false },
+        ]);
+        expect(seen[0]?.url).toBe('https://example.invalid/api/groups/12/roles');
+    });
+
+    it('groupDetails reads status, type and the membership settings; odd values become undefined', async () => {
+        const { api, seen } = setup(() =>
+            ok({
+                id: 12,
+                name: 'CtPassStore Admins',
+                information: { groupStatusId: 1, groupTypeId: 2 },
+                settings: { isOpenForMembers: false, autoAccept: true, dynamicGroupStatus: null },
+            }),
+        );
+        expect(await api.groupDetails(12)).toEqual({
+            id: 12,
+            name: 'CtPassStore Admins',
+            groupStatusId: 1,
+            groupTypeId: 2,
+            isOpenForMembers: false,
+            autoAccept: true,
+            dynamicGroupStatus: null,
+        });
+        expect(seen[0]?.url).toBe('https://example.invalid/api/groups/12');
+        const odd = await setup(() => ok({ id: 12, name: 'X', information: { groupStatusId: '1' }, settings: { isOpenForMembers: 'no', dynamicGroupStatus: 7 } })).api.groupDetails(12);
+        expect(odd).toEqual({ id: 12, name: 'X', groupStatusId: undefined, groupTypeId: undefined, isOpenForMembers: undefined, autoAccept: undefined, dynamicGroupStatus: undefined });
+    });
+
+    it('groupDetails maps 404 to CtHttpError 404 and 403 to CtForbiddenError', async () => {
+        await expect(setup(() => ({ status: 404 })).api.groupDetails(12)).rejects.toMatchObject({ name: 'CtHttpError', status: 404 });
+        await expect(setup(() => ({ status: 403 })).api.groupDetails(12)).rejects.toBeInstanceOf(CtForbiddenError);
     });
 });

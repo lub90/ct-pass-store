@@ -16,7 +16,7 @@ const perms = (over: Partial<Permissions> = {}): Permissions => ({
     'delete custom data': [],
     ...over,
 });
-const entry = (auth: string, originTypes: string[]): OriginEntry => ({ module: 'ctpassstore', auth, authId: 1, originTypes });
+const entry = (auth: string, originTypes: string[]): OriginEntry => ({ module: 'ctpassstore', auth, authId: 1, originTypes, effectiveValue: true });
 const SUPER = [entry('view', ['superAdmin', 'person']), entry('create custom category', ['superAdmin'])];
 
 describe('operatorStatus', () => {

@@ -38,7 +38,7 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
 });
 
 defineCtContract('in-memory fake', async () => {
-    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }], superAdminIds: [1] }));
+    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10, isDefault: true }], superAdminIds: [1] }));
     return {
         ...fake,
         rights: { admin: fake, personId: 2, personApi: async () => fake.as(2), categoryId: 5, undo: () => undefined, groupRoleIds: [100], memberId: 2 },
