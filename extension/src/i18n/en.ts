@@ -366,6 +366,7 @@ const en: Messages = {
         versionMismatch: 'Extension (version {app}) and backend (version {backend}) do not match. Update both so that the first two parts of the version number are the same.',
         needsAdmin: 'This page is for admins only.',
         needsEditor: 'This page is only for admins and for people who may change the settings.',
+        needsOperator: 'This page is only for operators: super admins who have granted themselves “view” and “create custom category” for CtPassStore.',
     },
     notFound: {
         title: 'Page not found',

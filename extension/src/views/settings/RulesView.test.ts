@@ -398,8 +398,8 @@ describe('what the stored value lacks', () => {
         ['backendUrl', { backendUrl: 'http://pw.example' }, true, TEXT.noRepairBackend],
         ['oauthClientId', { oauthClientId: '' }, true, TEXT.noRepairBackend],
         ['backendUrl', { backendUrl: 'http://pw.example' }, false, TEXT.noRepairBackendAsk],
-    ])('an invalid %s: no repair here (these pages never write it, E15); says whom to turn to', async (_n, broken, setupCapable, text) => {
-        const { wrapper, writes, openWith } = await start({ path: '/settings', setupCapable });
+    ])('an invalid %s: no repair here (these pages never write it, E15); says whom to turn to', async (_n, broken, operator, text) => {
+        const { wrapper, writes, openWith } = await start({ path: '/settings', operator });
         await openWith({ ...SETTINGS, passwordLength: 99, ...broken }, '/settings/rules');
         expect(wrapper.find('.cps-settings-form__issues').text()).toContain(text);
         expect(wrapper.find('.cps-settings-form__issues').text()).not.toContain('„Backend & Status“');
@@ -409,7 +409,7 @@ describe('what the stored value lacks', () => {
     });
 
     it('an invalid value without a usable revision: no repair here; a setup-capable editor learns the setup assistant can repair it', async () => {
-        const { wrapper, writes, openWith } = await start({ path: '/settings', setupCapable: true });
+        const { wrapper, writes, openWith } = await start({ path: '/settings', operator: true });
         await openWith({ ...SETTINGS, revision: 'x', passwordLength: 99 }, '/settings/rules');
         const banner = wrapper.find('.cps-settings-form__issues');
         expect(banner.text()).toContain(TEXT.noRepairVersion);
@@ -419,7 +419,7 @@ describe('what the stored value lacks', () => {
     });
 
     it('an invalid value without a usable revision: an editor who can\'t run the setup is told to ask someone who can', async () => {
-        const { wrapper, writes, openWith } = await start({ path: '/settings', setupCapable: false });
+        const { wrapper, writes, openWith } = await start({ path: '/settings', operator: false });
         await openWith({ ...SETTINGS, revision: 'x', passwordLength: 99 }, '/settings/rules');
         const banner = wrapper.find('.cps-settings-form__issues');
         expect(banner.text()).toContain(TEXT.noRepairAsk);

@@ -107,11 +107,6 @@ export function settingsEditorFrom(permissions: Permissions, categories: readonl
 
 export const isSettingsEditor = (e: SettingsEditor): boolean => e.settings || e.access;
 
-/** Provisional (spec 5.2): the wizard spec replaces this with its full list of rights. */
-export function setupCapableFrom(permissions: Permissions): boolean {
-    return permissions['create custom category'] === true;
-}
-
 export type NavPath = '/' | '/manage' | '/settings' | '/about';
 
 /** The frame by role (E3): the card for normal users, the sidebar when there is more than one page to reach. */
@@ -125,19 +120,22 @@ export function frameFor(state: AppState, editor: SettingsEditor): { mode: 'card
 
 const isSettingsPath = (path: string): boolean => path === '/settings' || path.startsWith('/settings/');
 
-/** Who a route is for (spec 3.1, 4.1): `admin` only admins, `editor` admins and settings editors. */
-export type RouteRequirement = 'admin' | 'editor';
+/**
+ * Who a route is for (spec 3.1, 4.1): `admin` only admins, `editor` admins and settings editors, `operator` only the operator (super admin with the module's `view` and `create custom category`, W3).
+ */
+export type RouteRequirement = 'admin' | 'editor' | 'operator';
 
 /**
  * What is drawn for a route: its page, the missing-rights banner, or the state's own view. No page renders before
  * the state allows it, and none for a role it isn't meant for. Display only: each page checks its rights again, and
  * the backend and ChurchTools decide every request.
  */
-export function routeView(state: AppState, editor: SettingsEditor, path: string, requires?: RouteRequirement): 'page' | 'missing-rights' | 'state' {
+export function routeView(state: AppState, editor: SettingsEditor, path: string, requires?: RouteRequirement, operator = false): 'page' | 'missing-rights' | 'state' {
     const shown = state === 'user' || state === 'admin' || (state === 'backend-error' && isSettingsEditor(editor) && isSettingsPath(path));
     if (!shown) return 'state';
     if (requires === 'admin' && state !== 'admin') return 'missing-rights';
     if (requires === 'editor' && state !== 'admin' && !isSettingsEditor(editor)) return 'missing-rights';
+    if (requires === 'operator' && !operator) return 'missing-rights';
     return 'page';
 }
 

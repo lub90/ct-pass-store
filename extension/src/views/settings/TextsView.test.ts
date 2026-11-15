@@ -218,8 +218,8 @@ describe('Texte: rights and stored problems', () => {
     it.each([
         [true, TEXT.noRepairVersion],
         [false, TEXT.noRepairAsk],
-    ])('an invalid value without a usable revision (setup-capable: %s): no repair, says whom to turn to', async (setupCapable, text) => {
-        const { wrapper, openWith, writes } = await start({ path: '/settings', setupCapable });
+    ])('an invalid value without a usable revision (setup-capable: %s): no repair, says whom to turn to', async (operator, text) => {
+        const { wrapper, openWith, writes } = await start({ path: '/settings', operator });
         await openWith({ ...SETTINGS, revision: 'x', passwordLength: 99 }, '/settings/texts');
         const banner = wrapper.find('.cps-settings-form__issues');
         expect(banner.text()).toContain(text);

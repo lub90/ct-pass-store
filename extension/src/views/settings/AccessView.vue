@@ -170,13 +170,13 @@ const revision = computed<number | null>(() => {
 /** What an `ok` read dropped other than whole entries (unknown permissions): gone with the next save of the form. */
 const dropped = computed(() => (read.value?.state === 'ok' ? (read.value.issues ?? []).filter((i) => !/^machineClients\.\d+: /.test(i)) : []));
 const invalidIssues = computed(() => (read.value?.state === 'invalid' ? read.value.issues : []));
-const setupFix = computed(() => (app.setupCapable.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk')));
+const setupFix = computed(() => (app.operator.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk')));
 
 const MAX_SHOWN_ID = 40;
 const shownId = (id: string): string => cut(id, MAX_SHOWN_ID);
 
 const groupText = (view: GroupView): string => {
-    if (view.state === 'gone') return `${t('access.groupGone', { id: view.id })} ${app.setupCapable.value ? t('access.groupFixSetup') : t('access.groupFixAsk')}`;
+    if (view.state === 'gone') return `${t('access.groupGone', { id: view.id })} ${app.operator.value ? t('access.groupFixSetup') : t('access.groupFixAsk')}`;
     if (view.state === 'hidden') return t('access.groupHidden', { id: view.id });
     return t('state.ctUnavailable');
 };

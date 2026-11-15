@@ -49,11 +49,14 @@ const NAV: Record<NavPath, { label: string; icon: IconName }> = {
     '/about': { label: 'nav.about', icon: 'info' },
 };
 
+/** The banner text per requirement (a route without one never shows it). */
+const MISSING_RIGHTS = { admin: 'state.needsAdmin', editor: 'state.needsEditor', operator: 'state.needsOperator' } as const;
+
 const state = computed(() => app.state.value);
 const frame = computed(() => frameFor(state.value, app.settingsEditor.value));
 const nav = computed(() => frame.value.nav.map((to) => ({ to, label: t(NAV[to].label), icon: NAV[to].icon, bottom: to === '/about' })));
 const current = computed(() => currentNav(route.path, frame.value.nav));
-const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires));
+const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
 const waiting = computed(() => state.value === 'setup-needed' || state.value === 'migration-needed');
 /** Normal users reach „Über“ through a small link in the card's footer (spec 4.1). */
 const footerLink = computed(() =>
@@ -91,7 +94,7 @@ function navigate(to: string): void {
         </template>
         <template v-else-if="view === 'missing-rights'">
             <Banner kind="warning">
-                <p>{{ t(route.meta.requires === 'admin' ? 'state.needsAdmin' : 'state.needsEditor') }}</p>
+                <p>{{ t(MISSING_RIGHTS[route.meta.requires ?? 'editor']) }}</p>
             </Banner>
             <p class="cps-app__back">
                 <RouterLink
@@ -104,7 +107,7 @@ function navigate(to: string): void {
         </template>
         <WaitingView
             v-else-if="waiting"
-            :setup-capable="app.setupCapable.value"
+            :operator="app.operator.value"
         />
         <StateView v-else />
         <footer

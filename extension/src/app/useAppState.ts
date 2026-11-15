@@ -19,13 +19,13 @@ import { BackendProblem } from '../backend/problems';
 import { CALLBACK_PATH, EXTENSION_KEY } from '../config';
 import { NotAuthenticatedError } from '../ct/errors';
 import type { SettingsV2 } from '../model/schemas';
+import { loadOperatorStatus, type OperatorStatus } from '../setup/provision/operator';
 import type { Read } from '../store/repository';
 import {
     computeAppState,
     loginOutcome,
     settingsEditorFrom,
     settingsReady,
-    setupCapableFrom,
     type AppState,
     type Failure,
     type SettingsEditor,
@@ -38,7 +38,10 @@ export interface AppStateHandle {
     /** Why the state is `backend-error`, if it is. */
     failure: ComputedRef<Failure | null>;
     settingsEditor: Ref<SettingsEditor>;
-    setupCapable: Ref<boolean>;
+    /** The operator (W3): super admin with `view` and `create custom category`; only they may set up, reconnect, back up and restore. */
+    operator: Ref<boolean>;
+    /** Why not, for the pages that tell it; `null` until known (or when it couldn't be read). */
+    operatorStatus: Ref<OperatorStatus | null>;
     /** The settings read at startup (`ok` only), for the pages; `reloadSettings()` refreshes them. */
     settings: Ref<SettingsV2 | null>;
     /** The ChurchTools person logged in (whoami), once known. „Mein Passwort“ acts for this person only. */
@@ -90,7 +93,8 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
     const ready = ref(false);
     const loginError = ref<{ error: unknown } | null>(null);
     const settingsEditor = ref<SettingsEditor>({ settings: false, access: false });
-    const setupCapable = ref(false);
+    const operator = ref(false);
+    const operatorStatus = ref<OperatorStatus | null>(null);
     const settings = ref<SettingsV2 | null>(null);
     const personId = ref<number | null>(null);
     const onCallback = ref(false);
@@ -155,7 +159,13 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             const permissions = await ct.globalPermissions();
             view.value = permissions.view;
             if (!permissions.view) return null;
-            setupCapable.value = setupCapableFrom(permissions);
+            try {
+                operatorStatus.value = await loadOperatorStatus(ct, person, permissions);
+            } catch {
+                // Display only: whoever it can't be read for is no operator here; ChurchTools checks every request anyway.
+                operatorStatus.value = null;
+            }
+            operator.value = operatorStatus.value?.operator === true;
             const [{ oldLayout: old, settings: read }, access, editor] = await Promise.all([
                 store.readStartup(),
                 // `access` matters here only for a newer schema and duplicates (row 4a); people who can't read it
@@ -282,7 +292,8 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         state,
         failure,
         settingsEditor,
-        setupCapable,
+        operator,
+        operatorStatus,
         settings,
         personId,
         reloadSettings,

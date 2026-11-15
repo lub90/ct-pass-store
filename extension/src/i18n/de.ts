@@ -379,6 +379,7 @@ const de = {
         versionMismatch: 'Erweiterung (Version {app}) und Backend (Version {backend}) passen nicht zusammen. Aktualisiere beide, sodass die ersten zwei Stellen der Versionsnummer übereinstimmen.',
         needsAdmin: 'Diese Seite ist nur für Admins.',
         needsEditor: 'Diese Seite ist nur für Admins und für Personen, die die Einstellungen ändern dürfen.',
+        needsOperator: 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.',
     },
     notFound: {
         title: 'Seite nicht gefunden',

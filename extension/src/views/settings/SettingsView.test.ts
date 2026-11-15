@@ -53,7 +53,7 @@ const failing = (n: number): (() => Promise<{ version: string; summary: string; 
 
 describe('settings overview (spec 4.4)', () => {
     it('shows the header and, for a setup-capable admin with all rights, the four cards in order with their sentences', async () => {
-        const { wrapper } = await start({ path: '/settings', setupCapable: true });
+        const { wrapper } = await start({ path: '/settings', operator: true });
         expect(wrapper.find('h1').text()).toBe('Einstellungen');
         expect(titles(wrapper)).toEqual(Object.values(CARDS).map(([title]) => title));
         for (const [title, text, to] of Object.values(CARDS)) {
@@ -65,18 +65,18 @@ describe('settings overview (spec 4.4)', () => {
     });
 
     it('hides Sicherung and Einrichtung for everyone until the setup assistant exists, even a setup-capable admin', async () => {
-        const { wrapper } = await start({ path: '/settings', setupCapable: true });
+        const { wrapper } = await start({ path: '/settings', operator: true });
         expect(titles(wrapper)).not.toContain('Sicherung');
         expect(titles(wrapper)).not.toContain('Einrichtung');
     });
 
     it('hides Sicherung and Einrichtung for an admin who is not setup-capable', async () => {
-        const { wrapper } = await start({ path: '/settings', setupCapable: false });
+        const { wrapper } = await start({ path: '/settings', operator: false });
         expect(titles(wrapper)).toEqual([CARDS.rules[0], CARDS.texts[0], CARDS.access[0], CARDS.backend[0]]);
     });
 
     it('hides Sicherung and Einrichtung for a setup-capable settings editor who is no admin', async () => {
-        const { wrapper } = await start({ path: '/settings', admin: false, setupCapable: true });
+        const { wrapper } = await start({ path: '/settings', admin: false, operator: true });
         expect(titles(wrapper)).not.toContain('Sicherung');
         expect(titles(wrapper)).not.toContain('Einrichtung');
     });
@@ -216,7 +216,7 @@ describe('self-test cache key', () => {
             state: computed(() => 'admin'),
             failure: computed(() => null),
             settingsEditor: ref({ settings: true, access: false }),
-            setupCapable: ref(false),
+            operator: ref(false),
             settings: ref({ ...SETTINGS }),
             selfTestCache,
         } as unknown as AppStateHandle;
@@ -257,7 +257,7 @@ describe('the page checks its own rights, on top of the frame (spec 4.1)', () =>
             state: computed(() => state),
             failure: computed(() => null),
             settingsEditor: ref(editor),
-            setupCapable: ref(false),
+            operator: ref(false),
             settings: ref({ ...SETTINGS }),
             selfTestCache: ref(null),
         } as unknown as AppStateHandle;

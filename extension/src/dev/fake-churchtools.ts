@@ -23,15 +23,18 @@ export interface FakeCtSeed {
     viewGroupIds?: number[];
     /** Group roles that rights can be granted to (`group_role`); every active member of the group holds them. */
     groupRoles?: { id: number; groupId: number }[];
-    /** Super admins hold every right of the catalog with the origin `superAdmin`. */
+    /**
+     * Super admins hold every right of the catalog with the origin `superAdmin`. They are also the fake's only
+     * admins: definitions, origins and holders answer 403 (`administer persons`) for everybody else.
+     */
     superAdminIds?: number[];
 }
 
 /** The rights of the fake's catalog, in the order of the measured test instance (auth IDs 2050 … 2058). */
 const RIGHT_KEYS: (keyof Permissions)[] = [
     'view',
-    'create custom category',
     'view custom category',
+    'create custom category',
     'edit custom category',
     'delete custom category',
     'view custom data',
@@ -127,7 +130,10 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     const effective = (personId: number, base: Permissions): Permissions => {
         const out = emptyBase() as unknown as Record<string, boolean | number[]>;
         for (const [key, byType] of originsOf(personId, base)) {
-            for (const entry of byType.values()) {
+            for (const [type, entry] of byType) {
+                // Measured: being a super admin lists `superAdmin` as origin, but gives none of the module's rights
+                // (the operator grants them to themselves); only the other origins count for what a person may do.
+                if (type === 'superAdmin') continue;
                 if (BOOLEAN_RIGHTS.has(key)) out[key] = out[key] === true || entry.plain || entry.ids.length > 0;
                 else out[key] = [...new Set([...(out[key] as number[]), ...entry.ids.filter((x) => x > 0)])];
             }
@@ -159,6 +165,10 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         if (status === 403) throw new CtForbiddenError();
         if (status === 429) throw new CtRateLimitedError(60_000);
         throw new CtHttpError(status);
+    };
+    /** The permission endpoints need churchcore `administer persons`; the fake models it as being a super admin. */
+    const requireAdmin = () => {
+        if (current === null || !seed.superAdminIds?.includes(current)) throw new CtForbiddenError('Missing right: administer persons', 'administer persons');
     };
     const requireModule = (moduleId: number) => {
         if (moduleId !== seed.moduleId) throw new CtHttpError(400, 'validation.integer');
@@ -282,6 +292,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
 
         async permissionDefinitions() {
             step();
+            requireAdmin();
             const catalog: PermissionCatalog = new Map();
             RIGHT_KEYS.forEach((key) => catalog.set(`${seed.moduleKey}:${key}`, authIdOf(key)));
             return catalog;
@@ -321,6 +332,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async permissionOrigins(personId): Promise<OriginEntry[]> {
             step();
+            requireAdmin();
             if (!seed.persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
             const origins = originsOf(personId, personId === current ? permissions : emptyBase());
             return [...origins].map(([key, byType]) => ({
@@ -332,6 +344,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async permissionHolders(authId, dataId): Promise<Holder[]> {
             step();
+            requireAdmin();
             const right = keyOf(authId);
             if (!right) throw new CtHttpError(404, 'Unknown permission');
             // Measured API rule: data_id is required for selectable rights and forbidden for boolean ones.

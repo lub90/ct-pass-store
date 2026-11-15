@@ -160,7 +160,7 @@ const valid = computed(() => {
     return validateClients(finalizeClient(value, index.value).machineClients).length === 0;
 });
 
-const unrepairable = computed(() => ({ text: app.setupCapable.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk') }));
+const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk') }));
 </script>
 
 <template>

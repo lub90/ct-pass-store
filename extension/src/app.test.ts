@@ -57,6 +57,8 @@ interface Options {
     /** `null`: nobody logged in to ChurchTools. */
     person?: number | null;
     perms?: Partial<Permissions>;
+    /** The person is a ChurchTools super admin (with `create custom category` too, they are the operator). */
+    superAdmin?: boolean;
     /** Raw stored value of `settings`; `null` = none stored. */
     settings?: unknown;
     access?: unknown;
@@ -101,6 +103,8 @@ const userPerms = (p: Partial<Permissions> = {}): Permissions => ({
     'delete custom data': [],
     ...p,
 });
+/** What an operator holds in the module besides being a super admin (W3). */
+const OPERATOR: Partial<Permissions> = { 'create custom category': true };
 const EDITOR: Partial<Permissions> = { 'view custom data': [SETTINGS_ID, ACCESS_ID], 'edit custom data': [SETTINGS_ID, ACCESS_ID] };
 
 /** Everything the app gets from outside; `start` mounts it. */
@@ -128,6 +132,7 @@ async function build(o: Options = {}) {
         categories,
         values,
         permissions: perms,
+        ...(o.superAdmin ? { superAdminIds: [ME] } : {}),
     });
     const router: Router = createAppRouter(createMemoryHistory());
     const ct = o.ct ? o.ct(fakeCt, router) : fakeCt;
@@ -224,6 +229,7 @@ const TEXT = {
     updating: 'Der Dienst wird gerade aktualisiert. Versuch es später noch einmal.',
     page: 'Diese Seite kommt mit dem Einrichtungsassistenten.',
     needsAdmin: 'Diese Seite ist nur für Admins.',
+    needsOperator: 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.',
     needsEditor: 'Diese Seite ist nur für Admins und für Personen, die die Einstellungen ändern dürfen.',
     /** „Mein Passwort“ shows the title of the settings texts (default of spec 4.6). */
     passwordTitle: 'Mein Zweitpasswort',
@@ -287,7 +293,7 @@ describe('frame by role (E3)', () => {
     });
 
     it('the role follows the login answer, not ChurchTools rights alone', async () => {
-        const { wrapper } = await start({ token: { admin: false }, perms: { ...EDITOR, 'create custom category': true } });
+        const { wrapper } = await start({ token: { admin: false }, perms: { ...EDITOR, 'create custom category': true }, superAdmin: true });
         expect(navLinks(wrapper).map(([, to]) => to)).not.toContain('/manage');
     });
 });
@@ -314,16 +320,16 @@ describe('routes (spec 4.1)', () => {
         ['/settings/setup', 'Einrichtung'],
         ['/about', 'Über'],
     ])('%s is a page (%s)', async (path, title) => {
-        const { wrapper } = await start({ token: { admin: true }, path });
+        const { wrapper } = await start({ token: { admin: true }, perms: OPERATOR, superAdmin: true, path });
         expect(wrapper.find('h1').text()).toBe(title);
     });
 
     it.each(['/settings/backup', '/settings/setup'])('%s says for whom it is: it comes with the setup assistant', async (path) => {
-        const { wrapper } = await start({ token: { admin: true }, path });
+        const { wrapper } = await start({ token: { admin: true }, perms: OPERATOR, superAdmin: true, path });
         expect(wrapper.find('main .cps-status--empty').text()).toBe(TEXT.page);
     });
 
-    it.each(['/manage', '/manage/5', '/settings', '/settings/rules', '/settings/texts', '/settings/access', '/settings/access/clients/new', '/settings/access/clients/x', '/settings/backend', '/settings/backup', '/settings/setup'])(
+    it.each(['/manage', '/manage/5', '/settings', '/settings/rules', '/settings/texts', '/settings/access', '/settings/access/clients/new', '/settings/access/clients/x', '/settings/backend'])(
         'a plain user on %s gets the missing-rights banner, not the page',
         async (path) => {
             const { wrapper } = await start({ token: { admin: false }, path });
@@ -339,8 +345,8 @@ describe('routes (spec 4.1)', () => {
 
     it.each([
         ['/manage', TEXT.needsAdmin],
-        ['/settings/backup', TEXT.needsAdmin],
-        ['/settings/setup', TEXT.needsAdmin],
+        ['/settings/backup', TEXT.needsOperator],
+        ['/settings/setup', TEXT.needsOperator],
         ['/settings', TEXT.needsEditor],
     ])('the banner on %s names the missing right', async (path, text) => {
         const { wrapper } = await start({ token: { admin: false }, path });
@@ -355,10 +361,25 @@ describe('routes (spec 4.1)', () => {
         },
     );
 
-    it.each(['/manage', '/manage/5', '/settings/backup', '/settings/setup'])('a settings editor who is no admin does not get %s', async (path) => {
+    it.each(['/manage', '/manage/5'])('a settings editor who is no admin does not get %s', async (path) => {
         const { wrapper } = await start({ token: { admin: false }, perms: EDITOR, path });
         expect(showsPage(wrapper)).toBe(false);
         expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsAdmin);
+    });
+
+    // W3: only the operator (super admin with `view` and `create custom category`) gets setup and backup.
+    describe.each(['/settings/backup', '/settings/setup'])('%s (operator only)', (path) => {
+        it.each([
+            ['a plain user', { token: { admin: false } }],
+            ['a settings editor who is no admin', { token: { admin: false }, perms: EDITOR }],
+            ['an admin without the operator rights', { token: { admin: true } }],
+            ['a non-super-admin with create custom category (ChurchTools refuses the origins call)', { token: { admin: true }, perms: OPERATOR }],
+            ['a super admin without create custom category', { token: { admin: true }, superAdmin: true }],
+        ] satisfies [string, Options][])('%s gets the banner, not the page', async (_who, o) => {
+            const { wrapper } = await start({ ...o, path });
+            expect(showsPage(wrapper)).toBe(false);
+            expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsOperator);
+        });
     });
 
     it('everyone with access gets /', async () => {
@@ -608,7 +629,7 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         await settle();
         expect(wrapper.find('h1').exists()).toBe(false);
         expect(showsPage(wrapper)).toBe(false);
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsAdmin);
+        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsOperator);
     });
 
     /** The start of the missing-rights banner of every settings page. */
@@ -874,7 +895,7 @@ describe('app states as shown (spec 3.2)', () => {
     });
 
     it('row 3 beats row 5: old layout without backendUrl is migration (waiting), setup-capable get the note', async () => {
-        const { wrapper } = await start({ settings: { adminUsers: [1] }, perms: { 'create custom category': true } });
+        const { wrapper } = await start({ settings: { adminUsers: [1] }, perms: { 'create custom category': true }, superAdmin: true });
         expect(wrapper.text()).toContain(TEXT.waiting);
         expect(wrapper.text()).toContain(TEXT.setupNote);
     });
@@ -947,7 +968,7 @@ describe('app states as shown (spec 3.2)', () => {
     });
 
     it('row 4: setup-capable people who are no settings editors see the versions too (no login, so no admin claim)', async () => {
-        const { wrapper } = await start({ settings: { ...SETTINGS, schema: 3 }, perms: { 'create custom category': true }, appVersion: '0.1.0' });
+        const { wrapper } = await start({ settings: { ...SETTINGS, schema: 3 }, perms: { 'create custom category': true }, superAdmin: true, appVersion: '0.1.0' });
         expect(wrapper.text()).toContain(TEXT.update);
         expect(wrapper.text()).toContain('Gespeicherte Daten: Version 3. Diese Erweiterung (0.1.0) unterstützt Daten bis Version 2.');
     });
@@ -970,9 +991,15 @@ describe('app states as shown (spec 3.2)', () => {
     });
 
     it('row 5: setup-capable people see the waiting text and the note', async () => {
-        const { wrapper } = await start({ settings: null, perms: { 'create custom category': true } });
+        const { wrapper } = await start({ settings: null, perms: { 'create custom category': true }, superAdmin: true });
         expect(wrapper.find('main').text()).toContain(TEXT.waiting);
         expect(wrapper.find('main').text()).toContain(TEXT.setupNote);
+    });
+
+    it('row 5: create custom category alone (no super admin) is no operator: no note', async () => {
+        const { wrapper } = await start({ settings: null, perms: { 'create custom category': true } });
+        expect(wrapper.find('main').text()).toContain(TEXT.waiting);
+        expect(wrapper.find('main').text()).not.toContain(TEXT.setupNote);
     });
 
     it('row 8: version mismatch, users see the short notice and no page', async () => {

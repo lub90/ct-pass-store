@@ -240,8 +240,8 @@ describe('Backend & Status: the address (spec 4.8, E15)', () => {
     it.each([
         [false, TEXT.noRepairAsk],
         [true, TEXT.noRepairVersion],
-    ])('an invalid stored value (setup-capable: %s): no field, says once that it can’t be repaired here, and whom to turn to', async (setupCapable, text) => {
-        const { wrapper, openWith, writes } = await start({ path: '/settings', setupCapable });
+    ])('an invalid stored value (setup-capable: %s): no field, says once that it can’t be repaired here, and whom to turn to', async (operator, text) => {
+        const { wrapper, openWith, writes } = await start({ path: '/settings', operator });
         await openWith({ ...SETTINGS, passwordLength: 99 }, '/settings/backend');
         const banner = wrapper.find('.cps-settings-form__issues');
         expect(banner.text()).toContain(text);

@@ -119,7 +119,7 @@ describe('Zugriff (spec 4.7)', () => {
     });
 
     it('a deleted group shows the error with the fix (setup-capable: with the setup assistant)', async () => {
-        const { wrapper } = await open({ path: '/settings/access', groups: GROUPS.filter((g) => g.id !== 41), setupCapable: true });
+        const { wrapper } = await open({ path: '/settings/access', groups: GROUPS.filter((g) => g.id !== 41), operator: true });
         const admins = group(wrapper, 'admins');
         const error = admins.find('.cps-access__group-error');
         expect(error.attributes('role')).toBe('alert');
@@ -131,7 +131,7 @@ describe('Zugriff (spec 4.7)', () => {
     });
 
     it('a deleted group, for an editor who can’t run the setup: says whom to turn to', async () => {
-        const { wrapper } = await open({ path: '/settings/access', groups: GROUPS.filter((g) => g.id !== 40), setupCapable: false });
+        const { wrapper } = await open({ path: '/settings/access', groups: GROUPS.filter((g) => g.id !== 40), operator: false });
         const error = group(wrapper, 'users').find('.cps-access__group-error');
         expect(error.text()).toContain('Die Gruppe mit der ID 40 gibt es in ChurchTools nicht mehr.');
         expect(error.text()).toContain('Wende dich an jemanden, der die Einrichtung ausführen darf.');
@@ -510,8 +510,8 @@ describe('Zugriff: page states and outcomes (I6, I7)', () => {
     it.each([
         [true, 'setupFix'],
         [false, 'askFix'],
-    ] as const)('an invalid value lists its issues and the fix (setup-capable: %s)', async (setupCapable, fix) => {
-        const { wrapper, router, replaceAccess } = await open({ path: '/settings', setupCapable });
+    ] as const)('an invalid value lists its issues and the fix (setup-capable: %s)', async (operator, fix) => {
+        const { wrapper, router, replaceAccess } = await open({ path: '/settings', operator });
         await replaceAccess({ ...ACCESS, groups: 'broken' });
         await router.push('/settings/access');
         await settle();

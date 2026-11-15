@@ -307,6 +307,14 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             expect(origins.some((o) => o.authId === viewAuthId)).toBe(true);
         });
 
+        it('a person without admin rights gets CtForbiddenError on the origins of a person', async (ctx) => {
+            const s = await make();
+            if (!s.limited) return ctx.skip();
+            const limited = await s.limited();
+            const me = await limited.whoami();
+            await expect(limited.permissionOrigins(me.id)).rejects.toBeInstanceOf(CtForbiddenError);
+        });
+
         it('holders of a category right include a granted person', async (ctx) => {
             const s = await make();
             if (!s.rights) return ctx.skip();

@@ -38,7 +38,7 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
 });
 
 defineCtContract('in-memory fake', async () => {
-    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }] }));
+    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }], superAdminIds: [1] }));
     return {
         ...fake,
         rights: { admin: fake, personId: 2, personApi: async () => fake.as(2), categoryId: 5, undo: () => undefined, groupRoleIds: [100], memberId: 2 },
@@ -114,13 +114,13 @@ describe('fake rights', () => {
     const catalogId = async (fake: ReturnType<typeof createFakeChurchTools>, key: string) => (await fake.permissionDefinitions()).get(`ctpassstore:${key}`)!;
 
     it('has the catalog of the measured instance (2050 view … 2058 delete custom data)', async () => {
-        const catalog = await createFakeChurchTools(seed()).permissionDefinitions();
+        const catalog = await createFakeChurchTools(seed({ superAdminIds: [1] })).permissionDefinitions();
         expect(catalog.get('ctpassstore:view')).toBe(2050);
         expect(catalog.get('ctpassstore:delete custom data')).toBe(2058);
     });
 
     it('a group role right reaches the members of the group, as origin groupRole', async () => {
-        const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }] }));
+        const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }], superAdminIds: [1] }));
         const authId = await catalogId(fake, 'view custom data');
         await fake.applyPermissions([{ domainType: 'group_role', domainId: 100, operation: 'save', authId, dataId: [5] }]);
         expect(await fake.permissionHolders(authId, 5)).toEqual(
@@ -134,7 +134,7 @@ describe('fake rights', () => {
     });
 
     it('replace sets the selection, delete without dataId removes the assignment', async () => {
-        const fake = createFakeChurchTools(seed());
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
         const authId = await catalogId(fake, 'view custom data');
         const on = (operation: 'save' | 'replace' | 'delete', dataId?: number[]) => fake.applyPermissions([{ domainType: 'person', domainId: 3, operation, authId, dataId }]);
         await on('save', [5]);
@@ -145,7 +145,7 @@ describe('fake rights', () => {
     });
 
     it('an unknown authId refuses the whole bulk, an unknown person or role is accepted without effect (as measured)', async () => {
-        const fake = createFakeChurchTools(seed());
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
         const authId = await catalogId(fake, 'view custom data');
         const good = { domainType: 'person' as const, domainId: 3, operation: 'save' as const, authId, dataId: [5] };
         await expect(fake.applyPermissions([good, { ...good, domainId: 2, authId: 1 }])).rejects.toMatchObject({ status: 400 });
@@ -155,7 +155,7 @@ describe('fake rights', () => {
     });
 
     it('holders need data_id for a selectable right and refuse it for a boolean one', async () => {
-        const fake = createFakeChurchTools(seed());
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
         await expect(fake.permissionHolders(await catalogId(fake, 'view custom data'))).rejects.toMatchObject({ status: 400 });
         await expect(fake.permissionHolders(await catalogId(fake, 'view'), 5)).rejects.toMatchObject({ status: 400 });
     });

@@ -23,7 +23,7 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
     </p>
     <template v-else-if="app.state.value === 'update-needed'">
         <p>{{ t('state.updateNeeded') }}</p>
-        <p v-if="editor || app.setupCapable.value">
+        <p v-if="editor || app.operator.value">
             {{ t('state.updateVersions', { stored: app.storedSchema.value ?? '?', supported: SCHEMA_VERSION, app: app.appVersion }) }}
         </p>
     </template>

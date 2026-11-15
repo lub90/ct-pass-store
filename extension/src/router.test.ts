@@ -16,8 +16,8 @@ const WHO: [string, RouteRequirement | undefined][] = [
     ['/settings/access/clients/new', 'editor'],
     ['/settings/access/clients/x', 'editor'],
     ['/settings/backend', 'editor'],
-    ['/settings/backup', 'admin'],
-    ['/settings/setup', 'admin'],
+    ['/settings/backup', 'operator'],
+    ['/settings/setup', 'operator'],
     ['/auth/callback', undefined],
     ['/no/such/page', undefined],
 ];

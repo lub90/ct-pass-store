@@ -88,7 +88,7 @@ const untrack = session.trackUnsaved(() => form.dirty.value);
 onBeforeUnmount(untrack);
 
 // No repair here: this page writes the address only into a valid value (spec 4.4 „Stored problems“).
-const unrepairable = computed(() => ({ text: app.setupCapable.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk') }));
+const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.noRepairVersion') : t('settings.noRepairAsk') }));
 
 watch(
     allowed,

@@ -61,7 +61,8 @@ export interface HarnessOptions {
     edit?: ('settings' | 'access')[];
     /** `view custom data` on `access`; default true. */
     viewAccess?: boolean;
-    setupCapable?: boolean;
+    /** A ChurchTools super admin who also holds `view` and `create custom category` (W3). */
+    operator?: boolean;
     /** The stored settings: an object (JSON-encoded) or raw text. */
     settings?: unknown;
     access?: unknown;
@@ -111,12 +112,12 @@ class MemoryStorage {
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
 const jwt = (sub: number) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: String(sub) })}.c2ln`;
 
-export function permissions(o: Pick<HarnessOptions, 'edit' | 'viewAccess' | 'setupCapable' | 'noDelete'>): Permissions {
+export function permissions(o: Pick<HarnessOptions, 'edit' | 'viewAccess' | 'operator' | 'noDelete'>): Permissions {
     const edit = (o.edit ?? ['settings', 'access']).map((c) => (c === 'settings' ? SETTINGS_ID : ACCESS_ID));
     const view = o.viewAccess === false ? [SETTINGS_ID] : [SETTINGS_ID, ACCESS_ID];
     return {
         view: true,
-        'create custom category': o.setupCapable ?? false,
+        'create custom category': o.operator ?? false,
         'view custom category': view,
         'edit custom category': [],
         'delete custom category': [],
@@ -152,6 +153,7 @@ export async function start(o: HarnessOptions) {
         ],
         values,
         permissions: permissions(o),
+        ...(o.operator ? { superAdminIds: [ME] } : {}),
     });
     const reads = { settings: 0, access: 0 };
     const writes: { categoryId: number; value: string }[] = [];

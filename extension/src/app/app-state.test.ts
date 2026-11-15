@@ -12,7 +12,6 @@ import {
     loginOutcome,
     settingsEditorFrom,
     settingsReady,
-    setupCapableFrom,
     routeView,
     type AppState,
     type AppStateInputs,
@@ -208,15 +207,6 @@ describe('settingsEditorFrom (spec 3.1 row 3)', () => {
     });
 });
 
-describe('setupCapableFrom (provisional, spec 5.2)', () => {
-    it('is exactly create custom category === true', () => {
-        expect(setupCapableFrom(perms({ 'create custom category': true }))).toBe(true);
-        expect(setupCapableFrom(perms())).toBe(false);
-        expect(setupCapableFrom(perms({ 'create custom category': 'true' as unknown as boolean }))).toBe(false);
-        expect(setupCapableFrom(perms({ 'create custom category': 1 as unknown as boolean }))).toBe(false);
-    });
-});
-
 const none = { settings: false, access: false };
 const editor = { settings: true, access: false };
 const accessEditor = { settings: false, access: true };
@@ -259,6 +249,16 @@ describe('routeView: no page content before the state and the role allow it', ()
             expect(routeView('backend-error', e, '/settings/backup', 'admin')).toBe(e === none ? 'state' : 'missing-rights');
         }
     });
+    it('`operator` routes are pages only for the operator, admin state or not', () => {
+        for (const state of ['user', 'admin'] as const) {
+            expect(routeView(state, none, '/settings/setup', 'operator', true)).toBe('page');
+            expect(routeView(state, none, '/settings/setup', 'operator', false)).toBe('missing-rights');
+            expect(routeView(state, editor, '/settings/backup', 'operator')).toBe('missing-rights');
+        }
+        // An operator flag doesn't open the other restrictions, nor a state that shows no route.
+        expect(routeView('user', none, '/manage', 'admin', true)).toBe('missing-rights');
+        expect(routeView('no-access', none, '/settings/setup', 'operator', true)).toBe('state');
+    });
     it('`editor` routes are pages for admins and settings editors of either category', () => {
         expect(routeView('admin', none, '/settings/rules', 'editor')).toBe('page');
         expect(routeView('user', editor, '/settings/rules', 'editor')).toBe('page');
@@ -275,7 +275,7 @@ describe('routeView: no page content before the state and the role allow it', ()
     });
     it.each(['loading', 'no-access', 'migration-needed', 'update-needed', 'setup-needed', 'version-mismatch'] as const)('%s shows no route', (state) => {
         for (const path of ['/', '/settings', '/settings/backend', '/about']) {
-            for (const requires of [undefined, 'admin', 'editor'] as const) expect(routeView(state, { settings: true, access: true }, path, requires)).toBe('state');
+            for (const requires of [undefined, 'admin', 'editor', 'operator'] as const) expect(routeView(state, { settings: true, access: true }, path, requires, true)).toBe('state');
         }
     });
 });
