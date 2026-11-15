@@ -23,6 +23,12 @@ in the commit that proves it.
 `docs/setup.md`. The release workflow (`.github/workflows/backend-release.yml`) keeps building its zip with
 `setup.sh`.
 
+**Updated 2026-11-15 for [`wizard-spec.md`](wizard-spec.md)** (sections 11 and 12): `mbstring` in the pre-check,
+`CLEANUP_TOKEN` generated and returned once, a `credentials.php` with a syntax error is misconfigured, the redirect URI
+in the docs. These tasks are **B1–B7** of [`wizard-setup-implementation-plan.md`](wizard-setup-implementation-plan.md)
+and run before its extension tasks. **Process for this session:** no test-reviewer; the security-reviewer and
+`/security-review` run only at review point B of the wizard plan. Tasks 1–6 are **[security-critical]**.
+
 ## Global Constraints
 
 - Branch `feature/backend-cleanup`; one commit per task. Every commit passes `composer check` in `backend/`.
@@ -49,7 +55,9 @@ in the commit that proves it.
   the checked IP.
 - `servicePassword`, `oauthClientSecret`, the fetched token and `JWT_SECRET` never appear in logs, responses,
   exception messages or `var_dump`. Use `#[\SensitiveParameter]` and redacting `__debugInfo`, like `Credential`.
-- Required PHP extensions for the pre-check: `curl`, `json`, `openssl`, `sodium`.
+- Required PHP extensions for the pre-check: `curl`, `json`, `mbstring`, `openssl`, `sodium`.
+- `CLEANUP_TOKEN` = base64url (no padding) of **32** `random_bytes` (43 characters); returned once as `cleanupToken`
+  in the `201` answer (wizard spec 11.1), never logged.
 - Check names shown to the admin (exact strings): `Instance address`, `PHP version and extensions`,
   `Config folder writable`, `Cache folder`, `Log folder`, `File locking`, `Service user login`,
   `Extension module`, `Service user rights`, `Service user write rights`, `Password store readable`, `OAuth client`.
@@ -75,7 +83,7 @@ in the commit that proves it.
 
 ---
 
-### Task 1: Modes, setup routes, CORS and problem types
+### Task 1: Modes, setup routes, CORS and problem types [security-critical]
 
 **Files:**
 - Create: `backend/src/Application/Port/Installer.php`, `backend/src/Application/Setup/SetupValues.php`,
@@ -92,7 +100,8 @@ in the commit that proves it.
 - Produces:
   - `final readonly class SetupValues(string $serviceLogin, #[\SensitiveParameter] string $servicePassword, string $oauthClientId, #[\SensitiveParameter] string $oauthClientSecret)`;
     `__debugInfo()` redacts both secrets.
-  - `final readonly class SetupReport(string $version, list<array{name: string, status: 'ok'|'fail', message: string}> $tests, ?string $instanceUrl = null, ?string $oauthClientId = null)`;
+  - `final readonly class SetupReport(string $version, list<array{name: string, status: 'ok'|'fail', message: string}> $tests, ?string $instanceUrl = null, ?string $oauthClientId = null, #[\SensitiveParameter] ?string $cleanupToken = null)`;
+    `__debugInfo()` redacts `cleanupToken`;
     `passed(): bool`.
   - `interface Installer { public function precheck(): SetupReport; public function install(string $origin, SetupValues $values, string $clientIp): SetupReport; }`.
     `$clientIp` is `REMOTE_ADDR`, used only for the log (spec 4.10.9).
@@ -108,14 +117,15 @@ in the commit that proves it.
     - `post` reads the `Origin` header line and `REMOTE_ADDR`, then `JsonBody::parse` with the four string fields `serviceLogin`,
       `servicePassword`, `oauthClientId` and `oauthClientSecret`. If any is missing or empty: `400 invalid-body` naming
       the field.
-    - `201 {"instanceUrl", "oauthClientId", "version", "tests"}` on success. Exceptions pass through to
+    - `201 {"instanceUrl", "oauthClientId", "version", "tests", "cleanupToken"}` on success. Exceptions pass through to
       `ErrorMiddleware`.
   - `SetupCorsMiddleware`: for the path `/v1/setup` only, it answers `OPTIONS` with `204` and adds the three headers
     of the Global Constraints to every response; other paths pass through untouched. It sits **outside**
     `CorsMiddleware` (added after it), so the normal CORS never sees this route.
   - `Kernel::bootstrap()`:
     - `!file_exists($credentialsPath)` → `Kernel::setup(...)`;
-    - else unreadable or invalid → `misconfigured()`, as today;
+    - else unreadable or invalid → `misconfigured()`, as today; a `\ParseError` or `\Error` thrown by `require`
+      is caught and is misconfigured too (never setup mode);
     - else `create()`.
   - `Kernel::setup(string $credentialsPath, string $cacheDir, string $logFile, Installer $installer, string $version): App`
     (Task 6 adds a factory that builds the real installer):
@@ -132,6 +142,7 @@ in the commit that proves it.
   `testOtherRoutesInSetupModeAre503` (`GET /v1/entries/1`, `POST /v1/auth/token` → `not-configured`);
   `testUnreadableCredentialsIsMisconfiguredNotSetup` (chmod `000`; skip when running as root);
   `testBrokenCredentialsIsMisconfiguredNotSetup` (file returns `42`);
+  `testSyntaxErrorCredentialsIsMisconfiguredNotSetup` (file is `<?php return [`);
   `testConfiguredBackendAnswers409` (GET and POST);
   `testPreflightOnSetupHasWildcardInAllModes` (three modes, `Origin: https://evil.example`: `204`, `*`, no
   `Allow-Credentials`);
@@ -144,7 +155,7 @@ in the commit that proves it.
 - [ ] **Step 5: Run** `composer check` — PASS (architecture test included).
 - [ ] **Step 6: Tick SU-01…SU-05; commit** `Backend: setup mode, /v1/setup routes and problem types (4.6)`
 
-### Task 2: Instance address and pinned outgoing calls
+### Task 2: Instance address and pinned outgoing calls [security-critical]
 
 **Files:**
 - Create: `backend/src/Infrastructure/Setup/InstanceAddress.php`
@@ -199,7 +210,7 @@ in the commit that proves it.
 - [ ] **Step 4: Run** `composer check` — PASS.
 - [ ] **Step 5: Tick SU-06, SU-07; commit** `Backend: instance address check and pinned setup calls (4.6)`
 
-### Task 3: Fetch the service user's token
+### Task 3: Fetch the service user's token [security-critical]
 
 **Files:**
 - Create: `backend/src/Infrastructure/ChurchTools/ServiceTokenFetcher.php` (interface),
@@ -243,7 +254,7 @@ in the commit that proves it.
 - [ ] **Step 4: Run** `composer check` — PASS; `composer test:contract -- --filter ServiceTokenCanBeFetched` — PASS.
 - [ ] **Step 5: Tick SU-08; commit** `Backend: fetch the service user's token with login and password (4.6)`
 
-### Task 4: Self-check for the service user's write rights
+### Task 4: Self-check for the service user's write rights [security-critical]
 
 The spec's "enough rights for the extension's categories" (4.10.5.3) has no check yet. 4.8 only checks for *too
 many* rights, plus read access to `passwordStore`.
@@ -255,19 +266,22 @@ many* rights, plus read access to `passwordStore`.
 - Test: `backend/tests/Unit/Infrastructure/SelfCheck/ServiceUserWriteRightsCheckTest.php`, `backend/tests/Api/SelfCheckApiTest.php`
 
 **Interfaces:**
+- Note: the setup grants S1–S4 directly to the service user as a person (wizard spec W5); the check reads the
+  effective rights from `/permissions/global`, so it doesn't care where they come from.
 - Produces: `ServiceUserWriteRightsCheck::__construct(ChurchToolsClient $client, ExtensionData $data)`, named
   `Service user write rights`. It is ok when `ctpassstore` `create custom data`, `edit custom data` and
   `delete custom data` each contain `categoryIdOf('passwordStore')`; otherwise fail, naming the missing rights.
 
 - [ ] **Step 1: Write the failing tests** (add a case with the next free `TS-` number to the catalog's `/v1/test`
   section first):
-  - the minimal service user of Task 9 (phase-4 plan) → ok;
+  - the minimal service user of Task 9 (phase-4 plan), with S1–S4 of the wizard spec (S4 = the persons rights of
+    `ServiceUserPersonsRight`, now part of `Service user rights`) granted to the person → ok;
   - without `delete custom data` → fail naming it;
   - `testServiceUserWithoutWriteRightsFails` (API: `207`, exactly this check fails).
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement and wire.** **Step 4: Run** `composer check` — PASS.
 - [ ] **Step 5: Commit** `Backend: self-check for the service user's write rights (4.6)`
 
-### Task 5: Local pre-checks and the credentials writer
+### Task 5: Local pre-checks and the credentials writer [security-critical]
 
 **Files:**
 - Create: `backend/src/Infrastructure/Setup/PhpRuntimeCheck.php`, `.../WritableFolderCheck.php`,
@@ -277,7 +291,7 @@ many* rights, plus read access to `passwordStore`.
 **Interfaces:**
 - Consumes: `Check`, `CheckOutcome` (phase-4 Task 8).
 - Produces:
-  - `PhpRuntimeCheck` (`PHP version and extensions`): `PHP_VERSION_ID >= 80300` and the four extensions are loaded.
+  - `PhpRuntimeCheck` (`PHP version and extensions`): `PHP_VERSION_ID >= 80300` and the five extensions are loaded.
     The constructor takes `?\Closure(string): bool $loaded = null` for tests.
   - `WritableFolderCheck::__construct(string $name, string $directory, bool $mayCreate)`. It is ok if the folder is
     writable, or if it's missing, `$mayCreate` holds and its parent is writable. It never creates anything. Used as
@@ -321,7 +335,7 @@ many* rights, plus read access to `passwordStore`.
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement.** **Step 4: Run** `composer check` — PASS.
 - [ ] **Step 5: Tick SU-09…SU-12; commit** `Backend: setup pre-checks and the credentials writer (4.6)`
 
-### Task 6: `FileInstaller` and wiring
+### Task 6: `FileInstaller` and wiring [security-critical]
 
 **Files:**
 - Create: `backend/src/Infrastructure/Setup/FileInstaller.php`
@@ -351,14 +365,15 @@ many* rights, plus read access to `passwordStore`.
     4. `Service user login`: fetch the token, then `whoami(Credential::loginToken($token))` must return the
        fetched `personId` (spec 4.10.5.3). `ServiceLoginRejectedException` or a different person → fail with an
        admin-readable message. `UnavailableException` and the like propagate (`502`).
-    5. Build the candidate `BackendConfig::fromArray([... 'JWT_SECRET' => <48 bytes base64url>], …)` and the client
+    5. Build the candidate `BackendConfig::fromArray([... 'JWT_SECRET' => <48 bytes base64url>, 'CLEANUP_TOKEN' => <32 bytes base64url>], …)` and the client
        with the fetched token. Then run `Extension module` (ok when `categoryIdOf('passwordStore')` resolves; it needs `view` on the
        extension, measured 2026-11-10), `Service user rights`,
        `Service user write rights`, `Password store readable` and `OAuth client` through `SelfCheck` (so unexpected
        exceptions become generic fails).
     6. Any fail → `SetupCheckFailedException(new SetupReport($version, $tests))`.
     7. Write: `$writer->write(...)`, then `ensureFolder` for `cache/` and `logs/`.
-    8. `($selfChecks)($config, $client)->run(false)` → report with `instanceUrl` = origin and the client ID.
+    8. `($selfChecks)($config, $client)->run(false)` → report with `instanceUrl` = origin, the client ID and
+       `cleanupToken`.
     9. Log: success as `info` "Backend set up for {origin} from {ip}"; check failure as `warning` with the failed
        check names and `$clientIp`.
   - `Kernel::installer(string $credentialsPath, string $cacheDir, string $logFile, string $version, ?\Closure $resolve = null, ?\Closure $fetchers = null, ?\Closure $clients = null): FileInstaller`.
@@ -370,8 +385,8 @@ many* rights, plus read access to `passwordStore`.
 - [ ] **Step 1: Write the failing tests** (SU-13…SU-18):
   - **`FileInstallerTest`**, with temp folders, `FakeChurchToolsClient` and a Monolog `TestHandler`:
     - the happy path: `credentials.php` loads, `CT_API_URL` = `https://example.church.tools/api`, `CORS` =
-      `['https://example.church.tools']`, `JWT_SECRET` decodes to 48 bytes, and the report has `instanceUrl` and
-      `oauthClientId`;
+      `['https://example.church.tools']`, `JWT_SECRET` decodes to 48 bytes, `CLEANUP_TOKEN` decodes to 32 bytes and
+      equals the report's `cleanupToken`, and the report has `instanceUrl` and `oauthClientId`;
     - each check failing on its own → `SetupCheckFailedException`, **no `credentials.php`, `cache/` or `logs/`**, and
       the later checks show `Not run…`:
       - a bad origin;
@@ -391,7 +406,8 @@ many* rights, plus read access to `passwordStore`.
       normal app: `POST /v1/auth/token` with a fake code works, and `/v1/setup` answers `409`.
     - **`testSecondPostAfterSuccessIs409`.**
     - **`testOriginHeaderMissingIs422`.**
-    - **`testResponseContainsNoSecrets`.**
+    - **`testResponseContainsNoSecrets`:** no password, service token, client secret or `JWT_SECRET`; the only
+      secret is `cleanupToken`, and after setup `POST /v1/cleanup` accepts it.
 - [ ] **Step 2: Run** — FAIL. **Step 3: Implement and wire** `bootstrap()` → `setup(..., Kernel::installer(...), ...)`.
 - [ ] **Step 4: Run** `composer check` — PASS. (A local `php -S` server can't pass the HTTPS check of spec Q17;
   the end-to-end path is covered by `SetupApiTest` and by Task 7's check on a real host.)
@@ -401,11 +417,12 @@ many* rights, plus read access to `passwordStore`.
 
 **Files:**
 - Modify:
-  - `backend/docs/setup.md` (rewrite);
+  - `backend/docs/setup.md` (rewrite; the redirect URI is `https://<instance>/ccm/ctpassstore/auth/callback`);
   - `backend/setup/setup.sh` (closing hints only);
   - `backend/README.md` (the `/v1/setup` endpoint);
   - `specs/backend-spec.md`:
     - remove the **⏳ 4.6** markers;
+    - 4.10 rule 8: the answer also has `cleanupToken` (wizard spec 11.1); the pre-check list names `mbstring`;
     - fix 6.5: **`setup.sh` stays** as the build script the release workflow (phase-4 Task 14) and developers use;
       admins no longer run it;
   - `specs/backend-plan.md`:
@@ -431,8 +448,8 @@ many* rights, plus read access to `passwordStore`.
 - [ ] **Step 3: Spec and plan edits** as listed under Files.
 - [ ] **Step 4: Manual end-to-end check on the test instance.** It needs:
   - a backend on a public HTTPS host without `credentials.php`;
-  - a service user as 5.1 describes it ("CtPassStore API", `ctpassstore-api`, the service-user rights), its password
-    set with `setPersonPassword` (see the API facts under 5.1 in `backend-plan.md`);
+  - a service user as the wizard spec describes it (first name `CtPassStore`, last name `API`, `cmsUserId`
+    `ctpassstore-api`, S1–S4 granted to the person), its password set with `setPersonPassword` (wizard spec W8);
   - an OAuth client.
 
   `curl -X POST https://<backend>/v1/setup -H 'Origin: https://example.church.tools' -H 'Content-Type: application/json' -d '{…}'`
