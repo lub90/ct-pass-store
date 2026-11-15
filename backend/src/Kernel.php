@@ -71,6 +71,7 @@ use CtPassStore\Infrastructure\SelfCheck\OpcacheCheck;
 use CtPassStore\Infrastructure\SelfCheck\PasswordStoreReadCheck;
 use CtPassStore\Infrastructure\SelfCheck\PublicKeyCheck;
 use CtPassStore\Infrastructure\SelfCheck\ServiceUserRightsCheck;
+use CtPassStore\Infrastructure\SelfCheck\ServiceUserWriteRightsCheck;
 use CtPassStore\Infrastructure\SelfCheck\SettingsCheck;
 use CtPassStore\Infrastructure\SelfCheck\WriteRoundTripCheck;
 use CtPassStore\Infrastructure\Store\FileCooldownStore;
@@ -140,6 +141,7 @@ final class Kernel
             new PublicKeyCheck($settings, new RsaPasswordCipher($settings)),
             new PasswordStoreReadCheck($extensionData),
             new ServiceUserRightsCheck($churchTools, $extensionData),
+            new ServiceUserWriteRightsCheck($churchTools, $extensionData),
             new OAuthClientCheck($churchTools, $config),
             new CleanupTokenCheck($config),
             new OpcacheCheck(),

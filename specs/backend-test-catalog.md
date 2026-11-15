@@ -510,6 +510,9 @@ normal case names it ("→ PV-05").
   `validate_timestamps` on (`1`, `On`), off (`0`, `Off`, empty) or unknown, always `ok`; the message holds
   only these two values (no path, memory or statistics from the status); admins only, a user, a token with
   `admin: false` and a machine client get `403` without it — spec 4.8, merged-review fix M2
+- [x] **TS-14** (! · U, A) "Service user write rights": `create custom data`, `edit custom data` and `delete custom data` each
+  contain the `passwordStore` category ID → `ok`; any of them missing (or not a list, or only other categories) → `fail`
+  naming the missing rights, and only this check fails (`207`) — spec 4.8, 4.10.5.3 (**⏳ 4.6**)
 
 ## 9. Error format (spec 4.9)
 

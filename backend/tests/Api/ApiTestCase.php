@@ -90,6 +90,31 @@ abstract class ApiTestCase extends TestCase
     /** A fresh, empty cache folder per test (not created before the first request needs it). */
     protected string $cacheDir;
 
+    /**
+     * The minimal service user (S1-S4 of the wizard spec): module `view`, view category and data on all four
+     * categories, write rights on `passwordStore` only, and the persons right.
+     *
+     * @param array<string, mixed> $extension replaces single `ctpassstore` rights
+     * @return array<string, mixed>
+     */
+    protected function serviceUserPermissions(array $extension = []): array
+    {
+        $all = array_values($this->categoryIds);
+        $store = [$this->categoryIds[KvSchema::PASSWORD_CATEGORY]];
+
+        return [
+            KvSchema::EXTENSION_KEY => $extension + [
+                'view' => true,
+                'view custom category' => $all,
+                'view custom data' => $all,
+                'create custom data' => $store,
+                'edit custom data' => $store,
+                'delete custom data' => $store,
+            ],
+            'churchdb' => ['view' => true, 'view alldata' => [1], 'view archive' => true, 'view hidden persons' => true],
+        ];
+    }
+
     protected function setUp(): void
     {
         $this->churchTools = new FakeChurchToolsClient();
@@ -97,18 +122,13 @@ abstract class ApiTestCase extends TestCase
         foreach ([self::READER_CLIENT, self::NO_RIGHTS_CLIENT] as $client) {
             $this->machineKeys[$client] = sodium_crypto_sign_secretkey(sodium_crypto_sign_keypair());
         }
-        $this->churchTools->setServiceUserPermissions(['churchdb' => [
-            'view' => true,
-            'view alldata' => [1],
-            'view archive' => true,
-            'view hidden persons' => true,
-        ]]);
         $this->categoryIds = $this->churchTools->addModule(KvSchema::EXTENSION_KEY, [
             KvSchema::SETTINGS_CATEGORY,
             KvSchema::ENCRYPTION_CATEGORY,
             KvSchema::PASSWORD_CATEGORY,
             KvSchema::ACCESS_CATEGORY,
         ]);
+        $this->churchTools->setServiceUserPermissions($this->serviceUserPermissions());
 
         foreach (self::NAMES as $personId => $name) {
             $this->churchTools->addLogin($name, $this->primaryPasswordOf($personId), $personId);

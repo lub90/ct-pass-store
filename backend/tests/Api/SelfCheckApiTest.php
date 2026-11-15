@@ -15,8 +15,6 @@ use CtPassStore\Infrastructure\Kv\KvSchema;
  */
 final class SelfCheckApiTest extends ApiTestCase
 {
-    private const PERSONS_RIGHT = ['churchdb' => ['view' => true, 'view alldata' => [1], 'view archive' => true, 'view hidden persons' => true]];
-
     protected function setUp(): void
     {
         parent::setUp();
@@ -65,7 +63,7 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame('0.1.0+test', $body['version']);
         self::assertIsString($body['summary']);
         self::assertSame(
-            ['Credentials file', 'Log folder', 'Cache folder', 'OAuth and token configuration', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'OAuth client', 'Web cron token', 'OPcache'],
+            ['Credentials file', 'Log folder', 'Cache folder', 'OAuth and token configuration', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'Service user write rights', 'OAuth client', 'Web cron token', 'OPcache'],
             array_keys($this->checks($response)),
         );
         foreach ($this->checks($response) as $name => $test) {
@@ -245,7 +243,7 @@ final class SelfCheckApiTest extends ApiTestCase
     /** TS-03 */
     public function testAServiceUserWithAdministrativeRightsFails(): void
     {
-        $this->churchTools->setServiceUserPermissions(self::PERSONS_RIGHT + ['churchcore' => ['administer settings' => true]]);
+        $this->churchTools->setServiceUserPermissions($this->serviceUserPermissions() + ['churchcore' => ['administer settings' => true]]);
 
         $response = $this->request('GET', '/v1/test', self::ADMIN);
 
@@ -256,9 +254,20 @@ final class SelfCheckApiTest extends ApiTestCase
     /** TS-03 */
     public function testAServiceUserWithWriteAccessBeyondThePasswordStoreFails(): void
     {
-        $this->churchTools->setServiceUserPermissions(self::PERSONS_RIGHT + [KvSchema::EXTENSION_KEY => ['edit custom data' => [$this->categoryIds[KvSchema::SETTINGS_CATEGORY]]]]);
+        $this->churchTools->setServiceUserPermissions($this->serviceUserPermissions(['edit custom data' => [$this->categoryIds[KvSchema::PASSWORD_CATEGORY], $this->categoryIds[KvSchema::SETTINGS_CATEGORY]]]));
 
         $this->assertOnlyFails('Service user rights', $this->request('GET', '/v1/test', self::ADMIN));
+    }
+
+    /** TS-14 */
+    public function testServiceUserWithoutWriteRightsFails(): void
+    {
+        $this->churchTools->setServiceUserPermissions($this->serviceUserPermissions(['delete custom data' => []]));
+
+        $response = $this->request('GET', '/v1/test', self::ADMIN);
+
+        $this->assertOnlyFails('Service user write rights', $response);
+        self::assertStringContainsString('delete custom data', $this->checks($response)['Service user write rights']['message']);
     }
 
     /** TS-08 */

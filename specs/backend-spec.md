@@ -573,6 +573,9 @@ Deletes the entry of person `{id}`.
     docs/setup.md).", naming the missing parts (e.g. `churchdb view archive`, `churchdb view alldata for department 3`).
     The administrative rights stay forbidden. The service user also needs `view custom category` on the
     extension's categories; without it ChurchTools lists no category and the check can't find `passwordStore`.
+  - **⏳ 4.6** the service user may **create, edit and delete values in `passwordStore`** (`ServiceUserWriteRightsCheck`):
+    `ctpassstore` `create custom data`, `edit custom data` and `delete custom data` each contain the category ID of
+    `passwordStore`; the check fails naming the missing rights. The setup grants them (4.10).
   - ~~every person in `adminUsers` exists and isn't archived (`AdminUsersCheck`)~~ **Removed (D9):** membership lives in
     ChurchTools, and a deleted or archived person can't log in, so there's nothing left to report.
   - `CLEANUP_TOKEN` (`CleanupTokenCheck`): not set → ok, "The web-cron endpoint is off."; set with fewer than 43
