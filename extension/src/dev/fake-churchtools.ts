@@ -190,7 +190,11 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
                 // (the operator grants them to themselves); only the other origins count for what a person may do.
                 if (type === 'superAdmin') continue;
                 if (BOOLEAN_RIGHTS.has(key)) out[key] = out[key] === true || entry.plain || entry.ids.length > 0;
-                else out[key] = [...new Set([...(out[key] as number[]), ...entry.ids.filter((x) => x > 0)])];
+                else {
+                    // `-1` = all, current and future (measured: ChurchTools lists a category created later).
+                    const ids = entry.ids.includes(-1) ? categoryList.map((c) => c.id) : entry.ids.filter((x) => x > 0);
+                    out[key] = [...new Set([...(out[key] as number[]), ...ids])];
+                }
             }
         }
         return out as unknown as Permissions;
@@ -405,7 +409,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
                 const counted = [...byType].filter(([type]) => !(type === 'superAdmin' && ownKey(right)));
                 const effectiveValue = isBoolean(right)
                     ? counted.length > 0
-                    : [...new Set(counted.flatMap(([, e]) => e.ids.filter((x) => x > 0)))];
+                    : [...new Set(counted.flatMap(([, e]) => e.ids))];
                 return { module: module!, auth: rest.join(':'), authId: catalog.get(right)!.authId, originTypes: [...byType.keys()], effectiveValue };
             });
         },

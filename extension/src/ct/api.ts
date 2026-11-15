@@ -306,7 +306,8 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
                 assertId(c.authId);
                 if (c.dataId !== undefined) {
                     if (!Array.isArray(c.dataId)) throw new CtInvalidIdError(c.dataId);
-                    c.dataId.forEach(assertId);
+                    // `-1` is ChurchTools' "all, current and future" selection.
+                    c.dataId.forEach((id) => (id === -1 ? undefined : assertId(id)));
                 }
                 return {
                     domainType: c.domainType,
@@ -387,7 +388,7 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
 
         async createCategory(moduleId, category) {
             assertId(moduleId);
-            const created = await guarded(() => client.post<Json>(categoryPath(moduleId), { name: category.name, shorty: category.shorty }), 'create custom category');
+            const created = await guarded(() => client.post<Json>(categoryPath(moduleId), { customModuleId: moduleId, name: category.name, shorty: category.shorty }), 'create custom category');
             if (!positiveInt(created.id)) throw new Error('ChurchTools created the category without an id');
             return { id: created.id, name: text(created.name) || category.name, shorty: text(created.shorty) || category.shorty };
         },

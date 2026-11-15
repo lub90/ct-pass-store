@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CtApi } from '@/ct/api';
 import { CtForbiddenError } from '@/ct/errors';
-import type { OriginEntry, Permissions } from '@/ct/types';
+import type { DomainRight, OriginEntry, Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { CATEGORY_NAMES, rowsFor, type RightIds } from '../rights';
 import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from './categories';
@@ -37,6 +37,16 @@ function instance(existing: { id: number; name: string }[] = []) {
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
+
+const VIEW_CATEGORY_AUTH = 2051;
+function operatorCalls(rows: DomainRight[] = [{ authId: VIEW_CATEGORY_AUTH, dataId: [-1] }]) {
+    return {
+        whoami: async () => ({ id: OPERATOR, firstName: 'O', lastName: 'O' }),
+        permissionDefinitions: async () => new Map([['ctpassstore:view custom category', VIEW_CATEGORY_AUTH]]),
+        applyPermissions: vi.fn<CtApi['applyPermissions']>(async () => undefined),
+        domainPermissions: vi.fn<CtApi['domainPermissions']>(async () => rows),
+    };
+}
 
 describe('ensureCategories', () => {
     it('only missing categories are created', async () => {
@@ -74,7 +84,7 @@ describe('ensureCategories', () => {
         let nextId = 100;
         const categories = vi.fn<CtApi['categories']>().mockResolvedValueOnce([]).mockResolvedValue([settings]);
         const createCategory = vi.fn<CtApi['createCategory']>(async (_m, c) => ({ id: nextId++, ...c }));
-        const { ids, created } = await ensureCategories({ categories, createCategory } as unknown as CtApi, MODULE);
+        const { ids, created } = await ensureCategories({ ...operatorCalls(), categories, createCategory } as unknown as CtApi, MODULE);
         expect(ids.settings).toBe(5);
         expect(created).toEqual(['access', 'encryptionSettings', 'passwordStore']);
         expect(createCategory).toHaveBeenCalledTimes(3);
@@ -91,9 +101,62 @@ describe('ensureCategories', () => {
             present.set(c.name, 50 + present.size);
             return { id: present.get(c.name)!, ...c };
         });
-        const { ids, created } = await ensureCategories({ categories, createCategory } as unknown as CtApi, MODULE);
+        const { ids, created } = await ensureCategories({ ...operatorCalls(), categories, createCategory } as unknown as CtApi, MODULE);
         expect(ids.access).toBe(77);
         expect(created).not.toContain('access');
+    });
+
+    it('first lets the operator see all categories (view custom category, -1) in one bulk call, then lists', async () => {
+        const order: string[] = [];
+        const calls = operatorCalls();
+        calls.applyPermissions.mockImplementation(async () => void order.push('grant'));
+        const categories = vi.fn<CtApi['categories']>(async () => (order.push('list'), []));
+        const createCategory = vi.fn<CtApi['createCategory']>(async (_m, c) => ({ id: 50 + order.length, ...c }));
+        await ensureCategories({ ...calls, categories, createCategory } as unknown as CtApi, MODULE);
+        expect(order[0]).toBe('grant');
+        expect(calls.applyPermissions).toHaveBeenCalledTimes(1);
+        expect(calls.applyPermissions.mock.calls[0]![0]).toEqual([{ domainType: 'person', domainId: OPERATOR, operation: 'save', authId: VIEW_CATEGORY_AUTH, dataId: [-1] }]);
+    });
+
+    it('after a create failed on the 3rd category, a second run reuses the first two (they are visible, not hidden)', async () => {
+        const ct = instance();
+        const real = ct.createCategory.bind(ct);
+        let calls = 0;
+        vi.spyOn(ct, 'createCategory').mockImplementation(async (...args) => {
+            if (++calls === 3) throw new Error('connection lost');
+            return real(...args);
+        });
+        await expect(ensureCategories(ct, MODULE)).rejects.toThrow('connection lost');
+        const second = await ensureCategories(ct, MODULE);
+        expect(second.created).toEqual(['encryptionSettings', 'passwordStore']);
+        const all = await ct.categories(MODULE);
+        expect(all.map((c) => c.name).sort()).toEqual([...CATEGORY_NAMES].sort());
+    });
+
+    it('a run that stopped before grantOperator leaves nothing a resume would create again', async () => {
+        const ct = instance();
+        const first = await ensureCategories(ct, MODULE); // then the tab is closed: no grantOperator
+        const second = await ensureCategories(ct, MODULE);
+        expect(second).toEqual({ ids: first.ids, created: [] });
+        expect((await ct.categories(MODULE)).map((c) => c.name).sort()).toEqual([...CATEGORY_NAMES].sort());
+    });
+
+    it('stops with a named error when the all-categories right does not become effective', async () => {
+        const calls = operatorCalls([]);
+        const createCategory = vi.fn();
+        const settled = ensureCategories({ ...calls, categories: async () => [], createCategory } as unknown as CtApi, MODULE).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(7000);
+        expect(await settled).toBeInstanceOf(OperatorRightsNotEffectiveError);
+        expect(createCategory).not.toHaveBeenCalled();
+    });
+
+    it('a grant of specific categories only is not the all-categories right', async () => {
+        const calls = operatorCalls([{ authId: VIEW_CATEGORY_AUTH, dataId: [1, 2, 3, 4] }]);
+        const createCategory = vi.fn();
+        const settled = ensureCategories({ ...calls, categories: async () => [], createCategory } as unknown as CtApi, MODULE).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(7000);
+        expect(await settled).toBeInstanceOf(OperatorRightsNotEffectiveError);
+        expect(createCategory).not.toHaveBeenCalled();
     });
 
     it('does not swallow the 403 of a missing "create custom category"', async () => {
@@ -131,7 +194,8 @@ describe('grantOperator', () => {
         const all = Object.values(categoryIds).sort();
         for (const row of rowsFor('operator')) {
             const entry = origins.find((o) => o.module === row.module && o.auth === row.key);
-            expect(entry?.effectiveValue, row.key).toEqual(all);
+            // `view custom category` also has the all-categories grant (-1) of `ensureCategories`.
+            expect(entry?.effectiveValue, row.key).toEqual(expect.arrayContaining(all));
         }
         // The operator now lists all four categories.
         expect((await ct.categories(MODULE)).map((c) => c.id).sort()).toEqual(all);
@@ -154,6 +218,22 @@ describe('grantOperator', () => {
             expect((error as OperatorRightsNotEffectiveError).missing).toContain('view custom data');
             expect(permissionOrigins).toHaveBeenCalledTimes(4);
             expect(applyPermissions).toHaveBeenCalledTimes(1);
+        });
+
+        it('a superAdmin origin of [-1] and no grant of the operator is not effective', async () => {
+            const catalog = (await rightIds()).catalog;
+            const entries: OriginEntry[] = rowsFor('operator').map((r) => ({
+                module: r.module,
+                auth: r.key,
+                authId: catalog.get(`${r.module}:${r.key}`)!,
+                originTypes: ['superAdmin'],
+                effectiveValue: [-1],
+            }));
+            const settled = grantOperator({ applyPermissions: async () => undefined, permissionOrigins: async () => entries } as unknown as CtApi, OPERATOR, await rightIds()).catch((e: unknown) => e);
+            await vi.advanceTimersByTimeAsync(7000);
+            const error = await settled;
+            expect(error).toBeInstanceOf(OperatorRightsNotEffectiveError);
+            expect((error as OperatorRightsNotEffectiveError).missing.length).toBe(5);
         });
 
         it('a right that covers only some of the categories counts as missing', async () => {

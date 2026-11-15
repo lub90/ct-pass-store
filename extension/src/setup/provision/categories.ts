@@ -1,4 +1,6 @@
+import { EXTENSION_KEY } from '@/config';
 import type { CtApi } from '@/ct/api';
+import type { OriginEntry } from '@/ct/types';
 import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type CategoryName, type RightIds } from '../rights';
 import { withRightsRetry } from './retry';
 
@@ -6,12 +8,43 @@ import { withRightsRetry } from './retry';
 const SHORTIES: Record<CategoryName, string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt' };
 
 /**
- * Creates the missing ones of the four categories (wizard spec 5, step 3) and returns the IDs of all of them. Lists
- * first, and again right before each create, so a category that appeared meanwhile (a second tab, a crashed earlier
- * run) is reused and never created twice. Needs `create custom category`; the 403 is the caller's. Limit: the
- * operator sees only categories they hold `view custom category` on, so one they can't see would be created again.
+ * An own grant (not just `superAdmin`, which gives none of the module's rights) of a list right that covers `wanted`:
+ * every ID, or `-1` (all, current and future).
+ */
+function holdsOwn(entry: OriginEntry | undefined, wanted: number[]): boolean {
+    const value = entry?.effectiveValue;
+    if (!entry || !entry.originTypes.some((t) => t !== 'superAdmin') || !Array.isArray(value)) return false;
+    return value.includes(-1) || wanted.every((id) => value.includes(id));
+}
+
+/**
+ * Lets the operator see every category of the module, also those an interrupted run left that they couldn't see:
+ * `view custom category` with `-1` (all, current and future), one bulk call, read back from the operator's own grants. Without it a resume would
+ * create hidden categories a second time.
+ */
+async function seeAllCategories(ct: CtApi): Promise<void> {
+    const operatorId = (await ct.whoami()).id;
+    const authId = authIdOf({ module: EXTENSION_KEY, key: 'view custom category' }, await ct.permissionDefinitions());
+    await ct.applyPermissions([{ domainType: 'person', domainId: operatorId, operation: 'save', authId, dataId: [-1] }]);
+    await withRightsRetry(
+        async () => {
+            // The origins list shows -1 as the IDs of the current categories, so only the direct grant proves it.
+            const row = (await ct.domainPermissions('person', operatorId)).find((r) => r.authId === authId);
+            if (!row?.dataId?.includes(-1)) throw new OperatorRightsNotEffectiveError(['view custom category']);
+        },
+        undefined,
+        (error) => error instanceof OperatorRightsNotEffectiveError,
+    );
+}
+
+/**
+ * Creates the missing ones of the four categories (wizard spec 5, step 3) and returns the IDs of all of them. The
+ * operator (the current person) first gets `view custom category` on all categories, so the list shows every existing
+ * one; then it lists, and again right before each create, so a category that appeared meanwhile (a second tab, an
+ * interrupted earlier run) is reused and never created twice. Needs `create custom category`; the 403 is the caller's.
  */
 export async function ensureCategories(ct: CtApi, moduleId: number): Promise<{ ids: Record<CategoryName, number>; created: CategoryName[] }> {
+    await seeAllCategories(ct);
     const ids: Partial<Record<CategoryName, number>> = {};
     const created: CategoryName[] = [];
     let known = await ct.categories(moduleId);
@@ -40,15 +73,13 @@ export class OperatorRightsNotEffectiveError extends Error {
     }
 }
 
-/** The O1 rows whose categories the operator doesn't hold (all of the row's categories, or `-1` = all, count). */
+/** The O1 rows whose categories the operator doesn't hold through an own grant (see `holdsOwn`). */
 async function missingRights(ct: CtApi, operatorId: number, ids: RightIds): Promise<string[]> {
     const origins = await ct.permissionOrigins(operatorId);
     const missing: string[] = [];
     for (const row of rowsFor('operator')) {
         const wanted = dataIdsOf(row, ids) ?? [];
-        const value = origins.find((o) => o.authId === authIdOf(row, ids.catalog))?.effectiveValue;
-        const held = Array.isArray(value) && (value.includes(-1) || wanted.every((id) => value.includes(id)));
-        if (!held) missing.push(row.key);
+        if (!holdsOwn(origins.find((o) => o.authId === authIdOf(row, ids.catalog)), wanted)) missing.push(row.key);
     }
     return missing;
 }

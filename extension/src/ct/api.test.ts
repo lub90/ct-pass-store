@@ -361,17 +361,9 @@ describe('path ids are checked before any request (F3)', () => {
                         authId: id,
                     },
                 ]),
-            () =>
-                api.applyPermissions([
-                    {
-                        domainType: 'person',
-                        domainId: 3,
-                        operation: 'replace',
-                        authId: 5,
-                        dataId: [id],
-                    },
-                ]),
         ];
+        // `-1` is the one non-positive data ID ChurchTools knows (all, current and future).
+        if (id !== -1) calls.push(() => api.applyPermissions([{ domainType: 'person', domainId: 3, operation: 'replace', authId: 5, dataId: [id] }]));
         // `undefined` is a valid dataId for holders (a boolean right), every other bad value is not.
         if (id !== undefined) calls.push(() => api.permissionHolders(5, id));
         for (const call of calls) await expect(call()).rejects.toBeInstanceOf(CtInvalidIdError);
@@ -493,6 +485,16 @@ describe('rights endpoints', () => {
         expect(seen).toEqual([]);
         await api.applyPermissions(Array.from({ length: 100 }, (_, i) => change(i)));
         expect(body(lastCall(seen)).changes).toHaveLength(100);
+    });
+
+    it('dataId -1 (all, current and future) is sent; other non-positive ids are refused', async () => {
+        const { api, seen } = setup(withCsrf(() => ({ status: 204 })));
+        const change = (dataId: number[]) => [{ domainType: 'person' as const, domainId: 1, operation: 'save' as const, authId: 2051, dataId }];
+        await api.applyPermissions(change([-1]));
+        expect(body(lastCall(seen)).changes).toEqual([expect.objectContaining({ dataId: [-1] })]);
+        const before = seen.length;
+        for (const bad of [[0], [-2], [1.5]]) await expect(api.applyPermissions(change(bad))).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(seen).toHaveLength(before);
     });
 
     it('no changes send nothing', async () => {
@@ -696,7 +698,7 @@ describe('provisioning endpoints', () => {
         expect(await api.createCategory(7, { name: 'settings', shorty: 'sett' })).toEqual({ id: 31, name: 'settings', shorty: 'sett' });
         const post = writes(seen)[0];
         expect(post).toMatchObject({ method: 'post', url: 'https://example.invalid/api/custommodules/7/customdatacategories' });
-        expect(JSON.parse(String(post?.data))).toEqual({ name: 'settings', shorty: 'sett' });
+        expect(JSON.parse(String(post?.data))).toEqual({ customModuleId: 7, name: 'settings', shorty: 'sett' });
         await expect(setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 403 })).api.createCategory(7, { name: 'a', shorty: 'b' })).rejects.toMatchObject({
             name: 'CtForbiddenError',
             missing: 'create custom category',

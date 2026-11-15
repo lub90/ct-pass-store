@@ -455,6 +455,27 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             await eventually(async () => expect((await admin.categories(moduleId)).find((c) => c.id === created.id)).toEqual({ id: created.id, name, shorty: 'ctpTmp' }));
         });
 
+        it('view custom category with dataId -1 lists a category created later', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo, personId, personApi } = s.rights;
+            const moduleId = (await s.moduleId(s.moduleKey)) as number;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom category`)!;
+            const grant = (operation: 'save' | 'delete') => admin.applyPermissions([{ domainType: 'person', domainId: personId, operation, authId, dataId: [-1] }]);
+            const person = await personApi();
+            undo(`person ${personId}: view custom category -1 removed`, () => grant('delete'));
+            await grant('save');
+            // Measured: the origins list expands -1 to the IDs of the current categories; the direct grant keeps -1.
+            await eventually(async () => {
+                const row = (await admin.domainPermissions('person', personId)).find((r) => r.authId === authId);
+                expect(row?.dataId).toEqual([-1]);
+            });
+            const name = 'ctpassstore extension contract test category'; // tests/contract/instance.ts TEMP_CATEGORY
+            const created = await admin.createCategory(moduleId, { name, shorty: 'ctpTm2' });
+            undo(`temporary category ${created.id} deleted (-1 case)`, () => s.provision!.removeCategory(moduleId, created.id));
+            await eventually(async () => expect((await person.categories(moduleId)).map((c) => c.id)).toContain(created.id));
+        });
+
         it('create a group with the default role: its member reads it', async (ctx) => {
             const s = await make();
             if (!s.rights || !s.provision) return ctx.skip();
