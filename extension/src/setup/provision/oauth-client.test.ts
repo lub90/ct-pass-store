@@ -4,7 +4,7 @@ import { CtHttpError } from '@/ct/errors';
 import type { Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { authIdOf } from '../rights';
-import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, LoginRightNotEffectiveError } from './oauth-client';
+import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError } from './oauth-client';
 
 const OPERATOR = 1;
 const NONE: Permissions = {
@@ -36,7 +36,21 @@ function instance() {
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
+describe('httpsOrigin', () => {
+    it('is the origin of an https address with a host, else null', () => {
+        expect(httpsOrigin('https://ct.example/sub/')).toBe('https://ct.example');
+        for (const base of ['http://ct.example', 'https:', 'file:///x', 'not a url', '']) expect(httpsOrigin(base), base).toBeNull();
+    });
+});
+
 describe('createBackendOAuthClient', () => {
+    it('refuses an instance that isn’t https before creating anything', async () => {
+        const ct = instance();
+        const create = vi.spyOn(ct, 'createOAuthClient');
+        await expect(createBackendOAuthClient(ct, 'http://ct.example')).rejects.toBeInstanceOf(InstanceNotHttpsError);
+        expect(create).not.toHaveBeenCalled();
+    });
+
     it('creates a confidential client CtPassStore with the redirect URI of the extension', async () => {
         const ct = instance();
         const create = vi.spyOn(ct, 'createOAuthClient');

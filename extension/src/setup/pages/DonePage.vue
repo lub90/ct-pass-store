@@ -1,0 +1,145 @@
+<script setup lang="ts">
+/**
+ * Step 10 „Fertig“ (wizard spec 5): writes `backendUrl` into `settings`, the last write of the setup (E6), only while
+ * `settings` still holds the client of step 7. Then the wizard ends (its secrets are dropped) and the self-test
+ * `GET /v1/test` runs once with the login of step 9 (the operator is an admin, W11). The created objects stay listed
+ * below the page. Test names and messages are the backend's plain text.
+ */
+import { onBeforeUnmount, ref, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useServices } from '../../app/services';
+import type { SelfTestResult } from '../../backend/api';
+import { CtForbiddenError } from '../../ct/errors';
+import Banner from '../../ui/Banner.vue';
+import Pill from '../../ui/Pill.vue';
+import StatusLine from '../../ui/StatusLine.vue';
+import type { SetupSession } from '../session';
+
+const props = defineProps<{ session: SetupSession; recheck: () => Promise<boolean> }>();
+const emit = defineEmits<{ finished: [] }>();
+const { t } = useI18n();
+const services = useServices();
+
+const running = ref(false);
+const finished = ref(false);
+const error = ref<string | null>(null);
+const selfTest = shallowRef<SelfTestResult | null>(null);
+const selfTestFailed = ref(false);
+let alive = true;
+onBeforeUnmount(() => (alive = false));
+
+async function finish(): Promise<void> {
+    const { backendUrl, oauth } = props.session;
+    if (running.value || !backendUrl || !oauth) return;
+    running.value = true;
+    error.value = null;
+    try {
+        if (!(await props.recheck())) return;
+        const { store } = services;
+        const read = await store.readSettings();
+        // Another tab changed the client meanwhile: this address isn't bound to it.
+        if (read.state !== 'ok' || read.value.oauthClientId !== oauth.identifier) throw new Error('settings no longer hold the client of this setup');
+        await store.saveSettings({ ...read.value, backendUrl }, read.value.revision);
+        if (!alive) return;
+        finished.value = true;
+        emit('finished');
+    } catch (e) {
+        if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        return;
+    } finally {
+        if (alive) running.value = false;
+    }
+    try {
+        const result = await services.backend(backendUrl).selfTest();
+        if (alive) selfTest.value = result;
+    } catch {
+        if (alive) selfTestFailed.value = true;
+    }
+}
+
+function reload(): void {
+    if (services.reloadPage) services.reloadPage();
+    else window.location.reload();
+}
+</script>
+
+<template>
+    <template v-if="finished">
+        <Banner kind="info">
+            <p>{{ t('setup.done.finished') }}</p>
+        </Banner>
+        <section
+            v-if="selfTest"
+            class="cps-setup__selftest"
+        >
+            <p>{{ t('setup.done.selfTest') }}</p>
+            <ul>
+                <li
+                    v-for="(test, i) in selfTest.tests"
+                    :key="i"
+                >
+                    <Pill :kind="test.status === 'ok' ? 'ok' : 'error'">
+                        {{ test.status === 'ok' ? t('setup.done.ok') : t('setup.done.fail') }}
+                    </Pill>
+                    <bdi>{{ test.name }}</bdi>
+                </li>
+            </ul>
+        </section>
+        <Banner
+            v-if="selfTestFailed"
+            kind="warning"
+        >
+            <p>{{ t('setup.done.selfTestFailed') }}</p>
+        </Banner>
+        <p>{{ t('setup.done.backup') }}</p>
+        <div class="cps-form-actions">
+            <button
+                type="button"
+                class="cps-btn cps-btn--primary"
+                @click="reload"
+            >
+                {{ t('setup.done.reload') }}
+            </button>
+        </div>
+    </template>
+    <template v-else>
+        <p>{{ t('setup.done.intro') }}</p>
+        <StatusLine
+            v-if="running"
+            kind="loading"
+            :text="t('setup.done.working')"
+        />
+        <Banner
+            v-if="error"
+            kind="error"
+        >
+            <p>{{ error }}</p>
+        </Banner>
+        <div class="cps-form-actions">
+            <button
+                type="button"
+                class="cps-btn cps-btn--primary"
+                :disabled="running"
+                @click="finish"
+            >
+                {{ t('setup.done.submit') }}
+            </button>
+        </div>
+    </template>
+</template>
+
+<style scoped>
+.cps-setup__selftest p {
+    margin: 0 0 var(--cps-space-2);
+}
+.cps-setup__selftest ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.cps-setup__selftest li {
+    display: flex;
+    align-items: center;
+    gap: var(--cps-space-2);
+}
+</style>

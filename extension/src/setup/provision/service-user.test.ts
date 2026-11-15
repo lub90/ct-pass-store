@@ -251,6 +251,25 @@ describe('grantServiceUser', () => {
         expect(error.message).toContain('churchdb:write access');
     });
 
+    it('rights beyond the rules are named as excess and fail at once: waiting for the cache can’t remove them', async () => {
+        const high = instance({ privacyMandatory: false, statusSecurityLevels: { 0: 2 } });
+        const { personId } = await ensureServiceUser(high, CHOICE);
+        const origins = vi.spyOn(high, 'permissionOrigins');
+        const error = (await grantServiceUser(high, personId, await rightIds(high)).catch((e: unknown) => e)) as ServiceUserRightsNotEffectiveError;
+        expect(error).toBeInstanceOf(ServiceUserRightsNotEffectiveError);
+        expect(error.excess).toEqual(['churchdb:security level person']);
+        expect(origins).toHaveBeenCalledTimes(1);
+    });
+
+    it('missing rights only: nothing is named as excess', async () => {
+        const ct = instance();
+        const ids = await rightIds(ct);
+        const permissionOrigins = vi.fn<CtApi['permissionOrigins']>(async () => []);
+        const settled = grantServiceUser({ applyPermissions: async () => undefined, permissionOrigins } as unknown as CtApi, 80, ids).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(7000);
+        expect(((await settled) as ServiceUserRightsNotEffectiveError).excess).toEqual([]);
+    });
+
     it('a deleted person (404 on the origins) is passed on at once', async () => {
         const ct = instance();
         const ids = await rightIds(ct);

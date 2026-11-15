@@ -11,7 +11,7 @@ import App from '../../App.vue';
 import { SERVICES_KEY, type Services } from '../../app/services';
 import { createSession } from '../../app/useSession';
 import type { BackendApi, SelfTestResult } from '../../backend/api';
-import { Auth, CALLBACK_WINDOW_KEY, TOKEN_KEY, type AuthEnv, type CallbackWindow } from '../../backend/auth';
+import { Auth, CALLBACK_WINDOW_KEY, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type CallbackWindow, type MessageLike, type PopupLike } from '../../backend/auth';
 import { backendBase } from '../../backend/http';
 import type { CtApi } from '../../ct/api';
 import { CtHttpError } from '../../ct/errors';
@@ -99,6 +99,21 @@ export interface HarnessOptions {
     language?: Language;
     /** Roles of the seeded groups (rights are granted to roles). */
     groupRoles?: FakeCtSeed['groupRoles'];
+    /** Statuses, departments and campuses for new persons (default: two statuses, one department, one campus). */
+    masterdata?: FakeCtSeed['masterdata'];
+    statusSecurityLevels?: FakeCtSeed['statusSecurityLevels'];
+    /** ChurchTools has switched the AJAX API off: `setPersonPassword` fails. */
+    ajaxDisabled?: boolean;
+    /** The service user's login the fake backend's `POST /v1/setup` accepts. */
+    setupLogin?: { serviceLogin: string; servicePassword: string };
+    /** Replaces the fake backend's `postSetup`. */
+    postSetup?: BackendApi['postSetup'];
+    /** The login popup opens and hands over a valid code (default: the popup is blocked). */
+    popupLogin?: boolean;
+    /** The ChurchTools base URL the app sees (default `ORIGIN`). */
+    ctBaseUrl?: string;
+    /** Replaces the rights built from `edit`, `viewAccess`, `operator` and `noDelete`. */
+    permissions?: Permissions;
 }
 
 const mounted: VueWrapper[] = [];
@@ -172,8 +187,11 @@ export async function start(o: HarnessOptions) {
             { id: STORE_ID, name: 'passwordStore', shorty: 'pwdSt' },
         ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
         values,
-        permissions: permissions(o),
+        permissions: o.permissions ?? permissions(o),
         ...(o.operator ? { superAdminIds: [ME] } : {}),
+        ...(o.masterdata ? { masterdata: o.masterdata } : {}),
+        ...(o.statusSecurityLevels ? { statusSecurityLevels: o.statusSecurityLevels } : {}),
+        ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),
     });
     const reads = { settings: 0, access: 0 };
     const writes: { categoryId: number; value: string }[] = [];
@@ -189,24 +207,59 @@ export async function start(o: HarnessOptions) {
         deleteValue: (moduleId, categoryId, valueId) => (o.failDelete ? Promise.reject(new CtHttpError(500, 'boom')) : fakeCt.deleteValue(moduleId, categoryId, valueId)),
     };
     const admin = o.admin ?? true;
-    const fakeBackend = createFakeBackend({ personId: ME, admin, ctOrigin: ORIGIN, version: '0.1.0', ...(o.backendUnconfigured ? { unconfigured: true } : {}) });
+    const popupCodes = ['popup-code-1', 'popup-code-2', 'popup-code-3'];
+    const fakeBackend = createFakeBackend({
+        personId: ME,
+        admin,
+        ctOrigin: ORIGIN,
+        version: '0.1.0',
+        validCodes: ['valid-code', ...popupCodes],
+        ...(o.backendUnconfigured ? { unconfigured: true } : {}),
+        ...(o.setupLogin ? { serviceUser: o.setupLogin } : {}),
+    });
     /** The `write` argument of each self-test call. */
     const selfTests: (boolean | undefined)[] = [];
     const backend: BackendApi = {
         ...fakeBackend,
         selfTest: (write) => (selfTests.push(write), (o.selfTest ?? fakeBackend.selfTest)(write)),
         getSetup: () => (o.getSetup ?? fakeBackend.getSetup)(),
+        // Looked up at call time, so a test can spy on `fakeBackend.postSetup` and `login`.
+        postSetup: (body) => (o.postSetup ?? fakeBackend.postSetup)(body),
+        login: (code, verifier, redirectUri) => fakeBackend.login(code, verifier, redirectUri),
     };
 
     const storage = new MemoryStorage();
+    /** The `message` listener `Auth` added for a popup login, and the popups opened. */
+    let onMessage: ((event: MessageLike) => void) | null = null;
+    const popups: string[] = [];
+    const openPopup = (): PopupLike | null => {
+        if (!o.popupLogin) return null;
+        const popup: PopupLike & { closed: boolean } = {
+            closed: false,
+            close: () => void (popup.closed = true),
+            location: {
+                // ChurchTools' authorize page logs the person in and the callback posts the code back to the opener.
+                replace: (url: string) => {
+                    popups.push(url);
+                    const state = new URL(url).searchParams.get('state');
+                    const code = popupCodes.shift() ?? 'no-code-left';
+                    setTimeout(() => onMessage?.({ origin: ORIGIN, source: popup, data: { type: POPUP_MESSAGE, state, code } }), 0);
+                },
+            },
+        };
+        return popup;
+    };
     const env: AuthEnv = {
         origin: ORIGIN,
         instanceBaseUrl: ORIGIN,
         redirectPath: '/ccm/ctpassstore/auth/callback',
         storage: () => storage,
         assign: () => undefined,
-        open: () => null,
-        listen: () => () => undefined,
+        open: openPopup,
+        listen: (handler) => {
+            onMessage = handler;
+            return () => void (onMessage === handler && (onMessage = null));
+        },
         every: () => () => undefined,
         now: () => NOW,
     };
@@ -234,7 +287,7 @@ export async function start(o: HarnessOptions) {
         backend: (url) => (backendUrls.push(url), backend),
         language: o.language ?? 'de',
         appVersion: o.appVersion ?? '0.1.0',
-        ctBaseUrl: ORIGIN,
+        ctBaseUrl: o.ctBaseUrl ?? ORIGIN,
         ...(o.reloadPage ? { reloadPage: o.reloadPage } : {}),
     };
     const win: CallbackWindow = { opener: null, origin: ORIGIN, close: vi.fn() };
@@ -313,7 +366,7 @@ export async function start(o: HarnessOptions) {
                 return { id: x.id, value: x.value };
             }
         });
-    return { remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
+    return { fakeBackend, popups, remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
 }
 
 export async function settle(): Promise<void> {

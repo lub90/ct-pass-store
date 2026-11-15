@@ -56,7 +56,7 @@ export async function precheck(
  * `oauthClientId` exactly the client we created. Exact string equality, no normalising: a trailing slash, another
  * case or an explicit port is a mismatch, and so are empty values of ours.
  */
-export function bindingCheck(done: SetupDone, expected: { instanceOrigin: string; oauthClientId: string }): boolean {
+export function bindingCheck(done: Pick<SetupDone, 'instanceUrl' | 'oauthClientId'>, expected: { instanceOrigin: string; oauthClientId: string }): boolean {
     if (expected.instanceOrigin === '' || expected.oauthClientId === '') return false;
     return done.instanceUrl === expected.instanceOrigin && done.oauthClientId === expected.oauthClientId;
 }

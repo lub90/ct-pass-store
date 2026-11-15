@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { describeEntry, draftClient, finalizeClient, groupPageUrl, keyFingerprint, newlyEnabled, parsePublicKey, sha256, slugFromName, todayIso, validateClients } from './machine-clients';
+import { describeEntry, draftClient, finalizeClient, groupPageUrl, keyFingerprint, personPageUrl, newlyEnabled, parsePublicKey, sha256, slugFromName, todayIso, validateClients } from './machine-clients';
 
 // The parity fixture shared with the backend (spec backend 3.2): the form checks with the same rules.
 interface Single { name: string; client: unknown; valid: boolean; reasons: string[] }
@@ -149,6 +149,14 @@ describe('groupPageUrl', () => {
             expect(groupPageUrl(base, 41), base).toBeNull();
         }
         for (const id of [0, -1, 1.5, Number.NaN, 2 ** 53]) expect(groupPageUrl('https://ct.example', id), String(id)).toBeNull();
+    });
+});
+
+describe('personPageUrl', () => {
+    it('is the person page, built like the group page; null for a bad base or id', () => {
+        expect(personPageUrl('https://ct.example/sub/', 5)).toBe('https://ct.example/sub/persons/5');
+        expect(personPageUrl('javascript:alert(1)', 5)).toBeNull();
+        expect(personPageUrl('https://ct.example', 0)).toBeNull();
     });
 });
 

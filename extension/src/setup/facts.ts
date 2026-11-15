@@ -32,6 +32,18 @@ export async function loadContext(ct: CtApi): Promise<SetupContext> {
     return { moduleId, me: { id: who.id, name: `${who.firstName} ${who.lastName}`.trim() } };
 }
 
+/** The IDs of all four categories (read fresh before a write step); one missing is an error. */
+export async function categoryIds(ct: CtApi, moduleId: number): Promise<Record<CategoryName, number>> {
+    const listed = await ct.categories(moduleId);
+    const ids = {} as Record<CategoryName, number>;
+    for (const name of CATEGORY_NAMES) {
+        const id = listed.find((c) => c.name === name)?.id;
+        if (id === undefined) throw new Error(`Category ${name} is missing`);
+        ids[name] = id;
+    }
+    return ids;
+}
+
 /** The operator check (W3) with fresh rights: at the start and before every write step (wizard spec 3.1 rule 5). */
 export async function loadOperator(ct: CtApi, me: number): Promise<OperatorStatus> {
     return loadOperatorStatus(ct, me, await ct.globalPermissions());

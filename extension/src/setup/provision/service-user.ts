@@ -127,13 +127,18 @@ export async function ensureServiceUser(
     throw new ServiceUserLoginTakenError();
 }
 
-/** S1–S4 are not effective on the service user, or it holds rights the backend refuses. Names rights only. */
+/**
+ * S1–S4 are not effective on the service user, or it holds rights the backend refuses. Names rights only. `excess`:
+ * the refused ones (rules 2 and 3, e.g. from its status or a group); only the operator can remove them in ChurchTools.
+ */
 export class ServiceUserRightsNotEffectiveError extends Error {
     failed: string[];
-    constructor(failed: string[]) {
+    excess: string[];
+    constructor(failed: string[], excess: string[] = []) {
         super(`The service user's rights don't pass the check after granting them: ${failed.join(', ')}`);
         this.name = 'ServiceUserRightsNotEffectiveError';
         this.failed = failed;
+        this.excess = excess;
     }
 }
 
@@ -141,20 +146,21 @@ export class ServiceUserRightsNotEffectiveError extends Error {
  * Grants S1–S4 to the service user with one bulk call (`save`: repeatable), then reads its **effective** rights back
  * (all origins, so a status or group that gives too much shows too) and checks them with the backend's rules
  * (`serviceUserFindings`): ChurchTools answers 204 for a person it ignores and caches rights for a few seconds. The
- * read is repeated with `withRightsRetry`'s waits; still failing: `ServiceUserRightsNotEffectiveError`.
+ * read is repeated with `withRightsRetry`'s waits; still failing: `ServiceUserRightsNotEffectiveError`. Refused rights
+ * (`excess`) fail at once: waiting doesn't remove them.
  */
 export async function grantServiceUser(ct: CtApi, personId: number, ids: RightIds): Promise<void> {
     await ct.applyPermissions(changesFor('serviceUser', { kind: 'person', personId }, ids));
     await withRightsRetry(
         async () => {
             const rights = effectiveRightsOf(await ct.permissionOrigins(personId));
-            const failed = serviceUserFindings({ personId, createdBySetup: true, rights }, ids)
-                .filter((f) => f.level === 'fail')
-                .map((f) => f.right);
-            if (failed.length > 0) throw new ServiceUserRightsNotEffectiveError([...new Set(failed)]);
+            const fails = serviceUserFindings({ personId, createdBySetup: true, rights }, ids).filter((f) => f.level === 'fail');
+            const failed = [...new Set(fails.map((f) => f.right))];
+            const excess = [...new Set(fails.filter((f) => f.rule !== 1 && f.rule !== 5).map((f) => f.right))];
+            if (failed.length > 0) throw new ServiceUserRightsNotEffectiveError(failed, excess);
         },
         undefined,
-        (error) => error instanceof ServiceUserRightsNotEffectiveError,
+        (error) => error instanceof ServiceUserRightsNotEffectiveError && error.excess.length === 0,
     );
 }
 

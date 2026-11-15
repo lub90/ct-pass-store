@@ -1,0 +1,327 @@
+<script setup lang="ts">
+/**
+ * Step 6 „Dienstnutzer“ (wizard spec 5, W5, W8): the person the backend logs in as. Order (ruling W18):
+ * 1. the person: the stored `access.serviceUser` (or the one created earlier in this session) is reused; otherwise
+ *    „CtPassStore API“ is created with the status the operator picks (no preselection), and department and campus
+ *    chosen automatically when there is only one,
+ * 2. `access.serviceUser` written right away, so a reload never creates a second service user,
+ * 3. S1–S4 granted to the person and read back,
+ * 4. a new password generated and set with `setPersonPassword`; when that fails, the page shows it once with a copy
+ *    button and the person's link, and the operator sets it in ChurchTools.
+ *
+ * The password lives in this page's memory until it is handed to the wizard session (never to any storage); it is
+ * dropped when the page is left. Status, department and campus names are ChurchTools data, shown as plain text.
+ */
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { personPageUrl } from '../../admin/machine-clients';
+import { useServices } from '../../app/services';
+import { instanceBaseUrl } from '../../ct/client';
+import { CtForbiddenError } from '../../ct/errors';
+import Banner from '../../ui/Banner.vue';
+import Field from '../../ui/Field.vue';
+import SecretField from '../../ui/SecretField.vue';
+import StatusLine from '../../ui/StatusLine.vue';
+import { categoryIds, type SetupContext } from '../facts';
+import type { SetupFacts } from '../plan';
+import { generateServicePassword } from '../provision/password';
+import {
+    ensureServiceUser,
+    grantServiceUser,
+    ServiceUserLoginTakenError,
+    serviceUserForm,
+    ServiceUserRightsNotEffectiveError,
+    ServiceUserWithoutLoginError,
+    setServicePassword,
+    type ServiceUserForm,
+} from '../provision/service-user';
+import type { RightIds } from '../rights';
+import { findCreated, type CreatedObject, type SetupSession } from '../session';
+
+/** The name `ensureServiceUser` gives the person, for the created-objects list. */
+const NAME = 'CtPassStore API';
+
+const props = defineProps<{ facts: SetupFacts; context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
+const emit = defineEmits<{ created: [object: CreatedObject]; done: [result: { password: string; login: string }] }>();
+const { t } = useI18n();
+const services = useServices();
+const ctBase = services.ctBaseUrl ?? instanceBaseUrl();
+
+const form = shallowRef<ServiceUserForm | null>(null);
+const loading = ref(false);
+const loadFailed = ref(false);
+/** The selects' values as text; `''` is „Bitte wählen“. */
+const choice = reactive({ statusId: '', departmentId: '', campusId: '' });
+
+/** The service user to reuse: the stored one ChurchTools still has, or the one created earlier in this session. */
+const existing = computed<{ personId: number; createdBySetup: boolean } | null>(() => {
+    const stored = props.facts.access?.serviceUser;
+    if (stored && props.facts.existingPersonIds.includes(stored.personId)) return { personId: stored.personId, createdBySetup: stored.createdBySetup };
+    const noted = findCreated(props.session, 'person', NAME);
+    return noted ? { personId: Number(noted.id), createdBySetup: true } : null;
+});
+
+const noDepartment = computed(() => form.value !== null && form.value.departments.length === 0);
+const noCampus = computed(() => form.value !== null && existing.value === null && form.value.campuses.length === 0);
+const chosen = computed(() => {
+    const f = form.value;
+    if (!f) return null;
+    const pick = (only: number | undefined, typed: string): number | null => (only !== undefined ? only : typed === '' ? null : Number(typed));
+    const statusId = choice.statusId === '' ? null : Number(choice.statusId);
+    const departmentId = pick(f.departmentId, choice.departmentId);
+    const campusId = pick(f.campusId, choice.campusId);
+    return statusId === null || departmentId === null || campusId === null ? null : { statusId, departmentId, campusId };
+});
+const ready = computed(() => form.value !== null && !noDepartment.value && !noCampus.value && (existing.value !== null || chosen.value !== null));
+
+const running = ref(false);
+const error = ref<string | null>(null);
+/** `setPersonPassword` didn't take it: shown until the operator confirms they set it by hand. */
+const manual = shallowRef<{ personId: number; password: string; login: string } | null>(null);
+const personLink = computed(() => (manual.value ? personPageUrl(ctBase, manual.value.personId) : null));
+
+let alive = true;
+onBeforeUnmount(() => {
+    alive = false;
+    manual.value = null;
+});
+
+async function load(): Promise<void> {
+    loading.value = true;
+    loadFailed.value = false;
+    try {
+        const next = serviceUserForm(await services.ct.personMasterdata());
+        if (alive) form.value = next;
+    } catch {
+        if (alive) loadFailed.value = true;
+    } finally {
+        if (alive) loading.value = false;
+    }
+}
+onMounted(load);
+
+/** Ruling W18: `access.serviceUser` right after the person exists; unchanged values aren't written again. */
+async function saveServiceUser(serviceUser: { personId: number; createdBySetup: boolean }): Promise<void> {
+    const { store } = services;
+    const read = await store.readAccess();
+    if (read.state !== 'ok') throw new Error(`access can't be written: ${read.state}`);
+    const stored = read.value.serviceUser;
+    if (stored?.personId === serviceUser.personId && stored.createdBySetup === serviceUser.createdBySetup) return;
+    await store.saveAccess({ ...read.value, serviceUser }, read.value.revision);
+}
+
+async function run(): Promise<void> {
+    const f = form.value;
+    if (running.value || !ready.value || !f) return;
+    running.value = true;
+    error.value = null;
+    try {
+        if (!(await props.recheck())) return;
+        const { ct } = services;
+        const ids: RightIds = {
+            catalog: await ct.permissionDefinitions(),
+            categories: await categoryIds(ct, props.context.moduleId),
+            // S4 `view alldata` on every department of the instance.
+            departmentIds: f.departments.map((d) => d.id),
+        };
+        const reuse = existing.value;
+        // With a person to reuse, the choice isn't used (nothing is created).
+        const person = await ensureServiceUser(ct, chosen.value ?? { statusId: 0, departmentId: 0, campusId: 0 }, reuse ?? undefined);
+        if (person.created) emit('created', { type: 'person', name: NAME, id: person.personId });
+        await saveServiceUser({ personId: person.personId, createdBySetup: person.created || (reuse?.createdBySetup ?? false) });
+        await grantServiceUser(ct, person.personId, ids);
+        const password = generateServicePassword();
+        if ((await setServicePassword(ct, person.personId, password)) === 'set') emit('done', { password, login: person.cmsUserId });
+        else if (alive) manual.value = { personId: person.personId, password, login: person.cmsUserId };
+    } catch (e) {
+        if (!alive) return;
+        if (e instanceof ServiceUserRightsNotEffectiveError) {
+            error.value = e.excess.length > 0 ? t('setup.serviceUser.excess', { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
+        } else if (e instanceof ServiceUserLoginTakenError) error.value = t('setup.serviceUser.loginTaken');
+        else if (e instanceof ServiceUserWithoutLoginError) error.value = t('setup.serviceUser.withoutLogin');
+        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
+        else error.value = t('setup.failed');
+    } finally {
+        if (alive) running.value = false;
+    }
+}
+
+function confirmManual(): void {
+    const set = manual.value;
+    if (!set) return;
+    manual.value = null;
+    emit('done', { password: set.password, login: set.login });
+}
+</script>
+
+<template>
+    <p>{{ t('setup.serviceUser.intro') }}</p>
+    <StatusLine
+        v-if="loading"
+        kind="loading"
+        :text="t('setup.loading')"
+    />
+    <Banner
+        v-if="loadFailed"
+        kind="error"
+    >
+        <p>{{ t('setup.failed') }}</p>
+        <div class="cps-form-actions">
+            <button
+                type="button"
+                class="cps-btn cps-btn--ghost"
+                @click="load"
+            >
+                {{ t('setup.retry') }}
+            </button>
+        </div>
+    </Banner>
+    <template v-if="form && !manual">
+        <p v-if="existing">
+            {{ t('setup.serviceUser.kept', { id: existing.personId }) }}
+        </p>
+        <template v-else>
+            <Field
+                id="cps-setup-service-status"
+                v-slot="{ id, describedby, invalid }"
+                :label="t('setup.serviceUser.status')"
+                :help="t('setup.serviceUser.statusHelp')"
+            >
+                <select
+                    :id="id"
+                    v-model="choice.statusId"
+                    :aria-describedby="describedby"
+                    :aria-invalid="invalid"
+                >
+                    <option value="">
+                        {{ t('setup.serviceUser.choose') }}
+                    </option>
+                    <option
+                        v-for="status in form.statuses"
+                        :key="status.id"
+                        :value="String(status.id)"
+                    >
+                        {{ status.name }}
+                    </option>
+                </select>
+            </Field>
+            <Field
+                v-if="form.chooseDepartment"
+                id="cps-setup-service-department"
+                v-slot="{ id, describedby, invalid }"
+                :label="t('setup.serviceUser.department')"
+            >
+                <select
+                    :id="id"
+                    v-model="choice.departmentId"
+                    :aria-describedby="describedby"
+                    :aria-invalid="invalid"
+                >
+                    <option value="">
+                        {{ t('setup.serviceUser.choose') }}
+                    </option>
+                    <option
+                        v-for="department in form.departments"
+                        :key="department.id"
+                        :value="String(department.id)"
+                    >
+                        {{ department.name }}
+                    </option>
+                </select>
+            </Field>
+            <Field
+                v-if="form.chooseCampus"
+                id="cps-setup-service-campus"
+                v-slot="{ id, describedby, invalid }"
+                :label="t('setup.serviceUser.campus')"
+            >
+                <select
+                    :id="id"
+                    v-model="choice.campusId"
+                    :aria-describedby="describedby"
+                    :aria-invalid="invalid"
+                >
+                    <option value="">
+                        {{ t('setup.serviceUser.choose') }}
+                    </option>
+                    <option
+                        v-for="campus in form.campuses"
+                        :key="campus.id"
+                        :value="String(campus.id)"
+                    >
+                        {{ campus.name }}
+                    </option>
+                </select>
+            </Field>
+        </template>
+        <Banner
+            v-if="noDepartment"
+            kind="error"
+        >
+            <p>{{ t('setup.serviceUser.noDepartment') }}</p>
+        </Banner>
+        <Banner
+            v-if="noCampus"
+            kind="error"
+        >
+            <p>{{ t('setup.serviceUser.noCampus') }}</p>
+        </Banner>
+    </template>
+    <template v-if="manual">
+        <Banner kind="warning">
+            <p>{{ t('setup.serviceUser.manual') }}</p>
+        </Banner>
+        <SecretField
+            class="cps-setup__service-password"
+            :label="t('setup.serviceUser.password')"
+            :value="manual.password"
+            :copy-label="t('setup.serviceUser.copy')"
+            :copied-label="t('setup.serviceUser.copied')"
+            :help="t('setup.serviceUser.passwordOnce')"
+            readonly
+            revealed
+            mono
+        />
+        <p v-if="personLink">
+            <a
+                class="cps-setup__person-link"
+                :href="personLink"
+                target="_blank"
+                rel="noopener noreferrer"
+            >{{ t('setup.serviceUser.openPerson') }}</a>
+        </p>
+        <div class="cps-form-actions">
+            <button
+                type="button"
+                class="cps-btn cps-btn--primary"
+                @click="confirmManual"
+            >
+                {{ t('setup.serviceUser.manualDone') }}
+            </button>
+        </div>
+    </template>
+    <StatusLine
+        v-if="running"
+        kind="loading"
+        :text="t('setup.serviceUser.working')"
+    />
+    <Banner
+        v-if="error"
+        kind="error"
+    >
+        <p>{{ error }}</p>
+    </Banner>
+    <div
+        v-if="form && !manual && !noDepartment && !noCampus"
+        class="cps-form-actions"
+    >
+        <button
+            type="button"
+            class="cps-btn cps-btn--primary"
+            :disabled="running || !ready"
+            @click="run"
+        >
+            {{ t('setup.serviceUser.submit') }}
+        </button>
+    </div>
+</template>

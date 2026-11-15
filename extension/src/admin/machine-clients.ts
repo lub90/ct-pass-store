@@ -70,7 +70,18 @@ export function todayIso(now: Date): string {
  * link). `null` if the base isn't a plain http(s) URL or the id no positive safe integer.
  */
 export function groupPageUrl(base: string, groupId: number): string | null {
-    if (!Number.isSafeInteger(groupId) || groupId <= 0) return null;
+    const root = pageRoot(base, groupId);
+    return root === null ? null : `${root}/groups/${groupId}/dashboard`;
+}
+
+/** The person's page in ChurchTools, built like `groupPageUrl`. */
+export function personPageUrl(base: string, personId: number): string | null {
+    const root = pageRoot(base, personId);
+    return root === null ? null : `${root}/persons/${personId}`;
+}
+
+function pageRoot(base: string, id: number): string | null {
+    if (!Number.isSafeInteger(id) || id <= 0) return null;
     if (/[?#]/.test(base)) return null;
     let url: URL;
     try {
@@ -79,7 +90,7 @@ export function groupPageUrl(base: string, groupId: number): string | null {
         return null;
     }
     if ((url.protocol !== 'https:' && url.protocol !== 'http:') || url.username !== '' || url.password !== '') return null;
-    return `${url.origin}${url.pathname.replace(/\/+$/, '')}/groups/${groupId}/dashboard`;
+    return `${url.origin}${url.pathname.replace(/\/+$/, '')}`;
 }
 
 const K = Uint32Array.from([

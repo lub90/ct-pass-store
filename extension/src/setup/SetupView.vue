@@ -3,9 +3,10 @@
  * The setup wizard (wizard spec 5): reads what ChurchTools has (`loadFacts`), asks the planner for the next step and
  * shows its page. Every page writes its result to ChurchTools before the next one starts, then the facts are read
  * again, so a reload or a second tab is the normal path. The wizard session (`SetupSession`) lives only in this
- * component's memory and is dropped when it unmounts; it never goes to any storage.
+ * component's memory and is dropped when it unmounts or the setup is finished; it never goes to any storage.
  *
- * Steps 6–10 and reconnect come with the next part of the wizard; until then their page says so.
+ * Reconnect (wizard spec 6): `/settings/setup` when the state isn't `setup-needed`; steps 2 and 6–10 only, with their
+ * own step count.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -16,10 +17,15 @@ import PageHeader from '../ui/PageHeader.vue';
 import StatusLine from '../ui/StatusLine.vue';
 import { loadContext, loadFacts, loadOperator, type SetupContext } from './facts';
 import BackendPage from './pages/BackendPage.vue';
+import BindingPage from './pages/BindingPage.vue';
 import CategoriesPage from './pages/CategoriesPage.vue';
+import ConnectPage from './pages/ConnectPage.vue';
+import DonePage from './pages/DonePage.vue';
 import GroupsPage from './pages/GroupsPage.vue';
 import KeyPage from './pages/KeyPage.vue';
+import OAuthPage from './pages/OAuthPage.vue';
 import RequirementsPage from './pages/RequirementsPage.vue';
+import ServiceUserPage from './pages/ServiceUserPage.vue';
 import { nextStep, type SetupFacts, type SetupMode, type StepId } from './plan';
 import { newSession, type CreatedObject, type SetupSession } from './session';
 
@@ -27,7 +33,10 @@ const { t } = useI18n();
 const services = useServices();
 const app = useAppState();
 
-const STEPS: readonly StepId[] = ['requirements', 'backend', 'categories', 'key', 'groups', 'serviceUser', 'oauth', 'connect', 'binding', 'done'];
+const STEPS: Record<SetupMode, readonly StepId[]> = {
+    setup: ['requirements', 'backend', 'categories', 'key', 'groups', 'serviceUser', 'oauth', 'connect', 'binding', 'done'],
+    reconnect: ['requirements', 'backend', 'serviceUser', 'oauth', 'connect', 'binding', 'done'],
+};
 
 const session: SetupSession = reactive(newSession());
 const mode = computed<SetupMode>(() => (app.state.value === 'setup-needed' ? 'setup' : 'reconnect'));
@@ -35,10 +44,13 @@ const context = shallowRef<SetupContext | null>(null);
 const facts = shallowRef<SetupFacts | null>(null);
 const loading = ref(false);
 const failed = ref(false);
+/** `backendUrl` is written: the wizard has ended and stays on its last page. */
+const finished = ref(false);
 let alive = true;
 
-const step = computed<StepId | null>(() => (facts.value ? nextStep(facts.value, session, mode.value) : null));
-const stepNumber = computed(() => (step.value ? STEPS.indexOf(step.value) + 1 : 0));
+const step = computed<StepId | null>(() => (finished.value ? 'done' : facts.value ? nextStep(facts.value, session, mode.value) : null));
+const steps = computed(() => STEPS[mode.value]);
+const stepNumber = computed(() => (step.value ? steps.value.indexOf(step.value) + 1 : 0));
 
 async function refresh(): Promise<void> {
     loading.value = true;
@@ -74,13 +86,45 @@ function noteCreated(object: CreatedObject): void {
 const TYPES = { category: 'setup.created.category', group: 'setup.created.group', person: 'setup.created.person', oauthClient: 'setup.created.oauthClient', rights: 'setup.created.rights' } as const;
 const created = computed(() => session.created.map((object) => t('setup.created.item', { type: t(TYPES[object.type]), name: object.name, id: String(object.id) })));
 
-onMounted(() => void refresh());
-onBeforeUnmount(() => {
-    alive = false;
-    // Spec 5 rule 5: the secrets are dropped when the wizard ends.
+/** Spec 5 rule 5: the secrets are dropped when the wizard ends. */
+function dropSecrets(): void {
     delete session.password;
     delete session.oauth;
     delete session.done;
+}
+
+function serviceUserDone(result: { password: string; login: string }): void {
+    session.password = result.password;
+    session.serviceLogin = result.login;
+    void refresh();
+}
+
+function oauthDone(result: { identifier: string; secret: string; stale?: string }): void {
+    session.oauth = { identifier: result.identifier, secret: result.secret };
+    if (result.stale !== undefined) session.staleOAuthIdentifier = result.stale;
+}
+
+/**
+ * The binding check failed: back to step 2. The password and the client went to a backend that isn't ours, so both are
+ * made new (the page deleted the client); the client a reconnect replaces stays marked.
+ */
+function restart(): void {
+    dropSecrets();
+    delete session.serviceLogin;
+    delete session.binding;
+    delete session.backendUrl;
+    void refresh();
+}
+
+function finish(): void {
+    finished.value = true;
+    dropSecrets();
+}
+
+onMounted(() => void refresh());
+onBeforeUnmount(() => {
+    alive = false;
+    dropSecrets();
 });
 </script>
 
@@ -113,8 +157,15 @@ onBeforeUnmount(() => {
         </Banner>
         <template v-else-if="facts && context && step">
             <h2 class="cps-setup__step">
-                {{ t('setup.stepOf', { n: stepNumber, total: STEPS.length, name: t(`setup.steps.${step}`) }) }}
+                {{ t('setup.stepOf', { n: stepNumber, total: steps.length, name: t(`setup.steps.${step}`) }) }}
             </h2>
+            <Banner
+                v-if="mode === 'reconnect' && step === 'backend'"
+                kind="info"
+            >
+                <p>{{ t('setup.reconnect.intro') }}</p>
+                <p>{{ t('setup.reconnect.guide') }}</p>
+            </Banner>
             <Banner
                 v-if="failed"
                 kind="error"
@@ -155,9 +206,46 @@ onBeforeUnmount(() => {
                 @created="noteCreated"
                 @done="refresh"
             />
-            <p v-else>
-                {{ t('setup.later') }}
-            </p>
+            <ServiceUserPage
+                v-else-if="step === 'serviceUser'"
+                :facts="facts"
+                :context="context"
+                :session="session"
+                :recheck="recheck"
+                @created="noteCreated"
+                @done="serviceUserDone"
+            />
+            <OAuthPage
+                v-else-if="step === 'oauth'"
+                :facts="facts"
+                :session="session"
+                :mode="mode"
+                :recheck="recheck"
+                @created="noteCreated"
+                @done="oauthDone"
+            />
+            <ConnectPage
+                v-else-if="step === 'connect'"
+                :session="session"
+                :recheck="recheck"
+                @done="(result) => (session.done = result)"
+            />
+            <BindingPage
+                v-else-if="step === 'binding'"
+                :facts="facts"
+                :context="context"
+                :session="session"
+                :mode="mode"
+                :recheck="recheck"
+                @done="session.binding = 'ok'"
+                @restart="restart"
+            />
+            <DonePage
+                v-else-if="step === 'done'"
+                :session="session"
+                :recheck="recheck"
+                @finished="finish"
+            />
         </template>
         <footer
             v-if="created.length > 0"

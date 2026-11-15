@@ -1,12 +1,21 @@
 /**
- * App layer (mounted): the setup wizard, pages 1–5 (wizard spec 5). The whole app over the fake ChurchTools and the
+ * App layer (mounted): the setup wizard, pages 1–10 and reconnect (wizard spec 5, 6). The whole app over the fake ChurchTools and the
  * fake backend (`settings-harness.ts`): what a page creates is really stored there, rights are really checked.
  */
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from '../ct/types';
-import { button, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+import { ACCESS, button, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+
+const generated = vi.hoisted(() => ({ count: 0 }));
+vi.mock('./provision/password', () => ({
+    // Distinct per call, so a test can tell the first password from a new one.
+    generateServicePassword: vi.fn(() => `GeneratedServicePassword${++generated.count}xY`),
+}));
+const PASSWORD_1 = 'GeneratedServicePassword1xY';
+const PASSWORD_2 = 'GeneratedServicePassword2xY';
 
 vi.mock('../crypto/keypair', async (original) => ({
     ...(await original<typeof import('../crypto/keypair')>()),
@@ -33,12 +42,22 @@ const TEXT = {
     groupsSubmit: 'Gruppen einrichten',
     recheck: 'Erneut prüfen',
     someoneElse: 'Jemand anderes hat dieses Backend eingerichtet. Lösche config/credentials.php auf dem Server und beginne mit Schritt 2.',
+    serviceSubmit: 'Dienstnutzer einrichten',
+    manualDone: 'Ich habe das Passwort gesetzt',
+    oauthCreate: 'OAuth-Client anlegen',
+    connect: 'Backend verbinden',
+    retry: 'Erneut versuchen',
+    bindingLogin: 'Anmelden und prüfen',
+    restart: 'Mit Schritt 2 neu beginnen',
+    finish: 'Einrichtung abschließen',
+    cronOnce: 'Diese Adresse wird nur jetzt angezeigt.',
 };
 
 /** A fresh instance: the operator, no settings value, the backend waiting for the setup. */
 const FRESH: HarnessOptions = { path: '/', operator: true, settings: null, access: null, backendUnconfigured: true };
 
 afterEach(cleanup);
+beforeEach(() => void (generated.count = 0));
 
 let objectUrls: string[];
 let revoked: string[];
@@ -544,5 +563,501 @@ describe('page 5: groups', () => {
         const access = (await h.all('access'))[0]!.value as { groups: Record<string, { groupId: number; createdBySetup: boolean }> };
         expect(access.groups.admins).toEqual({ groupId: 60, createdBySetup: false });
         expect((await h.fakeCt.groupMembers(60)).map((m) => m.id)).toEqual([ME]);
+    });
+});
+
+// ---- Pages 6–10 and reconnect -----------------------------------------------------------------------------------
+
+/** A fresh instance whose backend accepts the first generated password, and whose login popup works. */
+const FULL: HarnessOptions = { ...FRESH, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 }, popupLogin: true };
+/** The login right (`churchcore:login to external system`) in the fake's catalog. */
+const LOGIN_AUTH_ID = 104;
+const SETTINGS_KEYS = ['allowCustomPassword', 'oauthClientId', 'passwordLength', 'requirePasswordForPasswordChange', 'revision', 'schema'];
+
+async function passGroups(w: VueWrapper): Promise<void> {
+    await passKey(w);
+    await click(w, TEXT.groupsSubmit);
+}
+
+async function chooseStatus(w: VueWrapper, id = '1'): Promise<void> {
+    await w.find<HTMLSelectElement>('#cps-setup-service-status').setValue(id);
+    await settle();
+}
+
+async function passServiceUser(w: VueWrapper): Promise<void> {
+    await passGroups(w);
+    await chooseStatus(w);
+    await click(w, TEXT.serviceSubmit);
+}
+
+async function passOAuth(w: VueWrapper): Promise<void> {
+    await passServiceUser(w);
+    await click(w, TEXT.oauthCreate);
+}
+
+async function passConnect(w: VueWrapper): Promise<void> {
+    await passOAuth(w);
+    await click(w, TEXT.connect);
+    await click(w, TEXT.next);
+}
+
+async function passBinding(w: VueWrapper): Promise<void> {
+    await passConnect(w);
+    await click(w, TEXT.bindingLogin);
+}
+
+type Harness = Awaited<ReturnType<typeof start>>;
+
+/** Every body sent to `POST /v1/setup` and every answer (the cron token is in the answer only). */
+function recordSetup(h: Harness): { bodies: SetupBody[]; answers: SetupDone[] } {
+    const record = { bodies: [] as SetupBody[], answers: [] as SetupDone[] };
+    const real = h.fakeBackend.postSetup;
+    vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => {
+        record.bodies.push({ ...body });
+        const answer = await real(body);
+        record.answers.push(answer);
+        return answer;
+    });
+    return record;
+}
+
+/** The persons named „CtPassStore API“ ChurchTools has. */
+async function serviceUsers(h: Harness): Promise<number[]> {
+    const found: number[] = [];
+    for (let id = 1; id < 20; id++) {
+        try {
+            if ((await h.fakeCt.personCmsUserId(id)).startsWith('ctpassstore-api')) found.push(id);
+        } catch {
+            // No such person.
+        }
+    }
+    return found;
+}
+
+const storedSettings = async (h: Harness): Promise<Record<string, unknown> | undefined> => (await h.all('settings'))[0]?.value as Record<string, unknown> | undefined;
+const storedAccess = async (h: Harness) =>
+    (await h.all('access'))[0]!.value as { revision: number; groups: Record<string, { groupId: number }>; serviceUser?: { personId: number; createdBySetup: boolean } };
+
+describe('page 6: service user', () => {
+    it('asks for the status without a preselection, not for department or campus when there is one of each', async () => {
+        const h = await start(FULL);
+        await passGroups(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
+        const status = h.wrapper.find<HTMLSelectElement>('#cps-setup-service-status');
+        expect(status.element.value).toBe('');
+        expect(status.findAll('option').map((o) => o.text())).toEqual(['Bitte wählen', 'Interessent', 'Freund']);
+        expect(h.wrapper.find('#cps-setup-service-department').exists()).toBe(false);
+        expect(h.wrapper.find('#cps-setup-service-campus').exists()).toBe(false);
+        expect(button(h.wrapper, TEXT.serviceSubmit)!.element.disabled).toBe(true);
+
+        await chooseStatus(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 10: OAuth-Client');
+        const [personId] = await serviceUsers(h);
+        expect(personId).toBeDefined();
+        expect(await h.fakeCt.personCmsUserId(personId!)).toBe('ctpassstore-api');
+        expect((await storedAccess(h)).serviceUser).toEqual({ personId, createdBySetup: true });
+        // S1–S4 on the person; the password was set with setPersonPassword.
+        expect([...(await directRights(h, 'person', personId!)).keys()].sort((a, b) => a - b)).toEqual(expect.arrayContaining([2050, 2051, 2055]));
+        expect(h.fakeCt.passwordsSet()).toEqual([personId]);
+        expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text())).toContainEqual(expect.stringContaining('„CtPassStore API“'));
+    });
+
+    it('asks for department and campus when there are several', async () => {
+        const h = await start({
+            ...FULL,
+            masterdata: {
+                statuses: [{ id: 3, name: 'Mitarbeiter' }],
+                departments: [
+                    { id: 1, name: 'Nord' },
+                    { id: 2, name: 'Süd' },
+                ],
+                campuses: [
+                    { id: 0, name: 'Hauptstandort' },
+                    { id: 5, name: 'Zweitstandort' },
+                ],
+            },
+        });
+        await passGroups(h.wrapper);
+        const department = h.wrapper.find<HTMLSelectElement>('#cps-setup-service-department');
+        const campus = h.wrapper.find<HTMLSelectElement>('#cps-setup-service-campus');
+        expect(department.element.value).toBe('');
+        expect(campus.element.value).toBe('');
+        await chooseStatus(h.wrapper, '3');
+        expect(button(h.wrapper, TEXT.serviceSubmit)!.element.disabled).toBe(true);
+        await department.setValue('2');
+        await campus.setValue('5');
+        await settle();
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 10: OAuth-Client');
+    });
+
+    it('no department in ChurchTools: says so and offers nothing to submit', async () => {
+        const h = await start({ ...FULL, masterdata: { statuses: [{ id: 0, name: 'Interessent' }], departments: [], campuses: [{ id: 0, name: 'Hauptstandort' }] } });
+        await passGroups(h.wrapper);
+        expect(h.wrapper.text()).toContain('In ChurchTools gibt es keine Abteilung.');
+        expect(button(h.wrapper, TEXT.serviceSubmit)).toBeUndefined();
+    });
+
+    it('the manual password step shows the password, a copy button and the person’s link when setPersonPassword fails', async () => {
+        const h = await start({ ...FULL, ajaxDisabled: true });
+        await passGroups(h.wrapper);
+        await chooseStatus(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
+        const [personId] = await serviceUsers(h);
+        expect(h.wrapper.find<HTMLInputElement>('.cps-setup__service-password input').element.value).toBe(PASSWORD_1);
+        expect(h.wrapper.find('.cps-setup__service-password button[aria-label="Passwort kopieren"]').exists()).toBe(true);
+        const link = h.wrapper.find<HTMLAnchorElement>('a.cps-setup__person-link');
+        expect(link.attributes('href')).toBe(`https://ct.example/persons/${personId}`);
+        expect(link.attributes('rel')).toContain('noopener');
+        await click(h.wrapper, TEXT.manualDone);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 10: OAuth-Client');
+        expect(h.wrapper.html()).not.toContain(PASSWORD_1);
+    });
+
+    it('writes access.serviceUser right after creating the person: after a failed grant and a reload no second person is created', async () => {
+        const h = await start(FULL);
+        await passGroups(h.wrapper);
+        const apply = h.ct.applyPermissions.bind(h.ct);
+        vi.spyOn(h.ct, 'applyPermissions').mockRejectedValueOnce(new Error('boom'));
+        await chooseStatus(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        const [personId] = await serviceUsers(h);
+        expect((await storedAccess(h)).serviceUser).toEqual({ personId, createdBySetup: true });
+        expect(h.fakeCt.passwordsSet()).toEqual([]);
+
+        vi.mocked(h.ct.applyPermissions).mockImplementation(apply);
+        const w = await h.remount();
+        await passBackend(w);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        // The stored person is reused: no status to choose, a new password.
+        expect(w.find('#cps-setup-service-status').exists()).toBe(false);
+        expect(w.text()).toContain(`Person ${personId}`);
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 7 von 10: OAuth-Client');
+        expect(await serviceUsers(h)).toEqual([personId]);
+        expect(h.fakeCt.passwordsSet()).toEqual([personId]);
+    });
+
+    it('rights the backend refuses (from the status): explained, and retrying alone won’t help', async () => {
+        const h = await start({ ...FULL, statusSecurityLevels: { 1: 2 } });
+        await passGroups(h.wrapper);
+        await chooseStatus(h.wrapper, '1');
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(h.wrapper.text()).toContain('Der Dienstnutzer hat Rechte, die das Backend ablehnt (churchdb:security level person)');
+        expect(h.wrapper.text()).toContain('Entferne sie in ChurchTools; ein neuer Versuch allein hilft nicht.');
+        // No password is set for a service user the backend would refuse.
+        expect(h.fakeCt.passwordsSet()).toEqual([]);
+    });
+});
+
+describe('page 7: OAuth client', () => {
+    it('creates the client and grants the login right for it to every role of both groups', async () => {
+        const h = await start(FULL);
+        const create = vi.spyOn(h.ct, 'createOAuthClient');
+        await passOAuth(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 8 von 10: Verbinden');
+        expect(create).toHaveBeenCalledWith('CtPassStore', 'https://ct.example/ccm/ctpassstore/auth/callback');
+        const client = await create.mock.results[0]!.value as { id: number; identifier: string };
+        const access = await storedAccess(h);
+        for (const groupId of [access.groups.users!.groupId, access.groups.admins!.groupId]) {
+            for (const role of await h.fakeCt.groupRoles(groupId)) expect((await directRights(h, 'group_role', role.id)).get(LOGIN_AUTH_ID)).toEqual([client.id]);
+        }
+        expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text())).toContainEqual(expect.stringContaining(`„CtPassStore“ (ID ${client.identifier})`));
+    });
+
+    it('refuses an instance address that isn’t https and creates nothing', async () => {
+        const h = await start({ ...FULL, ctBaseUrl: 'http://ct.example' });
+        const create = vi.spyOn(h.ct, 'createOAuthClient');
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        expect(h.wrapper.text()).toContain('ChurchTools läuft hier nicht unter einer https://-Adresse.');
+        expect(create).not.toHaveBeenCalled();
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 10: OAuth-Client');
+    });
+});
+
+describe('page 8: connect', () => {
+    it('writes settings without backendUrl and access with groups and serviceUser before POST /v1/setup', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const seen: { settings?: Record<string, unknown>; access?: Awaited<ReturnType<typeof storedAccess>> } = {};
+        const real = h.fakeBackend.postSetup;
+        const post = vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => {
+            seen.settings = await storedSettings(h);
+            seen.access = await storedAccess(h);
+            return real(body);
+        });
+        await click(h.wrapper, TEXT.connect);
+        expect(post).toHaveBeenCalledOnce();
+        const body = post.mock.calls[0]![0];
+        expect(Object.keys(seen.settings!).sort()).toEqual(SETTINGS_KEYS);
+        expect(seen.settings).toEqual({ schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: body.oauthClientId });
+        expect(seen.access!.serviceUser!.createdBySetup).toBe(true);
+        expect(Object.keys(seen.access!.groups).sort()).toEqual(['admins', 'users']);
+        expect(body).toEqual({ serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1, oauthClientId: body.oauthClientId, oauthClientSecret: expect.stringMatching(/^fake-secret-/) });
+    });
+
+    it('422 lists the failed tests; the retry sends the same values', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        const problem = Object.assign(new BackendProblem('setup-check-failed', 422), {
+            tests: [
+                { name: 'Instance address', status: 'ok', message: 'ok' },
+                { name: 'Service user login', status: 'fail', message: 'ChurchTools asks this person for a second factor.' },
+            ],
+        });
+        const real = vi.mocked(h.fakeBackend.postSetup).getMockImplementation()!;
+        vi.mocked(h.fakeBackend.postSetup).mockImplementationOnce(async (body) => {
+            record.bodies.push({ ...body });
+            throw problem;
+        });
+        await click(h.wrapper, TEXT.connect);
+        expect(heading(h.wrapper)).toBe('Schritt 8 von 10: Verbinden');
+        expect(h.wrapper.text()).toContain('Diese Prüfungen des Backends sind fehlgeschlagen.');
+        const failed = h.wrapper.findAll('.cps-setup__failed li').map((li) => li.text());
+        expect(failed).toEqual([expect.stringContaining('Service user login')]);
+        expect(failed[0]).toContain('second factor');
+        vi.mocked(h.fakeBackend.postSetup).mockImplementation(real);
+        await click(h.wrapper, TEXT.retry);
+        expect(record.bodies).toHaveLength(2);
+        expect(record.bodies[1]).toEqual(record.bodies[0]);
+        expect(record.answers).toHaveLength(1);
+    });
+
+    it('shows the web-cron address with the token once; it is gone after leaving the page', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await click(h.wrapper, TEXT.connect);
+        const token = record.answers[0]!.cleanupToken;
+        expect(h.wrapper.text()).toContain(TEXT.cronOnce);
+        const fields = h.wrapper.findAll<HTMLInputElement>('.cps-setup__cron input').map((i) => i.element.value);
+        expect(fields).toEqual(['https://pw.example/v1/cleanup?apply=1', `Bearer ${token}`]);
+        expect(h.wrapper.find('.cps-setup__cron button[aria-label="Token kopieren"]').exists()).toBe(true);
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
+        expect(h.wrapper.html()).not.toContain(token);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.html()).not.toContain(token);
+    });
+
+    it('a network error is retried; 409 on the retry: the binding login decides, and it was ours', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        // The backend did the setup, but its answer got lost.
+        h.fakeBackend.breakNext('unreachable', { afterWrite: true });
+        await click(h.wrapper, TEXT.connect);
+        expect(h.wrapper.text()).toContain('Das Backend hat nicht geantwortet.');
+        await click(h.wrapper, TEXT.retry);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+    });
+});
+
+describe('page 9: binding check', () => {
+    it('a mismatching answer shows the „someone else“ text, logs nobody in and never writes backendUrl', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const real = h.fakeBackend.postSetup;
+        vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => ({ ...(await real(body)), instanceUrl: 'https://other.example' }));
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect(button(h.wrapper, TEXT.bindingLogin)).toBeUndefined();
+        expect(h.popups).toEqual([]);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+    });
+
+    it('a login without admin shows the „someone else“ text; starting over at step 2 makes a new client and password', async () => {
+        const h = await start({ ...FULL, admin: false });
+        const record = recordSetup(h);
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+        await passConnect(h.wrapper);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        await click(h.wrapper, TEXT.restart);
+        expect(heading(h.wrapper)).toBe('Schritt 2 von 10: Backend');
+        // The secrets went to a backend that isn't ours: that client is deleted.
+        expect(remove).toHaveBeenCalledWith(record.bodies[0]!.oauthClientId);
+    });
+
+    it('the popup login is bound to the wizard’s backend, client and person and expects admin', async () => {
+        const h = await start(FULL);
+        const record = recordSetup(h);
+        const bind = vi.spyOn(h.auth, 'bindPerson');
+        const configure = vi.spyOn(h.auth, 'configure');
+        const login = vi.spyOn(h.auth, 'loginInPopup');
+        await passBinding(h.wrapper);
+        expect(configure).toHaveBeenCalledWith({ backendUrl: BACKEND_URL, clientId: record.bodies[0]!.oauthClientId });
+        expect(bind).toHaveBeenCalledWith(ME);
+        // Without the bound person the check would fail closed: bound before the popup opens.
+        expect(login).toHaveBeenCalledOnce();
+        expect(bind.mock.invocationCallOrder.at(-1)!).toBeLessThan(login.mock.invocationCallOrder[0]!);
+        expect(configure.mock.invocationCallOrder.at(-1)!).toBeLessThan(login.mock.invocationCallOrder[0]!);
+        expect(new URL(h.popups[0]!).searchParams.get('client_id')).toBe(record.bodies[0]!.oauthClientId);
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+    });
+
+    it('a blocked popup says so and can be retried', async () => {
+        const h = await start({ ...FULL, popupLogin: false });
+        await passConnect(h.wrapper);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.text()).toContain('Der Browser hat das Anmeldefenster blockiert.');
+        expect(h.wrapper.text()).not.toContain(TEXT.someoneElse);
+        expect(button(h.wrapper, TEXT.bindingLogin)).toBeDefined();
+    });
+});
+
+describe('page 10: done', () => {
+    it('writes backendUrl last, shows the self-test and drops the secrets', async () => {
+        const reloadPage = vi.fn();
+        const h = await start({ ...FULL, reloadPage });
+        const record = recordSetup(h);
+        await passBinding(h.wrapper);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        const writesBefore = h.writes.length;
+        await click(h.wrapper, TEXT.finish);
+        const settings = (await storedSettings(h))!;
+        expect(settings).toEqual({ schema: 2, revision: 2, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: record.bodies[0]!.oauthClientId, backendUrl: BACKEND_URL });
+        // One write, the last one: settings with backendUrl.
+        expect(h.writes.slice(writesBefore)).toHaveLength(1);
+        expect(JSON.parse(h.writes.at(-1)!.value)).toMatchObject({ backendUrl: BACKEND_URL });
+        expect(h.selfTests).toEqual([undefined]);
+        expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
+        expect(h.wrapper.findAll('.cps-setup__created li').length).toBeGreaterThan(0);
+        for (const secret of [PASSWORD_1, record.bodies[0]!.oauthClientSecret, record.answers[0]!.cleanupToken]) expect(h.wrapper.html()).not.toContain(secret);
+        await click(h.wrapper, 'Zur Erweiterung');
+        expect(reloadPage).toHaveBeenCalledOnce();
+    });
+});
+
+describe('resuming and secrets', () => {
+    it('resumes after reload: a new OAuth client and a new password, never the stale values', async () => {
+        const h = await start({ ...FULL, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_2 } });
+        const record = recordSetup(h);
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+        await passOAuth(h.wrapper);
+        // The POST never reaches the backend; settings already hold the first client.
+        h.fakeBackend.breakNext('unreachable');
+        await click(h.wrapper, TEXT.connect);
+        const first = record.bodies[0]!;
+        expect((await storedSettings(h))!.oauthClientId).toBe(first.oauthClientId);
+
+        const w = await h.remount();
+        await passBackend(w);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        await click(w, TEXT.serviceSubmit);
+        expect(remove).not.toHaveBeenCalled();
+        await click(w, TEXT.oauthCreate);
+        // Spec 5 rule 2: the old client (its secret is lost) is deleted before the new one is created.
+        expect(remove).toHaveBeenCalledWith(first.oauthClientId);
+        await click(w, TEXT.connect);
+        const second = record.bodies.at(-1)!;
+        expect(second.servicePassword).toBe(PASSWORD_2);
+        expect(second.oauthClientId).not.toBe(first.oauthClientId);
+        expect(second.oauthClientSecret).not.toBe(first.oauthClientSecret);
+        expect(record.answers).toHaveLength(1);
+        expect(await serviceUsers(h)).toHaveLength(1);
+    });
+
+    it('no secret reaches sessionStorage, localStorage, the console or ChurchTools', async () => {
+        const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
+        const stored = vi.spyOn(Storage.prototype, 'setItem');
+        const h = await start(FULL);
+        const record = recordSetup(h);
+        await passBinding(h.wrapper);
+        await click(h.wrapper, TEXT.finish);
+        const secrets = [PASSWORD_1, record.bodies[0]!.oauthClientSecret, record.answers[0]!.cleanupToken];
+        const texts = [
+            ...spies.flatMap((spy) => spy.mock.calls.map((call) => call.map((a) => (typeof a === 'string' ? a : JSON.stringify(a) ?? String(a))).join(' '))),
+            ...stored.mock.calls.map((call) => call.join(' ')),
+            ...h.writes.map((w) => w.value),
+        ];
+        for (const storage of [window.sessionStorage, window.localStorage]) {
+            for (let i = 0; i < storage.length; i++) texts.push(storage.getItem(storage.key(i)!) ?? '');
+        }
+        for (const text of texts) for (const secret of secrets) expect(text).not.toContain(secret);
+    });
+});
+
+describe('reconnect', () => {
+    const SERVICE = 5;
+    const O1: Permissions = {
+        ...permissions({ operator: true }),
+        'view custom category': [11, 12, ENCRYPTION_ID, STORE_ID],
+        'view custom data': [11, 12, ENCRYPTION_ID, STORE_ID],
+        'create custom data': [11, 12, ENCRYPTION_ID, STORE_ID],
+        'edit custom data': [11, 12, ENCRYPTION_ID, STORE_ID],
+        'delete custom data': [11, 12, ENCRYPTION_ID, STORE_ID],
+    };
+    const RECONNECT: HarnessOptions = {
+        path: '/settings/setup',
+        operator: true,
+        permissions: O1,
+        backendUnconfigured: true,
+        popupLogin: true,
+        categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'],
+        publicKey: 'EXISTING',
+        access: { ...ACCESS, serviceUser: { personId: SERVICE, createdBySetup: true } },
+        persons: [{ id: SERVICE, firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api', statusId: 1 }],
+        groups: [
+            { id: 40, name: 'CtPassStore Nutzer', memberIds: [] },
+            { id: 41, name: 'CtPassStore Admins', memberIds: [ME] },
+        ],
+        groupRoles: [
+            { id: 400, groupId: 40, isDefault: true },
+            { id: 410, groupId: 41, isDefault: true },
+        ],
+        setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 },
+    };
+
+    it('runs steps 2 and 6–10 with its own counter, keeps the rules, and deletes the old client only after the binding check', async () => {
+        const h = await start(RECONNECT);
+        const record = recordSetup(h);
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+        expect(heading(h.wrapper)).toBe('Schritt 2 von 7: Backend');
+        expect(h.wrapper.text()).toContain('Lösche zuerst config/credentials.php auf dem Server');
+        await passBackend(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 3 von 7: Dienstnutzer');
+        expect(h.wrapper.find('#cps-setup-service-status').exists()).toBe(false);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(h.fakeCt.passwordsSet()).toEqual([SERVICE]);
+        expect(heading(h.wrapper)).toBe('Schritt 4 von 7: OAuth-Client');
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        expect(record.bodies[0]).toMatchObject({ serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 });
+        // The rules stay; the new client is stored; the address comes last.
+        const settings = (await storedSettings(h))!;
+        expect(settings).toMatchObject({ passwordLength: 16, oauthClientId: record.bodies[0]!.oauthClientId });
+        expect(settings.backendUrl).toBeUndefined();
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');
+        expect(remove).not.toHaveBeenCalled();
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(remove).toHaveBeenCalledWith('oauth-client-1');
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        await click(h.wrapper, TEXT.finish);
+        expect(await storedSettings(h)).toMatchObject({ backendUrl: BACKEND_URL, oauthClientId: record.bodies[0]!.oauthClientId, passwordLength: 16 });
+        expect(await serviceUsers(h)).toEqual([SERVICE]);
+    });
+
+    it('a failed binding check in reconnect keeps the old client', async () => {
+        const h = await start({ ...RECONNECT, admin: false });
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+        await passBackend(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect(remove).not.toHaveBeenCalledWith('oauth-client-1');
     });
 });

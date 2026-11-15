@@ -15,12 +15,34 @@ export interface BackendOAuthClient {
     secret: string;
 }
 
+/** The instance's address isn't `https://` with a host name, so no redirect URI the backend accepts can be built. */
+export class InstanceNotHttpsError extends Error {
+    constructor() {
+        super('The ChurchTools address is not an https:// address with a host');
+        this.name = 'InstanceNotHttpsError';
+    }
+}
+
+/** The origin of an `https://` address with a host name; `null` for anything else. */
+export function httpsOrigin(address: string): string | null {
+    let url: URL;
+    try {
+        url = new URL(address);
+    } catch {
+        return null;
+    }
+    return url.protocol === 'https:' && url.hostname !== '' ? url.origin : null;
+}
+
 /**
  * Creates the confidential client the backend uses for the users' logins (wizard spec 5 step 7). The redirect URI is
- * `<origin of the instance>/ccm/ctpassstore/auth/callback`. `name` is only for tests that must find their leftovers.
+ * `<origin of the instance>/ccm/ctpassstore/auth/callback`; an instance that isn't https is refused before anything is
+ * created (`InstanceNotHttpsError`). `name` is only for tests that must find their leftovers.
  */
 export async function createBackendOAuthClient(ct: CtApi, instanceOrigin: string, name: string = OAUTH_CLIENT_NAME): Promise<BackendOAuthClient> {
-    const redirectUri = `${new URL(instanceOrigin).origin}${REDIRECT_PATH}`;
+    const origin = httpsOrigin(instanceOrigin);
+    if (origin === null) throw new InstanceNotHttpsError();
+    const redirectUri = `${origin}${REDIRECT_PATH}`;
     const created = await ct.createOAuthClient(name, redirectUri);
     return { id: created.id, identifier: created.identifier, secret: created.clientSecret };
 }
