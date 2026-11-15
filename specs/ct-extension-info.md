@@ -413,6 +413,39 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     `GET /persons/{id}`, `/persons?query=` and `/search`. That's a far narrower way to let someone find a known set of
     persons than `view alldata`.
 
+- **Granting and checking rights through REST only** (measured 2026-11-15 on the test instance; answers wizard spec
+  14.1–14.3; the shared contract cases in `extension/src/ct/contract-cases.ts` run against it):
+  - **Catalog:** `GET /api/permissions/definitions?scope=global` → `data.modules[].permissions[]` with `authId`,
+    `key`. The module's rights are `view` 2050, `view custom category` 2051, `create custom category` 2052,
+    `edit custom category` 2053, `delete custom category` 2054, `view custom data` 2055, `create custom data` 2056,
+    `edit custom data` 2057, `delete custom data` 2058 on this instance. They differ per instance, so look them up by
+    `module.key` and `permission.key`. The catalog (135 entries here) has `churchcore:login to external system` too.
+  - **Who may ask (14.1):** the catalog, `GET /permissions/origins/global/persons/{id}` and
+    `GET /permissions/global/auths/{authId}/persons` all need `administer persons`. A person without it (the normal
+    test user, also for their own ID, and the service user of the API token) gets `403` with the message
+    `Forbidden to see permission definitions.` / `…origins.`, not an answer without `superAdmin`.
+  - **`superAdmin` origin (14.1):** for the super admin (132 entries) 129 permissions carry `superAdmin`, among them
+    all nine of this extension's. The three without it were `churchgroup:view group` (origin `groupRole` only) and two
+    `churchcal` category rights (`edit category` with `person` and `groupRole`, `view category` with `status`,
+    `publicUser`, `groupRole`, `groupTypeRole`). A direct `person` grant is listed next to `superAdmin`, not instead
+    of it. Other origin types seen: `groupRole`, `groupTypeRole`, `status`, `publicUser`.
+  - **Bulk (14.2):** `POST /api/permissions/bulk` with `{changes: [{domainType, domainId, operation, authId, dataId?,
+    type: 'grant'}]}` answers `204`. `domainType` `person` with `save` and `dataId: [categoryId]` for `view custom data`
+    shows in the person's `GET /permissions/global` within seconds; `delete` with the same `dataId` removes it again.
+    `group_role` works the same, with the **group role ID** (`id` of `GET /groups/{id}/roles`, not `groupTypeRoleId`):
+    after saving it for all four roles of a temporary group, an active member got the right (`view custom data` =
+    `[<categoryId>]`). It is atomic: a valid entry together with an unknown `authId` answers `400` (`There are
+    validation errors`) and the valid one is not applied. **A non-existing person or group role ID is accepted
+    (`204`) without any visible effect**, so the caller must pass real IDs. A person who may not administer persons
+    gets `403` (`Forbidden to update permission of type: person[<id>]`).
+  - **Holders (14.3):** `GET /permissions/global/auths/{authId}/persons?data_id=<categoryId>&include=origins&limit=100`.
+    `data_id` is required for selectable rights (`400`, `data_id is required for permissions with selection values`)
+    and forbidden for boolean ones (`400`, `data_id must be omitted for permissions without selection values`).
+    The answer is `data.selections[]` of `{dataId, personIds, persons: [{personId, origins}]}` (one selection for the
+    given `data_id`; `dataId: null` for boolean rights) and `data.meta {total, page, limit}`; `total` counts persons.
+    A group-role grant is reported as `{type: 'groupRole', groupId, groupRoleId, groupTypeRoleId, inherited,
+    value: [<categoryId>], revokedByGroupRoleId: null}`; the same origin shows in the person's own origins list.
+
 ## 7. API behaviour and limits
 
 - **Rate limit: about 600 requests per minute per IP address.** Exceeding it returns `429`, with no `X-RateLimit-*`

@@ -36,3 +36,30 @@ export interface CtGroup {
     name: string;
     memberCount: number;
 }
+
+/** The rights catalog of this instance: `"<module key>:<right key>"` → `authId` (never hard-coded, they differ per instance). */
+export type PermissionCatalog = Map<string, number>;
+
+/** One entry of `POST /permissions/bulk`. `dataId` are category IDs for rights on categories; omit it for boolean rights. */
+export interface PermissionChange {
+    domainType: 'person' | 'group_role';
+    domainId: number;
+    /** `save` adds, `replace` sets the whole selection (`[]` removes it), `delete` removes the given selections (or all). */
+    operation: 'save' | 'replace' | 'delete';
+    authId: number;
+    dataId?: number[];
+}
+
+/** One right of a person and where it comes from (`origins[].type`: `person`, `groupRole`, `superAdmin`, …). */
+export interface OriginEntry {
+    module: string;
+    auth: string;
+    authId: number;
+    originTypes: string[];
+}
+
+/** A person who holds a right, and the origin types of it. */
+export interface Holder {
+    personId: number;
+    originTypes: string[];
+}

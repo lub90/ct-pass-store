@@ -37,20 +37,24 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
     ...over,
 });
 
-defineCtContract('in-memory fake', async () => ({
-    ...createFakeChurchTools(seed()),
-    knownPersonId: 1,
-    knownGroupId: 10,
-    foreignGroupId: 11,
-    moduleKey: 'ctpassstore',
-    anonymous: async () => createFakeChurchTools(seed({ currentPersonId: null })),
-    limited: async () => createFakeChurchTools(seed({ permissions: all([]) })),
-    readOnly: async () =>
-        createFakeChurchTools(seed({ permissions: { ...all([5]), 'create custom data': [], 'edit custom data': [], 'delete custom data': [] } })),
-    inactiveMemberId: 4,
-    archivedMemberId: 5,
-    writeCategoryId: 5,
-}));
+defineCtContract('in-memory fake', async () => {
+    const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }] }));
+    return {
+        ...fake,
+        rights: { admin: fake, personId: 2, personApi: async () => fake.as(2), categoryId: 5, undo: () => undefined, groupRoleIds: [100], memberId: 2 },
+        knownPersonId: 1,
+        knownGroupId: 10,
+        foreignGroupId: 11,
+        moduleKey: 'ctpassstore',
+        anonymous: async () => createFakeChurchTools(seed({ currentPersonId: null })),
+        limited: async () => createFakeChurchTools(seed({ permissions: all([]) })),
+        readOnly: async () =>
+            createFakeChurchTools(seed({ permissions: { ...all([5]), 'create custom data': [], 'edit custom data': [], 'delete custom data': [] } })),
+        inactiveMemberId: 4,
+        archivedMemberId: 5,
+        writeCategoryId: 5,
+    };
+});
 
 describe('fake controls', () => {
     it('currentPersonId 0 or -1 is anonymous', async () => {
@@ -103,5 +107,56 @@ describe('fake controls', () => {
         await expect(fake.values(7, 5)).rejects.toBeInstanceOf(CtForbiddenError);
         await expect(fake.createValue(7, 5, '{}')).rejects.toBeInstanceOf(CtForbiddenError);
         expect((await fake.categories(7)).map((c) => c.shorty)).toEqual(['settings']);
+    });
+});
+
+describe('fake rights', () => {
+    const catalogId = async (fake: ReturnType<typeof createFakeChurchTools>, key: string) => (await fake.permissionDefinitions()).get(`ctpassstore:${key}`)!;
+
+    it('has the catalog of the measured instance (2050 view … 2058 delete custom data)', async () => {
+        const catalog = await createFakeChurchTools(seed()).permissionDefinitions();
+        expect(catalog.get('ctpassstore:view')).toBe(2050);
+        expect(catalog.get('ctpassstore:delete custom data')).toBe(2058);
+    });
+
+    it('a group role right reaches the members of the group, as origin groupRole', async () => {
+        const fake = createFakeChurchTools(seed({ groupRoles: [{ id: 100, groupId: 10 }] }));
+        const authId = await catalogId(fake, 'view custom data');
+        await fake.applyPermissions([{ domainType: 'group_role', domainId: 100, operation: 'save', authId, dataId: [5] }]);
+        expect(await fake.permissionHolders(authId, 5)).toEqual(
+            expect.arrayContaining([
+                { personId: 2, originTypes: ['groupRole'] },
+                { personId: 1, originTypes: expect.arrayContaining(['groupRole']) },
+            ]),
+        );
+        expect((await fake.as(2).globalPermissions())['view custom data']).toEqual([5]);
+        expect((await fake.as(3).globalPermissions())['view custom data']).toEqual([]);
+    });
+
+    it('replace sets the selection, delete without dataId removes the assignment', async () => {
+        const fake = createFakeChurchTools(seed());
+        const authId = await catalogId(fake, 'view custom data');
+        const on = (operation: 'save' | 'replace' | 'delete', dataId?: number[]) => fake.applyPermissions([{ domainType: 'person', domainId: 3, operation, authId, dataId }]);
+        await on('save', [5]);
+        await on('replace', [7]);
+        expect((await fake.as(3).globalPermissions())['view custom data']).toEqual([7]);
+        await on('delete');
+        expect((await fake.as(3).globalPermissions())['view custom data']).toEqual([]);
+    });
+
+    it('an unknown authId refuses the whole bulk, an unknown person or role is accepted without effect (as measured)', async () => {
+        const fake = createFakeChurchTools(seed());
+        const authId = await catalogId(fake, 'view custom data');
+        const good = { domainType: 'person' as const, domainId: 3, operation: 'save' as const, authId, dataId: [5] };
+        await expect(fake.applyPermissions([good, { ...good, domainId: 2, authId: 1 }])).rejects.toMatchObject({ status: 400 });
+        expect((await fake.as(3).globalPermissions())['view custom data']).toEqual([]);
+        await fake.applyPermissions([{ ...good, domainId: 999 }, { ...good, domainType: 'group_role', domainId: 999 }]);
+        expect((await fake.permissionHolders(authId, 5)).map((h) => h.personId)).toEqual([1]); // only the seeded base right
+    });
+
+    it('holders need data_id for a selectable right and refuse it for a boolean one', async () => {
+        const fake = createFakeChurchTools(seed());
+        await expect(fake.permissionHolders(await catalogId(fake, 'view custom data'))).rejects.toMatchObject({ status: 400 });
+        await expect(fake.permissionHolders(await catalogId(fake, 'view'), 5)).rejects.toMatchObject({ status: 400 });
     });
 });

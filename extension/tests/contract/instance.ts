@@ -1,5 +1,5 @@
 import type { Cleanup } from './cleanup';
-import { CtSession, dataOf, listOf } from './ct-session';
+import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import type { ContractEnv, FixtureUser } from './setup';
 
 /** Every temporary object of the contract layer carries this name, so a crashed run's leftovers can be found. */
@@ -77,12 +77,11 @@ async function deleteOAuthClient(admin: CtSession, identifier: string): Promise<
     if ((await oauthClients(admin)).some((c) => c.identifier === identifier)) throw new Error('the temporary OAuth client is still listed after DELETE');
 }
 
-/** The auth id of „login to external system“ (from the rights master data). */
+/** The auth id of „login to external system“, from the rights catalog (`permissionDefinitions`, REST only). */
 async function loginAuthId(env: ContractEnv, admin: CtSession): Promise<number> {
-    const master = await admin.ok('POST', `${env.root}/index.php?q=churchauth/ajax`, { form: { func: 'getMasterData' }, csrf: true });
-    const table = (master.json as { data?: { auth_table?: Record<string, Record<string, { id?: unknown }>> } }).data?.auth_table;
-    const authId = table?.churchcore?.['login to external system']?.id;
-    if (typeof authId !== 'number') throw new Error('no auth id for "login to external system" in the rights master data');
+    const catalog = await ctApiFor(env, { jar: admin.jar }).permissionDefinitions();
+    const authId = catalog.get('churchcore:login to external system');
+    if (authId === undefined) throw new Error('no auth id for "login to external system" in the rights catalog');
     return authId;
 }
 

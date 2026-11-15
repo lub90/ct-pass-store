@@ -29,7 +29,36 @@ export type CtContractSubject = CtApi & {
      * subject sees. The real instance names one explicitly, so probes never land in a category by accident.
      */
     writeCategoryId?: number;
+    /**
+     * Rights administration (the rights cases are skipped without it): `admin` may administer persons and rights;
+     * `personId` is a person who holds no right on `categoryId` at the start, `personApi` is that person's own API
+     * (to see what they are granted); `undo` registers a step that runs at the end even when a case crashes.
+     */
+    rights?: {
+        admin: CtApi;
+        personId: number;
+        personApi: () => Promise<CtApi>;
+        categoryId: number;
+        undo: (label: string, run: () => Promise<void>) => void;
+        /** All group roles of a group that `memberId` is an active member of (a role right goes to every role of the group). */
+        groupRoleIds: number[];
+        memberId: number;
+    };
 };
+
+/** Rights and ChurchTools' brief cache of them: waits until `check` passes, at most `seconds`. */
+async function eventually(check: () => Promise<void>, seconds = 30): Promise<void> {
+    let last: unknown;
+    for (let i = 0; i < seconds; i++) {
+        try {
+            return await check();
+        } catch (e) {
+            last = e;
+            await new Promise((r) => setTimeout(r, 1000));
+        }
+    }
+    throw last;
+}
 
 /** The category the cases read and write. */
 async function caseCategory(s: CtContractSubject, moduleId: number) {
@@ -172,6 +201,179 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             const s = await make();
             await expect(s.group(s.foreignGroupId)).rejects.toBeInstanceOf(CtForbiddenError);
             await expect(s.groupMembers(s.foreignGroupId)).rejects.toBeInstanceOf(CtForbiddenError);
+        });
+
+        it('the catalog names the module rights', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const catalog = await s.rights.admin.permissionDefinitions();
+            for (const key of ['view', 'edit custom data', 'view custom data', 'delete custom data']) {
+                const authId = catalog.get(`${s.moduleKey}:${key}`);
+                expect(Number.isSafeInteger(authId) && (authId as number) > 0, key).toBe(true);
+            }
+            expect(catalog.get(`${s.moduleKey}:no such right`)).toBeUndefined();
+        });
+
+        it('bulk grants a person right that globalPermissions then shows', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, personId, categoryId, undo } = s.rights;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+            const person = await s.rights.personApi();
+            expect((await person.globalPermissions())['view custom data']).not.toContain(categoryId);
+            const revoke = () =>
+                admin.applyPermissions([
+                    {
+                        domainType: 'person',
+                        domainId: personId,
+                        operation: 'delete',
+                        authId,
+                        dataId: [categoryId],
+                    },
+                ]);
+            undo(`person ${personId}: view custom data on category ${categoryId} removed`, revoke);
+            await admin.applyPermissions([
+                {
+                    domainType: 'person',
+                    domainId: personId,
+                    operation: 'save',
+                    authId,
+                    dataId: [categoryId],
+                },
+            ]);
+            try {
+                await eventually(async () => expect((await person.globalPermissions())['view custom data']).toContain(categoryId));
+            } finally {
+                await revoke();
+            }
+            await eventually(async () => expect((await person.globalPermissions())['view custom data']).not.toContain(categoryId));
+        });
+
+        it('bulk with one bad entry changes nothing', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, personId, categoryId, undo } = s.rights;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+            const person = await s.rights.personApi();
+            undo(`person ${personId}: view custom data on category ${categoryId} removed (bad-entry case)`, () =>
+                admin.applyPermissions([
+                    {
+                        domainType: 'person',
+                        domainId: personId,
+                        operation: 'delete',
+                        authId,
+                        dataId: [categoryId],
+                    },
+                ]),
+            );
+            const refused = await admin
+                .applyPermissions([
+                    {
+                        domainType: 'person',
+                        domainId: personId,
+                        operation: 'save',
+                        authId,
+                        dataId: [categoryId],
+                    },
+                    {
+                        domainType: 'person',
+                        domainId: personId,
+                        operation: 'save',
+                        authId: 987654321,
+                    },
+                ])
+                .catch((e: unknown) => e);
+            expect(refused).toMatchObject({ name: 'CtHttpError' });
+            // The valid first entry was not applied either (the cache needs a moment, so look a few times).
+            for (let i = 0; i < 3; i++) {
+                expect((await person.globalPermissions())['view custom data']).not.toContain(categoryId);
+                await new Promise((r) => setTimeout(r, 1000));
+            }
+        });
+
+        it('origins of the current person list origin types', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const me = await s.rights.admin.whoami();
+            const origins = await s.rights.admin.permissionOrigins(me.id);
+            expect(origins.length).toBeGreaterThan(0);
+            for (const o of origins) {
+                expect(o.authId).toBeGreaterThan(0);
+                expect(Array.isArray(o.originTypes)).toBe(true);
+                for (const t of o.originTypes) expect(typeof t).toBe('string');
+            }
+            const catalog = await s.rights.admin.permissionDefinitions();
+            const viewAuthId = catalog.get(`${s.moduleKey}:view`);
+            expect(origins.some((o) => o.authId === viewAuthId)).toBe(true);
+        });
+
+        it('holders of a category right include a granted person', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, personId, categoryId, undo } = s.rights;
+            const catalog = await admin.permissionDefinitions();
+            const authId = catalog.get(`${s.moduleKey}:view custom data`)!;
+            const revoke = () =>
+                admin.applyPermissions([
+                    {
+                        domainType: 'person',
+                        domainId: personId,
+                        operation: 'delete',
+                        authId,
+                        dataId: [categoryId],
+                    },
+                ]);
+            undo(`person ${personId}: view custom data on category ${categoryId} removed (holders case)`, revoke);
+            await admin.applyPermissions([
+                {
+                    domainType: 'person',
+                    domainId: personId,
+                    operation: 'save',
+                    authId,
+                    dataId: [categoryId],
+                },
+            ]);
+            try {
+                await eventually(async () => {
+                    const holder = (await admin.permissionHolders(authId, categoryId)).find((h) => h.personId === personId);
+                    expect(holder?.originTypes).toContain('person');
+                });
+                // A boolean right takes no dataId; every holder has a positive personId.
+                const viewers = await admin.permissionHolders(catalog.get(`${s.moduleKey}:view`)!);
+                expect(viewers.length).toBeGreaterThan(0);
+                for (const h of viewers) expect(h.personId).toBeGreaterThan(0);
+            } finally {
+                await revoke();
+            }
+            await eventually(async () =>
+                expect((await admin.permissionHolders(authId, categoryId)).some((h) => h.personId === personId && h.originTypes.includes('person'))).toBe(false),
+            );
+        });
+
+        it('a group role right shows its members as holders with the origin groupRole', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, categoryId, undo, groupRoleIds, memberId } = s.rights;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+            const changes = (operation: 'save' | 'delete') =>
+                groupRoleIds.map((domainId) => ({ domainType: 'group_role' as const, domainId, operation, authId, dataId: [categoryId] }));
+            const revoke = () => admin.applyPermissions(changes('delete'));
+            undo(`group roles ${groupRoleIds.join(',')}: view custom data on category ${categoryId} removed`, revoke);
+            expect((await admin.permissionHolders(authId, categoryId)).some((h) => h.personId === memberId && h.originTypes.includes('groupRole'))).toBe(false);
+            await admin.applyPermissions(changes('save'));
+            try {
+                await eventually(async () => {
+                    const holder = (await admin.permissionHolders(authId, categoryId)).find((h) => h.personId === memberId);
+                    expect(holder?.originTypes).toContain('groupRole');
+                });
+                const own = (await admin.permissionOrigins(memberId)).find((o) => o.authId === authId);
+                expect(own?.originTypes).toContain('groupRole');
+            } finally {
+                await revoke();
+            }
+            await eventually(async () =>
+                expect((await admin.permissionHolders(authId, categoryId)).some((h) => h.personId === memberId && h.originTypes.includes('groupRole'))).toBe(false),
+            );
         });
 
         it('person answers id and name', async () => {

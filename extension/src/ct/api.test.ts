@@ -346,8 +346,266 @@ describe('path ids are checked before any request (F3)', () => {
             () => api.updateValue(id, 5, 1, '{}'),
             () => api.deleteValue(7, id, 1),
             () => api.deleteValue(7, 5, id),
+            () => api.permissionOrigins(id),
+            () => api.permissionHolders(id),
+            () => api.applyPermissions([{ domainType: 'person', domainId: id, operation: 'save', authId: 5 }]),
+            () =>
+                api.applyPermissions([
+                    {
+                        domainType: 'group_role',
+                        domainId: 3,
+                        operation: 'save',
+                        authId: id,
+                    },
+                ]),
+            () =>
+                api.applyPermissions([
+                    {
+                        domainType: 'person',
+                        domainId: 3,
+                        operation: 'replace',
+                        authId: 5,
+                        dataId: [id],
+                    },
+                ]),
         ];
+        // `undefined` is a valid dataId for holders (a boolean right), every other bad value is not.
+        if (id !== undefined) calls.push(() => api.permissionHolders(5, id));
         for (const call of calls) await expect(call()).rejects.toBeInstanceOf(CtInvalidIdError);
         expect(seen).toEqual([]);
+    });
+});
+
+describe('rights endpoints', () => {
+    const definitions = {
+        modules: [
+            {
+                key: 'ctpassstore',
+                permissions: [
+                    { authId: 2050, key: 'view', name: 'view', valueType: 'boolean' },
+                    {
+                        authId: 2056,
+                        key: 'view custom data',
+                        name: 'x',
+                        valueType: 'selection',
+                        selections: [],
+                    },
+                    { authId: 'bad', key: 'edit custom data' },
+                ],
+            },
+            {
+                key: 'churchcore',
+                permissions: [
+                    { authId: 1, key: 'view', name: 'v' },
+                    { authId: 0, key: 'zero' },
+                ],
+            },
+            { permissions: [{ authId: 9, key: 'orphan' }] },
+        ],
+    };
+
+    it('permissionDefinitions reads the global catalog as "module:key" to authId', async () => {
+        const { api, seen } = setup(() => ok(definitions));
+        const catalog = await api.permissionDefinitions();
+        expect(seen).toHaveLength(1);
+        expect(seen[0]?.method).toBe('get');
+        expect(seen[0]?.url).toBe('https://example.invalid/api/permissions/definitions');
+        expect(seen[0]?.params).toEqual({ scope: 'global' });
+        // Entries without a positive integer authId, or a module without a key, are not in the catalog.
+        expect([...catalog]).toEqual([
+            ['ctpassstore:view', 2050],
+            ['ctpassstore:view custom data', 2056],
+            ['churchcore:view', 1],
+        ]);
+    });
+
+    it('permissionDefinitions names "administer persons" when it is forbidden', async () => {
+        const { api } = setup(() => ({ status: 403 }));
+        const e = await api.permissionDefinitions().catch((x: unknown) => x);
+        expect(e).toBeInstanceOf(CtForbiddenError);
+        expect((e as CtForbiddenError).missing).toBe('administer persons');
+    });
+
+    it('applyPermissions posts exactly the bulk body with type grant, with the CSRF token', async () => {
+        const { api, seen } = setup(withCsrf(() => ({ status: 204 })));
+        await api.applyPermissions([
+            {
+                domainType: 'group_role',
+                domainId: 12,
+                operation: 'replace',
+                authId: 2056,
+                dataId: [4, 5],
+            },
+            { domainType: 'person', domainId: 3, operation: 'save', authId: 2050 },
+            {
+                domainType: 'person',
+                domainId: 3,
+                operation: 'delete',
+                authId: 2056,
+                dataId: [],
+            },
+        ]);
+        const post = lastCall(seen);
+        expect(post?.method).toBe('post');
+        expect(post?.url).toBe('https://example.invalid/api/permissions/bulk');
+        expect(JSON.stringify(post?.headers)).toContain('tok');
+        expect(body(post)).toEqual({
+            changes: [
+                {
+                    domainType: 'group_role',
+                    domainId: 12,
+                    operation: 'replace',
+                    authId: 2056,
+                    dataId: [4, 5],
+                    type: 'grant',
+                },
+                {
+                    domainType: 'person',
+                    domainId: 3,
+                    operation: 'save',
+                    authId: 2050,
+                    type: 'grant',
+                },
+                {
+                    domainType: 'person',
+                    domainId: 3,
+                    operation: 'delete',
+                    authId: 2056,
+                    dataId: [],
+                    type: 'grant',
+                },
+            ],
+        });
+    });
+
+    it('101 changes are refused without a request, 100 are sent', async () => {
+        const { api, seen } = setup(withCsrf(() => ({ status: 204 })));
+        const change = (i: number) => ({
+            domainType: 'person' as const,
+            domainId: i + 1,
+            operation: 'save' as const,
+            authId: 2050,
+        });
+        await expect(api.applyPermissions(Array.from({ length: 101 }, (_, i) => change(i)))).rejects.toThrow(/100/);
+        expect(seen).toEqual([]);
+        await api.applyPermissions(Array.from({ length: 100 }, (_, i) => change(i)));
+        expect(body(lastCall(seen)).changes).toHaveLength(100);
+    });
+
+    it('no changes send nothing', async () => {
+        const { api, seen } = setup(() => ok({}));
+        await api.applyPermissions([]);
+        expect(seen).toEqual([]);
+    });
+
+    it('an unknown domainType or operation is refused without a request', async () => {
+        const { api, seen } = setup(() => ok({}));
+        const bad = (over: Record<string, unknown>) =>
+            [
+                {
+                    domainType: 'person',
+                    domainId: 1,
+                    operation: 'save',
+                    authId: 2,
+                    ...over,
+                },
+            ] as never;
+        await expect(api.applyPermissions(bad({ domainType: 'status' }))).rejects.toThrow();
+        await expect(api.applyPermissions(bad({ operation: 'drop' }))).rejects.toThrow();
+        expect(seen).toEqual([]);
+    });
+
+    it('applyPermissions maps a refused bulk (400) to CtHttpError', async () => {
+        const { api } = setup(
+            withCsrf(() => ({
+                status: 400,
+                data: { message: 'changes.0.authId invalid' },
+            })),
+        );
+        const e = await api.applyPermissions([{ domainType: 'person', domainId: 1, operation: 'save', authId: 99 }]).catch((x: unknown) => x);
+        expect(e).toMatchObject({ name: 'CtHttpError', status: 400 });
+    });
+
+    it('permissionOrigins reads the origin types per permission', async () => {
+        const { api, seen } = setup(() =>
+            ok({
+                permissions: [
+                    {
+                        authId: 2050,
+                        module: 'ctpassstore',
+                        auth: 'view',
+                        effectiveValue: true,
+                        origins: [
+                            { type: 'superAdmin', value: true },
+                            { type: 'groupRole', groupId: 3 },
+                        ],
+                    },
+                    {
+                        authId: 2051,
+                        module: 'ctpassstore',
+                        auth: 'edit',
+                        effectiveValue: false,
+                        origins: [],
+                    },
+                    { authId: 'x', module: 'm', auth: 'a', origins: [] },
+                ],
+            }),
+        );
+        expect(await api.permissionOrigins(8)).toEqual([
+            {
+                module: 'ctpassstore',
+                auth: 'view',
+                authId: 2050,
+                originTypes: ['superAdmin', 'groupRole'],
+            },
+            { module: 'ctpassstore', auth: 'edit', authId: 2051, originTypes: [] },
+        ]);
+        expect(seen[0]?.url).toBe('https://example.invalid/api/permissions/origins/global/persons/8');
+    });
+
+    it('permissionHolders reads all pages with origins and data_id', async () => {
+        const person = (personId: number, ...types: string[]) => ({
+            personId,
+            origins: types.map((type) => ({ type })),
+        });
+        const { api, seen } = setup((s) => {
+            const page = Number(s.params?.page);
+            const persons = page === 1 ? [person(1, 'person'), person(2, 'groupRole')] : [person(3, 'groupRole', 'status')];
+            return ok({
+                authId: 2056,
+                meta: { total: 3, page, limit: 2 },
+                selections: [{ dataId: 4, personIds: persons.map((p) => p.personId), persons }],
+            });
+        });
+        // limit is fixed at 100, so the fake pages of 2 are cut by `total`, not by page size.
+        const holders = await api.permissionHolders(2056, 4);
+        expect(holders.map((h) => h.personId)).toEqual([1, 2, 3]);
+        expect(holders[2]?.originTypes).toEqual(['groupRole', 'status']);
+        expect(seen.map((s) => s.url)).toEqual(Array(seen.length).fill('https://example.invalid/api/permissions/global/auths/2056/persons'));
+        expect(seen[0]?.params).toEqual({
+            data_id: 4,
+            include: 'origins',
+            limit: 100,
+            page: 1,
+        });
+    });
+
+    it('permissionHolders sends no data_id for a boolean right and stops on a short page', async () => {
+        const { api, seen } = setup(() =>
+            ok({
+                authId: 2050,
+                meta: { total: 1, page: 1, limit: 100 },
+                selections: [
+                    {
+                        dataId: null,
+                        personIds: [7],
+                        persons: [{ personId: 7, origins: [{ type: 'person' }] }],
+                    },
+                ],
+            }),
+        );
+        expect(await api.permissionHolders(2050)).toEqual([{ personId: 7, originTypes: ['person'] }]);
+        expect(seen).toHaveLength(1);
+        expect(seen[0]?.params).not.toHaveProperty('data_id');
     });
 });

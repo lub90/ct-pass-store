@@ -3,7 +3,7 @@ import { EXTENSION_KEY } from '@/config';
 import type { PersonOption } from '@/ui';
 import { createClient, retryAfterMs } from './client';
 import { CtForbiddenError, CtHttpError, CtInvalidIdError, CtRateLimitedError, NotAuthenticatedError } from './errors';
-import type { CtCategory, CtGroup, CtValue, CtWhoAmI, Permissions } from './types';
+import type { CtCategory, CtGroup, CtValue, CtWhoAmI, Holder, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from './types';
 
 /**
  * Everything the app asks of ChurchTools. Only this module (with `store/` and `backend/`) talks to the network.
@@ -50,7 +50,30 @@ export interface CtApi {
      * everyone with `view alldata`).
      */
     person(id: number): Promise<PersonOption>;
+    /**
+     * The global rights catalog (`GET /permissions/definitions?scope=global`): `"module:key"` → `authId`. Look rights
+     * up here, never hard-code IDs. Needs `administer persons` (`CtForbiddenError`, `missing` names it).
+     */
+    permissionDefinitions(): Promise<PermissionCatalog>;
+    /**
+     * Grants or removes rights with `POST /permissions/bulk`, always `type: 'grant'`. At most 100 changes, atomic:
+     * ChurchTools validates all first, and any failure leaves everything unchanged. More than 100 throw before a request.
+     */
+    applyPermissions(changes: PermissionChange[]): Promise<void>;
+    /** Every global right of a person with its origin types. Needs `administer persons`. */
+    permissionOrigins(personId: number): Promise<OriginEntry[]>;
+    /**
+     * Persons who hold a right, with origin types; all pages. `dataId` (a category ID) is required by ChurchTools for
+     * rights on categories and forbidden for boolean ones. Needs `administer persons`.
+     */
+    permissionHolders(authId: number, dataId?: number): Promise<Holder[]>;
 }
+
+/** ChurchTools' limit for one `POST /permissions/bulk`. */
+const MAX_BULK_CHANGES = 100;
+const HOLDERS_PAGE_SIZE = 100;
+const DOMAIN_TYPES: readonly string[] = ['person', 'group_role'];
+const OPERATIONS: readonly string[] = ['save', 'replace', 'delete'];
 
 interface HttpErrorLike {
     response?: { status?: number; headers?: unknown; data?: { message?: unknown } };
@@ -77,10 +100,16 @@ async function guarded<T>(call: () => Promise<T>, missing?: string): Promise<T> 
 }
 
 type Json = Record<string, unknown>;
+/** The `churchcore` right the rights catalog, origins and holders endpoints need (named in `CtForbiddenError.missing`). */
+const ADMIN_RIGHT = 'administer persons';
 /** Every ID that ends up in a request path goes through this first: a positive safe integer, or no request. */
 function assertId(n: unknown): asserts n is number {
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n <= 0) throw new CtInvalidIdError(n);
 }
+const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
+const positiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
+const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isRecord) : []);
+const originTypes = (origins: unknown): string[] => list(origins).flatMap((o) => (typeof o.type === 'string' ? [o.type] : []));
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const fullName = (first: unknown, last: unknown): string => `${text(first)} ${text(last)}`.trim();
 
@@ -208,6 +237,92 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             assertId(id);
             const p = await guarded(() => client.get<Json>(`/persons/${id}`));
             return { id: Number(p.id), name: fullName(p.firstName, p.lastName) };
+        },
+
+        async permissionDefinitions() {
+            const data = await guarded(() => client.get<Json>('/permissions/definitions', { scope: 'global' }), ADMIN_RIGHT);
+            const catalog: PermissionCatalog = new Map();
+            for (const module of list(data.modules)) {
+                if (typeof module.key !== 'string') continue;
+                for (const right of list(module.permissions)) {
+                    if (typeof right.key === 'string' && positiveInt(right.authId)) catalog.set(`${module.key}:${right.key}`, right.authId);
+                }
+            }
+            return catalog;
+        },
+
+        async applyPermissions(changes) {
+            if (changes.length > MAX_BULK_CHANGES) throw new Error(`At most ${MAX_BULK_CHANGES} permission changes per request, got ${changes.length}`);
+            if (changes.length === 0) return;
+            const body = changes.map((c) => {
+                if (!DOMAIN_TYPES.includes(c.domainType)) throw new Error(`Unknown permission domain type ${String(c.domainType)}`);
+                if (!OPERATIONS.includes(c.operation)) throw new Error(`Unknown permission operation ${String(c.operation)}`);
+                assertId(c.domainId);
+                assertId(c.authId);
+                if (c.dataId !== undefined) {
+                    if (!Array.isArray(c.dataId)) throw new CtInvalidIdError(c.dataId);
+                    c.dataId.forEach(assertId);
+                }
+                return {
+                    domainType: c.domainType,
+                    domainId: c.domainId,
+                    operation: c.operation,
+                    authId: c.authId,
+                    ...(c.dataId === undefined ? {} : { dataId: [...c.dataId] }),
+                    type: 'grant',
+                };
+            });
+            await guarded(() => client.post<unknown>('/permissions/bulk', { changes: body }));
+        },
+
+        async permissionOrigins(personId) {
+            assertId(personId);
+            const data = await guarded(() => client.get<Json>(`/permissions/origins/global/persons/${personId}`), ADMIN_RIGHT);
+            return list(data.permissions).flatMap((p) =>
+                positiveInt(p.authId)
+                    ? [
+                          {
+                              module: text(p.module),
+                              auth: text(p.auth),
+                              authId: p.authId,
+                              originTypes: originTypes(p.origins),
+                          },
+                      ]
+                    : [],
+            );
+        },
+
+        async permissionHolders(authId, dataId) {
+            assertId(authId);
+            if (dataId !== undefined) assertId(dataId);
+            const holders = new Map<number, Set<string>>();
+            let seen = 0;
+            for (let page = 1; ; page++) {
+                const params = {
+                    ...(dataId === undefined ? {} : { data_id: dataId }),
+                    include: 'origins',
+                    limit: HOLDERS_PAGE_SIZE,
+                    page,
+                };
+                const data = await guarded(() => client.get<Json>(`/permissions/global/auths/${authId}/persons`, params), ADMIN_RIGHT);
+                let onPage = 0;
+                for (const selection of list(data.selections)) {
+                    for (const person of list(selection.persons)) {
+                        onPage++;
+                        if (!positiveInt(person.personId)) continue;
+                        const types = holders.get(person.personId) ?? new Set<string>();
+                        originTypes(person.origins).forEach((t) => types.add(t));
+                        holders.set(person.personId, types);
+                    }
+                }
+                seen += onPage;
+                const total = isRecord(data.meta) ? data.meta.total : undefined;
+                if (onPage === 0 || (typeof total === 'number' ? seen >= total : onPage < HOLDERS_PAGE_SIZE)) break;
+            }
+            return [...holders].map(([personId, types]) => ({
+                personId,
+                originTypes: [...types],
+            }));
         },
     };
 }

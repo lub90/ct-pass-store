@@ -48,6 +48,9 @@ beforeAll(async () => {
         // Rights and memberships may take a moment to show.
         await eventually(() => service.group(known));
         const limitedSession = await new CtSession(env).login(env.normal);
+        // Rights cases: the admin grants `normal` (who holds no right on the category) one right on `passwordStore`;
+        // every grant is registered in the cleanup list before it is written.
+        const adminApi = ctApiFor(env, { jar: admin.jar });
         subject = {
             ...service,
             knownPersonId: env.normal.id,
@@ -59,6 +62,15 @@ beforeAll(async () => {
             inactiveMemberId: env.persons.active,
             archivedMemberId: env.persons.archived,
             writeCategoryId: (await passwordStore()).categoryId,
+            rights: {
+                admin: adminApi,
+                personId: env.normal.id,
+                personApi: async () => ctApiFor(env, { jar: limitedSession.jar }),
+                categoryId: (await passwordStore()).categoryId,
+                undo: (label, run) => cleanup.add(label, run),
+                groupRoleIds: listOf(await admin.ok('GET', `/groups/${known}/roles`)).map((r) => Number(r.id)),
+                memberId: env.normal.id,
+            },
         };
     } catch (e) {
         await cleanup.runAll().catch(() => undefined);
