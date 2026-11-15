@@ -91,6 +91,20 @@ export interface CtApi {
     groupRoles(groupId: number): Promise<CtGroupRole[]>;
     /** Status, type and the membership settings of a group (`GET /groups/{id}`); `404` for a deleted group. */
     groupDetails(groupId: number): Promise<CtGroupDetails>;
+    /**
+     * Creates a category of the module (`POST …/customdatacategories`). Needs `create custom category` (`CtForbiddenError`,
+     * `missing` names it). The creator doesn't see it in `categories` before they hold `view custom category` on it.
+     */
+    createCategory(moduleId: number, category: { name: string; shorty: string }): Promise<CtCategory>;
+    /**
+     * Creates a group of a group type, active (status 1) (`POST /groups`, `force`). Returns its ID. QUIRK: its members
+     * can't read it until they hold a role (`addMember` with the type's default role).
+     */
+    createGroup(name: string, groupTypeId: number): Promise<number>;
+    /** The ID of the default role of a group type (`GET /group/roles`, `isDefault`); throws when the type has none. */
+    defaultRole(groupTypeId: number): Promise<number>;
+    /** Adds a person as an active member with a role of the group's type (`PUT /groups/{id}/members/{personId}`). */
+    addMember(groupId: number, personId: number, roleId: number): Promise<void>;
 }
 
 /** ChurchTools' limit for one `POST /permissions/bulk`. */
@@ -369,6 +383,35 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
                 else if (typeof row.dataId === 'number' && Number.isSafeInteger(row.dataId)) rights.set(row.authId, [...(ids ?? []), row.dataId]);
             }
             return [...rights].map(([authId, dataId]) => ({ authId, dataId }));
+        },
+
+        async createCategory(moduleId, category) {
+            assertId(moduleId);
+            const created = await guarded(() => client.post<Json>(categoryPath(moduleId), { name: category.name, shorty: category.shorty }), 'create custom category');
+            if (!positiveInt(created.id)) throw new Error('ChurchTools created the category without an id');
+            return { id: created.id, name: text(created.name) || category.name, shorty: text(created.shorty) || category.shorty };
+        },
+
+        async createGroup(name, groupTypeId) {
+            assertId(groupTypeId);
+            const created = await guarded(() => client.post<Json>('/groups', { name, groupTypeId, groupStatusId: 1, force: true }));
+            if (!positiveInt(created.id)) throw new Error('ChurchTools created the group without an id');
+            return created.id;
+        },
+
+        async defaultRole(groupTypeId) {
+            assertId(groupTypeId);
+            const roles = await guarded(() => client.get<unknown>('/group/roles'));
+            const role = list(roles).find((r) => r.groupTypeId === groupTypeId && r.isDefault === true && positiveInt(r.id));
+            if (!role) throw new Error(`Group type ${groupTypeId} has no default role`);
+            return role.id as number;
+        },
+
+        async addMember(groupId, personId, roleId) {
+            assertId(groupId);
+            assertId(personId);
+            assertId(roleId);
+            await guarded(() => client.put<unknown>(`/groups/${groupId}/members/${personId}`, { groupMemberStatus: 'active', groupTypeRoleId: roleId }));
         },
 
         async groupRoles(groupId) {

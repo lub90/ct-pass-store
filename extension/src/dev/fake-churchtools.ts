@@ -28,6 +28,11 @@ export interface FakeCtSeed {
      * admins: definitions, origins and holders answer 403 (`administer persons`) for everybody else.
      */
     superAdminIds?: number[];
+    /**
+     * The roles of the group types (`GET /group/roles`): a new group of a type gets one role of its own for each of
+     * them. Default: a team (type 2) with a non-default and a default role, and a distribution list (type 4) with one.
+     */
+    groupTypeRoles?: { id: number; groupTypeId: number; isDefault?: boolean }[];
 }
 
 /** The rights of the fake's catalog, in the order of the measured test instance (auth IDs 2050 … 2058). */
@@ -92,6 +97,8 @@ export interface FakeControls {
     setPermissions(permissions: Permissions): void;
     setGroups(groups: FakeGroup[]): void;
     setViewGroups(ids: number[]): void;
+    /** The active memberships of a group with the type role each was added with (`addMember`). */
+    memberRoles(groupId: number): { personId: number; roleId: number }[];
     /** The next call (of any method) fails with the error ChurchTools' status maps to. */
     failNext(status: number): void;
     /**
@@ -107,6 +114,17 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     let groups: FakeGroup[] = seed.groups.map((g) => ({ ...g, memberIds: [...g.memberIds], inactiveMemberIds: [...(g.inactiveMemberIds ?? [])] }));
     let viewGroups = [...(seed.viewGroupIds ?? [])];
     const values = seed.values.map((v) => ({ ...v }));
+    const categoryList = seed.categories.map((c) => ({ ...c }));
+    let nextCategoryId = Math.max(0, ...categoryList.map((c) => c.id)) + 1;
+    const typeRoles = seed.groupTypeRoles ?? [
+        { id: 900, groupTypeId: 2 },
+        { id: 901, groupTypeId: 2, isDefault: true },
+        { id: 950, groupTypeId: 4, isDefault: true },
+    ];
+    /** Roles of the groups (the seeded ones and those of created groups), memberships added with a type role. */
+    const roleList = (seed.groupRoles ?? []).map((r) => ({ ...r }));
+    let nextRoleId = Math.max(1000, ...roleList.map((r) => r.id + 1));
+    const memberships = new Map<number, Map<number, number>>();
     let nextValueId = Math.max(0, ...values.map((v) => v.id)) + 1;
     let failure: number | null = null;
     const grants = new Map<string, Grant>();
@@ -151,7 +169,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         // Measured: a super admin has the origin `superAdmin` on almost every right; `churchgroup:view group` was one of
         // the three without it.
         if (seed.superAdminIds?.includes(personId)) for (const right of catalog.keys()) if (right !== 'churchgroup:view group') add(right, 'superAdmin', true, [-1]);
-        const roleIds = (seed.groupRoles ?? []).filter((r) => groups.find((g) => g.id === r.groupId)?.memberIds.includes(personId)).map((r) => r.id);
+        const roleIds = roleList.filter((r) => groups.find((g) => g.id === r.groupId)?.memberIds.includes(personId)).map((r) => r.id);
         for (const [rowKey, grant] of grants) {
             const [type, id, authId] = rowKey.split(':');
             const right = rightOf(Number(authId));
@@ -226,7 +244,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     };
     const requireCategory = (moduleId: number, categoryId: number) => {
         requireModule(moduleId);
-        if (!seed.categories.some((c) => c.id === categoryId)) throw new CtHttpError(404, 'Category not found');
+        if (!categoryList.some((c) => c.id === categoryId)) throw new CtHttpError(404, 'Category not found');
     };
 
     const api: CtApi & FakeControls = tagDemo({
@@ -236,6 +254,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         setGroups: (g) => void (groups = g.map((x) => ({ ...x, memberIds: [...x.memberIds] }))),
         setViewGroups: (ids) => void (viewGroups = [...ids]),
         failNext: (status) => void (failure = status),
+        memberRoles: (groupId) => [...(memberships.get(groupId) ?? [])].map(([personId, roleId]) => ({ personId, roleId })),
         as(personId, base) {
             // Every method of the fake runs synchronously up to its result (no awaits inside), so swapping the
             // current person and the base rights around the call is enough; nothing else can interleave.
@@ -243,7 +262,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             for (const [name, method] of Object.entries(api)) {
                 if (
                     typeof method !== 'function' ||
-                    ['as', 'dumpValues', 'setCurrentPerson', 'setPermissions', 'setGroups', 'setViewGroups', 'failNext'].includes(name)
+                    ['as', 'dumpValues', 'setCurrentPerson', 'setPermissions', 'setGroups', 'setViewGroups', 'failNext', 'memberRoles'].includes(name)
                 )
                     continue;
                 view[name] = (...args: unknown[]) => {
@@ -281,7 +300,9 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async categories(moduleId) {
             step();
             requireModule(moduleId);
-            return seed.categories.filter((c) => permissions['view custom category'].includes(c.id)).map((c) => ({ ...c }));
+            // What the person holds, also through grants (a created category stays unseen until it is granted).
+            const visible = current === null ? permissions : effective(current, permissions);
+            return categoryList.filter((c) => visible['view custom category'].includes(c.id)).map((c) => ({ ...c }));
         },
         async values(moduleId, categoryId) {
             step();
@@ -418,7 +439,39 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async groupRoles(groupId) {
             step();
             visibleGroup(groupId);
-            return (seed.groupRoles ?? []).filter((r) => r.groupId === groupId).map((r) => ({ id: r.id, isDefault: r.isDefault === true }));
+            return roleList.filter((r) => r.groupId === groupId).map((r) => ({ id: r.id, isDefault: r.isDefault === true }));
+        },
+        async createCategory(moduleId, category) {
+            step();
+            requireModule(moduleId);
+            if (current === null || effective(current, permissions)['create custom category'] !== true) {
+                throw new CtForbiddenError('Missing right: create custom category', 'create custom category');
+            }
+            const created = { id: nextCategoryId++, name: category.name, shorty: category.shorty };
+            categoryList.push(created);
+            return { ...created };
+        },
+        async createGroup(name, groupTypeId) {
+            step();
+            if (current === null) throw new NotAuthenticatedError();
+            const id = Math.max(0, ...groups.map((g) => g.id)) + 1;
+            groups.push({ id, name, memberIds: [], details: { groupTypeId, groupStatusId: 1 } });
+            for (const role of typeRoles.filter((r) => r.groupTypeId === groupTypeId)) roleList.push({ id: nextRoleId++, groupId: id, isDefault: role.isDefault });
+            return id;
+        },
+        async defaultRole(groupTypeId) {
+            step();
+            const role = typeRoles.find((r) => r.groupTypeId === groupTypeId && r.isDefault === true);
+            if (!role) throw new Error(`Group type ${groupTypeId} has no default role`);
+            return role.id;
+        },
+        async addMember(groupId, personId, roleId) {
+            step();
+            const g = visibleGroup(groupId);
+            if (!seed.persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
+            if (!typeRoles.some((r) => r.id === roleId && r.groupTypeId === (g.details?.groupTypeId ?? 2))) throw new CtHttpError(400, 'groupTypeRoleId');
+            if (!g.memberIds.includes(personId)) g.memberIds.push(personId);
+            memberships.set(groupId, (memberships.get(groupId) ?? new Map()).set(personId, roleId));
         },
         async groupDetails(groupId): Promise<CtGroupDetails> {
             step();

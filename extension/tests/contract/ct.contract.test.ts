@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { defineCtContract, type CtContractSubject } from '@/ct/contract-cases';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import { Cleanup } from './cleanup';
-import { adminSession, createTempGroup, eventually, removeStaleGroups } from './instance';
+import { adminSession, createTempGroup, deleteGroup, eventually, removeStaleCategories, removeStaleGroups } from './instance';
 import { record } from './record';
 import { contractEnv } from './setup';
 
@@ -36,6 +36,7 @@ beforeAll(async () => {
     const admin = await adminSession(env);
     try {
         await removeStaleGroups(admin);
+        await removeStaleCategories(admin, ((await ctApiFor(env, { jar: admin.jar }).moduleId('ctpassstore')) as number));
         const service = ctApiFor(env, { loginToken: env.apiToken });
         const me = await service.whoami();
         const known = await createTempGroup(admin, cleanup, 2, [
@@ -62,6 +63,13 @@ beforeAll(async () => {
             inactiveMemberId: env.persons.active,
             archivedMemberId: env.persons.archived,
             writeCategoryId: (await passwordStore()).categoryId,
+            provision: {
+                adminId: env.admin.id,
+                removeCategory: async (moduleId, categoryId) => {
+                    await admin.ok('DELETE', `/custommodules/${moduleId}/customdatacategories/${categoryId}`, { csrf: true });
+                },
+                removeGroup: (groupId) => deleteGroup(admin, groupId),
+            },
             rights: {
                 admin: adminApi,
                 personId: env.normal.id,

@@ -1,0 +1,185 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CtApi } from '@/ct/api';
+import { CtForbiddenError } from '@/ct/errors';
+import type { OriginEntry, Permissions } from '@/ct/types';
+import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CATEGORY_NAMES, rowsFor, type RightIds } from '../rights';
+import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from './categories';
+
+const NO_RIGHTS: Permissions = {
+    view: true,
+    'create custom category': true,
+    'view custom category': [],
+    'edit custom category': [],
+    'delete custom category': [],
+    'view custom data': [],
+    'create custom data': [],
+    'edit custom data': [],
+    'delete custom data': [],
+};
+const OPERATOR = 1;
+const MODULE = 7;
+
+/** An instance whose operator (super admin) has `view` and `create custom category` and sees the `existing` categories. */
+function instance(existing: { id: number; name: string }[] = []) {
+    return createFakeChurchTools({
+        moduleKey: 'ctpassstore',
+        moduleId: MODULE,
+        currentPersonId: OPERATOR,
+        persons: [{ id: OPERATOR, firstName: 'Olga', lastName: 'Operator' }],
+        groups: [],
+        categories: existing.map((c) => ({ ...c, shorty: c.name })),
+        values: [],
+        permissions: { ...NO_RIGHTS, 'view custom category': existing.map((c) => c.id) },
+        superAdminIds: [OPERATOR],
+    });
+}
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => vi.useRealTimers());
+
+describe('ensureCategories', () => {
+    it('only missing categories are created', async () => {
+        const ct = instance([
+            { id: 11, name: 'settings' },
+            { id: 12, name: 'access' },
+        ]);
+        const create = vi.spyOn(ct, 'createCategory');
+        const { ids, created } = await ensureCategories(ct, MODULE);
+        expect(created).toEqual(['encryptionSettings', 'passwordStore']);
+        expect(create.mock.calls.map(([, c]) => c)).toEqual([
+            { name: 'encryptionSettings', shorty: 'eSett' },
+            { name: 'passwordStore', shorty: 'pwdSt' },
+        ]);
+        expect(ids.settings).toBe(11);
+        expect(ids.access).toBe(12);
+        expect(new Set(Object.values(ids)).size).toBe(4);
+    });
+
+    it('creates all four with their shorties on an empty instance, and a second run creates nothing', async () => {
+        const ct = instance();
+        const first = await ensureCategories(ct, MODULE);
+        expect(first.created).toEqual([...CATEGORY_NAMES]);
+        const create = vi.spyOn(ct, 'createCategory');
+        // The operator sees the categories only after O1 (resuming reuses what exists).
+        await grantOperator(ct, OPERATOR, await ids(first.ids));
+        const second = await ensureCategories(ct, MODULE);
+        expect(second).toEqual({ ids: first.ids, created: [] });
+        expect(create).not.toHaveBeenCalled();
+        expect((await ct.categories(MODULE)).map((c) => c.shorty).sort()).toEqual(['acc', 'eSett', 'pwdSt', 'sett']);
+    });
+
+    it('a category created meanwhile is reused', async () => {
+        const settings = { id: 5, name: 'settings', shorty: 'sett' };
+        let nextId = 100;
+        const categories = vi.fn<CtApi['categories']>().mockResolvedValueOnce([]).mockResolvedValue([settings]);
+        const createCategory = vi.fn<CtApi['createCategory']>(async (_m, c) => ({ id: nextId++, ...c }));
+        const { ids, created } = await ensureCategories({ categories, createCategory } as unknown as CtApi, MODULE);
+        expect(ids.settings).toBe(5);
+        expect(created).toEqual(['access', 'encryptionSettings', 'passwordStore']);
+        expect(createCategory).toHaveBeenCalledTimes(3);
+        // Listed first, then again right before each of the four creates (the second list already has settings).
+        expect(categories).toHaveBeenCalledTimes(5);
+    });
+
+    it('lists again right before each create, so a category that shows up later is not created twice', async () => {
+        const present = new Map<string, number>();
+        const categories = vi.fn<CtApi['categories']>(async () => [...present].map(([name, id]) => ({ id, name, shorty: name })));
+        const createCategory = vi.fn<CtApi['createCategory']>(async (_m, c) => {
+            // Somebody else creates the next category while this one is being created.
+            if (c.name === 'settings') present.set('access', 77);
+            present.set(c.name, 50 + present.size);
+            return { id: present.get(c.name)!, ...c };
+        });
+        const { ids, created } = await ensureCategories({ categories, createCategory } as unknown as CtApi, MODULE);
+        expect(ids.access).toBe(77);
+        expect(created).not.toContain('access');
+    });
+
+    it('does not swallow the 403 of a missing "create custom category"', async () => {
+        const ct = createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: MODULE,
+            currentPersonId: OPERATOR,
+            persons: [{ id: OPERATOR, firstName: 'O', lastName: 'O' }],
+            groups: [],
+            categories: [],
+            values: [],
+            permissions: { ...NO_RIGHTS, 'create custom category': false },
+            superAdminIds: [OPERATOR],
+        });
+        await expect(ensureCategories(ct, MODULE)).rejects.toMatchObject({ name: 'CtForbiddenError', missing: 'create custom category' });
+    });
+});
+
+const CATEGORIES = { settings: 1, access: 2, encryptionSettings: 3, passwordStore: 4 };
+async function ids(categories: Record<(typeof CATEGORY_NAMES)[number], number>): Promise<RightIds> {
+    const catalog = await instance().permissionDefinitions();
+    return { catalog, categories, departmentIds: [1] };
+}
+
+describe('grantOperator', () => {
+    it('gives O1 on all four categories, in one bulk call', async () => {
+        const ct = instance();
+        const { ids: categoryIds } = await ensureCategories(ct, MODULE);
+        const apply = vi.spyOn(ct, 'applyPermissions');
+        await grantOperator(ct, OPERATOR, await ids(categoryIds));
+        expect(apply).toHaveBeenCalledTimes(1);
+        const changes = apply.mock.calls[0]![0];
+        expect(changes.every((c) => c.domainType === 'person' && c.domainId === OPERATOR && c.operation === 'save')).toBe(true);
+        const origins = await ct.permissionOrigins(OPERATOR);
+        const all = Object.values(categoryIds).sort();
+        for (const row of rowsFor('operator')) {
+            const entry = origins.find((o) => o.module === row.module && o.auth === row.key);
+            expect(entry?.effectiveValue, row.key).toEqual(all);
+        }
+        // The operator now lists all four categories.
+        expect((await ct.categories(MODULE)).map((c) => c.id).sort()).toEqual(all);
+    });
+
+    describe('verification (ChurchTools answers 204 for rights that have no effect)', () => {
+        const rightIds = async (): Promise<RightIds> => ids(CATEGORIES);
+        const effectiveEntries = async (value: (key: string) => OriginEntry['effectiveValue']): Promise<OriginEntry[]> => {
+            const catalog = (await rightIds()).catalog;
+            return rowsFor('operator').map((r) => ({ module: r.module, auth: r.key, authId: catalog.get(`${r.module}:${r.key}`)!, originTypes: ['person'], effectiveValue: value(r.key) }));
+        };
+
+        it('throws a named error when O1 is not effective after the retries', async () => {
+            const applyPermissions = vi.fn<CtApi['applyPermissions']>(async () => undefined);
+            const permissionOrigins = vi.fn<CtApi['permissionOrigins']>(async () => []);
+            const settled = grantOperator({ applyPermissions, permissionOrigins } as unknown as CtApi, OPERATOR, await rightIds()).catch((e: unknown) => e);
+            await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+            const error = await settled;
+            expect(error).toBeInstanceOf(OperatorRightsNotEffectiveError);
+            expect((error as OperatorRightsNotEffectiveError).missing).toContain('view custom data');
+            expect(permissionOrigins).toHaveBeenCalledTimes(4);
+            expect(applyPermissions).toHaveBeenCalledTimes(1);
+        });
+
+        it('a right that covers only some of the categories counts as missing', async () => {
+            const entries = await effectiveEntries((key) => (key === 'edit custom data' ? [1, 2, 3] : [1, 2, 3, 4]));
+            const settled = grantOperator(
+                { applyPermissions: async () => undefined, permissionOrigins: async () => entries } as unknown as CtApi,
+                OPERATOR,
+                await rightIds(),
+            ).catch((e: unknown) => e);
+            await vi.advanceTimersByTimeAsync(7000);
+            expect(((await settled) as OperatorRightsNotEffectiveError).missing).toEqual(['edit custom data']);
+        });
+
+        it('waits for ChurchTools'+"'s cache: effective on the second read passes", async () => {
+            const full = await effectiveEntries(() => [1, 2, 3, 4]);
+            const permissionOrigins = vi.fn<CtApi['permissionOrigins']>().mockResolvedValueOnce([]).mockResolvedValue(full);
+            const done = grantOperator({ applyPermissions: async () => undefined, permissionOrigins } as unknown as CtApi, OPERATOR, await rightIds());
+            await vi.advanceTimersByTimeAsync(1000);
+            await expect(done).resolves.toBeUndefined();
+            expect(permissionOrigins).toHaveBeenCalledTimes(2);
+        });
+
+        it('a 403 on the bulk call is not retried or hidden', async () => {
+            const applyPermissions = vi.fn<CtApi['applyPermissions']>().mockRejectedValue(new CtForbiddenError('no', 'administer persons'));
+            await expect(grantOperator({ applyPermissions } as unknown as CtApi, OPERATOR, await rightIds())).rejects.toMatchObject({ missing: 'administer persons' });
+            expect(applyPermissions).toHaveBeenCalledTimes(1);
+        });
+    });
+});

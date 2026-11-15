@@ -19,7 +19,7 @@ async function staleGroups(admin: CtSession): Promise<number[]> {
         .map((g) => Number(g.id));
 }
 
-async function deleteGroup(admin: CtSession, id: number): Promise<void> {
+export async function deleteGroup(admin: CtSession, id: number): Promise<void> {
     await admin.ok('DELETE', `/groups/${id}`, { csrf: true });
     const after = await admin.request('GET', `/groups/${id}`);
     if (after.status !== 404) throw new Error(`group ${id} still answers ${after.status} after DELETE`);
@@ -27,6 +27,14 @@ async function deleteGroup(admin: CtSession, id: number): Promise<void> {
 
 export async function removeStaleGroups(admin: CtSession): Promise<void> {
     for (const id of await staleGroups(admin)) await deleteGroup(admin, id);
+}
+
+/** The category the provisioning case creates; one left by a crashed run is removed first. */
+export const TEMP_CATEGORY = 'ctpassstore extension contract test category';
+
+export async function removeStaleCategories(admin: CtSession, moduleId: number): Promise<void> {
+    const path = `/custommodules/${moduleId}/customdatacategories`;
+    for (const c of listOf(await admin.ok('GET', path)).filter((x) => x.name === TEMP_CATEGORY)) await admin.ok('DELETE', `${path}/${String(c.id)}`, { csrf: true });
 }
 
 /**

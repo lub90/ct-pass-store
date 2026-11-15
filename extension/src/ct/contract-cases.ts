@@ -44,6 +44,16 @@ export type CtContractSubject = CtApi & {
         groupRoleIds: number[];
         memberId: number;
     };
+    /**
+     * Provisioning cases (skipped without it, and without `rights`): `rights.admin` holds `create custom category` and
+     * may create groups; `adminId` is that person. The removers undo what the cases create (the real instance deletes
+     * them; the fake has nothing to clean up).
+     */
+    provision?: {
+        adminId: number;
+        removeCategory: (moduleId: number, categoryId: number) => Promise<void>;
+        removeGroup: (groupId: number) => Promise<void>;
+    };
 };
 
 /** Rights and ChurchTools' brief cache of them: waits until `check` passes, at most `seconds`. */
@@ -424,6 +434,43 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             expect(typeof details.autoAccept).toBe('boolean');
             expect(details.dynamicGroupStatus === null || typeof details.dynamicGroupStatus === 'string').toBe(true);
             await expect(s.rights.admin.groupDetails(987654321)).rejects.toMatchObject({ name: 'CtHttpError', status: 404 });
+        });
+
+        it('create and list a category', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo } = s.rights;
+            const { adminId, removeCategory } = s.provision;
+            const moduleId = (await s.moduleId(s.moduleKey)) as number;
+            const name = 'ctpassstore extension contract test category'; // tests/contract/instance.ts TEMP_CATEGORY
+            const created = await admin.createCategory(moduleId, { name, shorty: 'ctpTmp' });
+            undo(`temporary category ${created.id} deleted`, () => removeCategory(moduleId, created.id));
+            expect(created).toMatchObject({ name, shorty: 'ctpTmp' });
+            expect(created.id).toBeGreaterThan(0);
+            // The creator sees the category only with `view custom category` on it.
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom category`)!;
+            const grant = (operation: 'save' | 'delete') => admin.applyPermissions([{ domainType: 'person', domainId: adminId, operation, authId, dataId: [created.id] }]);
+            undo(`person ${adminId}: view custom category on the temporary category removed`, () => grant('delete'));
+            await grant('save');
+            await eventually(async () => expect((await admin.categories(moduleId)).find((c) => c.id === created.id)).toEqual({ id: created.id, name, shorty: 'ctpTmp' }));
+        });
+
+        it('create a group with the default role: its member reads it', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo, memberId, personApi } = s.rights;
+            const role = await admin.defaultRole(2);
+            expect(role).toBeGreaterThan(0);
+            const groupId = await admin.createGroup('ctpassstore extension contract test', 2);
+            undo(`temporary group ${groupId} deleted`, () => s.provision!.removeGroup(groupId));
+            await admin.addMember(groupId, memberId, role);
+            const member = await personApi();
+            // Rights and memberships take a moment to show.
+            await eventually(async () => expect((await member.group(groupId)).memberCount).toBeGreaterThan(0));
+            expect(await admin.groupDetails(groupId)).toMatchObject({ id: groupId, groupTypeId: 2, groupStatusId: 1 });
+            const roles = await admin.groupRoles(groupId);
+            expect(roles.length).toBeGreaterThan(0);
+            expect(roles.filter((r) => r.isDefault)).toHaveLength(1);
         });
 
         it('person answers id and name', async () => {

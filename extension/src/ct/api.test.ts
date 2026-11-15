@@ -685,3 +685,55 @@ describe('group endpoints for the rights check', () => {
         await expect(setup(() => ({ status: 403 })).api.groupDetails(12)).rejects.toBeInstanceOf(CtForbiddenError);
     });
 });
+
+describe('provisioning endpoints', () => {
+    const csrf = (s: Seen) => s.url.endsWith('/csrftoken');
+    const reply = (data: unknown) => (s: Seen): Reply => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 200, data: { data } });
+    const writes = (seen: Seen[]) => seen.filter((s) => !csrf(s));
+
+    it('createCategory posts name and shorty and reads the id; a 403 names the right', async () => {
+        const { api, seen } = setup(reply({ id: 31, name: 'settings', shorty: 'sett', customModuleId: 7 }));
+        expect(await api.createCategory(7, { name: 'settings', shorty: 'sett' })).toEqual({ id: 31, name: 'settings', shorty: 'sett' });
+        const post = writes(seen)[0];
+        expect(post).toMatchObject({ method: 'post', url: 'https://example.invalid/api/custommodules/7/customdatacategories' });
+        expect(JSON.parse(String(post?.data))).toEqual({ name: 'settings', shorty: 'sett' });
+        await expect(setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 403 })).api.createCategory(7, { name: 'a', shorty: 'b' })).rejects.toMatchObject({
+            name: 'CtForbiddenError',
+            missing: 'create custom category',
+        });
+        await expect(setup(reply({})).api.createCategory(7, { name: 'a', shorty: 'b' })).rejects.toThrow('without an id');
+    });
+
+    it('createGroup posts an active group of the type and returns its id', async () => {
+        const { api, seen } = setup(reply({ id: 44 }));
+        expect(await api.createGroup('CtPassStore Nutzer', 2)).toBe(44);
+        const post = writes(seen)[0];
+        expect(post?.url).toBe('https://example.invalid/api/groups');
+        expect(JSON.parse(String(post?.data))).toEqual({ name: 'CtPassStore Nutzer', groupTypeId: 2, groupStatusId: 1, force: true });
+        await expect(setup(reply({})).api.createGroup('x', 2)).rejects.toThrow('without an id');
+    });
+
+    it('defaultRole takes the default role of the group type from GET /group/roles', async () => {
+        const roles = [
+            { id: 1, groupTypeId: 2, isDefault: false },
+            { id: 2, groupTypeId: 3, isDefault: true },
+            { id: 3, groupTypeId: 2, isDefault: true },
+        ];
+        const { api, seen } = setup(reply(roles));
+        expect(await api.defaultRole(2)).toBe(3);
+        expect(seen[0]?.url).toBe('https://example.invalid/api/group/roles');
+        await expect(api.defaultRole(5)).rejects.toThrow('no default role');
+    });
+
+    it('addMember puts an active membership with the role, and checks the ids first', async () => {
+        const { api, seen } = setup(reply({}));
+        await api.addMember(44, 5, 3);
+        const put = writes(seen)[0];
+        expect(put).toMatchObject({ method: 'put', url: 'https://example.invalid/api/groups/44/members/5' });
+        expect(JSON.parse(String(put?.data))).toEqual({ groupMemberStatus: 'active', groupTypeRoleId: 3 });
+        const none = setup(reply({}));
+        await expect(none.api.addMember(44, 5, 0)).rejects.toBeInstanceOf(CtInvalidIdError);
+        await expect(none.api.addMember(-1, 5, 3)).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(none.seen).toEqual([]);
+    });
+});
