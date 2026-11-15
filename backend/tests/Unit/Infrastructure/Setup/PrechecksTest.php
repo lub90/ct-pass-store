@@ -130,6 +130,50 @@ final class PrechecksTest extends TestCase
         self::assertStringNotContainsString($this->root, $outcome->message);
     }
 
+    /** SU-18: the writer puts credentials.php in place with link(), so the pre-check probes it. */
+    public function testConfigFolderProbesHardLinks(): void
+    {
+        mkdir($this->root . '/config', 0o700);
+
+        $outcome = (new WritableFolderCheck('Config folder writable', $this->root . '/config', false, true))->run();
+
+        self::assertTrue($outcome->ok, $outcome->message);
+        self::assertSame(['.', '..'], scandir($this->root . '/config'), 'the probe leaves no file behind');
+    }
+
+    public function testConfigFolderWithoutHardLinksFails(): void
+    {
+        mkdir($this->root . '/config', 0o700);
+        $tried = [];
+        $link = static function (string $target, string $link) use (&$tried): bool {
+            $tried[] = [$target, $link];
+
+            return false;
+        };
+
+        $check = new WritableFolderCheck('Config folder writable', $this->root . '/config', false, true, $link);
+        $outcome = $check->run();
+
+        self::assertSame('Config folder writable', $check->name());
+        self::assertFalse($outcome->ok);
+        self::assertStringContainsString('hard links', $outcome->message);
+        self::assertStringNotContainsString($this->root, $outcome->message);
+        self::assertCount(1, $tried);
+        self::assertSame($this->root . '/config', dirname($tried[0][0]));
+        self::assertSame($this->root . '/config', dirname($tried[0][1]));
+        self::assertSame(['.', '..'], scandir($this->root . '/config'), 'the probe leaves no file behind');
+    }
+
+    public function testFoldersWithoutTheHardLinkProbeDontTryIt(): void
+    {
+        mkdir($this->root . '/cache', 0o700);
+        $link = static fn(string $target, string $link): bool => throw new \LogicException('not expected');
+
+        $outcome = (new WritableFolderCheck('Cache folder', $this->root . '/cache', true, false, $link))->run();
+
+        self::assertTrue($outcome->ok, $outcome->message);
+    }
+
     public function testLockingWorksInAWritableFolder(): void
     {
         mkdir($this->root . '/config', 0o700);

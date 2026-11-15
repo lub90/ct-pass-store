@@ -7,6 +7,7 @@ namespace CtPassStore\Infrastructure\Kv;
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Application\Failure\Reason;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
+use CtPassStore\Infrastructure\ChurchTools\Exception\ChurchToolsException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
 use CtPassStore\Infrastructure\Store\SignedFileCache;
 
@@ -54,6 +55,7 @@ final class ExtensionData
      * The ID of a category of the extension, by name (for the service user's rights, spec 4.8).
      *
      * @throws ConfigurationException if the category doesn't exist
+     * @throws ChurchToolsException if ChurchTools can't be asked (e.g. `404` for a missing module)
      */
     public function categoryIdOf(string $name): int
     {

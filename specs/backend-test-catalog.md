@@ -830,6 +830,27 @@ Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the pl
 - [x] **SU-12** (! · U) A `config/` that can't be written or entered (`600`, `500`) is `ConfigurationException` naming `config/`
   without an absolute path and leaves no file, no temp file; a `config/` with mode `300` writes once and then refuses;
   `ensureFolder()` creates with `700` whatever the umask and leaves an existing folder alone — 4.10.7
+- [x] **SU-13** (! · U) `FileInstaller::install()` happy path: `credentials.php` loads through `BackendConfig::fromArray()`,
+  `CT_API_URL` = `<Origin>/api`, `CORS` = `[<Origin>]` exactly as received, `JWT_SECRET` decodes (base64url) to 48 bytes,
+  `CLEANUP_TOKEN` to 32 bytes and equals the report's `cleanupToken`; `cache/` and `logs/` exist; the report has
+  `instanceUrl`, `oauthClientId` and the tests of the self-check run with the new values; success is logged as `info`
+  with origin and IP — 4.10.4, 4.10.7, 4.10.8, 4.10.9, wizard 11.1
+- [x] **SU-14** (! · U) Each install check failing on its own (bad origin, wrong password, a token whose `whoami` is another
+  person, `totp`, missing module, administrative rights, missing write rights, OAuth client rejected) →
+  `SetupCheckFailedException` with every check listed in order, the later ones `Not run, because an earlier check
+  failed.`; no `credentials.php`, `cache/` or `logs/`; logged as `warning` with the failed check names and the IP —
+  4.10.5, 4.10.9
+- [x] **SU-15** (! · U) ChurchTools unavailable during the login → the exception propagates (`502`) and nothing is written; an
+  existing `credentials.php` is `AlreadyConfiguredException` for `precheck()` and `install()` (a second install) — 4.10.6, 4.10.7
+- [x] **SU-16** (! · U) The service password, the fetched token, the OAuth client secret and `JWT_SECRET` appear in no log record
+  and not in the serialized report — 4.10.4, 4.10.9
+- [x] **SU-17** (! · A) Through `Kernel::setup` with the real installer: `POST /v1/setup` → `201`; then `Kernel::bootstrap` on the
+  same folder is the normal app (`POST /v1/auth/token` works, `/v1/setup` is `409`); a second `POST` is `409`; a missing
+  `Origin` is `422` failing `Instance address`; the response holds no secret but `cleanupToken`, which `POST /v1/cleanup`
+  accepts — 4.10, wizard 11.1
+- [x] **SU-18** (! · U+A) The `Config folder writable` pre-check fails when `config/` can't hold a hard link (the writer needs
+  `link()`) and leaves no probe file; the setup logger falls back to PHP's error log when `logs/` is missing or
+  unwritable and never throws: a `POST` whose writing fails with `logs/` unwritable still answers `500 misconfigured` — 4.10.7, 4.10.9
 
 ## 18. Gone persons (design 3–5)
 

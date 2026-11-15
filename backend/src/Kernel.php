@@ -22,8 +22,6 @@ use CtPassStore\Application\Port\Clock;
 use CtPassStore\Application\Port\Installer;
 use CtPassStore\Application\SelfCheck\SelfCheck;
 use CtPassStore\Application\SetPassword;
-use CtPassStore\Application\Setup\SetupReport;
-use CtPassStore\Application\Setup\SetupValues;
 use CtPassStore\Cli\CleanupCommand;
 use CtPassStore\Config\BackendConfig;
 use CtPassStore\Domain\PasswordPolicy;
@@ -53,6 +51,8 @@ use CtPassStore\Infrastructure\ChurchTools\ChurchToolsPasswordVerifier;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsPersonDirectory;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
+use CtPassStore\Infrastructure\ChurchTools\GuzzleServiceTokenFetcher;
+use CtPassStore\Infrastructure\ChurchTools\ServiceTokenFetcher;
 use CtPassStore\Infrastructure\Crypto\RsaPasswordCipher;
 use CtPassStore\Infrastructure\Kv\ExtensionData;
 use CtPassStore\Infrastructure\Kv\KvPasswordRepository;
@@ -74,12 +74,20 @@ use CtPassStore\Infrastructure\SelfCheck\ServiceUserRightsCheck;
 use CtPassStore\Infrastructure\SelfCheck\ServiceUserWriteRightsCheck;
 use CtPassStore\Infrastructure\SelfCheck\SettingsCheck;
 use CtPassStore\Infrastructure\SelfCheck\WriteRoundTripCheck;
+use CtPassStore\Infrastructure\Setup\CredentialsWriter;
+use CtPassStore\Infrastructure\Setup\FileInstaller;
+use CtPassStore\Infrastructure\Setup\InstanceAddress;
+use CtPassStore\Infrastructure\Setup\LockingCheck;
+use CtPassStore\Infrastructure\Setup\PhpRuntimeCheck;
+use CtPassStore\Infrastructure\Setup\WritableFolderCheck;
 use CtPassStore\Infrastructure\Store\FileCooldownStore;
 use CtPassStore\Infrastructure\Store\RecordSigner;
 use CtPassStore\Infrastructure\Store\SignedFileCache;
 use CtPassStore\Infrastructure\Store\SignedFileStore;
 use CtPassStore\Infrastructure\Time\SystemClock;
 use CtPassStore\Infrastructure\Version;
+use Monolog\Handler\ErrorLogHandler;
+use Monolog\Handler\FallbackGroupHandler;
 use Monolog\Handler\RotatingFileHandler;
 use Monolog\Logger;
 use Psr\Http\Message\ResponseInterface;
@@ -130,24 +138,7 @@ final class Kernel
             new DeletePassword($guard, $passwords, $logger),
             $logger,
         );
-        // The log folder is `logs/` next to the cache folder, as `public/index.php` lays them out (spec 3.1).
-        $selfCheck = new SelfCheckController(new SelfCheck([
-            new CredentialsFileCheck($config->credentialsPath),
-            new LogFolderCheck(dirname($config->cacheDir) . '/logs'),
-            new CacheFolderCheck($config->cacheDir, $securityStore),
-            new OAuthConfigurationCheck($config),
-            new SettingsCheck($settings),
-            new AccessCheck($extensionData, $logger),
-            new PublicKeyCheck($settings, new RsaPasswordCipher($settings)),
-            new PasswordStoreReadCheck($extensionData),
-            new ServiceUserRightsCheck($churchTools, $extensionData),
-            new ServiceUserWriteRightsCheck($churchTools, $extensionData),
-            new OAuthClientCheck($churchTools, $config),
-            new CleanupTokenCheck($config),
-            new OpcacheCheck(),
-        ], $logger, [
-            new WriteRoundTripCheck($passwords, new RsaPasswordCipher($settings)),
-        ]), $version);
+        $selfCheck = new SelfCheckController(self::selfCheck($config, $churchTools, $logger, $clock, $shared), $version);
         $login = new AuthController(new Login(
             $config->instanceOrigin(),
             new ChurchToolsIdentityProvider($churchTools, $config->oauthClientId, $config->oauthClientSecret, $logger),
@@ -204,6 +195,38 @@ final class Kernel
         $app->add(new SecurityHeadersMiddleware());
 
         return $app;
+    }
+
+    /**
+     * The checks of `GET /v1/test` (spec 4.8); `POST /v1/setup` runs them once with the new values (spec 4.10.8).
+     *
+     * @param array{extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore}|null $shared
+     *        the services of {@see cleanupServices()} to reuse; built anew if null
+     */
+    public static function selfCheck(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?array $shared = null): SelfCheck
+    {
+        $shared ??= self::cleanupServices($config, $churchTools, $logger, $clock);
+        $extensionData = $shared['extensionData'];
+        $settings = $shared['settings'];
+
+        // The log folder is `logs/` next to the cache folder, as `public/index.php` lays them out (spec 3.1).
+        return new SelfCheck([
+            new CredentialsFileCheck($config->credentialsPath),
+            new LogFolderCheck(dirname($config->cacheDir) . '/logs'),
+            new CacheFolderCheck($config->cacheDir, $shared['securityStore']),
+            new OAuthConfigurationCheck($config),
+            new SettingsCheck($settings),
+            new AccessCheck($extensionData, $logger),
+            new PublicKeyCheck($settings, new RsaPasswordCipher($settings)),
+            new PasswordStoreReadCheck($extensionData),
+            new ServiceUserRightsCheck($churchTools, $extensionData),
+            new ServiceUserWriteRightsCheck($churchTools, $extensionData),
+            new OAuthClientCheck($churchTools, $config),
+            new CleanupTokenCheck($config),
+            new OpcacheCheck(),
+        ], $logger, [
+            new WriteRoundTripCheck($shared['passwords'], new RsaPasswordCipher($settings)),
+        ]);
     }
 
     /**
@@ -281,15 +304,16 @@ final class Kernel
      * log file. A missing or broken `credentials.php` gives the misconfigured app instead (spec 3.1).
      * The extension's `tests/contract/sandbox/router.php` mirrors this wiring; keep the two in step.
      *
+     * @param ChurchToolsClient|null $churchTools replaces the real client of the normal app; only for tests
      * @return App<null>
      */
-    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile): App
+    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile, ?ChurchToolsClient $churchTools = null): App
     {
         $version = Version::current(dirname(__DIR__));
         // No file at all is the one state that starts the setup mode. Anything else that is wrong with the file is
         // misconfigured, so an existing credentials.php is never overwritten by the wizard (spec 4.10.1).
         if (!file_exists($credentialsPath)) {
-            return self::setup($credentialsPath, $cacheDir, $logFile, self::installerNotYetAvailable($version), $version);
+            return self::setup($credentialsPath, $cacheDir, $logFile, self::installer($credentialsPath, $cacheDir, $logFile, $version), $version);
         }
         try {
             if (!is_readable($credentialsPath)) {
@@ -311,7 +335,9 @@ final class Kernel
             return self::misconfigured($e->getMessage());
         }
 
-        return self::create($config, new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken)), self::logger($logFile, $config->logLevel, $version));
+        $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken));
+
+        return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version));
     }
 
     /**
@@ -333,7 +359,7 @@ final class Kernel
         });
 
         $app->addRoutingMiddleware();
-        $app->add(new ErrorMiddleware(self::logger($logFile, 'info', $version)));
+        $app->add(new ErrorMiddleware(self::setupLogger($logFile, $version)));
         $app->add(new HttpsOnlyMiddleware());
         $app->add(new SetupCorsMiddleware());
         $app->add(new SecurityHeadersMiddleware());
@@ -342,23 +368,55 @@ final class Kernel
     }
 
     /**
-     * Stand-in until the file installer exists (plan 4.6 task 6): the setup mode answers, installing isn't possible yet.
+     * The installer of the setup mode (spec 4.10): `config/` is the folder of `credentials.php`, `logs/` the folder of
+     * the log file. The pre-checks are those of `GET /v1/setup` (spec 4.10.3).
+     *
+     * @param (\Closure(string): InstanceAddress)|null $resolve checks the `Origin`; for tests
+     * @param (\Closure(InstanceAddress): ServiceTokenFetcher)|null $fetchers for tests
+     * @param (\Closure(InstanceAddress, Credential): ChurchToolsClient)|null $clients for tests
      */
-    private static function installerNotYetAvailable(string $version): Installer
+    public static function installer(string $credentialsPath, string $cacheDir, string $logFile, string $version, ?\Closure $resolve = null, ?\Closure $fetchers = null, ?\Closure $clients = null): FileInstaller
     {
-        return new class ($version) implements Installer {
-            public function __construct(private readonly string $version) {}
+        $configDir = dirname($credentialsPath);
+        $logDir = dirname($logFile);
+        $logger = self::setupLogger($logFile, $version);
 
-            public function precheck(): SetupReport
-            {
-                return new SetupReport($this->version, []);
-            }
+        return new FileInstaller(
+            $configDir,
+            $cacheDir,
+            $logDir,
+            new CredentialsWriter($configDir),
+            [
+                new PhpRuntimeCheck(),
+                new WritableFolderCheck('Config folder writable', $configDir, false, true),
+                new WritableFolderCheck('Cache folder', $cacheDir, true),
+                new WritableFolderCheck('Log folder', $logDir, true),
+                new LockingCheck($cacheDir),
+            ],
+            $resolve ?? static fn(string $origin): InstanceAddress => InstanceAddress::fromOrigin($origin),
+            $fetchers ?? static fn(InstanceAddress $address): ServiceTokenFetcher => new GuzzleServiceTokenFetcher($address),
+            // Pinned to the checked IP, like the token fetch (spec 4.10.6).
+            $clients ?? static fn(InstanceAddress $address, Credential $credential): ChurchToolsClient => new GuzzleChurchToolsClient($address->apiUrl(), $credential, pin: $address),
+            static fn(BackendConfig $config, ChurchToolsClient $churchTools): SelfCheck => self::selfCheck($config, $churchTools, $logger),
+            $logger,
+            $version,
+        );
+    }
 
-            public function install(string $origin, SetupValues $values, string $clientIp): SetupReport
-            {
-                throw new ConfigurationException('The setup isn\'t available in this backend version yet.');
-            }
-        };
+    /**
+     * The logger of the setup mode (spec 4.10.9). It never creates `logs/` (nothing is written before the checks pass)
+     * and never throws: with a writable `logs/` it's the production logger, falling back to PHP's error log if a
+     * write fails; without one it's PHP's error log alone.
+     */
+    public static function setupLogger(string $logFile, string $version): LoggerInterface
+    {
+        $dir = dirname($logFile);
+        $errorLog = new ErrorLogHandler();
+        $handler = is_dir($dir) && is_writable($dir)
+            ? new FallbackGroupHandler([new RotatingFileHandler($logFile, 14, Logger::INFO, true, 0o600), $errorLog])
+            : $errorLog;
+
+        return self::withProcessors(new Logger('ct-pass-store', [$handler]), $version);
     }
 
     /**
@@ -376,8 +434,11 @@ final class Kernel
         if (!is_dir($dir)) {
             @mkdir($dir, 0o700, true);
         }
-        $logger = new Logger('ct-pass-store');
-        $logger->pushHandler(new RotatingFileHandler($logFile, 14, Logger::toMonologLevel($level), true, 0o600));
+        return self::withProcessors(new Logger('ct-pass-store', [new RotatingFileHandler($logFile, 14, Logger::toMonologLevel($level), true, 0o600)]), $version);
+    }
+
+    private static function withProcessors(Logger $logger, string $version): Logger
+    {
         $logger->pushProcessor(new EscapeControlCharacters());
         $logger->pushProcessor(new AddVersionToErrors($version));
 
