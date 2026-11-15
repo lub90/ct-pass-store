@@ -75,6 +75,7 @@ Open issues and planned improvements, roughly ordered by severity.
   The security model relies on the admin assigning rights exactly as described in the setup wizard. In particular, normal users must not be able to write to `passwordStore`. Nothing checks this afterwards.
   - Add a permission self-check to the setup wizard and/or the `/test` endpoint.
   - Better: assign the permissions ourselves. ChurchTools now lets us create groups and set role permissions through the API, so the setup wizard can provision the groups and rights automatically instead of relying on the admin to do it by hand. It should then re-check them and warn if a group has more rights than intended.
+  - Measure the group-internal rights (`+edit basic group memberships`, `+remove from group`-style rights of leader roles) and how to find their auth IDs over REST (they aren't in `GET /api/permissions/definitions?scope=global`). Until then the rights check reports rule 6 (a) of extension spec 16.4 ("a role of the admin group can edit its memberships") as "couldn't verify" (`extension/src/setup/check-rights.ts`).
 
 - [x] **Extension: keep the test instance URL out of the release build**
   [`extension/src/main.ts`](extension/src/main.ts) uses `window.settings?.base_url ?? import.meta.env.VITE_BASE_URL` (a pattern taken from the boilerplate). Vite inlines the `VITE_` value, so the URL of the development instance ends up in `dist/` and in the release ZIP. The dev password isn't in the bundle, but only because the code that reads it is removed as dead code.

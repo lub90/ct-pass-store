@@ -7,6 +7,7 @@ namespace CtPassStore\Tests\Unit\Infrastructure\SelfCheck;
 use CtPassStore\Infrastructure\Kv\ExtensionData;
 use CtPassStore\Infrastructure\Kv\KvSchema;
 use CtPassStore\Infrastructure\SelfCheck\ServiceUserRightsCheck;
+use CtPassStore\Infrastructure\SelfCheck\ServiceUserWriteRightsCheck;
 use CtPassStore\Tests\Support\FakeChurchToolsClient;
 use PHPUnit\Framework\TestCase;
 
@@ -263,5 +264,45 @@ final class ServiceUserRightsCheckTest extends TestCase
         $result = $this->checkChurchdb(['write access' => true, 'security level person' => [1, 2, 3]]);
 
         self::assertStringContainsString('more rights than needed: churchdb write access, churchdb security level person above 1.', $result->message);
+    }
+
+    // ---------------------------------------------------------------- shared cases (extension spec 16.3)
+
+    /**
+     * The service-user cases shared with the extension's rights check (`shared/service-user-rights-cases.json`): both
+     * sides must reach the same verdict. Category names in the `ctpassstore` lists stand for this fake's IDs.
+     *
+     * @return iterable<string, array{array<string, mixed>, list<int>, string}>
+     */
+    public static function sharedCases(): iterable
+    {
+        /** @var array{departments: list<int>, cases: list<array{name: string, rights: array<string, mixed>, expected: string}>} $file */
+        $file = json_decode((string) file_get_contents(__DIR__ . '/../../../../../shared/service-user-rights-cases.json'), true, 512, JSON_THROW_ON_ERROR);
+        foreach ($file['cases'] as $case) {
+            yield $case['name'] => [$case['rights'], $file['departments'], $case['expected']];
+        }
+    }
+
+    /**
+     * @param array<string, mixed> $rights
+     * @param list<int> $departments
+     */
+    #[\PHPUnit\Framework\Attributes\DataProvider('sharedCases')]
+    public function testASharedServiceUserCase(array $rights, array $departments, string $expected): void
+    {
+        $ids = [KvSchema::SETTINGS_CATEGORY => $this->settings, KvSchema::ACCESS_CATEGORY => $this->access, KvSchema::ENCRYPTION_CATEGORY => $this->encryption, KvSchema::PASSWORD_CATEGORY => $this->passwords];
+        foreach ($rights[KvSchema::EXTENSION_KEY] ?? [] as $right => $value) {
+            if (is_array($value)) {
+                $rights[KvSchema::EXTENSION_KEY][$right] = array_map(static fn(mixed $v): mixed => is_string($v) ? $ids[$v] : $v, $value);
+            }
+        }
+        $this->fake->setPersonDepartments($departments);
+        $this->fake->setServiceUserPermissions($rights);
+        $data = new ExtensionData($this->fake);
+
+        $rightsOutcome = (new ServiceUserRightsCheck($this->fake, $data))->run();
+        $writeOutcome = (new ServiceUserWriteRightsCheck($this->fake, $data))->run();
+
+        self::assertSame($expected, $rightsOutcome->ok && $writeOutcome->ok ? 'ok' : 'fail', $rightsOutcome->message . ' ' . $writeOutcome->message);
     }
 }

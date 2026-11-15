@@ -1,0 +1,508 @@
+{
+  "departments": [
+    1,
+    2
+  ],
+  "categories": [
+    "settings",
+    "access",
+    "encryptionSettings",
+    "passwordStore"
+  ],
+  "cases": [
+    {
+      "name": "S1-S4 exactly",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        }
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "S1-S4 with ChurchTools' default read values and explicit false or empty rights",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ],
+          "create custom category": false,
+          "edit custom category": [],
+          "delete custom category": []
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true,
+          "security level person": [
+            1
+          ],
+          "security level view own data": [
+            1
+          ],
+          "view group": [
+            11
+          ],
+          "create person": false,
+          "write access": false,
+          "administer groups": false,
+          "edit group memberships of group": []
+        },
+        "churchcore": {
+          "administer settings": false,
+          "administer persons": false,
+          "administer custom modules": false
+        }
+      },
+      "expected": "ok"
+    },
+    {
+      "name": "plus churchcore administer persons",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        },
+        "churchcore": {
+          "administer persons": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "plus churchcore administer custom modules",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        },
+        "churchcore": {
+          "administer custom modules": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "S3 missing",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "S4 for one department only",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "S4 without view hidden persons",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "plus churchdb write access",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true,
+          "write access": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "plus churchdb edit group memberships of group",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true,
+          "edit group memberships of group": [
+            13
+          ]
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "churchdb security level person 2",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true,
+          "security level person": [
+            1,
+            2
+          ]
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "edit custom data on settings too",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "settings",
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ]
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        }
+      },
+      "expected": "fail"
+    },
+    {
+      "name": "plus create custom category",
+      "rights": {
+        "ctpassstore": {
+          "view": true,
+          "view custom category": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "view custom data": [
+            "settings",
+            "access",
+            "encryptionSettings",
+            "passwordStore"
+          ],
+          "create custom data": [
+            "passwordStore"
+          ],
+          "edit custom data": [
+            "passwordStore"
+          ],
+          "delete custom data": [
+            "passwordStore"
+          ],
+          "create custom category": true
+        },
+        "churchdb": {
+          "view": true,
+          "view alldata": [
+            1,
+            2
+          ],
+          "view archive": true,
+          "view hidden persons": true
+        }
+      },
+      "expected": "fail"
+    }
+  ]
+}

@@ -99,6 +99,10 @@ the extension.
    public-user, logged-in and super-admin contributions, so the list is complete. If it can't be loaded, the check
    says it couldn't verify this instead of reporting ok.
 3. O1 on the operator (any person who passes W3) isn't reported as "others with access".
+4. The service-user check matches the backend's rules (backend spec 4.8): it reads the service user's **effective**
+   rights (`effectiveValue` of `GET /api/permissions/origins/global/persons/{id}`, all origins), and the `churchdb`
+   deny-list and `churchdb` `security level person` ≤ 1 are **fail**, like the administrative rights. The shared
+   cases in `shared/service-user-rights-cases.json` pin that both checks agree.
 
 ## 4. ChurchTools calls
 
