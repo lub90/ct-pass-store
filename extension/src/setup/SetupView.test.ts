@@ -81,6 +81,17 @@ async function passKey(w: VueWrapper): Promise<void> {
     await click(w, TEXT.next);
 }
 
+/** Types into a role's person search, waits for the debounce and picks the option. */
+async function pick(w: VueWrapper, role: 'users' | 'admins', query: string, name: string): Promise<void> {
+    await w.find(`.cps-setup__group--${role} input[role="combobox"]`).setValue(query);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    const option = w.find(`.cps-setup__group--${role}`).findAll('[role="option"]').find((o) => o.find('.cps-picker__name').text() === name);
+    if (!option) throw new Error(`No option „${name}“`);
+    await option.trigger('click');
+    await settle();
+}
+
 /** The O1 rights the operator holds directly (`applyPermissions`), as `authId → data IDs`. */
 async function directRights(h: Awaited<ReturnType<typeof start>>, domain: 'person' | 'group_role', id: number): Promise<Map<number, number[] | null>> {
     return new Map((await h.fakeCt.domainPermissions(domain, id)).map((r) => [r.authId, r.dataId]));
@@ -298,6 +309,32 @@ describe('page 4: key', () => {
         }
     });
 
+    it('a failing operator check right before the key write writes nothing', async () => {
+        const h = await start(FRESH);
+        await passCategories(h.wrapper);
+        await click(h.wrapper, TEXT.generate);
+        await h.wrapper.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]').setValue(true);
+        await settle();
+        h.fakeCt.setPermissions(withoutRights('view'));
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 1 von 10: Voraussetzungen');
+        expect(await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID)).toEqual([]);
+        expect(h.wrapper.html()).not.toContain(KEY_PASSWORD);
+    });
+
+    it('never logs the password or a key', async () => {
+        const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
+        const h = await start(FRESH);
+        await passKey(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
+        for (const spy of spies) {
+            for (const call of spy.mock.calls) {
+                const text = call.map((a) => (typeof a === 'string' ? a : JSON.stringify(a) ?? String(a))).join(' ');
+                for (const secret of [KEY_PASSWORD, 'TESTPRIVATE', 'TESTPUBLIC']) expect(text).not.toContain(secret);
+            }
+        }
+    });
+
     it('skips with an existing key (it stays)', async () => {
         const h = await start({ ...FRESH, categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'], publicKey: 'EXISTING' });
         await passBackend(h.wrapper);
@@ -330,8 +367,8 @@ describe('page 5: groups', () => {
         const h = await start(FRESH);
         await passKey(h.wrapper);
         const admins = h.wrapper.find('.cps-setup__group--admins');
-        expect(admins.find<HTMLInputElement>('input[type="text"]').element.value).toBe('CtPassStore Admins');
-        expect(h.wrapper.find('.cps-setup__group--users').find<HTMLInputElement>('input[type="text"]').element.value).toBe('CtPassStore Nutzer');
+        expect(admins.find<HTMLInputElement>('#cps-setup-admins-name').element.value).toBe('CtPassStore Admins');
+        expect(h.wrapper.find<HTMLInputElement>('#cps-setup-users-name').element.value).toBe('CtPassStore Nutzer');
         const members = admins.findAll('.cps-setup__members li');
         expect(members.map((m) => m.text())).toEqual([expect.stringContaining('Anna Admin')]);
         expect(members[0]!.find('button').exists()).toBe(false);
@@ -368,22 +405,92 @@ describe('page 5: groups', () => {
         expect(created).toContainEqual(expect.stringContaining('„CtPassStore Admins“'));
     });
 
-    it('a grant ChurchTools silently ignores is shown as a failure, and access isn’t written', async () => {
+    it('a grant ChurchTools silently ignores: failure shown; after a reload the stored groups are granted again, none created twice', async () => {
         const h = await start(FRESH);
         await passKey(h.wrapper);
         const apply = h.ct.applyPermissions.bind(h.ct);
         // Bulk answers 204 for IDs it ignores: only the read-back can tell.
         vi.spyOn(h.ct, 'applyPermissions').mockImplementation((changes) => (changes.some((c) => c.domainType === 'group_role') ? Promise.resolve() : apply(changes)));
         await click(h.wrapper, TEXT.groupsSubmit);
+        // The read-back waits for ChurchTools' rights cache before it gives up.
+        await vi.waitFor(() => expect(h.wrapper.text()).toContain('Die Rechte der Gruppe „CtPassStore Nutzer“ sind in ChurchTools nicht angekommen'), { timeout: 12_000 });
         expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
-        expect(h.wrapper.text()).toContain('Die Rechte der Gruppe „CtPassStore Nutzer“ sind in ChurchTools nicht angekommen');
-        expect(await h.all('access')).toEqual([]);
-        // A second try reuses the group created in the first one.
+        // Ruling W19: access holds both groups as soon as they exist, before any grant.
+        const first = (await h.all('access'))[0]!.value as { groups: Record<string, { groupId: number; createdBySetup: boolean }> };
+        const { users, admins } = first.groups;
+        expect(users!.createdBySetup && admins!.createdBySetup).toBe(true);
+
         vi.mocked(h.ct.applyPermissions).mockImplementation(apply);
+        const w = await h.remount();
+        // The stored groups exist but their rights didn't read back: the groups page again, with both groups kept.
+        expect(heading(w)).toBe('Schritt 2 von 10: Backend');
+        await passBackend(w);
+        expect(heading(w)).toBe('Schritt 5 von 10: Gruppen');
+        expect(w.find('#cps-setup-users-name').exists()).toBe(false);
+        expect(w.find('#cps-setup-admins-name').exists()).toBe(false);
+        await click(w, TEXT.groupsSubmit);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        const after = (await h.all('access'))[0]!.value as { groups: Record<string, { groupId: number }> };
+        expect(after.groups.users!.groupId).toBe(users!.groupId);
+        expect(after.groups.admins!.groupId).toBe(admins!.groupId);
+        // No third group: the next free ID is still free.
+        await expect(h.fakeCt.groupDetails(Math.max(users!.groupId, admins!.groupId) + 1)).rejects.toMatchObject({ status: 404 });
+        for (const role of await h.fakeCt.groupRoles(users!.groupId)) expect([...(await directRights(h, 'group_role', role.id)).keys()].sort()).toEqual([2050, 2051, 2055]);
+    }, 20_000);
+
+    it('picked people become members of a new group; the operator row in admins stays fixed', async () => {
+        const h = await start({ ...FRESH, persons: [{ id: 2, firstName: 'Bernd', lastName: 'Mulde' }, { id: 3, firstName: 'Clara', lastName: 'Kern' }] });
+        await passKey(h.wrapper);
+        await pick(h.wrapper, 'users', 'Mul', 'Bernd Mulde');
+        await pick(h.wrapper, 'users', 'Ker', 'Clara Kern');
+        await pick(h.wrapper, 'admins', 'Ker', 'Clara Kern');
+        const users = h.wrapper.find('.cps-setup__group--users');
+        expect(users.findAll('.cps-setup__members li').map((li) => li.text())).toEqual([expect.stringContaining('Bernd Mulde'), expect.stringContaining('Clara Kern')]);
+        // A picked person can be removed again; the operator can't.
+        await click(h.wrapper, 'Bernd Mulde entfernen');
+        expect(button(h.wrapper, 'Anna Admin entfernen')).toBeUndefined();
         await click(h.wrapper, TEXT.groupsSubmit);
-        expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
-        const created = h.wrapper.findAll('.cps-setup__created li').map((li) => li.text());
-        expect(created.filter((c) => c.includes('„CtPassStore Nutzer“'))).toHaveLength(1);
+        const access = (await h.all('access'))[0]!.value as { groups: Record<string, { groupId: number }> };
+        // Members get the group type's default role (without one even members can't read the group).
+        expect(h.fakeCt.memberRoles(access.groups.users!.groupId)).toEqual([{ personId: 3, roleId: 901 }]);
+        expect(h.fakeCt.memberRoles(access.groups.admins!.groupId)).toEqual([
+            { personId: ME, roleId: 901 },
+            { personId: 3, roleId: 901 },
+        ]);
+    });
+
+    it('picked people who aren’t members of a chosen existing group are added; members stay as they are', async () => {
+        const h = await start({
+            ...FRESH,
+            persons: [{ id: 2, firstName: 'Bernd', lastName: 'Mulde' }, { id: 3, firstName: 'Clara', lastName: 'Kern' }],
+            groups: [{ id: 60, name: 'Gemeinde', memberIds: [2] }],
+            groupRoles: [{ id: 600, groupId: 60, isDefault: true }],
+            viewGroupIds: [60],
+        });
+        await passKey(h.wrapper);
+        const users = h.wrapper.find('.cps-setup__group--users');
+        await users.find<HTMLInputElement>('input[type="radio"][value="existing"]').setValue(true);
+        await settle();
+        await users.find<HTMLInputElement>('input[inputmode="numeric"]').setValue('60');
+        await users.find<HTMLInputElement>('input[inputmode="numeric"]').trigger('change');
+        await settle();
+        await pick(h.wrapper, 'users', 'Mul', 'Bernd Mulde');
+        await pick(h.wrapper, 'users', 'Ker', 'Clara Kern');
+        await click(h.wrapper, TEXT.groupsSubmit);
+        expect((await h.fakeCt.groupMembers(60)).map((m) => m.id).sort()).toEqual([2, 3]);
+        // Bernd was a member already and keeps his membership as it was (no new role).
+        expect(h.fakeCt.memberRoles(60)).toEqual([{ personId: 3, roleId: 901 }]);
+    });
+
+    it('a failing operator check right before the groups write writes nothing', async () => {
+        const h = await start(FRESH);
+        await passKey(h.wrapper);
+        h.fakeCt.setPermissions(withoutRights('create custom category'));
+        await click(h.wrapper, TEXT.groupsSubmit);
+        expect(heading(h.wrapper)).toBe('Schritt 1 von 10: Voraussetzungen');
+        expect(await h.all('access')).toEqual([]);
+        expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text()).filter((c) => c.startsWith('Gruppe'))).toEqual([]);
+        await expect(h.fakeCt.groupDetails(1)).rejects.toMatchObject({ status: 404 });
     });
 
     it('after a reload reuses the stored group and creates only the one that is gone', async () => {
@@ -392,14 +499,18 @@ describe('page 5: groups', () => {
             categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'],
             publicKey: 'EXISTING',
             access: { schema: 2, revision: 3, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [] },
-            groups: [{ id: 40, name: 'Gemeinde', memberIds: [] }],
+            // Group 50 only moves the fake's next free ID past the gone 41.
+            groups: [
+                { id: 40, name: 'Gemeinde', memberIds: [] },
+                { id: 50, name: 'Andere', memberIds: [] },
+            ],
             groupRoles: [{ id: 400, groupId: 40, isDefault: true }],
         });
         await passBackend(h.wrapper);
         await click(h.wrapper, TEXT.createCategories);
         expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
         expect(h.wrapper.find('.cps-setup__group--users').text()).toContain('Gemeinde');
-        expect(h.wrapper.find('.cps-setup__group--users').find('input[type="text"]').exists()).toBe(false);
+        expect(h.wrapper.find('#cps-setup-users-name').exists()).toBe(false);
         await click(h.wrapper, TEXT.groupsSubmit);
         const access = (await h.all('access'))[0]!.value as { revision: number; groups: Record<string, { groupId: number; createdBySetup: boolean }> };
         expect(access.revision).toBe(4);
@@ -418,6 +529,7 @@ describe('page 5: groups', () => {
             ...FRESH,
             groups: [{ id: 60, name: 'Leitung', memberIds: [] }],
             groupRoles: [{ id: 600, groupId: 60, isDefault: true }],
+            // Reading the members of a group the operator isn't in needs „view group“.
             viewGroupIds: [60],
         });
         await passKey(h.wrapper);

@@ -1,19 +1,23 @@
 <script setup lang="ts">
 /**
  * Step 5 „Gruppen“ (wizard spec 5, extension spec 16.5 with "no old group"): for `users` and `admins` a new group or an
- * existing one, then their rights with one `bulk` per group, read back, then `access` (ruling W18: right away, so a
- * reload never loses the group IDs). Order: grant → read back → `access`.
+ * existing one, and the people to add. Order (ruling W19):
+ * 1. both groups resolved (kept, existing, reused or created, empty at first),
+ * 2. `access` written with both, so a reload never creates a group twice,
+ * 3. members added (picked people; the operator in the admin group, W11),
+ * 4. rights granted with one `bulk` per group, then read back (with the waits for ChurchTools' rights cache).
+ * The planner counts stored groups as done only once their rights read back (`groupRightsOk`), so a failed grant
+ * brings this page back with the stored groups kept, and the grant is repeated on them.
  *
  * - Resuming: a group stored in `access` that ChurchTools still has is kept; one created earlier in this session is
  *   reused by its name (`findCreated`); only what is missing is created.
- * - The operator is always a member of the admin group and can't be removed here (W11): a new group gets them, an
- *   existing one too if they aren't in it yet.
+ * - Members are added with the group type's default role (without a role even members can't read the group); people
+ *   who are members already stay as they are.
  * - The login right (U3, A1) needs the OAuth client of step 7 and is granted there.
- * - `bulk` answers 204 for IDs it ignores, so only the read-back (`loadRightsInput`, `checkRights`) proves the grant.
  *
- * Group names are ChurchTools data, shown as plain text. More members are added in ChurchTools afterwards.
+ * Group and person names are ChurchTools data, shown as plain text.
  */
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
@@ -21,12 +25,12 @@ import type { AccessV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import ChoiceCard from '../../ui/ChoiceCard.vue';
 import Field from '../../ui/Field.vue';
+import PersonPicker, { type PersonOption } from '../../ui/PersonPicker.vue';
 import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { checkRights, loadRightsInput } from '../check-rights';
-import type { SetupContext } from '../facts';
+import { readBackGroups, type SetupContext } from '../facts';
 import type { SetupFacts } from '../plan';
-import { ensureGroup, GroupWithoutRolesError } from '../provision/groups';
+import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '../provision/groups';
 import { withRightsRetry } from '../provision/retry';
 import { CATEGORY_NAMES, changesFor, type CategoryName, type RightIds } from '../rights';
 import { findCreated, type CreatedObject, type SetupSession } from '../session';
@@ -44,14 +48,33 @@ const services = useServices();
 interface Choice {
     kind: 'new' | 'existing';
     name: string;
-    /** The typed ID of an existing group, and what ChurchTools said about it. */
+    /** The typed ID of an existing group, and what ChurchTools said about it (`failed`: it couldn't be asked). */
     idText: string;
-    found: { id: number; name: string } | 'missing' | null;
+    found: { id: number; name: string } | 'missing' | 'failed' | null;
+    /** The people to add (the operator in the admin group is added anyway and not listed here). */
+    members: PersonOption[];
+    /** The picker's current selection; moved into `members` at once. */
+    picked: PersonOption | null;
 }
-const choices = reactive<Record<Role, Choice>>({
-    users: { kind: 'new', name: DEFAULT_NAMES.users, idText: '', found: null },
-    admins: { kind: 'new', name: DEFAULT_NAMES.admins, idText: '', found: null },
-});
+const newChoice = (role: Role): Choice => ({ kind: 'new', name: DEFAULT_NAMES[role], idText: '', found: null, members: [], picked: null });
+const choices = reactive<Record<Role, Choice>>({ users: newChoice('users'), admins: newChoice('admins') });
+
+for (const role of ROLES) {
+    watch(
+        () => choices[role].picked,
+        (person) => {
+            if (!person) return;
+            const choice = choices[role];
+            const operator = role === 'admins' && person.id === props.context.me.id;
+            if (!operator && !choice.members.some((m) => m.id === person.id)) choice.members.push(person);
+            choice.picked = null;
+        },
+    );
+}
+const removeMember = (role: Role, id: number): void => {
+    choices[role].members = choices[role].members.filter((m) => m.id !== id);
+};
+const searchPersons = (query: string): Promise<PersonOption[]> => services.ct.searchPersons(query);
 
 /** The groups stored in `access` that ChurchTools still has: kept as they are. */
 const kept = computed<Partial<Record<Role, { groupId: number; createdBySetup: boolean }>>>(() => {
@@ -86,16 +109,19 @@ async function lookup(role: Role): Promise<void> {
     try {
         const details = await services.ct.groupDetails(id);
         if (choice.idText.trim() === text) choice.found = { id, name: details.name };
-    } catch {
-        if (choice.idText.trim() === text) choice.found = 'missing';
+    } catch (e) {
+        if (choice.idText.trim() !== text) return;
+        const unseen = e instanceof CtForbiddenError || (e instanceof CtHttpError && e.status === 404);
+        choice.found = unseen ? 'missing' : 'failed';
     }
 }
+const foundGroup = (choice: Choice): { id: number; name: string } | null => (typeof choice.found === 'object' && choice.found !== null ? choice.found : null);
 
 const nameOf = (role: Role): string => {
     const stored = kept.value[role];
     if (stored) return keptNames[role] ?? String(stored.groupId);
     const choice = choices[role];
-    return choice.kind === 'new' ? choice.name.trim() : typeof choice.found === 'object' && choice.found ? choice.found.name : '';
+    return choice.kind === 'new' ? choice.name.trim() : (foundGroup(choice)?.name ?? '');
 };
 
 /** What each role will use, for the checks before anything is written. */
@@ -103,7 +129,8 @@ const target = (role: Role): string | null => {
     if (kept.value[role]) return `id:${kept.value[role]!.groupId}`;
     const choice = choices[role];
     if (choice.kind === 'new') return choice.name.trim() === '' ? null : `name:${choice.name.trim()}`;
-    return typeof choice.found === 'object' && choice.found !== null && String(choice.found.id) === choice.idText.trim() ? `id:${choice.found.id}` : null;
+    const found = foundGroup(choice);
+    return found !== null && String(found.id) === choice.idText.trim() ? `id:${found.id}` : null;
 };
 const sameGroup = computed(() => target('users') !== null && target('users') === target('admins'));
 const valid = computed(() => ROLES.every((role) => target(role) !== null) && !sameGroup.value);
@@ -121,26 +148,46 @@ class RightsNotEffectiveError extends Error {
     }
 }
 
-/** The group a role uses: kept, existing, created earlier in this session, or new (noted as soon as it exists). */
-async function resolve(role: Role, members: number[]): Promise<{ groupId: number; createdBySetup: boolean; roleIds: number[] }> {
-    const { ct } = services;
-    const stored = kept.value[role];
-    if (stored) return { ...(await ensureGroup(ct, { kind: 'existing', groupId: stored.groupId }, [])), createdBySetup: stored.createdBySetup };
-    const choice = choices[role];
-    if (choice.kind === 'existing' && typeof choice.found === 'object' && choice.found !== null) return ensureGroup(ct, { kind: 'existing', groupId: choice.found.id }, []);
-    const name = choice.name.trim();
-    const before = findCreated(props.session, 'group', name);
-    if (before) return { ...(await ensureGroup(ct, { kind: 'existing', groupId: Number(before.id) }, [])), createdBySetup: true };
-    return ensureGroup(ct, { kind: 'new', name }, members, (groupId) => emit('created', { type: 'group', name, id: groupId }));
+interface Resolved {
+    groupId: number;
+    createdBySetup: boolean;
+    roleIds: number[];
+    /** Created just now: empty, of the team type. */
+    fresh: boolean;
 }
 
-/** W11: the operator in the admin group, with the group type's default role if they aren't a member yet. */
-async function keepOperator(groupId: number): Promise<void> {
+/** The group a role uses: kept, existing, created earlier in this session, or new and empty (noted as soon as it exists). */
+async function resolve(role: Role): Promise<Resolved> {
     const { ct } = services;
-    const me = props.context.me.id;
-    if ((await ct.groupMembers(groupId)).some((m) => m.id === me)) return;
-    const details = await ct.groupDetails(groupId);
-    await ct.addMember(groupId, me, await ct.defaultRole(details.groupTypeId ?? 2));
+    const existing = async (groupId: number, createdBySetup: boolean): Promise<Resolved> => ({
+        ...(await ensureGroup(ct, { kind: 'existing', groupId }, [])),
+        createdBySetup,
+        fresh: false,
+    });
+    const stored = kept.value[role];
+    if (stored) return existing(stored.groupId, stored.createdBySetup);
+    const choice = choices[role];
+    const found = foundGroup(choice);
+    if (choice.kind === 'existing' && found) return existing(found.id, false);
+    const name = choice.name.trim();
+    const before = findCreated(props.session, 'group', name);
+    if (before) return existing(Number(before.id), true);
+    const created = await ensureGroup(ct, { kind: 'new', name }, [], (groupId) => emit('created', { type: 'group', name, id: groupId }));
+    return { ...created, fresh: true };
+}
+
+/** Adds the people who aren't active members yet, with the group type's default role; members stay as they are. */
+async function addMembers(group: Resolved, people: number[]): Promise<void> {
+    const { ct } = services;
+    if (people.length === 0) return;
+    // Reading the members of an existing group needs membership or „view group“ (a super admin alone may lack it).
+    const present = group.fresh ? [] : (await ct.groupMembers(group.groupId)).map((m) => m.id);
+    const missing = [...new Set(people)].filter((id) => !present.includes(id));
+    if (missing.length === 0) return;
+    const type = group.fresh ? TEAM_GROUP_TYPE : (await ct.groupDetails(group.groupId)).groupTypeId;
+    if (type === undefined) throw new Error(`The type of group ${group.groupId} is unknown`);
+    const roleId = await ct.defaultRole(type);
+    for (const personId of missing) await ct.addMember(group.groupId, personId, roleId);
 }
 
 async function grant(role: Role, roleIds: number[], ids: RightIds): Promise<void> {
@@ -148,23 +195,26 @@ async function grant(role: Role, roleIds: number[], ids: RightIds): Promise<void
     await withRightsRetry(() => services.ct.applyPermissions(changes));
 }
 
-/** The read-back: a right of the table missing on a role, a group gone or inactive, or roles that can't be read. */
+/** The read-back, repeated with the waits of ChurchTools' rights cache (`withRightsRetry`) before it fails. */
 async function readBack(ids: RightIds, groups: AccessV2['groups']): Promise<void> {
-    const findings = checkRights(await loadRightsInput(services.ct, ids, { schema: 2, revision: 1, groups, machineClients: [] }));
-    for (const role of ROLES) {
-        const bad = findings.filter(
-            (f) => f.holder === role && ((f.level === 'fail' && (f.rule === 1 || f.rule === 5)) || f.detail === 'rightsCheck.unverifiedRoles'),
-        );
-        if (bad.length > 0) throw new RightsNotEffectiveError(nameOf(role), [...new Set(bad.map((f) => f.right || f.detail))]);
-    }
+    await withRightsRetry(
+        async () => {
+            const [problem] = await readBackGroups(services.ct, ids, groups);
+            if (problem) throw new RightsNotEffectiveError(nameOf(problem.role), problem.rights);
+        },
+        undefined,
+        (e) => e instanceof RightsNotEffectiveError,
+    );
 }
 
 async function saveAccess(groups: AccessV2['groups']): Promise<void> {
     const { store } = services;
     const read = await store.readAccess();
     if (read.state === 'missing') await store.saveAccess({ schema: 2, revision: 1, groups, machineClients: [] }, 0);
-    else if (read.state === 'ok') await store.saveAccess({ ...read.value, groups }, read.value.revision);
-    else throw new Error(`access can't be written: ${read.state}`);
+    else if (read.state === 'ok') {
+        const same = ROLES.every((role) => read.value.groups[role].groupId === groups[role].groupId && read.value.groups[role].createdBySetup === groups[role].createdBySetup);
+        if (!same) await store.saveAccess({ ...read.value, groups }, read.value.revision);
+    } else throw new Error(`access can't be written: ${read.state}`);
 }
 
 async function run(): Promise<void> {
@@ -183,19 +233,20 @@ async function run(): Promise<void> {
         }
         const ids: RightIds = { catalog: await ct.permissionDefinitions(), categories, departmentIds: [] };
 
-        const users = await resolve('users', []);
-        await grant('users', users.roleIds, ids);
-        ids.usersGroupId = users.groupId;
-        const admins = await resolve('admins', [props.context.me.id]);
-        await keepOperator(admins.groupId);
-        await grant('admins', admins.roleIds, ids);
-
+        const users = await resolve('users');
+        const admins = await resolve('admins');
         const groups = {
             users: { groupId: users.groupId, createdBySetup: users.createdBySetup },
             admins: { groupId: admins.groupId, createdBySetup: admins.createdBySetup },
         };
-        await readBack(ids, groups);
         await saveAccess(groups);
+
+        await addMembers(users, choices.users.members.map((m) => m.id));
+        await addMembers(admins, [props.context.me.id, ...choices.admins.members.map((m) => m.id)]);
+        await grant('users', users.roleIds, ids);
+        ids.usersGroupId = users.groupId;
+        await grant('admins', admins.roleIds, ids);
+        await readBack(ids, groups);
         emit('done');
     } catch (e) {
         if (e instanceof RightsNotEffectiveError) error.value = t('setup.groups.notEffective', { group: e.group, rights: e.rights.join(', ') });
@@ -274,29 +325,53 @@ async function run(): Promise<void> {
                         @change="lookup(role)"
                     >
                 </Field>
-                <p v-if="typeof choices[role].found === 'object' && choices[role].found">
-                    {{ t('setup.groups.found') }} <bdi>{{ choices[role].found.name }}</bdi>
+                <p v-if="foundGroup(choices[role])">
+                    {{ t('setup.groups.found') }} <bdi>{{ foundGroup(choices[role])!.name }}</bdi>
+                </p>
+                <p
+                    v-else-if="choices[role].found === 'failed'"
+                    role="alert"
+                >
+                    {{ t('setup.failed') }}
                 </p>
             </template>
         </template>
-        <template v-if="role === 'admins'">
-            <h4>{{ t('setup.groups.members') }}</h4>
-            <ul class="cps-setup__members">
-                <li>
-                    <bdi>{{ context.me.name }}</bdi>
-                    <Pill kind="neutral">
-                        {{ t('setup.groups.always') }}
-                    </Pill>
-                </li>
-            </ul>
-            <p class="cps-setup__muted">
-                {{ t('setup.groups.operatorNote') }}
-            </p>
-        </template>
+        <h4>{{ t('setup.groups.members') }}</h4>
+        <ul class="cps-setup__members">
+            <li v-if="role === 'admins'">
+                <bdi>{{ context.me.name }}</bdi>
+                <Pill kind="neutral">
+                    {{ t('setup.groups.always') }}
+                </Pill>
+            </li>
+            <li
+                v-for="person in choices[role].members"
+                :key="person.id"
+            >
+                <bdi>{{ person.name }}</bdi>
+                <button
+                    type="button"
+                    class="cps-btn cps-btn--ghost"
+                    @click="removeMember(role, person.id)"
+                >
+                    {{ t('setup.groups.remove', { name: person.name }) }}
+                </button>
+            </li>
+        </ul>
+        <p
+            v-if="role === 'admins'"
+            class="cps-setup__muted"
+        >
+            {{ t('setup.groups.operatorNote') }}
+        </p>
+        <PersonPicker
+            v-model:selected="choices[role].picked"
+            :search="searchPersons"
+            :label="t('setup.groups.addMember')"
+            :empty-text="t('setup.groups.noHits')"
+            :error-text="t('setup.failed')"
+        />
     </section>
-    <p class="cps-setup__muted">
-        {{ t('setup.groups.moreMembers') }}
-    </p>
     <Banner
         v-if="sameGroup"
         kind="warning"

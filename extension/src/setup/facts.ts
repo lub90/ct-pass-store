@@ -9,8 +9,9 @@ import type { Permissions } from '@/ct/types';
 import type { AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import type { SetupFacts } from './plan';
+import { checkRights, loadRightsInput } from './check-rights';
 import { loadOperatorStatus, type OperatorStatus } from './provision/operator';
-import { CATEGORY_NAMES, rowsFor, type CategoryName } from './rights';
+import { CATEGORY_NAMES, rowsFor, type CategoryName, type RightIds } from './rights';
 
 export interface SetupContext {
     moduleId: number;
@@ -60,6 +61,27 @@ async function existing(ids: number[], exists: (id: number) => Promise<unknown>)
     return found;
 }
 
+/** A group role whose rights didn't read back: the group's role in the setup and the rights (or check) missing. */
+export interface GroupRightsProblem {
+    role: 'users' | 'admins';
+    rights: string[];
+}
+
+/**
+ * Reads the groups' rights back (`bulk` answers 204 for IDs it ignores, so only this proves a grant): a right of the
+ * table missing on a role, a group gone or inactive, or roles that can't be read. The login right (U3) can't be checked
+ * before the OAuth client exists and is left to step 7. Empty: both groups hold their rights.
+ */
+export async function readBackGroups(ct: CtApi, ids: RightIds, groups: AccessV2['groups']): Promise<GroupRightsProblem[]> {
+    const findings = checkRights(await loadRightsInput(ct, { ...ids, usersGroupId: groups.users.groupId }, { schema: 2, revision: 1, groups, machineClients: [] }));
+    const problems: GroupRightsProblem[] = [];
+    for (const role of ['users', 'admins'] as const) {
+        const bad = findings.filter((f) => f.holder === role && ((f.level === 'fail' && (f.rule === 1 || f.rule === 5)) || f.detail === 'rightsCheck.unverifiedRoles'));
+        if (bad.length > 0) problems.push({ role, rights: [...new Set(bad.map((f) => f.right || f.detail))] });
+    }
+    return problems;
+}
+
 /**
  * A category counts as there only when it exists **and** the operator holds O1 on it: an earlier run interrupted
  * between creating and granting is repeated (`ensureCategories` reuses what exists), so the later pages can read and
@@ -92,12 +114,21 @@ export async function loadFacts(ct: CtApi, store: ExtensionStore, context: Setup
     }
     const groupIds = access ? [...new Set([access.groups.users.groupId, access.groups.admins.groupId])] : [];
     const personIds = access?.serviceUser ? [access.serviceUser.personId] : [];
+    const existingGroupIds = await existing(groupIds, (id) => ct.groupDetails(id));
+    // Ruling W19, like O1 for the categories: stored groups count only with their rights read back.
+    let groupRightsOk = false;
+    const all = CATEGORY_NAMES.every((name) => ids[name] !== undefined);
+    if (access && all && groupIds.every((id) => existingGroupIds.includes(id))) {
+        const rightIds: RightIds = { catalog: await ct.permissionDefinitions(), categories: ids as Record<CategoryName, number>, departmentIds: [] };
+        groupRightsOk = (await readBackGroups(ct, rightIds, access.groups)).length === 0;
+    }
     return {
         operator,
         categories,
         publicKey,
         access,
-        existingGroupIds: await existing(groupIds, (id) => ct.groupDetails(id)),
+        existingGroupIds,
+        groupRightsOk,
         existingPersonIds: await existing(personIds, (id) => ct.personCmsUserId(id)),
         settings,
     };

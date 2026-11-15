@@ -20,6 +20,11 @@ export interface SetupFacts {
     access: AccessV2 | null;
     /** Of the group IDs in `access`, those ChurchTools still has. Lets a later page tell that the stored admins group exists. */
     existingGroupIds: number[];
+    /**
+     * The stored groups' rights read back as granted (U1, U2, A1, A2, A5; ruling W19). `access` is written as soon as
+     * both groups exist, before their rights, so a group whose grant didn't arrive is granted again, never created again.
+     */
+    groupRightsOk: boolean;
     /** Of the stored service user's person ID, the ones ChurchTools still has (empty or the one ID). */
     existingPersonIds: number[];
     /** The stored `settings` value (only what the planner reads); `null` while it isn't written. */
@@ -28,7 +33,8 @@ export interface SetupFacts {
 
 const groupsReady = (facts: SetupFacts): boolean =>
     facts.access !== null &&
-    [facts.access.groups.users.groupId, facts.access.groups.admins.groupId].every((id) => facts.existingGroupIds.includes(id));
+    [facts.access.groups.users.groupId, facts.access.groups.admins.groupId].every((id) => facts.existingGroupIds.includes(id)) &&
+    facts.groupRightsOk;
 
 const serviceUserReady = (facts: SetupFacts, session: SetupSession): boolean => {
     const stored = facts.access?.serviceUser;

@@ -392,6 +392,19 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             step();
             return listedMembers(readableGroup(groupId));
         },
+        async searchPersons(query): Promise<PersonOption[]> {
+            step();
+            const q = query.trim().toLowerCase();
+            if (q === '') return [];
+            if (current === null) throw new NotAuthenticatedError();
+            // Like `person`: only persons the caller may see (themselves, members of readable groups; a super admin all).
+            const all = seed.superAdminIds?.includes(current) === true;
+            return persons
+                .filter((p) => all || p.id === current || groups.some((g) => canSeeGroup(g) && g.memberIds.includes(p.id)))
+                .filter((p) => nameOf(p.id).toLowerCase().includes(q))
+                .slice(0, 20)
+                .map((p) => ({ id: p.id, name: nameOf(p.id) }));
+        },
         async group(groupId) {
             step();
             const g = readableGroup(groupId);

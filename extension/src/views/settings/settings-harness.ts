@@ -239,12 +239,28 @@ export async function start(o: HarnessOptions) {
     };
     const win: CallbackWindow = { opener: null, origin: ORIGIN, close: vi.fn() };
     await router.push(o.path);
-    const wrapper = mount(App, {
-        attachTo: document.body,
-        global: { plugins: [router, createAppI18n(o.language ?? 'de')], provide: { [SERVICES_KEY as symbol]: services, [CALLBACK_WINDOW_KEY as symbol]: win } },
-    });
-    mounted.push(wrapper);
+    const mountApp = (appRouter: Router): VueWrapper => {
+        const app = mount(App, {
+            attachTo: document.body,
+            global: { plugins: [appRouter, createAppI18n(o.language ?? 'de')], provide: { [SERVICES_KEY as symbol]: services, [CALLBACK_WINDOW_KEY as symbol]: win } },
+        });
+        mounted.push(app);
+        return app;
+    };
+    const wrapper = mountApp(router);
     await settle();
+    /**
+     * A page reload: the app is unmounted and mounted again (new router, new app state, everything in memory gone)
+     * over the same ChurchTools and browser storage. Returns the new wrapper.
+     */
+    const remount = async (path = o.path): Promise<VueWrapper> => {
+        while (mounted.length) mounted.pop()!.unmount();
+        const next = createAppRouter(createMemoryHistory());
+        await next.push(path);
+        const app = mountApp(next);
+        await settle();
+        return app;
+    };
     /** The stored settings value as JSON (what ChurchTools holds now). */
     const stored = async (): Promise<Record<string, unknown>> => {
         const list = await fakeCt.values(7, SETTINGS_ID);
@@ -297,7 +313,7 @@ export async function start(o: HarnessOptions) {
                 return { id: x.id, value: x.value };
             }
         });
-    return { plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
+    return { remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
 }
 
 export async function settle(): Promise<void> {

@@ -242,6 +242,33 @@ describe('requests and mapping', () => {
     });
 });
 
+describe('searchPersons', () => {
+    it('GET /persons with the trimmed query; id and name; entries without a usable id are dropped', async () => {
+        const { api, seen } = setup(() =>
+            ok([
+                { id: 3, firstName: 'Ann', lastName: 'Lee' },
+                { id: 0, firstName: 'Bad', lastName: 'Zero' },
+                { id: '4', firstName: 'Bad', lastName: 'String' },
+                { id: 5, firstName: 'Bo', lastName: '' },
+            ]),
+        );
+        expect(await api.searchPersons('  ann ')).toEqual([
+            { id: 3, name: 'Ann Lee' },
+            { id: 5, name: 'Bo' },
+        ]);
+        expect(seen[0]?.url).toBe('https://example.invalid/api/persons');
+        expect(seen[0]?.params).toMatchObject({ query: 'ann' });
+    });
+
+    it('an empty query sends nothing; 403 is mapped', async () => {
+        const { api, seen } = setup(() => ok([]));
+        expect(await api.searchPersons('   ')).toEqual([]);
+        expect(seen).toEqual([]);
+        const denied = setup(() => ({ status: 403 }));
+        expect(await denied.api.searchPersons('a').catch((e: unknown) => e)).toBeInstanceOf(CtForbiddenError);
+    });
+});
+
 describe('group members filter', () => {
     const entry = (over: Record<string, unknown>) => ({
         personId: 1,

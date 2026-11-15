@@ -638,6 +638,21 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             });
         });
 
+        it('searchPersons finds a person the session may read, by a part of the name', async () => {
+            const s = await make();
+            const known = await s.person(s.knownPersonId);
+            const part = known.name.split(' ').filter(Boolean).pop()!;
+            const hits = await s.searchPersons(part);
+            expect(hits.some((h) => h.id === s.knownPersonId)).toBe(true);
+            for (const h of hits) {
+                expect(Number.isSafeInteger(h.id) && h.id > 0).toBe(true);
+                expect(typeof h.name).toBe('string');
+            }
+            expect(await s.searchPersons('  ')).toEqual([]);
+            // The query really filters: a name nobody has finds nobody.
+            expect(await s.searchPersons(`zqxj${Date.now()}`)).toEqual([]);
+        });
+
         it('person answers id and name', async () => {
             const s = await make();
             const person = await s.person(s.knownPersonId);

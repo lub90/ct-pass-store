@@ -14,6 +14,7 @@ const facts = (over: Partial<SetupFacts> = {}): SetupFacts => ({
     publicKey: true,
     access: access(),
     existingGroupIds: [10, 11],
+    groupRightsOk: true,
     existingPersonIds: [20],
     settings: { oauthClientId: 'old-client' },
     ...over,
@@ -62,6 +63,8 @@ describe('nextStep', () => {
     });
 
     it('a stored group that is gone is created again', () => {
+        // Ruling W19: stored groups whose rights didn't read back are granted again (the groups page reuses them).
+        expect(nextStep(facts({ groupRightsOk: false }), full())).toBe('groups');
         expect(nextStep(facts({ existingGroupIds: [10] }), full())).toBe('groups');
         expect(nextStep(facts({ existingGroupIds: [11] }), full())).toBe('groups');
     });

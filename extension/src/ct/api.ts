@@ -69,6 +69,12 @@ export interface CtApi {
      */
     person(id: number): Promise<PersonOption>;
     /**
+     * Persons whose name matches `query` (`GET /persons?query=…`, first page): needs only `churchdb` `view` and finds only
+     * the persons the caller may see (measured). The query is trimmed; an empty one sends nothing. Entries without a
+     * positive integer ID are dropped.
+     */
+    searchPersons(query: string): Promise<PersonOption[]>;
+    /**
      * The global rights catalog (`GET /permissions/definitions?scope=global`): `"module:key"` → `authId`. Look rights
      * up here, never hard-code IDs. Needs `administer persons` (`CtForbiddenError`, `missing` names it).
      */
@@ -182,6 +188,8 @@ async function guarded<T>(call: () => Promise<T>, missing?: string): Promise<T> 
 type Json = Record<string, unknown>;
 /** The `churchcore` right the rights catalog, origins and holders endpoints need (named in `CtForbiddenError.missing`). */
 const ADMIN_RIGHT = 'administer persons';
+/** Hits of a person search: one page is enough for a picker. */
+const SEARCH_LIMIT = 20;
 /** Every ID that ends up in a request path goes through this first: a positive safe integer, or no request. */
 function assertId(n: unknown): asserts n is number {
     if (typeof n !== 'number' || !Number.isSafeInteger(n) || n <= 0) throw new CtInvalidIdError(n);
@@ -342,6 +350,15 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             assertId(id);
             const p = await guarded(() => client.get<Json>(`/persons/${id}`));
             return { id: Number(p.id), name: fullName(p.firstName, p.lastName) };
+        },
+
+        async searchPersons(query) {
+            const q = query.trim();
+            if (q === '') return [];
+            const found = await guarded(() => client.get<unknown>('/persons', { query: q, limit: SEARCH_LIMIT }));
+            const result = new Map<number, PersonOption>();
+            for (const p of list(found)) if (positiveInt(p.id) && !result.has(p.id)) result.set(p.id, { id: p.id, name: fullName(p.firstName, p.lastName) });
+            return [...result.values()];
         },
 
         async permissionDefinitions() {

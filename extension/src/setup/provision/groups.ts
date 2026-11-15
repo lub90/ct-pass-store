@@ -2,7 +2,7 @@ import type { CtApi } from '@/ct/api';
 import { withRightsRetry } from './retry';
 
 /** New groups are teams (group type 2), active (status 1, set by `createGroup`). */
-const TEAM_GROUP_TYPE = 2;
+export const TEAM_GROUP_TYPE = 2;
 
 export type GroupChoice = { kind: 'new'; name: string } | { kind: 'existing'; groupId: number };
 
