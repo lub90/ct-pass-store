@@ -57,22 +57,24 @@ Open issues and planned improvements, roughly ordered by severity.
   - Every check opens a new ChurchTools session; its cookie is discarded (spec 5.5.3). Accepted.
   - The per-caller limit keeps the backend from being used to guess primary passwords, and from getting its IP locked out by ChurchTools' own login lockout.
 
-- [x] **Switch backend authentication from login tokens to JWTs** (done in backend and extension, machine clients sign Ed25519 JWTs; only the setup-wizard step below is open and comes with the setup assistant)
+- [x] **Switch backend authentication from login tokens to JWTs** (done in backend and extension, machine clients sign Ed25519 JWTs; the setup-wizard step below is done with part A of [`specs/wizard-spec.md`](specs/wizard-spec.md))
   Right now clients send their ChurchTools login token (`Authorization: Login <token>`) to the backend, which uses it to call ChurchTools. So the backend sees long-lived credentials with full access to the user's ChurchTools account. If the backend is compromised, those tokens are exposed too.
   - **Decided (D4 in [`specs/backend-spec.md`](specs/backend-spec.md)):** users log in via ChurchTools OAuth (authorization code with PKCE, `scope=api`). The backend exchanges the code, checks identity and the `view` permission once, and issues its own short-lived JWT. Verified on the test instance on 2026-11-01.
   - Backend: implement `POST /auth/token` and bearer-token validation (spec 4.3, 4.4); add `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` and `JWT_SECRET` to `credentials.php`.
   - Extension: start the OAuth flow, keep `state`/PKCE in `sessionStorage`, call `POST /auth/token`, and log in again silently on `401 token-expired`. Stop fetching `/persons/{id}/logintoken`.
-  - Setup wizard: create the OAuth application (`POST /api/oauthclients`), show its secret once for `credentials.php`, and grant users the right "Bei Drittsystem via ChurchTools-Benutzerkonto einloggen" for it.
+  - Setup wizard: create the OAuth application (`POST /api/oauthclients`) and grant users the right "Bei Drittsystem via ChurchTools-Benutzerkonto einloggen" for it. Done: the wizard creates it and hands the secret to the backend's `POST /v1/setup` itself (wizard spec 5, steps 7 and 8).
   - Machine clients (ct-radius): authentication still open (spec Q19).
   - Update the API docs in [`backend/README.md`](backend/README.md) and the E2E tests to match.
 
 - [ ] **Backend: warn when the service user has too many rights**
   On the test instance, the service token in `credentials.php` belongs to an admin (person 1) with `administer settings`, `administer persons` and `administer custom modules`. The backend only needs read access to its categories and write access to `passwordStore`. If its token leaks, an attacker gets full admin access.
+  - New installations get a minimal service user from the setup wizard (wizard spec 5 step 6, W5). An old installation's over-privileged API user is replaced by the migration, which offers to delete it (wizard spec 7, W10, part B).
   - Extend the `/test` self-check: fail if the service user has administrative rights or write access beyond `passwordStore` (see section 4.7 of [`specs/backend-spec.md`](specs/backend-spec.md)).
   - Use a dedicated, minimal service user on the test instance as well.
 
 - [ ] **Permission setup is not verified**
   The security model relies on the admin assigning rights exactly as described in the setup wizard. In particular, normal users must not be able to write to `passwordStore`. Nothing checks this afterwards.
+  - Mostly done with part A of [`specs/wizard-spec.md`](specs/wizard-spec.md): the wizard provisions the groups and rights itself and reads them back, and „Zugriff“ shows the rights check (extension spec 16.4) to operators. Open: the group-internal rights below.
   - Add a permission self-check to the setup wizard and/or the `/test` endpoint.
   - Better: assign the permissions ourselves. ChurchTools now lets us create groups and set role permissions through the API, so the setup wizard can provision the groups and rights automatically instead of relying on the admin to do it by hand. It should then re-check them and warn if a group has more rights than intended.
   - Measure the group-internal rights (`+edit basic group memberships`, `+remove from group`-style rights of leader roles) and how to find their auth IDs over REST (they aren't in `GET /api/permissions/definitions?scope=global`). Until then the rights check reports rule 6 (a) of extension spec 16.4 ("a role of the admin group can edit its memberships") as "couldn't verify" (`extension/src/setup/check-rights.ts`).
@@ -125,7 +127,7 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Backup & restore of the extension data**
   Updating the extension (a new ZIP uploaded to the existing module) keeps its data (measured 2026-11-14, [`specs/ct-extension-info.md`](specs/ct-extension-info.md) section 2). Deleting and reinstalling it removes all of it: settings, encryption settings and every stored password. A backup also protects against mistakes and lost values.
   - Add a feature to export the whole extension data (all categories and their entries) to a backup file.
-  - Add a matching import so the data can be restored. Planned as „Sicherung“ with the setup assistant (extension spec 12).
+  - Add a matching import so the data can be restored. Planned as „Sicherung“, part C of [`specs/wizard-spec.md`](specs/wizard-spec.md) (section 8).
 
 ## Testing & Tooling
 

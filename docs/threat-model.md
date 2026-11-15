@@ -870,6 +870,8 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 | Secrets leak from the wizard | OAuth secret, service-user password and cron token live only in memory, never in KV, `sessionStorage`, `localStorage` or logs; the cron token is shown once. |
 | The backend URL entered in the wizard points to an internal target | https only and `newBackendUrlProblem` in the extension; the backend's own SSRF guards for its outgoing calls (backend spec 4.10 rules 5 and 6). |
 | A backup of the old layout is restored by mistake | The state goes back to `migration-needed`; the migration offers itself; nothing is decrypted or lost. |
+| **New 2026-11-15 (part A).** After a failed binding check (someone else's backend), a later login or token renewal sends the operator's OAuth code or token to that backend, because the wizard configured the app's `Auth` with its address and client for step 9 | **Mitigated (ruling W23):** when the binding check fails, the operator starts over, or the wizard is left before step 10, the wizard drops its token and gives `Auth` back the startup configuration from `settings` (or none on a fresh instance), so nothing goes to the wizard's backend unless the setup finished (`SetupView.test.ts`: „starting over …“, „closing the wizard before step 10 …“, reconnect „leaving the wizard …“). |
+| **New 2026-11-15 (part A).** Changing a group („Gruppe ändern“) removes rights the church granted on the same right for its own purposes (another category or client in the same selection) | **Mitigated (ruling W24):** the revoke uses `replace` with each role's current selection minus the table's IDs, never a whole-right `delete`; a church's own selections stay (`group-change.test.ts`; contract case „the group change's revoke (W24) keeps the other selection“). |
 
 ### Accepted risks (approved by the maintainer with the design, 2026-11-15)
 
@@ -890,10 +892,28 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 - **#60 A restore during a backend cleanup run can conflict with it;** the page tells the operator to avoid the
   web-cron window.
 
+### Accepted risks of part A as built (Proposed, 2026-11-15, awaiting the maintainer)
+
+- **#61 Proposed. The operator keeps an unrestricted `view custom category` on the module after the setup** (`dataId`
+  `-1`: all current and future categories). The setup grants it before listing the categories, so a category an
+  interrupted run created but couldn't grant yet is seen and reused instead of created twice. It only lets the
+  operator, a ChurchTools super admin who can grant themselves any right anyway, see the categories' names.
+- **#62 Proposed. An OAuth client created in step 7 is orphaned if the tab is reloaded or closed** before `settings`
+  names it (setup) or before step 10 (reconnect). The created-objects list shows it only in the same session; after a
+  reload nothing names it, and it stays in ChurchTools until the operator deletes it there. It grants nothing by
+  itself: its login right is on the extension's groups, and its secret existed only in that tab's memory and in the
+  backend it was sent to.
+- **#63 Proposed. A tab closed on the „someone else configured this backend“ page leaves the new OAuth client and a
+  service-user password the stranger's backend received** until the next run of step 6 sets a new password (the
+  client until it is deleted by hand, #62). With that password and client the stranger's backend can log in as the
+  service user (read rights S1–S4, write `passwordStore`) and complete OAuth logins of users who are sent to it; no
+  extension points to that backend, since `backendUrl` was never written. The page tells the operator to start over,
+  which replaces both.
+
 ## Proposed accepted risks awaiting the maintainer (index, updated 2026-11-15, after point B round 3 and the merged review)
 
 Every risk marked **Proposed** above, in one place (this is the only index; section lists above are the details).
-Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **#53–#60** (setup, migration, backup, wizard spec) were approved with the design on 2026-11-15; they apply once it is built. **The tuning-file risks are not
+Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **#53–#60** (setup, migration, backup, wizard spec) were approved with the design on 2026-11-15; they apply once it is built. **#61–#63** (part A as built) are **Proposed** and await the maintainer. **The tuning-file risks are not
 approved for the built feature:** the tuning design is "designed, not built" and its plan needs revision first
 (settings/access cache max 300 s or a separate `access` TTL, see the tuning section); only the draft was discussed.
 **Merged review 2026-11-15 (47c296e):** #49–#52 new; no open IMPORTANT or CRITICAL scenario. **Point B round 2 on the merged branch (fdf67e6):** no new accepted risk; hosting/tooling rows re-checked and marked resolved; two new scenarios (privacy check self-leak, resolved by design; `--range=` argument injection, MINOR); no open IMPORTANT or CRITICAL scenario. **Point B round 3 on the merged branch (d587c60):** no new accepted risk; code-owner, self-leak test gap and binary-content rows updated (resolved / documented in `CONTRIBUTING.md`); one new scenario (merge lines from a parent outside the range, no finding); no open IMPORTANT or CRITICAL scenario. **Scoped point B round 4 (Task M6, f411527..fix/merged-m6):** no new accepted risk; two new scenarios (paths of empty/binary/renamed files, worktree credential sources), both resolved with MINOR residuals; no open IMPORTANT or CRITICAL scenario. Status after point B round 3 (ebc3fa1): no open IMPORTANT or CRITICAL scenario; #11 withdrawn; #47 and
@@ -964,3 +984,6 @@ a8b95a3):** #11 is withdrawn.
 | 58 | Setup, migration, backup (wizard spec) | Brute-force counters and replay cache start empty after a migration (approved 2026-11-15) |
 | 59 | Setup, migration, backup (wizard spec) | `setPersonPassword` is legacy AJAX; manual step as fallback (approved 2026-11-15) |
 | 60 | Setup, migration, backup (wizard spec) | A restore during a cleanup run can conflict with it (approved 2026-11-15) |
+| 61 | Setup, migration, backup (part A as built) | **Proposed.** The operator keeps an unrestricted `view custom category` (`-1`) on the module after the setup |
+| 62 | Setup, migration, backup (part A as built) | **Proposed.** An OAuth client created in step 7 is orphaned by a reload or closed tab before `settings` (setup) or step 10 (reconnect) names it |
+| 63 | Setup, migration, backup (part A as built) | **Proposed.** A tab closed on the „someone else“ page leaves the new OAuth client and a service-user password the stranger received until the next step 6 |

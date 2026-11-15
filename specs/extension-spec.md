@@ -5,11 +5,12 @@
 > rework: new backend API, new design, new architecture and a new rights model. It is the reference for the extension's
 > tests.
 >
-> **Deferred to the setup and migration assistant** (its own spec, section 12), marked „*Deferred*“ where they occur:
-> the setup and migration wizards and `src/setup/`, `src/migration/` (5.1, 12.3), the rights table in code with its
-> guide test, the rights check and the group change (13.4.6, 16.3, 16.4, 16.5), and the „Sicherung“ and „Einrichtung“
-> pages (3.1.3, 4.4). Until then the release of 0.1.0 waits: without the assistant a new installation can't be set up
-> and an old one can't be migrated. Also pending: a first run of the browser tests in WebKit (13.1).
+> **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here).
+> Its **part A is built** (2026-11-15): the setup wizard and reconnect (`src/setup/`), the rights table in code, the
+> rights check and the group change (16.3, 16.4, 16.5) and the „Einrichtung“ page. **Still deferred**, marked
+> „*Deferred*“ where they occur: the migration (`src/migration/`, part B), „Sicherung“ (part C), and the guide test of
+> the rights table (13.4.6). The release of 0.1.0 waits for the migration. Also pending: a first run of the browser
+> tests in WebKit (13.1).
 >
 > **Related documents:**
 > - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists the backend changes this
@@ -62,29 +63,17 @@
 | E12 | **No Pinia.** Local `ref`s and a few composables. | The app is small. |
 | E13 | **Versioning:** backend and extension share `MAJOR.MINOR` ([`versioning.md`](versioning.md)). | Compatibility is visible in the version number and checked at release and at runtime. |
 | E14 | **Rights model as one table** (section 16): each role maps to a ChurchTools group; the setup creates new groups or uses existing ones; the mapping can be changed later; a check compares the real rights with the table. | Least privilege that's verified, not just described; churches can reuse groups they already have. |
-| E15 | **The settings editors (normally the admin group) are trusted with `backendUrl`.** No prompt or display for normal users when it changes. | Whoever can change `backendUrl` can make users' browsers send their ChurchTools password (when `requirePasswordForPasswordChange` is on) and new secondary passwords to another server. Everyone with `edit custom data` on `settings` (normally the admin group), everyone who can grant that right, and everyone who controls the membership of a group holding it must therefore be as trustworthy as ChurchTools administrators. |
+| E15 | **The settings editors (normally only the operator, wizard spec 3.1 rule 4) are trusted with `backendUrl`.** No prompt or display for normal users when it changes. | Whoever can change `backendUrl` can make users' browsers send their ChurchTools password (when `requirePasswordForPasswordChange` is on) and new secondary passwords to another server. Everyone with `edit custom data` on `settings` (with wizard spec W2 normally only the operator, a ChurchTools super admin), everyone who can grant that right, and everyone who controls the membership of a group holding it must therefore be as trustworthy as ChurchTools administrators. |
 
 ## 3. Roles and app states
 
 ### 3.1 Roles
 
-| Role | Determined by | Sees |
-| --- | --- | --- |
-| **User** | Backend login succeeds (`ctpassstore.view`) | „Mein Passwort“ only |
-| **Admin** | Backend login answers `admin: true` (member of the admin group, E5) | Sidebar: „Mein Passwort“, „Passwörter verwalten“, „Einstellungen“, „Über“ |
-| **Settings editor** | ChurchTools rights: edit on `settings` and/or `access` | The settings pages they may change; missing rights are named |
-| **Setup-capable** | The ChurchTools rights the wizard needs (listed in the wizard spec) | The setup or migration wizard |
-
-Which ChurchTools rights each role's group gets, and why, is section 16.
-
-1. Admin and settings editor usually coincide (the wizard grants the admin group the category rights), but they're
-   checked separately: one by the backend, one by ChurchTools.
-2. „Einstellungen“ is shown to admins **and** to settings editors, even when the backend login fails. So a broken
-   `backendUrl` can always be fixed by someone with the right.
-3. „Sicherung“ (backup) and „Einrichtung“ (setup) are shown only to admins who are also setup-capable. *Deferred:*
-   until the setup assistant exists, the overview shows no card for them (for anyone); their reserved routes (12.4)
-   show the page title and „Diese Seite kommt mit dem Einrichtungsassistenten.“ Hints that would point there say
-   instead that the setup assistant can repair it once it is available (no version is promised).
+**Replaced by [`wizard-spec.md`](wizard-spec.md) section 3.1** (built with its part A): the roles are user, admin,
+settings editor and **operator** (a ChurchTools super admin with the module's `view` and `create custom category`,
+wizard spec W3), who replaces the former "setup-capable" role. Admins see „Zugriff“ and „Backend & Status“ read-only
+and write no category (W2); „Sicherung“ and „Einrichtung“ are shown to operators only (3.1 rule 3 there). Which
+ChurchTools rights each group gets, and why, is section 16 with wizard spec 3.2.
 
 ### 3.2 App states
 
@@ -94,22 +83,22 @@ The app computes one state at startup (`src/app/`), in this order. The first mat
 | --- | --- | --- | --- |
 | 1 | Still loading | `loading` | Frame with a muted „Lade …“ line |
 | 2 | `whoami` is anonymous, or the extension's `view` permission is missing | `no-access` | „Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.“ |
-| 3 | Old data layout (6.3) | `migration-needed` | Setup-capable: the migration wizard (*deferred*: until it exists, the waiting text plus a note that the setup assistant isn't available yet, 5.2). Others: the waiting text (3.3). |
+| 3 | Old data layout (6.3) | `migration-needed` | Operators: the migration wizard (*deferred to wizard spec part B*: until it exists, the waiting text plus a note that the assistant isn't available yet, 5.2). Others: the waiting text (3.3). |
 | 4 | Stored data has a newer `schema` than the code (a single value; a newer value among several is row 4a) | `update-needed` | „Bitte aktualisiere die Erweiterung.“ (admins: with the versions) |
 | 4a | `settings`, or `access` if the person can read it, holds more than one value (6.2), also when one of them has a newer `schema` (it can't be kept) | `backend-error` | Users: as row 7. Settings editors: „In ChurchTools sind mehrere Werte für „{Kategorien}“ gespeichert. Die Erweiterung verwendet keinen davon, bis unter „Einstellungen“ ausgewählt ist, welcher bleibt.“ with a link to „Einstellungen“. No login, nothing is sent to any backend address. |
-| 5 | `settings` missing, invalid, or without `backendUrl` or `oauthClientId` | `setup-needed` | Setup-capable: the setup wizard (*deferred*: until it exists, the waiting text plus a note that the setup assistant isn't available yet, 5.2). Others: the waiting text. |
+| 5 | `settings` missing, invalid, or without `backendUrl` or `oauthClientId` | `setup-needed` | Operators: the setup wizard (wizard spec 5, on every path). Others: the waiting text. |
 | 6 | Backend login fails with `no-service-access` | `no-access` | As in row 2 |
 | 7 | Backend unreachable, or login fails otherwise | `backend-error` | Users: „Der Dienst ist gerade nicht erreichbar. Versuch es später noch einmal.“ Settings editors (3.1): the problem text plus a link to „Backend & Status“. |
 | 8 | Backend `MAJOR.MINOR` differs from the extension's | `version-mismatch` | As in `versioning.md` section 3 |
 | 9 | Login answer `admin: false` | `user` | The password card |
 | 10 | Login answer `admin: true` | `admin` | The admin frame |
 
-In row 4 („admins: with the versions“) the versions go to settings editors and setup-capable people: the app doesn't
+In row 4 („admins: with the versions“) the versions go to settings editors and operators: the app doesn't
 log in to the backend in that state, so there is no `admin` answer to go by.
 
 ### 3.3 Waiting text
 
-Shown to people who aren't setup-capable while setup or migration is needed: „Die Erweiterung wird gerade
+Shown to people who aren't operators while setup or migration is needed: „Die Erweiterung wird gerade
 eingerichtet. Wende dich bei Fragen an die Verantwortlichen in deiner Gemeinde.“
 
 ## 4. Pages, routes and flows
@@ -131,7 +120,7 @@ instead of the page for anyone else (display only, like everything role-derived)
 | `/settings/access` | Zugriff | admins, settings editors |
 | `/settings/access/clients/new`, `/settings/access/clients/:id` | Add or edit a machine client | settings editors of `access` |
 | `/settings/backend` | Backend & Status | admins, settings editors |
-| `/settings/backup`, `/settings/setup` | Defined by the wizard spec | admins who are setup-capable |
+| `/settings/backup`, `/settings/setup` | Defined by the wizard spec (`/settings/setup`: setup, or reconnect once set up) | operators |
 | `/about` | Über | everyone with access (users reach it through a small link in the card's footer) |
 | `/auth/callback` | OAuth callback, no visible page (7.1) | – |
 | anything else | „Seite nicht gefunden“ with a link back to `/` | – |
@@ -219,7 +208,8 @@ it's blocked, a banner „Deine Sitzung ist abgelaufen. Sitzung erneuern“ appe
 | Einrichtung | Rechte und Gruppen prüfen oder reparieren | wizard spec |
 
 Cards the person can't use are shown disabled with the missing right, not hidden, except Sicherung and Einrichtung
-(3.1.3; *deferred:* not shown until the setup assistant exists). Sub-pages have a „‹ Einstellungen“ back link.
+(wizard spec 3.1 rule 3): „Einrichtung“ is shown to operators only (built with part A); „Sicherung“ stays hidden until
+wizard spec part C. Sub-pages have a „‹ Einstellungen“ back link.
 
 **Saving on every settings page:** Save and Discard are disabled until something changes; success shows as inline
 „Gespeichert“ (`role="status"`). A save compares `revision` (6.1) and reports a conflict instead of overwriting:
@@ -257,13 +247,13 @@ refused at the field and by the store (stored texts with them are dropped on rea
 ### 4.7 Zugriff
 
 - A warning banner: „Wer hier etwas ändern kann, hat Zugriff auf alle Passwörter. Halt diesen Kreis sehr klein.“
-  The same holds for the admin group: whoever controls its membership is admin (16.1). With the rights check
-  (*deferred*, 16.4), the status dot of „Admins“ also shows the findings of rule 6.
+  The same holds for the admin group: whoever controls its membership is admin (16.1). With the rights check (16.4),
+  the status dot of „Admins“ also shows the findings of rule 6.
 - **Groups:** for the roles „Nutzer“ (users) and „Admins“, the mapped ChurchTools group with name, member count, a
-  status dot from the rights check (16.4; *deferred*, see the rule „Until the setup assistant exists“ below),
-  „Mitglieder verwaltest du in ChurchTools“ and a link „In ChurchTools öffnen ↗“. „Gruppe ändern“ starts the change
-  flow of 16.5. A missing or deleted group is shown as an error with the fix. The service user's group is shown on
-  „Einrichtung“, not here.
+  status dot from the rights check (16.4; for operators only, since only they may read the rights it needs),
+  „Mitglieder verwaltest du in ChurchTools“ and a link „In ChurchTools öffnen ↗“. „Gruppe ändern“ (operators only)
+  starts the change flow of 16.5. A missing or deleted group is shown as an error with the fix. There is no service
+  group (wizard spec W5).
 - **Machine clients:** every stored entry the backend enables, with name (isolated, `<bdi>`), `id`, permissions
   („darf lesen“), number of keys, a fingerprint per key, `createdAt` (and who created it), and „Bearbeiten“ /
   „Entfernen“. A green „+ Client hinzufügen“ button.
@@ -283,14 +273,12 @@ refused at the field and by the store (stored texts with them are dropped on rea
   entry the removal would turn on (removing one of two entries with the same `id`, or one of two clients sharing a
   key, enables the other one: name, `id`, permission and fingerprints) and, for a duplicate `id`, suggests removing all
   entries with it.
-- **`access` invalid here** (e.g. `groups.service` broken) while `machineClients` is a list: the backend reads only
+- **`access` invalid here** (e.g. `groups.admins` broken) while `machineClients` is a list: the backend reads only
   `groups.admins` and `machineClients`, so it may still enable clients. The page lists the active clients (read-only,
   no „Bearbeiten“) and the broken entries, and removing works as above. As on save, a stored `revision` that is no
   integer counts as 0; an integer out of range refuses the removal (nothing can be removed here then). Groups and
   „+ Client hinzufügen“ need a valid value.
 - The page and the client form need `edit custom data` on `access`; without it they name the right and read nothing.
-- Until the setup assistant exists (12.6), „Gruppe ändern“ is shown disabled with „Kommt mit dem
-  Einrichtungsassistenten.“, and no status dot is shown (the rights check comes with it).
 - **Client form** (`/settings/access/clients/new` and `/:id`):
   - Name; ID proposed from the name (`^[a-z0-9-]{3,40}$`, unique, fixed after creation). A new or changed name with
     bidi control characters (U+202A–U+202E, U+2066–U+2069) is refused at the field and by the store on save; a stored
@@ -368,8 +356,8 @@ extension/src/
   admin/       manage, settings pages logic, machine-clients.ts
   app/         app state (3.2), useSession, role, version check
   views/       route pages only
-  setup/       wizard (wizard spec); this spec: only the entry point and the state hook (deferred: not there yet)
-  migration/   migration (wizard spec); this spec: only the entry point and the state hook (deferred: not there yet)
+  setup/       setup wizard and reconnect, provisioning, rights table and check (wizard spec part A)
+  migration/   migration (wizard spec part B); this spec: only the entry point and the state hook (deferred: not there yet)
   dev/         demo mode: FakeChurchTools and FakeBackend for the dev server
 ```
 
@@ -393,9 +381,9 @@ extension/src/
   moves to the shared `ui/`).
 - The generated `src/utils/ct-types.d.ts` (33,000 lines) and `src/ct-utils/types/ct-types.ts`; `ct/types.ts` declares
   only the fields we read.
-- `setupCompleted` and the old setup components (`src/setup/*`, `src/components/Setup*`), replaced when the wizard
-  spec is built. Until then, `setup-needed` and `migration-needed` show the waiting text to everyone, plus a note
-  for setup-capable people that the setup assistant sets the extension up and isn't available yet.
+- `setupCompleted` and the old setup components (`src/setup/*`, `src/components/Setup*`), replaced by the wizard
+  spec's part A. `setup-needed` shows operators the new setup wizard; `migration-needed` shows the waiting text to
+  everyone, plus a note for operators that the assistant isn't available yet (until part B).
 - `VITE_BASE_URL`, `VITE_USERNAME`, `VITE_PASSWORD` (13.6).
 
 ## 6. Data model
@@ -404,9 +392,9 @@ extension/src/
 
 | Category | Value (one per category, except `passwordStore`) | Read by | Written by |
 | --- | --- | --- | --- |
-| `settings` | `{ schema, revision, requirePasswordForPasswordChange, allowCustomPassword, passwordLength, backendUrl, oauthClientId, texts }` | users, admin group, service user | settings editors (admin group) |
-| `access` | `{ schema, revision, groups, machineClients }` | admin group, service user | admin group |
-| `encryptionSettings` | `{ publicKey }` (unchanged) | service user, admin group | setup wizard |
+| `settings` | `{ schema, revision, requirePasswordForPasswordChange, allowCustomPassword, passwordLength, backendUrl, oauthClientId, texts }` | users, admin group, service user, operator | operator (settings editors) |
+| `access` | `{ schema, revision, groups, serviceUser, machineClients }` | admin group, service user, operator | operator |
+| `encryptionSettings` | `{ publicKey }` (unchanged) | service user, operator | setup wizard (operator) |
 | `passwordStore` | `{ personId, secondaryPwd }` per person (unchanged, so ct-radius isn't affected) | service user | service user |
 
 - `schema`: the layout version, `2`. `revision`: an integer raised on every save (4.4).
@@ -416,9 +404,10 @@ extension/src/
 - `machineClients`: as backend spec 3.2 (`id`, `name`, `publicKeys`, `permissions`, `createdAt`). The extension also
   writes `createdBy` (the ChurchTools person ID of whoever added the client, 4.7; personal data, kept while the
   client exists); the backend ignores it, and an invalid `createdBy` never disables a client (shared fixture).
-- `groups`: `{ "users": {…}, "admins": {…}, "service": {…} }`, each `{ "groupId": <positive integer>,
-  "createdBySetup": <boolean> }`. `createdBySetup` decides what may be deleted later (16.5): the extension never
-  deletes a group it didn't create.
+- `groups`: `{ "users": {…}, "admins": {…} }`, each `{ "groupId": <positive integer>, "createdBySetup": <boolean> }`.
+  `createdBySetup` decides what may be deleted later (16.5): the extension never deletes a group it didn't create.
+- `serviceUser`: `{ "personId": <positive integer>, "createdBySetup": <boolean> }`, the person the backend logs in as
+  (wizard spec 3.3, W5); written by the setup right after it creates the person. No `groups.service`.
 - None of our fields is named like the KV metadata (`id`, `dataCategoryId`; `ct-extension-info.md` section 5). Inside
   `machineClients` the `id` is nested, so it doesn't clash.
 
@@ -651,19 +640,21 @@ plan. Section numbers refer to `backend-spec.md`.
 
 ## 12. Boundary to setup, migration, backup and restore
 
-These get their own spec with backend item 4.6. Decisions already made are collected in `backend-plan.md` item 5.1.
-This spec fixes only the interfaces:
+**Specified in [`wizard-spec.md`](wizard-spec.md)**; its part A (setup and reconnect) is built, parts B (migration)
+and C (backup and restore) are not. This spec keeps only the interfaces:
 
 1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3).
 2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
 3. `src/setup/` and `src/migration/` each have their own entry view and use only `ct/`, `store/`, `model/` and the
    provisioning code; `migration/` doesn't import from `setup/`'s views or flow, only from its provisioning modules.
-   *Deferred:* neither folder exists in 0.1.0; `setup-needed` and `migration-needed` show the waiting text (5.2).
-4. Routes `/settings/backup` and `/settings/setup` are reserved.
-5. Who may run them: setup-capable people (3.1), and after setup only admins who are also setup-capable.
-6. The setup creates or assigns the role groups and grants their rights **exactly as section 16 says**. The
-   provisioning code (grant, revoke, create group) is built with the wizard; the rights check (16.4) and the group
-   change (16.5) use the same code and appear on „Zugriff“ and „Einrichtung“.
+   `src/setup/` exists (part A); `src/migration/` comes with part B, until then `migration-needed` shows the waiting
+   text (5.2).
+4. Routes `/settings/backup` and `/settings/setup` are reserved; `/settings/setup` is the wizard (setup, or reconnect
+   once set up), `/settings/backup` still shows „Diese Seite kommt mit dem Einrichtungsassistenten.“ until part C.
+5. Who may run them: operators (wizard spec 3.1, W3).
+6. The setup creates or assigns the role groups and grants their rights **exactly as section 16 and wizard spec 3.2
+   say**. The provisioning code (grant, revoke, create group) is in `src/setup/provision/` and `src/setup/rights.ts`;
+   the rights check (16.4) and the group change (16.5) use the same code and appear on „Zugriff“.
 
 ## 13. Tests and quality
 
@@ -709,7 +700,8 @@ Neither the unit nor the app layer needs network access.
 4. `ui/` imports nothing from outside `ui/`.
 5. Every slug in `backend/docs/problems.md` has a mapping in `backend/problems.ts`.
 6. Every right in the rights table (16.2, as code in `setup/rights.ts`) appears in the user guide's rights table, and
-   the other way round (as infoscreen's `rights-doc.test.ts`). *Deferred* with `setup/rights.ts` (16.3).
+   the other way round (as infoscreen's `rights-doc.test.ts`). *Deferred:* `setup/rights.ts` exists (part A), the
+   user guide's table and this test don't yet.
 
 ### 13.5 Build check (`scripts/check-dist.js`, after every build)
 
@@ -802,12 +794,12 @@ Each role is a ChurchTools group, stored in `access.groups` (6.1):
 | --- | --- | --- |
 | `users` | „CtPassStore Nutzer“ | everyone who may have a secondary password |
 | `admins` | „CtPassStore Admins“ | the few people who manage other people's passwords and the settings |
-| `service` | „CtPassStore API“ | only the service user (backend plan 5.1) |
 
 1. Rights are granted to **every role of the group** (ChurchTools grants per group role). Membership in any role
    counts.
-2. The person running the setup isn't a role. Their rights (setup-capable, 3.1) are listed in the wizard spec and are
-   never granted by the extension.
+2. The person running the setup, the operator, isn't a role. They grant themselves `view` and `create custom
+   category` by hand; the setup grants them O1 (wizard spec 3.2). There is no service group: the service user's rights
+   S1–S4 go to the person (`access.serviceUser`, wizard spec W5).
 3. Instead of a group, a church might want to grant the user rights by person status (e.g. all members). That's out of
    scope; the user group can contain whoever the church wants.
 4. **Controlling the membership of the admin group equals the admin role.** The backend reads the role from the
@@ -825,47 +817,51 @@ why it's needed. Nothing else is granted.
 | U2 | users | `view custom category`, `view custom data` | `settings` | The password page needs the policy, `backendUrl`, `oauthClientId` and the texts. Both are needed: without `view custom category` the category can't be found by name (measured 2026-11-12). |
 | U3 | users | „Bei Drittsystem via ChurchTools-Benutzerkonto einloggen“ (churchcore) | the backend's OAuth client | OAuth login (backend spec 3.3). |
 | A1 | admins | U1–U3 | | Admins use their own password page too. |
-| A2 | admins | `view custom category`, `view custom data` | `settings` (via A1), `access`, `encryptionSettings` | Settings pages; backup. |
-| A3 | admins | `create custom data`, `edit custom data`, `delete custom data` | `settings`, `access` | Saving the settings; removing duplicates (6.2). |
+| A2 | admins | `view custom category`, `view custom data` | `settings` (via A1), `access` | Settings pages (read-only). No `encryptionSettings` (wizard spec 3.2). |
 | A4 | admins | none: members can read their own group | the admin group | „Zugriff“ page (4.7) shows its name and member count. Measured 2026-11-12. |
 | A5 | admins | `churchgroup` „view group“ | the users group | `PersonPicker` on „Passwörter verwalten“ (4.3) and the member count on „Zugriff“. It shows exactly the users group's members, and makes them findable; `view alldata` would show every person's data. Measured 2026-11-12. |
-| S1 | service | `view` (module) | – | The module lookup (backend spec 4.10). |
-| S2 | service | `view custom category`, `view custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The backend reads policy, groups, machine clients, the public key and the entries. |
-| S3 | service | `create custom data`, `edit custom data`, `delete custom data` | `passwordStore` | Only the backend writes entries (backend spec 2). |
-| S4 | service | `churchdb` `view`, `view alldata` (every department), `view archive`, `view hidden persons` | – | Existence checks and the cleanup of gone persons (backend spec 4.8, decision D7). |
+| S1 | service user (person) | `view` (module) | – | The module lookup (backend spec 4.10). |
+| S2 | service user (person) | `view custom category`, `view custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The backend reads policy, groups, machine clients, the public key and the entries. |
+| S3 | service user (person) | `create custom data`, `edit custom data`, `delete custom data` | `passwordStore` | Only the backend writes entries (backend spec 2). |
+| S4 | service user (person) | `churchdb` `view`, `view alldata` (every department), `view archive`, `view hidden persons` | – | Existence checks and the cleanup of gone persons (backend spec 4.8, decision D7). |
+| O1 | operator (person) | `view custom category`, `view custom data`, `create custom data`, `edit custom data`, `delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | Wizard spec 3.2: writing the settings; backup and restore. Granted by the setup right after the categories. |
+
+A3 (admins writing `settings` and `access`) is removed (wizard spec W2): only the operator writes them.
 
 **Never granted to any role:** `create custom category`, `edit custom category`, `delete custom category`; any write
-right on `encryptionSettings` (only the setup writes it, with the setup-capable person's rights); any right on
-`passwordStore` for `users` or `admins`; administrative rights (`administer settings`, `administer persons`,
-`administer custom modules`) for `service`.
+right on `encryptionSettings` (only the setup writes it, with the operator's rights); any right on `passwordStore` for
+`users` or `admins`; administrative rights (`administer settings`, `administer persons`, `administer custom modules`)
+for the service user.
 
 ### 16.3 Where the table lives
 
-*Deferred to the setup assistant (12):* none of this exists in 0.1.0.
-
-- In code, once: `src/setup/rights.ts`, as data. The setup, the check and the group change read it.
+- In code, once: `src/setup/rights.ts`, as data (built with wizard spec part A). The setup, the check and the group change read it.
 - In the user guide, as a table generated from or checked against the code (13.4.6).
 - The backend's own check of the service user (backend spec 4.8) must agree with rows S1–S4; a contract case runs both
   against the test instance.
 
 ### 16.4 Rights check
 
-*Deferred to the setup assistant (12):* not built in 0.1.0; „Zugriff“ shows no status dots until then (4.7).
+Built with wizard spec part A (with its section 3.4): „Zugriff“ shows the status dots to operators (4.7). Not built
+yet: the full list and the repair buttons on „Einrichtung“ (that page is the reconnect for a running installation).
 
 `checkRights(table, loadedRights)` is a pure function; the loading code lives in `setup/` and `ct/`. It reports
 per group and role, with the traffic-light levels ok / warn / fail:
 
 1. **Missing:** a right of the table is missing → **fail**, naming the right and what stops working.
-2. **Too many extension rights:** a group has a `ctpassstore` right the table doesn't give its role → **warn** (for
-   `service`: **fail**, matching the backend).
+2. **Too many extension rights:** a group has a `ctpassstore` right the table doesn't give its role → **warn**.
 3. **Too many other rights:** a group **created by the setup** has rights outside the table → **warn**. Existing groups
-   the church assigned keep their other rights; the check ignores them, except for `service`, where administrative
-   rights are **fail**.
+   the church assigned keep their other rights; the check ignores them.
+   **The service user** (a person, wizard spec 3.4): its **effective** rights (all origins) are checked with the
+   backend's rules (backend spec 4.8): a missing S1–S4 right, a `ctpassstore` right beyond S1–S3, administrative
+   rights, the backend's `churchdb` deny-list and `security level person` above 1 are **fail**. The shared cases in
+   `shared/service-user-rights-cases.json` keep both checks in step. Rule 6 doesn't apply to it.
 4. **Others with access:** any group role, group-type role, status or person outside the mapped groups that can write
    `settings`, `access` or `passwordStore`, or read `access` → **warn**, naming them. The list is complete: it comes
    from the rights master data (`getMasterData`, `ct-extension-info.md` section 6), which lists every holder; system
-   admins get no module rights implicitly. If the master data can't be loaded, the check says it couldn't verify this
-   instead of reporting ok.
+   admins get no module rights implicitly. **Replaced by wizard spec 3.4 rule 2:** the holders come from REST
+   (`GET /api/permissions/global/auths/{authId}/persons?include=origins`), not `getMasterData`. If they can't be
+   loaded, the check says it couldn't verify this instead of reporting ok. O1 on the operator isn't reported.
 5. **Mapping problems:** a mapped group is missing, deleted or inactive → **fail**.
 6. **Who controls the admin group's membership:** whoever can change the members of the admin group becomes admin at
    their next login (16.1). The check **warns** about each of these, naming them:
@@ -877,8 +873,9 @@ per group and role, with the traffic-light levels ok / warn / fail:
      `edit group memberships`, `edit group memberships of group`, `edit group memberships of grouptype`,
      `administer groups`, `administer persons`.
 
-   It reads (a) to (c) from the group data and from `getMasterData`. If any of this can't be determined, the check
-   says so instead of reporting ok. Like rule 4, these findings are only reported, never changed automatically.
+   It reads (a) to (c) from the group data and from the REST holders list (wizard spec 3.4). If any of this can't be
+   determined, the check says so instead of reporting ok. (a) is reported as "couldn't verify" until the group-internal
+   rights of leader roles are measured (`TODO.md`). Like rule 4, these findings are only reported, never changed automatically.
 
 It runs on „Einrichtung“ (full list) and feeds the status pills of „Zugriff“ and the settings overview. Repairing:
 „Fehlende Rechte ergänzen“ grants rule-1 rights. Removing rule-2 or rule-3 rights is offered per right, with a
@@ -886,9 +883,9 @@ confirmation; rule-4 findings are only reported, never changed automatically.
 
 ### 16.5 Changing a group later
 
-*Deferred to the setup assistant (12):* „Gruppe ändern“ is shown disabled until then (4.7).
+Built with wizard spec part A, for operators on „Zugriff“ (users, admins; there is no service group, W5).
 
-On „Zugriff“ (users, admins) or „Einrichtung“ (service), „Gruppe ändern“ lets the admin pick an **existing group** or
+„Gruppe ändern“ lets the operator pick an **existing group** or
 **create a new one**. Before anything is written, a plan shows:
 
 1. the rights the new group gets (16.2);
@@ -899,9 +896,9 @@ On „Zugriff“ (users, admins) or „Einrichtung“ (service), „Gruppe ände
    - **admins:** if the person making the change isn't a member of the new group: „Du verlierst damit deine
      Admin-Rechte.“ They must confirm by typing the group name.
    - **users:** if the new group has fewer members than the old: the number of people who lose access.
-   - **service:** the service user is added to the new group first and removed from the old one last, so the backend
-     never loses its rights in between.
+   - The operator running it can't be removed from the admin group (wizard spec W11).
 
 Order of writes: grant on the new group → update `access.groups` → revoke on the old group → delete the old group
-(if chosen). An interruption leaves too many rights, never too few; the check (16.4) shows what's left and offers the
+(if chosen). The revoke uses `replace` with each role's current selection minus the table's IDs, so a selection the
+church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left and offers the
 repair. The setup uses the same plan and order for the first assignment, with "no old group".

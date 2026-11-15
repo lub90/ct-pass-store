@@ -343,8 +343,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
   of relying on manual configuration. It should then re-check them and warn about over-privileged groups.
   - Role permissions are identified by **numeric auth IDs** (e.g. `GET /api/permissions/group_role/{id}`,
     `GET /api/groups/{id}/roles`, `PUT/DELETE /permissions/person/{id}` with `{authId}`).
-  - The catalog that maps IDs to names is only available from the legacy AJAX API (`POST ?q=churchauth/ajax`,
-    `func=getMasterData`).
+  - The catalog that maps IDs to names comes from REST: `GET /api/permissions/definitions?scope=global` (measured
+    2026-11-15, see "Granting and checking rights through REST only" below). The legacy AJAX `getMasterData`
+    (`POST ?q=churchauth/ajax`) has it too, but is legacy: don't use it.
   - **ChurchTools will soon switch off all legacy AJAX functions** (`?q=<module>/ajax`, e.g. `getMasterData` and
     `setPersonPassword`; maintainer's information, 2026-11-15). Don't build on them; use only REST `/api` endpoints,
     and look for the REST replacement on a test instance when a design names an AJAX function.

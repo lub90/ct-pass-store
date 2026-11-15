@@ -45,6 +45,9 @@ secret. The wizard shows the web-cron URL with the `CLEANUP_TOKEN` **once**; sav
 password for the service user (which invalidates the old token), creates a new OAuth client, and the backend generates
 a new `JWT_SECRET` and `CLEANUP_TOKEN`.
 
+Updating the backend, reconnecting it, what to back up on the server and moving it to another server are described in
+[`operations.md`](operations.md).
+
 ## 1. Create the service user
 
 The setup wizard creates this user and grants the rights below to the person (not to a group). Read on to do it by

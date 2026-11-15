@@ -1,10 +1,12 @@
 # CtPassStore Extension Setup
 
-> **State of version 0.1.0:** the extension's new **setup and migration assistant** is not built yet. Without it, a
-> new installation can't be set up and an existing one can't be migrated to the new data layout. Version 0.1.0 is
-> therefore **not released** until the assistant exists (its own spec, together with the backend's `/v1/setup`).
-> Keep running your current version until then. This guide describes what already works: getting the extension's
-> ZIP and uploading it.
+> **State of version 0.1.0:** the **setup assistant** for a new installation is built (part A). The **migration** of
+> an installation of the old CtPassStore to the new data layout comes with part B; until then, keep running your
+> current version on such an installation. Version 0.1.0 is not released before the migration exists.
+
+A new installation takes four steps, in this order: upload the extension, upload the backend, give yourself two
+rights in ChurchTools, then run the setup assistant. The assistant creates everything else in ChurchTools and connects
+the backend; nobody copies a secret.
 
 ## Get the extension package
 
@@ -49,15 +51,54 @@ Install backend and extension with the same first two version numbers (extension
 
 Updating an extension in ChurchTools keeps its stored data.
 
-## After the upload
+## Upload the backend
 
-Open the extension from the toolbar. Until the setup assistant exists:
+Upload the backend right before the assistant, as described in
+[`backend/docs/setup.md`, „Install with the setup wizard“](../../backend/docs/setup.md#install-with-the-setup-wizard):
+download the release ZIP, upload it by FTP, make `public/` the web root (HTTPS). Then **continue with the assistant
+without a break**: until it has run, the backend accepts the first valid setup from anyone who finds its address. Such
+a person can only block your setup; the assistant notices that the backend isn't yours (step 9) and tells you.
 
-- On a new installation, and on an installation of an earlier version (old data layout), everyone sees „Die
-  Erweiterung wird gerade eingerichtet“; people with the rights to set it up also see that the setup assistant
-  sets it up and isn't available yet. Nothing is changed in ChurchTools.
-- The settings, the admin group and the machine clients can only be managed once the extension's data (`settings`
-  with the backend address and the OAuth client ID, and `access` with the role groups) exists. Writing them is the
-  assistant's job; its spec also defines the rights each group gets (extension spec section 16).
+## Who runs the setup: the operator
+
+Only an **operator** may run the setup: a ChurchTools **super admin** who has also given themselves two rights of the
+extension. A super admin's ChurchTools rights don't include the rights of an extension, so you grant them by hand:
+
+1. In ChurchTools open **Persons & groups → your person → Permissions → CtPassStore**.
+2. Tick **„Ansehen“** (view) and **„Eigene Kategorien erstellen“** (create custom category) and save.
+
+The assistant never grants these two rights itself. Super admins are set by another super admin in the ChurchTools
+administration.
+
+## Run the setup assistant
+
+Open the extension from the toolbar. As operator you see the assistant („Einrichtung“); everyone else sees „Die
+Erweiterung wird gerade eingerichtet“ until it is done. Each step is saved in ChurchTools before the next one starts,
+so you can reload the page or come back later: the assistant carries on where you stopped and reuses what exists.
+
+| # | Step | What happens |
+| --- | --- | --- |
+| 1 | Voraussetzungen | Checks that you are an operator. Missing rights are named, with the path in ChurchTools. |
+| 2 | Backend | Enter the backend's address. The assistant checks that a CtPassStore backend of the matching version waits there for its setup; the address is saved only in step 10. |
+| 3 | Kategorien | Creates the extension's four categories and gives you the rights on them. |
+| 4 | Schlüssel | Generates the key pair in your browser (this can take a minute). Download both files and store the private key and its password safely and **separately**; the password is shown only once. An existing key always stays. |
+| 5 | Gruppen | Creates the users group and the admin group („CtPassStore Nutzer“, „CtPassStore Admins“) or uses existing ones, adds the members you pick and grants the groups their rights. You stay a member of the admin group. |
+| 6 | Dienstnutzer | Creates the person the backend logs in as („CtPassStore API“, login `ctpassstore-api`), grants it only the rights it needs and sets a random password. If ChurchTools doesn't take the password, the assistant shows it once and you set it on the person yourself. |
+| 7 | OAuth-Client | Creates the OAuth client „CtPassStore“ that users log in to the backend with, and lets both groups use it. |
+| 8 | Verbinden | Sends the service user's login and the OAuth client to the backend, which checks everything with ChurchTools and writes its configuration itself. The web-cron address for the cleanup is shown **once**: save it right away (see `backend/docs/setup.md`, step 7). |
+| 9 | Bindungsprüfung | You log in once in a popup: the assistant checks that the backend really belongs to this ChurchTools. If it doesn't, it stops and says so; nothing points to that backend. |
+| 10 | Fertig | Saves the backend address (the last write), shows the backend's self-test and the list of everything it created. |
+
+If you abandon the setup, the list „In ChurchTools angelegt“ names what was created, so you can remove it by hand.
+A backup download („Sicherung“) comes with a later version.
+
+After the setup, the settings start with these password rules: the ChurchTools password is asked for before a change,
+generated passwords only, length 12. Change them on „Einstellungen“ → „Passwortregeln“.
+
+## Later: update, reconnect, move
+
+Updating the extension in ChurchTools keeps its data. Updating the backend, reconnecting it (new secrets, a lost
+`config/credentials.php`) and moving it to another server are described in
+[`backend/docs/operations.md`](../../backend/docs/operations.md).
 
 What the extension's pages do once it is set up is described in the [user guide](user-guide.md).

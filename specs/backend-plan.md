@@ -296,52 +296,19 @@ These live outside the backend, but the new API is only usable once they're done
     - Popup logins count against the per-address limit of `POST /v1/auth/token` (spec 6.3, Q26); its values must leave
       room for them.
   - Handling of Problem Details.
-  - **Setup wizard** (ChurchTools side of the setup; the server side is `/v1/setup`, 4.6, spec 4.10, D6):
-    - **Groups per access level:** create one group per access level and assign its rights through the API (auth IDs
-      looked up per instance, never hard-coded; see `ct-extension-info.md`), then re-check them and warn about groups
-      with more rights than intended:
-      - **Users:** the extension's `view` permission (the backend checks `ctpassstore.view === true` at login, spec
-        4.4), read access to `settings` (password length, `allowCustomPassword`, `backendUrl`), and the login right
-        for the OAuth application ("Bei Drittsystem via ChurchTools-Benutzerkonto einloggen", churchcore, per client;
-        authId 18 on the test instance; spec 3.3, measured 2026-11-01). **No** access to `encryptionSettings` (only
-        the backend encrypts; ct-radius decrypts with the private key) and **no** access to `passwordStore` (all
-        entries go through the backend).
-      - **Extension admins:** in addition, write access to `settings` and `encryptionSettings`. The wizard states the
-        consequence clearly: whoever can write `settings` can put themselves into `adminUsers` and register machine
-        clients, so this group effectively has full access to every entry and must be kept very small.
-      - **Service user:** read access to the extension's categories and write access to `passwordStore` only, no
-        admin rights (spec 4.8; the self-check of 4.2 fails if it has more).
-
-      **(changed 2026-11-12, extension spec E4, E5, section 11):** Q22 is decided. The admin role comes from a
-      ChurchTools group (`access.groups.admins`), checked by the backend at login; `adminUsers` is gone. The extension
-      admins above are that group. The role groups and `machineClients` live in the new category `access`, which only
-      the admin group and the service user can read; users read only `settings`. **Which group gets which right, the
-      rights check and changing groups later (existing groups can be used) are in extension spec section 16; the
-      list above is superseded by its table.**
-    - **Service user:** create the person with a login name, set a long random password with the legacy
-      `setPersonPassword` call (needs "simulate persons" and a CSRF token; check `status`, not the HTTP status; see
-      the API facts below), and add it to the service-user group. The wizard **doesn't** fetch the token and never logs
-      in as that person: that would replace the admin's session. It sends login name and password to
-      `POST /v1/setup`, and the backend fetches the token. The password isn't shown or stored. **Never** call
-      `PUT /persons/{id}/password` for this: it changes the logged-in admin's password (see the API facts below).
-    - **OAuth application:** create it (`POST /api/oauthclients`) and grant the users' group the login right.
-    - **Order:** ask for the backend URL and run the pre-check (`GET /v1/setup`) **before** creating anything in
-      ChurchTools. A host that doesn't work, or `409`, stops the wizard with a clear message, and nothing is left
-      half-created. Name the browser-side failures, never just "network error": no valid HTTPS (certificate), a URL
-      that doesn't answer as CtPassStore (web root or `.htaccess` ignored), `500 misconfigured` (a broken
-      `credentials.php` exists).
-    - **Configure the backend:** after the ChurchTools side, send `POST /v1/setup` with the service user's login name
-      and password and the OAuth client ID and secret. They stay only in memory and are never shown. On `422` or a
-      network error, offer "retry" with the same values; if the tab was closed in between, delete the OAuth client
-      (by `identifier`), create a new one and set a new password for the service user.
-    - **Binding check** (spec D6): compare `instanceUrl` and `oauthClientId` of the `201` with the wizard's own values,
-      then log in once through OAuth against the backend. `409`, values that don't match or a failed login give a red
-      warning: "someone else configured this backend; delete `config/credentials.php` over FTP and repeat".
-    - On `409` (for example a retried `POST` after a timeout), try the OAuth login first; if it works, the setup was
-      ours, and the wizard goes on. Only if it fails is it the red warning above.
-    - Only then save `backendUrl` in the settings.
-    - **Re-arm** is the same flow after the admin deleted `credentials.php`: the existing service user gets a new
-      password (which invalidates its old token), and the backend fetches the new token.
+  - **Setup wizard** (ChurchTools side of the setup; the server side is `/v1/setup`, 4.6, spec 4.10, D6).
+    **Built with part A of [`wizard-spec.md`](wizard-spec.md) (2026-11-15):** setup and reconnect (re-arm), section 5
+    and 6 there. That spec replaces the earlier text of this item:
+    - **Rights:** the rights table of wizard spec 3.2 (with extension spec 16): no service group, S1–S4 go to the
+      service user as a person (W5); admins write no category (W2, row A3 removed), so `settings` and `access` are
+      written by the operator only. The old text here (admins write `settings` and `encryptionSettings`,
+      `adminUsers`) is gone.
+    - **Service user:** created with a login name, S1–S4 granted to the person, a generated password set with the
+      legacy `setPersonPassword` through the ChurchTools client's legacy call (JSON to `/?q=churchdb/ajax`). When
+      ChurchTools doesn't answer `status: success`, the wizard shows the password once and the operator sets it by
+      hand (W8). Never `PUT /persons/{id}/password` (see the API facts below).
+    - **Order, binding check, reconnect:** wizard spec 5 (the pre-check `GET /v1/setup` before anything is created,
+      `POST /v1/setup`, the binding check, `backendUrl` last) and 6.
     - **ChurchTools API facts for the wizard** (measured on the test instance; moved here from 4.6 on 2026-11-12):
       - **API details for the wizard** (measured 2026-11-10): `POST /api/oauthclients` expects `redirectUri` as a
         **string** (it answers with a list) and returns `clientSecret` only in that response; `DELETE` (and the other
@@ -370,6 +337,8 @@ These live outside the backend, but the new API is only usable once they're done
         - It invalidates the person's login token at once (`401`); the next `GET /api/persons/{id}/logintoken` as that
           person returns a new, working token. So re-arm works by setting a new password.
         It's a legacy API that ChurchTools may remove; the wizard puts it behind one function, so it can be swapped.
+        (The wizard sends it through the ChurchTools client's legacy call, JSON to `/?q=churchdb/ajax`, which also
+        carries the CSRF token; wizard spec 4.)
       - **Login name of the service user** (measured 2026-11-11, both work): A person created with only `cmsUserId`
         (username) and one created with only `email` could each log in right after `setPersonPassword`, with that value as
         `username` in `POST /api/login`; `GET /api/persons/{id}/logintoken` in that session returned a working token.
@@ -398,7 +367,8 @@ These live outside the backend, but the new API is only usable once they're done
         licensing or data-protection side effects.
   - An admin UI for machine clients.
   - The wizard grants the service user the persons right (spec 4.8: `churchdb` `view`, `view alldata` for every
-    department, `view archive`, `view hidden persons`) and may generate `CLEANUP_TOKEN` for the admin (spec 3.1, 4.12).
+    department, `view archive`, `view hidden persons`). Done with part A (S4). `CLEANUP_TOKEN` is generated by the
+    backend during `POST /v1/setup` and shown once by the wizard (wizard spec W12).
   - The admin UI shows `person-not-found` (spec 4.5, 4.6).
   - Stop fetching `/persons/{id}/logintoken`.
   - Align the settings with the backend's validation: `passwordLength` 12–64 in the JSON schema (`AppConfig.ts`)
@@ -406,9 +376,9 @@ These live outside the backend, but the new API is only usable once they're done
   - **Wizards for setup, migration, backup and restore** (decided in the extension brainstorm, 2026-11-12). They get
     their own spec together with 4.6; [`extension-spec.md`](extension-spec.md) section 12 fixes their boundary.
     - **One spec, built together with 4.6:** setup wizard, migration wizard, backup and restore.
-    - **Who may run them:** before setup and during migration, the ChurchTools rights the wizard needs decide (the
-      wizard spec lists them); everyone else sees a waiting text. After setup, „Sicherung“ and „Einrichtung“ appear
-      only to admins (admin group) who also have those rights.
+    - **Who may run them:** the operator, a ChurchTools super admin with the module's `view` and `create custom
+      category` (wizard spec W1, W3); everyone else sees a waiting text. „Einrichtung“ (built with part A) and
+      „Sicherung“ (part C) appear to operators only.
     - **Setup state** without a `setupCompleted` flag: `settings` with `backendUrl` and `oauthClientId` means set up;
       the wizard writes `backendUrl` last (extension spec E6). The old category `setupCompleted` is deleted.
     - **Migration runs inside the extension** (updating an extension keeps its data, `ct-extension-info.md` section 2),

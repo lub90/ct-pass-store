@@ -1,0 +1,97 @@
+# Running the CtPassStore backend
+
+This guide is for the people who run the backend's server: what to do on an update, when and how to reconnect the
+backend, what to back up on the server, and how to move the backend to another server. Installing it the first time is
+described in [`setup.md`](setup.md); the extension side in
+[`extension/docs/setup.md`](../../extension/docs/setup.md).
+
+Most tasks here need the **operator**: a ChurchTools super admin who has given themselves the extension's rights
+„Ansehen“ and „Eigene Kategorien erstellen“ (see the extension setup guide). Everything on the server is done by FTP;
+no shell is needed.
+
+## Update
+
+An update replaces the backend's code and keeps its configuration.
+
+1. Check the versions first: the backend and the extension need the same first two version numbers (backend `0.1.x`
+   with extension `0.1.x`; see [`specs/versioning.md`](../../specs/versioning.md)). When the first two numbers change,
+   update both right after each other; in between the extension shows its admins that the versions don't match.
+2. Keep the release ZIP of the version that runs now, so you can go back to it.
+3. Download the new release ZIP `ctpassstore-backend-x.y.z.zip` and unpack it.
+4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
+   `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
+   Delete files of the old version that the new ZIP no longer has.
+5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see `setup.md`, „Rotating
+   secrets“), so the new code is served.
+6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
+
+**The backend answers `500 misconfigured` after the update.** It can't read `config/credentials.php`: the file was
+deleted or overwritten by the upload, or files of an older version are still there. Restore `credentials.php` from your
+server backup (below) if you have one and upload it again. Without a copy, [reconnect](#reconnect).
+
+**Going back.** Upload the contents of the previous release ZIP the same way (keep `config/`), then reset OPcache.
+Downgrade the extension in ChurchTools too if you updated it.
+
+## Reconnect
+
+Reconnecting gives the backend new secrets: the service user gets a new password, there is a new OAuth client, and
+the backend writes a new `config/credentials.php` with a new `JWT_SECRET` and a new `CLEANUP_TOKEN`. The key,
+the categories, the groups and all stored passwords stay.
+
+Reconnect when:
+
+- `config/credentials.php` is lost or broken and you have no copy;
+- one of its secrets (the service user's token, the OAuth client secret, `JWT_SECRET`, `CLEANUP_TOKEN`) may have
+  leaked, for example with a copy of the file;
+- you move the backend to another server (see [Moving the backend](#moving-the-backend-to-another-server)).
+
+How:
+
+1. Delete `config/credentials.php` on the server by FTP. The backend then waits for its setup again; until the next
+   step is done, it accepts the first valid setup from anyone, so continue at once.
+2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
+   setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check
+   and the end. The extension keeps using the old configuration until the last step saves the new one; the old OAuth
+   client is deleted right after that.
+3. The web-cron address for the cleanup is shown once with the **new** `CLEANUP_TOKEN`. Change it at your web-cron
+   service; the old token no longer works.
+
+Everyone's login to the backend ends with the new `JWT_SECRET`; users are logged in again without noticing. If the
+reconnect is interrupted after the backend was connected but before the last step, delete `config/credentials.php`
+again before you repeat it.
+
+## Migration from the old CtPassStore
+
+Comes with part B of the setup assistant (the migration). Until then, keep running the old version.
+
+## Backup of the server
+
+The data itself is not on the server: the stored passwords, the key, the settings and the groups are in ChurchTools.
+They are backed up in the extension („Sicherung“, coming with a later version).
+
+On the server there is:
+
+| Path | What | Worth keeping? |
+| --- | --- | --- |
+| `config/credentials.php` | The service user's login token, the OAuth client secret, `JWT_SECRET`, `CLEANUP_TOKEN` and your instance's address | Yes, the only file worth keeping |
+| `cache/` | Caches and signed records, worthless without the `JWT_SECRET` they were signed with | No: rebuilt automatically |
+| `logs/` | The backend's logs (IP addresses and person IDs, never passwords or tokens) | Only as long as `setup.md`, „Logs and personal data“, allows (14 days) |
+| everything else | The backend's code | No: it's in the release ZIP |
+
+`config/credentials.php` holds secrets that give access to ChurchTools data. **Store a copy like a password**: in a
+password manager or an encrypted store, never next to the release ZIPs, in a shared folder or in an e-mail. Whoever
+has the copy can act as the backend. Without a copy, a lost file is no disaster: [reconnect](#reconnect) and the
+backend gets new secrets.
+
+## Moving the backend to another server
+
+1. Upload the backend to the new server as for a new installation (`setup.md`, „Install with the setup wizard“,
+   steps 1–3), with HTTPS. Don't copy `config/credentials.php` from the old server.
+2. [Reconnect](#reconnect) with the new server's address in the assistant's step „Backend“. The last step saves the
+   new address together with the new OAuth client. Change the web-cron service to the new address and token.
+3. Check „Backend & Status“ and run the self-test. If you change the address there by hand instead, the extension
+   warns before saving it (whoever can change the address can receive the users' passwords).
+4. Remove the old installation: delete all its files, above all `config/credentials.php`, which still holds the old
+   secrets until you delete it.
+
+Machine clients such as a ct-radius server call the backend's address too: change it there as well.

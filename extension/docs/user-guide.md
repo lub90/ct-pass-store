@@ -8,6 +8,15 @@ This guide describes the extension version it belongs to; the „Über“ page l
 The screen texts are quoted in German. The extension follows the languages set in your browser, not ChurchTools'
 language setting: it shows German or English, whichever your browser lists first, and English if it lists neither.
 
+**Who sees what:**
+
+- **Users** (members of the users group) see „Mein Passwort“.
+- **Admins** (members of the admin group) also manage other people's passwords and see the settings read-only.
+- The **operator** is a ChurchTools super admin who has given themselves two rights of the extension („Ansehen“ and
+  „Eigene Kategorien erstellen“). Only the operator runs the setup („Einrichtung“), reconnects the backend and changes
+  the settings. The operator is always also a member of the admin group. How to become operator and run the setup is
+  described in the [setup guide](setup.md).
+
 **Versions:** Install backend and extension with the same first two version numbers. (Extension `0.1.x` works with
 backend `0.1.x`; the third number may differ.) If they don't match, the extension says so and shows both versions.
 
@@ -53,7 +62,10 @@ verwalten“, „Einstellungen“ and „Über“.
 ![Setting the password of another person](images/manage-flow-desktop.png)
 ![The confirmation before replacing a password](images/manage-confirm-desktop.png)
 
-## Einstellungen (admins and settings editors)
+## Einstellungen (admins and the operator)
+
+Admins see every settings page; the operator (and anyone else with the ChurchTools right to edit the extension's
+`settings` or `access` data, normally nobody else) can change them. For everyone else the pages are read-only.
 
 ![Einstellungen](images/settings-overview-desktop.png)
 
@@ -63,9 +75,15 @@ verwalten“, „Einstellungen“ and „Über“.
 - **Texte:** title and explanation of the password card, per language. An empty field means the default text.
 - **Zugriff:** the users group and the admin group (members are managed in ChurchTools) and the machine clients, such
   as a ct-radius server, that may read passwords. Whoever can change things here has access to all passwords: keep
-  this circle very small.
+  this circle very small. The operator also sees a status dot per group (whether its rights in ChurchTools are as the
+  setup granted them, and who else holds them) and can assign another group with **„Gruppe ändern“**: the new group
+  gets the rights, the old one loses them.
 - **Backend & Status:** the address of the backend, its version and a self-test.
-- **Sicherung** and **Einrichtung** come with the setup assistant.
+- **Einrichtung** (operator only): the setup assistant. On a running installation it **reconnects** the backend: after
+  `config/credentials.php` was deleted on the server, it sets a new password for the service user and creates a new
+  OAuth client; key, categories, groups and data stay. When and how: see
+  [`backend/docs/operations.md`](../../backend/docs/operations.md).
+- **Sicherung** (a backup download) comes with a later version.
 
 ![Passwortregeln](images/settings-rules-desktop.png)
 ![Zugriff](images/settings-access-desktop.png)
@@ -83,9 +101,10 @@ own receives those passwords from then on, and users see no difference.
 The backend address is stored in the extension's settings category in ChurchTools. It can be changed by:
 
 - everyone with the ChurchTools right to edit the data of that category („edit custom data“ on the extension's
-  `settings` category). Normally that is the admin group, which the setup grants this right;
+  `settings` category). Normally that is only the operator: the setup grants this right to nobody else, not even the
+  admin group;
 - everyone who can grant that right to someone (ChurchTools administrators who manage rights);
-- everyone who can change the members of a group that holds the right, above all the admin group.
+- everyone who can change the members of a group that holds the right, if someone granted it to a group.
 
 All of them must be **as trustworthy as your ChurchTools administrators**. Keep these circles small, and don't give the
 right, or control over the admin group's members, to anyone who isn't trusted that much.
@@ -144,7 +163,8 @@ the backend, and links to this guide and the release notes of your version.
 
 - **„Du hast keinen Zugriff auf diese Erweiterung“:** you don't have the right to use it (usually: you aren't in the
   users group); ask the people responsible in your congregation.
-- **„Die Erweiterung wird gerade eingerichtet“:** the extension is being set up or updated; try again later.
+- **„Die Erweiterung wird gerade eingerichtet“:** the extension is being set up or updated; try again later. The
+  operator sees the setup assistant instead.
 - **„Der Dienst ist gerade nicht erreichbar“:** the backend can't be reached; try again later. Admins find details on
   „Backend & Status“.
 - **The versions don't match:** backend and extension need the same first two version numbers (see above); the

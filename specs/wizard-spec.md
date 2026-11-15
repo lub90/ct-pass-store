@@ -1,6 +1,6 @@
 # CtPassStore – Setup, migration, backup and restore (wizard spec)
 
-> **Status 2026-11-15: approved in brainstorming, not built.** This is the "wizard spec" that
+> **Status 2026-11-15: part A (setup, reconnect) built; parts B and C not built.** Approved in brainstorming. This is the "wizard spec" that
 > [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) and [`backend-plan.md`](backend-plan.md) (5.1) refer
 > to. It is built in three parts, one after another, each with its own implementation plan: **A** setup (together
 > with backend item 4.6, [`backend-setup-implementation-plan.md`](backend-setup-implementation-plan.md)), **B**
@@ -78,6 +78,13 @@ save (extension spec 6.2). That is not a migration in the sense above.
 report it. `create custom category` and `view` (module) are granted by the operator to themselves by hand, never by
 the extension.
 
+Before step 3 lists the categories, the operator also gets `view custom category` with `dataId` `-1` (all current and
+future categories of the module): a category an interrupted run created but couldn't grant yet is then seen and
+reused, not created a second time. The operator keeps this right after the setup (an accepted risk, threat model).
+
+Removing a group's rights (the group change, extension spec 16.5) uses `replace` with the role's current selection
+minus the table's IDs, never `delete` of the whole right: a selection the church added itself on the same right stays.
+
 ### 3.3 `access` schema (changes extension spec 6.1)
 
 ```json
@@ -118,7 +125,7 @@ All calls go through the extension's ChurchTools client with the CSRF token (`se
 | Categories | `POST`/`GET …/custommodules/{moduleId}/customdatacategories` | as `ct-extension-info.md` 5 |
 | Groups | `POST /api/groups` (`force: true`), `PUT /groups/{id}/members/{personId}` with the default role (`GET /group/roles`, `isDefault`), `GET /groups/{id}/roles` | as the contract helpers in `extension/tests/contract/instance.ts` |
 | Person | `GET /api/person/masterdata`, `GET /api/config` (`privacy_policy_fields_mandatory`), `POST /api/persons`, `DELETE /api/persons/{id}` | backend plan 5.1 "ChurchTools API facts for the wizard" |
-| Service-user password | `POST /index.php?q=churchdb/ajax`, `func=setPersonPassword` | W8; never `PUT /persons/{id}/password` |
+| Service-user password | `setPersonPassword` through the ChurchTools client's legacy call (`oldApi`: JSON to `/?q=churchdb/ajax`), not a form post to `/index.php` | W8; never `PUT /persons/{id}/password` |
 | OAuth client | `POST /api/oauthclients`, `DELETE /api/oauthclients/{identifier}` | secret only in the create answer |
 
 ## 5. Setup (part A)
@@ -132,19 +139,19 @@ starts; the OAuth secret and the service-user password exist only in memory.
 | 1 | Voraussetzungen | Operator check (W3). Missing rights are named, each with the path in the ChurchTools admin area. | stop; „Erneut prüfen“ |
 | 2 | Backend | Enter the backend URL (https; `newBackendUrlProblem`). `GET /v1/setup`: certificate, a CtPassStore answer, `version` with the extension's `MAJOR.MINOR`, all `tests` passed. | stop, with its own text for: certificate, not a CtPassStore backend, other version (both named), `409` (already set up → reconnect, section 6), `500 misconfigured` (delete `config/credentials.php` and any old files), a failed pre-check (named) |
 | 3 | Kategorien | Create the missing ones of `settings`, `access`, `encryptionSettings`, `passwordStore`; grant O1 to the operator. | stop; resuming reuses what exists |
-| 4 | Schlüssel | Existing `publicKey`: keep it (W7) and skip. Otherwise generate (W6); offer both PEM files for download; show the password once with a copy button; tell the operator to store the password separately from the file and that a synced Downloads folder copies the key to the cloud. Continue only after the checkbox „Ich habe den privaten Schlüssel und das Passwort sicher und getrennt gespeichert.“ Then write `publicKey`. | not written; the page can be repeated (a new pair) |
-| 5 | Gruppen | For `users` and `admins` each: create a new group (default names „CtPassStore Nutzer“, „CtPassStore Admins“) or pick an existing one, then pick members (admins: the operator is always a member and can't be removed, W11). Grant U1, U2, A1, A2, A4, A5 with one `bulk` per group; the order of extension spec 16.5 with "no old group". | `bulk` is atomic; repeatable |
-| 6 | Dienstnutzer | Create the person: first name `CtPassStore`, last name `API`, `cmsUserId` `ctpassstore-api` (`-2`, `-3` … if taken), no email; status chosen by the operator (no preselection); department and campus chosen automatically when there is only one, otherwise by the operator; privacy fields only if required (first `validOptions`, today's date). Grant S1–S4 with one `bulk`. Generate a password (32 characters; ASCII upper and lower case and digits always present; no part of the name) and set it (W8). | an existing `access.serviceUser` is reused (new password); `bulk` repeatable |
+| 4 | Schlüssel | Existing `publicKey`: keep it (W7) and skip. Otherwise generate (W6; needs WebCrypto, `crypto.subtle.generateKey` and `exportKey` and `crypto.getRandomValues`, so a secure context, else a clear error instead of forge's slow or weakly seeded fallbacks; PKCS#8 with PBES2: PBKDF2-HMAC-SHA1, 2048 iterations, 8-byte salt, AES-256-CBC); offer both PEM files for download; show the password once with a copy button; tell the operator to store the password separately from the file and that a synced Downloads folder copies the key to the cloud. Continue only after the checkbox „Ich habe den privaten Schlüssel und das Passwort sicher und getrennt gespeichert.“ Then write `publicKey`. | not written; the page can be repeated (a new pair) |
+| 5 | Gruppen | For `users` and `admins` each: create a new group (default names „CtPassStore Nutzer“, „CtPassStore Admins“) or pick an existing one, then pick members (admins: the operator is always a member and can't be removed, W11). `access` (both groups) is written as soon as both groups are resolved, before any right is granted; then U1, U2, A1, A2, A4, A5 with one `bulk` per group. A group counts as done only when its rights read back. | `bulk` is atomic; repeatable; a group whose rights didn't read back is granted again, never created again |
+| 6 | Dienstnutzer | Create the person: first name `CtPassStore`, last name `API`, `cmsUserId` `ctpassstore-api` (`-2`, `-3` … if taken), no email; status chosen by the operator (no preselection); department and campus chosen automatically when there is only one, otherwise by the operator; privacy fields only if required (first `validOptions`, today's date). `access.serviceUser` is written right after the person exists. Grant S1–S4 with one `bulk`. Generate a password (32 characters; ASCII upper and lower case and digits always present; no part of the name) and set it (W8). | an existing `access.serviceUser` is reused (new password); `bulk` repeatable |
 | 7 | OAuth-Client | `POST /api/oauthclients` with name „CtPassStore“, confidential, redirect `https://<instance>/ccm/ctpassstore/auth/callback`; grant U3 for that client to the users group and the admins group (A1). | – |
-| 8 | Verbinden | Write `settings` (policy defaults, `oauthClientId`, **no** `backendUrl`) and `access` (groups, `serviceUser`). Then `POST /v1/setup` with `serviceLogin`, `servicePassword`, `oauthClientId`, `oauthClientSecret`. On 201: show the web-cron URL with `CLEANUP_TOKEN` once (W12), with a copy button and „Diese Adresse wird nur jetzt angezeigt.“ | `422`: list the failed tests, fix, retry with the same values. Network error: retry. `409` on a retry: first try the login of step 9; if it works, the setup was ours. |
+| 8 | Verbinden | Setup: write `settings` (policy defaults, `oauthClientId`, **no** `backendUrl`); `access` exists already (steps 5, 6). Reconnect writes nothing here (section 6). Then `POST /v1/setup` with `serviceLogin`, `servicePassword`, `oauthClientId`, `oauthClientSecret`. On 201: show the web-cron URL with `CLEANUP_TOKEN` once (W12), with a copy button and „Diese Adresse wird nur jetzt angezeigt.“ | `422`: list the failed tests, fix, retry with the same values. Network error: retry. Every `409` goes to the login of step 9 and is never trusted by itself; only that login decides whether the setup was ours. |
 | 9 | Bindungsprüfung | Compare `instanceUrl` and `oauthClientId` of the 201 answer with the wizard's values; then one OAuth login of the operator in a popup, expecting `admin: true`. | mismatch or failed login: „Jemand anderes hat dieses Backend eingerichtet. Lösche `config/credentials.php` auf dem Server und beginne mit Schritt 2.“ `backendUrl` is not written |
-| 10 | Fertig | Write `backendUrl` (E6: last). Show the self-check (`GET /v1/test`, if admin). Offer a backup download. Show the list of created objects. | – |
+| 10 | Fertig | Write `backendUrl` (E6: last). Show the self-check (`GET /v1/test`, if admin). The backup download comes with part C; until then a hint. Show the list of created objects. | – |
 
 **Rules**
 
 1. **Resuming:** every page first checks whether its object exists and reuses it: categories by name; groups and the
-   service user by the IDs stored in `access` (written in step 8) or, before that, by the IDs noted in the wizard
-   session. Nothing is created twice.
+   service user by the IDs stored in `access` (written in step 5 as soon as both groups exist, and in step 6 right
+   after the person exists). Nothing is created twice.
 2. **Tab closed between steps 7 and 8:** the secret and the password are lost. Resuming deletes the old OAuth client
    (by `identifier`), creates a new one and sets a new password.
 3. **Created-objects list:** every page notes what it created (type, name, ID). The list is shown at the end and after
@@ -164,9 +171,11 @@ starts; the OAuth secret and the service-user password exist only in memory.
 `/settings/setup` when the state isn't `setup-needed`, for operators. For a lost `credentials.php`, a moved backend,
 or a suspected leak of the service-user token or the OAuth secret.
 
-1. Guide: delete `config/credentials.php` on the server.
-2. Steps 2 and 6–10 of the setup. Step 6 reuses `access.serviceUser` (new password); step 7 creates a new OAuth client;
-   the old client is deleted only after step 9 succeeded.
+1. Guide: delete `config/credentials.php` on the server. A reconnect repeated after an interruption (the backend was
+   connected, step 10 not done) needs the file deleted again.
+2. Steps 2 and 6–10 of the setup. Step 6 reuses `access.serviceUser` (new password); step 7 creates a new OAuth client.
+   `settings` stays untouched until step 10, which writes the new `oauthClientId` and, if it changed, `backendUrl` in
+   one save; the old OAuth client is deleted right after that write.
 3. Key, categories, groups and data stay. The backend writes a new `JWT_SECRET`, so all backend tokens end.
 
 ## 7. Migration (part B)
@@ -293,7 +302,8 @@ status dots on „Zugriff“ (16.4) are enabled with part A.
 
 ## 12. Changes to other documents
 
-To be made with part A's plan unless noted:
+To be made with part A's plan unless noted. Done with part A (2026-11-15): items 1, 3, 5, 7 and 8 (8 with the
+migration section as a placeholder for part B); 2, 4 and 6 were done by the backend plan and earlier tasks.
 
 1. `extension-spec.md`: 3.1 → section 3.1 here; 3.2 rows 3 and 5 name operators instead of "setup-capable"; 6.1
    `access` → section 3.3; 12 points here; 16.1 without `service`; 16.2 → section 3.2; 16.4 → section 3.4; 16.5
