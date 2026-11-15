@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Step 7 „OAuth-Client“ (wizard spec 5): the confidential client „CtPassStore“ with the redirect
+ * Step 7 „OAuth-Client“ (wizard spec 5): the confidential client „CtPassStore <date> <time>“ (names are unique in ChurchTools) with the redirect
  * `https://<instance>/ccm/ctpassstore/auth/callback`, and the login right for it (U3, A1) on every role of the users
  * and the admins group, read back.
  *
@@ -16,7 +16,7 @@ import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import StatusLine from '../../ui/StatusLine.vue';
 import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
-import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAUTH_CLIENT_NAME, type BackendOAuthClient } from '../provision/oauth-client';
+import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '../provision/oauth-client';
 import type { CreatedObject, SetupSession } from '../session';
 
 const props = defineProps<{ facts: SetupFacts; session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
@@ -48,7 +48,7 @@ async function create(): Promise<{ client: BackendOAuthClient; stale?: string }>
     const stale = staleOAuthClient(props.facts, props.session, props.mode);
     if (stale?.deleteWhen === 'beforeCreate') await deleteIfThere(stale.identifier);
     const client = await createBackendOAuthClient(services.ct, origin);
-    emit('created', { type: 'oauthClient', name: OAUTH_CLIENT_NAME, id: client.identifier });
+    emit('created', { type: 'oauthClient', name: client.name, id: client.identifier });
     return stale?.deleteWhen === 'afterBinding' ? { client, stale: stale.identifier } : { client };
 }
 
@@ -72,6 +72,7 @@ async function run(): Promise<void> {
         if (!alive) return;
         if (e instanceof InstanceNotHttpsError) error.value = t('setup.oauth.notHttps');
         else if (e instanceof LoginRightNotEffectiveError) error.value = t('setup.oauth.notEffective');
+        else if (e instanceof OAuthClientNameTakenError) error.value = t('setup.oauth.nameTaken');
         else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
         else error.value = t('setup.failed');
     } finally {

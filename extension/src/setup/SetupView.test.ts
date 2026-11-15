@@ -900,13 +900,30 @@ describe('page 7: OAuth client', () => {
         const create = vi.spyOn(h.ct, 'createOAuthClient');
         await passOAuth(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 8 von 10: Verbinden');
-        expect(create).toHaveBeenCalledWith('CtPassStore', 'https://ct.example/ccm/ctpassstore/auth/callback');
+        expect(create).toHaveBeenCalledWith(expect.stringMatching(/^CtPassStore \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/), 'https://ct.example/ccm/ctpassstore/auth/callback');
+        const name = create.mock.calls[0]![0];
         const client = await create.mock.results[0]!.value as { id: number; identifier: string };
         const access = await storedAccess(h);
         for (const groupId of [access.groups.users!.groupId, access.groups.admins!.groupId]) {
             for (const role of await h.fakeCt.groupRoles(groupId)) expect((await directRights(h, 'group_role', role.id)).get(LOGIN_AUTH_ID)).toEqual([client.id]);
         }
-        expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text())).toContainEqual(expect.stringContaining(`„CtPassStore“ (ID ${client.identifier})`));
+        expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text())).toContainEqual(expect.stringContaining(`„${name}“ (ID ${client.identifier})`));
+    });
+
+    it('a leftover client of that name does not stop the setup: the new one gets the next free name and the leftover stays', async () => {
+        vi.setSystemTime(new Date(2026, 10, 15, 9, 5));
+        try {
+            const h = await start({ ...FULL, oauthClients: [{ id: 3, identifier: 'left-over', name: 'CtPassStore 2026-11-15 09:05' }] });
+            const create = vi.spyOn(h.ct, 'createOAuthClient');
+            const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+            await passOAuth(h.wrapper);
+            expect(heading(h.wrapper)).toBe('Schritt 8 von 10: Verbinden');
+            expect(create.mock.calls.map((c) => c[0])).toEqual(['CtPassStore 2026-11-15 09:05', 'CtPassStore 2026-11-15 09:05 (2)']);
+            expect(remove).not.toHaveBeenCalled();
+            expect(h.wrapper.findAll('.cps-setup__created li').map((li) => li.text())).toContainEqual(expect.stringContaining('„CtPassStore 2026-11-15 09:05 (2)“'));
+        } finally {
+            vi.useRealTimers();
+        }
     });
 
     it('refuses an instance address that isn’t https and creates nothing', async () => {
@@ -1329,6 +1346,19 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.connect);
         await click(h.wrapper, TEXT.next);
     }
+
+    it('the old client still exists (kept until after the binding check): the new one is created under another name and the run finishes', async () => {
+        vi.setSystemTime(new Date(2026, 10, 15, 9, 5));
+        try {
+            const h = await start({ ...RECONNECT, oauthClients: [{ id: 3, identifier: 'oauth-client-1', name: 'CtPassStore 2026-11-15 09:05' }, { id: 4, identifier: 'older', name: 'CtPassStore' }] });
+            await reconnectToBinding(h, MOVED_URL);
+            expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');
+            await click(h.wrapper, TEXT.bindingLogin);
+            expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
 
     it('a new backend address: the binding login doesn’t replace the wizard by a state page; step 10 writes the new address', async () => {
         const h = await start(RECONNECT);

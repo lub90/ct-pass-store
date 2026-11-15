@@ -563,6 +563,7 @@ const en: Messages = {
             working: 'Creating the OAuth client …',
             notHttps: 'ChurchTools doesn’t run under an https:// address here. Open ChurchTools over https:// and try again.',
             notEffective: 'The login right hasn’t arrived on every role of the groups in ChurchTools yet. Please try again.',
+            nameTaken: 'ChurchTools refused every name for the OAuth client (CtPassStore with date and time). Delete the old CtPassStore OAuth clients in ChurchTools and try again.',
         },
         connect: {
             intro: 'Now the backend gets the service user’s login and the OAuth client. It checks everything with ChurchTools and saves its configuration itself.',

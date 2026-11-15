@@ -129,7 +129,7 @@ export async function createTempOAuthClient(env: ContractEnv, admin: CtSession, 
     const redirectUri = `${env.root}/ccm/ctpassstore/auth/callback`;
     // The wizard's own module creates the client (the same call as the wizard), under the contract layer's name.
     const api = ctApiFor(env, { jar: admin.jar });
-    const created = await createBackendOAuthClient(api, env.root, TEMP_NAME);
+    const created = await createBackendOAuthClient(api, env.root, { name: TEMP_NAME });
     // Registered right after the create, before anything else can fail.
     cleanup.add('temporary OAuth client deleted', () => deleteOAuthClient(admin, created.identifier));
     return { identifier: created.identifier, secret: created.secret, numericId: created.id, redirectUri };

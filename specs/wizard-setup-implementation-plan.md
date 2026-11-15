@@ -42,7 +42,7 @@ security-reviewer runs **only at review point B** (whole branch, with both plans
   `sessionStorage`, `localStorage`, `console`, error messages or test snapshots.
 - Names: groups „CtPassStore Nutzer“ / „CtPassStore Admins“ (defaults, German in both languages, because they are
   ChurchTools data); service user first name `CtPassStore`, last name `API`, `cmsUserId` `ctpassstore-api` (then `-2`,
-  `-3` …); OAuth client name `CtPassStore`; redirect `https://<instance>/ccm/ctpassstore/auth/callback`.
+  `-3` …); OAuth client name `CtPassStore <YYYY-MM-DD HH:MM>` (unique, E20; with ` (2)`… on a duplicate); redirect `https://<instance>/ccm/ctpassstore/auth/callback`.
 - Key pair: RSA **4096**, private key PKCS#8 `ENCRYPTED PRIVATE KEY` with AES-256, password = base64 of **24**
   random bytes (node-forge `random.getBytesSync`); downloads `ctpassstore-public-key.pem`,
   `ctpassstore-private-key.pem`.
@@ -527,12 +527,12 @@ Found by E17's contract run (measured 2026-11-15): ChurchTools refuses `POST /oa
 client with the same name exists, even with another redirect URI. The wizard always names the client `CtPassStore`,
 so a reconnect (old client kept until after the binding check, W20) always fails on a real instance, and so does a
 setup while any client of that name is left over.
-- [ ] Red tests: the fake refuses a duplicate client name like ChurchTools (measured); a reconnect with the old
+- [x] Red tests: the fake refuses a duplicate client name like ChurchTools (measured); a reconnect with the old
   client still present creates the new one and finishes; a setup with a leftover `CtPassStore` client finishes.
-- [ ] Implement: the wizard names each client uniquely, e.g. `CtPassStore` plus the creation date and time
+- [x] Implement: the wizard names each client uniquely, e.g. `CtPassStore` plus the creation date and time
   (`CtPassStore 2026-11-15 10:42`), with a numeric suffix if that is taken too; the created-objects list and texts
   show the name; nothing ever deletes a client by name (only by the stored identifier).
-- [ ] `npm run check`, the contract run (the wizard's real create path); commit.
+- [x] `npm run check`, the contract run (the wizard's real create path); commit.
 
 Not fixed, with reasons (final report): security M5 (no rate limit in setup mode — accepted under D6/#53), M7
 (forge's Fortuna seeded from `getRandomValues` is sound), the E12 login race (closed by both reviewers: `bound()`

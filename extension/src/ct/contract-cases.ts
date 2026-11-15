@@ -557,7 +557,7 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             const clients: { id: number; identifier: string; deleted: boolean }[] = [];
             try {
                 for (const name of [TEMP_PERSON_LAST_NAME, `${TEMP_PERSON_LAST_NAME} 2`]) {
-                    const created = await createBackendOAuthClient(admin, 'https://example.church.tools', name);
+                    const created = await createBackendOAuthClient(admin, 'https://example.church.tools', { name });
                     const client = { id: created.id, identifier: created.identifier, deleted: false };
                     clients.push(client);
                     // Registered right after the create; undone after the assignment that names it (LIFO).
@@ -716,7 +716,7 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             if (!s.rights || !s.provision) return ctx.skip();
             const { admin, undo } = s.rights;
             // The name is the contract layer's (tests/contract/instance.ts TEMP_NAME): a crashed run's leftover is found by it.
-            const created = await createBackendOAuthClient(admin, 'https://example.church.tools', TEMP_PERSON_LAST_NAME);
+            const created = await createBackendOAuthClient(admin, 'https://example.church.tools', { name: TEMP_PERSON_LAST_NAME });
             // Registered right after the create, before anything can fail; once deleted, there is nothing left to undo.
             let deleted = false;
             undo('temporary OAuth client deleted', async () => {

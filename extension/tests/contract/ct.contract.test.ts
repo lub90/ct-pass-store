@@ -260,7 +260,9 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
             expect(await setServicePassword(ct, service.personId, generateServicePassword())).toBe('set');
 
             // Step 7: the OAuth client and its login right on every role of both groups, read back.
-            const client = await createBackendOAuthClient(ct, env.root, TEMP_NAME);
+            // The wizard's real create path: its own name (CtPassStore <date> <time>), found again only by the identifier.
+            const client = await createBackendOAuthClient(ct, env.root);
+            expect(client.name).toMatch(/^CtPassStore \d{4}-\d{2}-\d{2} \d{2}:\d{2}( \([2-9]\))?$/);
             made.client = client.identifier;
             undo.add('temporary OAuth client deleted', () => deleteBackendOAuthClient(ct, client.identifier));
             const roleIds = [...users.roleIds, ...admins.roleIds];

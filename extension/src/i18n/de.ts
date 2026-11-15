@@ -576,6 +576,7 @@ const de = {
             working: 'Legt den OAuth-Client an …',
             notHttps: 'ChurchTools läuft hier nicht unter einer https://-Adresse. Öffne ChurchTools über https:// und versuch es noch einmal.',
             notEffective: 'Das Anmelderecht ist in ChurchTools noch nicht bei allen Rollen der Gruppen angekommen. Versuch es noch einmal.',
+            nameTaken: 'ChurchTools hat jeden Namen für den OAuth-Client abgelehnt (CtPassStore mit Datum und Uhrzeit). Lösche die alten CtPassStore-OAuth-Clients in ChurchTools und versuch es noch einmal.',
         },
         connect: {
             intro: 'Jetzt bekommt das Backend den Login des Dienstnutzers und den OAuth-Client. Es prüft alles bei ChurchTools und speichert seine Konfiguration selbst.',

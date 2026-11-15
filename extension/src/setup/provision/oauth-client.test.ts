@@ -4,7 +4,7 @@ import { CtHttpError } from '@/ct/errors';
 import type { Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { authIdOf } from '../rights';
-import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError } from './oauth-client';
+import { createBackendOAuthClient, OAuthClientNameTakenError, oauthClientName, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError } from './oauth-client';
 
 const OPERATOR = 1;
 const NONE: Permissions = {
@@ -43,7 +43,62 @@ describe('httpsOrigin', () => {
     });
 });
 
+const NOW = new Date(2026, 10, 15, 9, 5);
+
+describe('oauthClientName', () => {
+    it('is CtPassStore plus the local date and time to the minute, zero padded', () => {
+        expect(oauthClientName(NOW)).toBe('CtPassStore 2026-11-15 09:05');
+        expect(oauthClientName(new Date(2027, 0, 2, 23, 59))).toBe('CtPassStore 2027-01-02 23:59');
+    });
+});
+
 describe('createBackendOAuthClient', () => {
+    it('the fake refuses a duplicate name like ChurchTools (measured: 400), also with another redirect URI', async () => {
+        const ct = instance();
+        await ct.createOAuthClient('X', 'https://a.example/cb');
+        await expect(ct.createOAuthClient('X', 'https://b.example/cb')).rejects.toMatchObject({ status: 400 });
+    });
+
+    it('a leftover client of the same minute does not stop it: the next name gets ` (2)` and the leftover is kept', async () => {
+        const ct = instance();
+        const left = await ct.createOAuthClient('CtPassStore 2026-11-15 09:05', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
+        const del = vi.spyOn(ct, 'deleteOAuthClient');
+        const client = await createBackendOAuthClient(ct, 'https://example.church.tools', { now: NOW });
+        expect(client.name).toBe('CtPassStore 2026-11-15 09:05 (2)');
+        expect(await ct.oauthClientNumericId(left.identifier)).toBe(left.id);
+        expect(del).not.toHaveBeenCalled();
+    });
+
+    it('a leftover plain `CtPassStore` client of an earlier version does not collide', async () => {
+        const ct = instance();
+        await ct.createOAuthClient('CtPassStore', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
+        expect((await createBackendOAuthClient(ct, 'https://example.church.tools', { now: NOW })).name).toBe('CtPassStore 2026-11-15 09:05');
+    });
+
+    it('tries ` (2)` … ` (9)`, then fails with a named error', async () => {
+        const ct = instance();
+        const names = ['CtPassStore 2026-11-15 09:05', ...Array.from({ length: 8 }, (_, i) => `CtPassStore 2026-11-15 09:05 (${i + 2})`)];
+        for (const n of names) await ct.createOAuthClient(n, 'https://x.example/cb');
+        const create = vi.spyOn(ct, 'createOAuthClient');
+        await expect(createBackendOAuthClient(ct, 'https://example.church.tools', { now: NOW })).rejects.toBeInstanceOf(OAuthClientNameTakenError);
+        expect(create).toHaveBeenCalledTimes(9);
+    });
+
+    it('only a 400 triggers the retry: another error is thrown at once', async () => {
+        const ct = instance();
+        const create = vi.spyOn(ct, 'createOAuthClient').mockRejectedValue(new CtHttpError(403, 'no'));
+        await expect(createBackendOAuthClient(ct, 'https://example.church.tools', { now: NOW })).rejects.toMatchObject({ status: 403 });
+        expect(create).toHaveBeenCalledTimes(1);
+    });
+
+    it('an explicit name is used exactly, without retry', async () => {
+        const ct = instance();
+        const create = vi.spyOn(ct, 'createOAuthClient');
+        expect((await createBackendOAuthClient(ct, 'https://example.church.tools', { name: 'Leftover X' })).name).toBe('Leftover X');
+        await expect(createBackendOAuthClient(ct, 'https://example.church.tools', { name: 'Leftover X' })).rejects.toMatchObject({ status: 400 });
+        expect(create).toHaveBeenCalledTimes(2);
+    });
+
     it('refuses an instance that isn’t https before creating anything', async () => {
         const ct = instance();
         const create = vi.spyOn(ct, 'createOAuthClient');
@@ -54,17 +109,17 @@ describe('createBackendOAuthClient', () => {
     it('creates a confidential client CtPassStore with the redirect URI of the extension', async () => {
         const ct = instance();
         const create = vi.spyOn(ct, 'createOAuthClient');
-        const client = await createBackendOAuthClient(ct, 'https://example.church.tools');
-        expect(create).toHaveBeenCalledWith('CtPassStore', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
-        expect(client).toEqual({ id: expect.any(Number), identifier: expect.any(String), secret: expect.any(String) });
+        const client = await createBackendOAuthClient(ct, 'https://example.church.tools', { now: NOW });
+        expect(create).toHaveBeenCalledWith('CtPassStore 2026-11-15 09:05', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
+        expect(client).toEqual({ id: expect.any(Number), identifier: expect.any(String), secret: expect.any(String), name: 'CtPassStore 2026-11-15 09:05' });
         expect(client.secret).not.toBe('');
     });
 
     it('takes the origin of the instance, whatever trailing path or slash it has', async () => {
         const ct = instance();
         const create = vi.spyOn(ct, 'createOAuthClient');
-        await createBackendOAuthClient(ct, 'https://example.church.tools/');
-        expect(create).toHaveBeenCalledWith('CtPassStore', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
+        await createBackendOAuthClient(ct, 'https://example.church.tools/', { now: NOW });
+        expect(create).toHaveBeenCalledWith('CtPassStore 2026-11-15 09:05', 'https://example.church.tools/ccm/ctpassstore/auth/callback');
     });
 
     it('an unusable instance address throws before any request', async () => {

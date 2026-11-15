@@ -42,7 +42,7 @@ export interface FakeCtSeed {
     /** The legacy AJAX API is switched off: `setPersonPassword` fails (see `setAjaxDisabled`). */
     ajaxDisabled?: boolean;
     /** OAuth clients that exist already (e.g. the backend's, named in the stored settings). */
-    oauthClients?: { id: number; identifier: string }[];
+    oauthClients?: { id: number; identifier: string; name?: string }[];
 }
 
 export interface FakePerson {
@@ -168,7 +168,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     const memberships = new Map<number, Map<number, number>>();
     let nextValueId = Math.max(0, ...values.map((v) => v.id)) + 1;
     let failure: number | null = null;
-    const oauthClients = new Map<string, { id: number; name: string; redirectUri: string }>((seed.oauthClients ?? []).map((c) => [c.identifier, { id: c.id, name: '', redirectUri: '' }]));
+    const oauthClients = new Map<string, { id: number; name: string; redirectUri: string }>((seed.oauthClients ?? []).map((c) => [c.identifier, { id: c.id, name: c.name ?? '', redirectUri: '' }]));
     let nextOAuthClientId = Math.max(0, ...(seed.oauthClients ?? []).map((c) => c.id)) + 1;
     const grants = new Map<string, Grant>();
     /** The whole catalog: `"module:key"` → auth ID and whether the right is a plain flag. */
@@ -640,6 +640,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             step();
             // ASSUMPTION (not measured): needs `administer persons` (the real right is not known).
             requireAdmin();
+            // Measured 2026-11-15 (specs/ct-extension-info.md section 4): a name that exists is refused with 400, whatever the redirect URI.
+            if ([...oauthClients.values()].some((c) => c.name === name)) throw new CtHttpError(400, 'There are validation errors');
             const created = { id: nextOAuthClientId++, identifier: `fake-client-${nextOAuthClientId}`, clientSecret: `fake-secret-${nextOAuthClientId}` };
             oauthClients.set(created.identifier, { id: created.id, name, redirectUri });
             return { ...created };
