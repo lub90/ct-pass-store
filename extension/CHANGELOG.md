@@ -24,6 +24,8 @@ works with backend `0.1.x`.
 - **The minimum password length is now 12 characters.** Existing passwords keep working, shorter ones too: nobody has
   to do anything. If your password is shorter than 12 characters, you may want to set a new one („Mein Passwort“ →
   „Neues Passwort festlegen“).
+- **For developers:** the contract sandbox accepts machine clients through `CPS_SANDBOX_MACHINE_CLIENTS`. Its entry
+  point and variables are an interface used by ct-radius's contract tests (see `docs/development.md`).
 
 ### Updating from an earlier version
 

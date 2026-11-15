@@ -164,6 +164,25 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     token as in production, and no group is created or changed for it. So the login's `admin: true` is checked for
     real. (Only the wire check "an admin gets person-not-found for an archived person too" still uses a token signed
     with the sandbox's per-run secret.)
+  - **Machine clients:** `CPS_SANDBOX_MACHINE_CLIENTS` is a JSON list in the format of `access.machineClients`; the
+    sandbox puts it into the made-up `access` value, so the backend accepts those keys for machine-client calls
+    (`GET /v1/entries/{id}`) without registering anything on the instance. The backend's `AccessParser` judges the
+    entries (an entry with an invalid key is disabled by the backend, not refused). It works without an admin group
+    (then the `access` value has no `groups`). Anything but a list, or a value that can't be re-encoded, keeps the
+    sandbox from starting (500). Writes to the made-up `access` category are refused. ct-radius uses the instance's
+    `backendUrl` as `aud` in its machine-client tokens.
+  - **Interface for ct-radius:** `tests/contract/sandbox/router.php`, `credentials.php` and the variables they read
+    are used by ct-radius's contract tests: `CPS_SANDBOX_BACKEND_DIR`, `CPS_SANDBOX_CACHE_DIR`,
+    `CPS_SANDBOX_CT_API_URL`, `CPS_SANDBOX_CT_API_TOKEN`, `CPS_SANDBOX_CORS_ORIGIN`, `CPS_SANDBOX_OAUTH_CLIENT_ID`,
+    `CPS_SANDBOX_OAUTH_CLIENT_SECRET`, `CPS_SANDBOX_JWT_SECRET`, `CPS_SANDBOX_SETTINGS`,
+    `CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
+    "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a
+    change in the CHANGELOG." `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part
+    of it. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key pair fresh for every run and keep it in
+    memory only (never a fixed or committed key), and list only the permission `entries:read`. Whoever holds a
+    listed private key and reaches the sandbox's loopback port can call `GET /v1/entries/{id}`, and the sandbox reads
+    `passwordStore` with the service user's `CT_API_TOKEN`, so that covers every stored entry of the shared test
+    instance.
   - **Rate limits:** ChurchTools limits `POST /login`, and with a required primary password every backend write is
     one (the backend checks the password that way). The run reuses one session of the normal test user for all
     authorization codes; a `429` on a fixture login is waited out (`Retry-After`, at most 90 s, twice at most), and

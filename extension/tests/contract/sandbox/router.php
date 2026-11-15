@@ -8,8 +8,20 @@ declare(strict_types=1);
 // still talks to an https:// address, mapped to this server by the test transport.
 //
 // It wires the backend as Kernel::bootstrap() does, except that the ChurchTools client is wrapped in
-// SandboxChurchTools: the settings variant and admin group of this sandbox (from the environment) replace the
-// instance's values in what the backend reads, never in ChurchTools.
+// SandboxChurchTools: the settings variant, admin group and machine clients of this sandbox (from the environment)
+// replace the instance's values in what the backend reads, never in ChurchTools.
+//
+// Interface: router.php, credentials.php and the variables they read are used by ct-radius's contract tests:
+// CPS_SANDBOX_BACKEND_DIR, CPS_SANDBOX_CACHE_DIR, CPS_SANDBOX_CT_API_URL, CPS_SANDBOX_CT_API_TOKEN,
+// CPS_SANDBOX_CORS_ORIGIN, CPS_SANDBOX_OAUTH_CLIENT_ID, CPS_SANDBOX_OAUTH_CLIENT_SECRET, CPS_SANDBOX_JWT_SECRET,
+// CPS_SANDBOX_SETTINGS, CPS_SANDBOX_SETTINGS_CATEGORY_ID, CPS_SANDBOX_ADMIN_GROUP_ID, CPS_SANDBOX_MACHINE_CLIENTS.
+// "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a
+// change in the CHANGELOG."
+// CPS_SANDBOX_SETUP_MODE and CPS_SANDBOX_CONFIG_DIR are extension-only and not part of it.
+// Caller duties for CPS_SANDBOX_MACHINE_CLIENTS: generate the key pair fresh for every run and keep it in memory only
+// (never a fixed or committed key), and list only the permission entries:read. Whoever holds a listed private key
+// and reaches the sandbox's loopback port can call GET /v1/entries/{id}, and the sandbox reads passwordStore with
+// the service user's CT_API_TOKEN, so that covers every stored entry of the shared test instance.
 $_SERVER['HTTPS'] = 'on';
 ini_set('display_errors', '0');
 
