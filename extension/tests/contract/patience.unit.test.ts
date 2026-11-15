@@ -6,6 +6,8 @@ import { patientApi, patiently } from './patience';
 
 const problem = (slug: string, retryAfter?: number) => Object.assign(new BackendProblem(slug, slug === 'upstream-rate-limited' ? 503 : 400), retryAfter === undefined ? {} : { retryAfter });
 const rateLimited = (retryAfter?: number) => problem('upstream-rate-limited', retryAfter);
+/** The backend's 502 when ChurchTools didn't answer in time (known flake of the sandbox's 5 s timeout, W17). */
+const unavailable = () => Object.assign(new BackendProblem('upstream-unavailable', 502));
 
 /** A call that fails with `errors` in turn, then resolves with 'done'. */
 function failing(...errors: unknown[]) {
@@ -56,6 +58,29 @@ describe('patiently', () => {
     });
 });
 
+describe('patiently with idempotent calls (W17)', () => {
+    it('resends an idempotent call after upstream-unavailable, 5 s apart, 3 attempts at most', async () => {
+        const waits: number[] = [];
+        const call = failing(unavailable(), unavailable());
+        await expect(patiently(call, async (s) => void waits.push(s), undefined, { idempotent: true })).resolves.toBe('done');
+        expect(call).toHaveBeenCalledTimes(3);
+        expect(waits).toEqual([5, 5]);
+        const last = unavailable();
+        const again = failing(unavailable(), unavailable(), last);
+        await expect(patiently(again, async () => undefined, undefined, { idempotent: true })).rejects.toBe(last);
+        expect(again).toHaveBeenCalledTimes(3);
+    });
+
+    it('never resends a call that isn’t idempotent after upstream-unavailable', async () => {
+        const error = unavailable();
+        const call = failing(error);
+        const wait = vi.fn(async () => undefined);
+        await expect(patiently(call, wait)).rejects.toBe(error);
+        expect(call).toHaveBeenCalledTimes(1);
+        expect(wait).not.toHaveBeenCalled();
+    });
+});
+
 describe('patientApi', () => {
     const fakeApi = (error: unknown) => {
         const calls: string[] = [];
@@ -98,6 +123,19 @@ describe('patientApi', () => {
             ...each([1, 'right']),
             ...each([undefined]),
         ]);
+    });
+
+    it('upstream-unavailable: GET and DELETE are resent, a PUT (it may generate a password) never', async () => {
+        const { api, calls } = fakeApi(unavailable());
+        const patient = patientApi(api, 'right', noWait);
+        await expect(patient.getEntry(1)).rejects.toBeInstanceOf(BackendProblem);
+        await expect(patient.deleteEntry(1, 'right')).rejects.toBeInstanceOf(BackendProblem);
+        await expect(patient.selfTest()).rejects.toBeInstanceOf(BackendProblem);
+        await expect(patient.putEntry(1, {})).rejects.toBeInstanceOf(BackendProblem);
+        await expect(patient.putEntry(1, { primaryPwd: 'right' })).rejects.toBeInstanceOf(BackendProblem);
+        // A deliberately wrong password stays a single attempt.
+        await expect(patient.deleteEntry(1, 'right-wrong')).rejects.toBeInstanceOf(BackendProblem);
+        expect(calls).toEqual(['get', 'get', 'get', 'delete', 'delete', 'delete', 'selfTest', 'selfTest', 'selfTest', 'put', 'put', 'delete']);
     });
 
     it('sends a call with a deliberately wrong primary password once, and login once', async () => {

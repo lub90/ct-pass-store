@@ -42,12 +42,16 @@ export async function removeStalePersons(admin: CtSession): Promise<void> {
     for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === 'CtPassStore')) await deletePerson(admin, Number(p.id));
 }
 
-/** The category the provisioning case creates; one left by a crashed run is removed first. */
+/** The category the provisioning case creates; one left by a crashed run is removed first (also `TEMP_ACCESS_CATEGORY`). */
 export const TEMP_CATEGORY = 'ctpassstore extension contract test category';
+
+/** The category the full setup run creates in place of `access` (the test instance has none); see `ct.contract.test.ts`. */
+export const TEMP_ACCESS_CATEGORY = 'ctpassstore extension contract test access';
 
 export async function removeStaleCategories(admin: CtSession, moduleId: number): Promise<void> {
     const path = `/custommodules/${moduleId}/customdatacategories`;
-    for (const c of listOf(await admin.ok('GET', path)).filter((x) => x.name === TEMP_CATEGORY)) await admin.ok('DELETE', `${path}/${String(c.id)}`, { csrf: true });
+    const stale = (name: unknown) => name === TEMP_CATEGORY || name === TEMP_ACCESS_CATEGORY;
+    for (const c of listOf(await admin.ok('GET', path)).filter((x) => stale(x.name))) await admin.ok('DELETE', `${path}/${String(c.id)}`, { csrf: true });
 }
 
 /**

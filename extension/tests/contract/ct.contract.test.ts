@@ -1,8 +1,17 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { CtApi } from '@/ct/api';
 import { defineCtContract, type CtContractSubject } from '@/ct/contract-cases';
+import type { DomainRight, PermissionChange } from '@/ct/types';
+import { loadOperator, readBackGroups } from '@/setup/facts';
+import { ensureCategories, grantOperator } from '@/setup/provision/categories';
+import { ensureGroup } from '@/setup/provision/groups';
+import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin } from '@/setup/provision/oauth-client';
+import { generateServicePassword } from '@/setup/provision/password';
+import { ensureServiceUser, grantServiceUser, serviceUserForm, setServicePassword } from '@/setup/provision/service-user';
+import { changesFor, CATEGORY_NAMES, rowsFor, authIdOf, type RightIds } from '@/setup/rights';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import { Cleanup } from './cleanup';
-import { adminSession, createTempGroup, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons } from './instance';
+import { adminSession, createTempGroup, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, TEMP_ACCESS_CATEGORY, TEMP_NAME } from './instance';
 import { record } from './record';
 import { contractEnv } from './setup';
 
@@ -148,5 +157,126 @@ describe('ChurchTools, measured on the test instance', () => {
         record(env, 'ct-group-members', members.json);
         const anonymous = await new CtSession(env).request('GET', '/whoami');
         record(env, 'ct-whoami-anonymous', { status: anonymous.status, body: anonymous.json });
+    });
+});
+
+/** Every change of `changes` as a `delete` of exactly its selection (or the flag). */
+const undoChanges = (changes: PermissionChange[]): PermissionChange[] => changes.map((c) => ({ ...c, operation: 'delete' as const }));
+
+/** A person's own grants of `authIds`, sorted, to compare before and after. */
+async function ownGrants(api: CtApi, personId: number, authIds: number[]): Promise<string> {
+    const rows = (await api.domainPermissions('person', personId)).filter((r) => authIds.includes(r.authId));
+    return JSON.stringify(rows.map((r) => [r.authId, [...(r.dataId ?? [])].sort((a, b) => a - b)]).sort());
+}
+
+/**
+ * The setup wizard's ChurchTools side (wizard spec 5, steps 1, 3 and 5–7) in one run on the test instance, with the
+ * wizard's own provisioning calls, on throwaway objects only: two groups and an OAuth client named `TEMP_NAME`, a new
+ * service user person, a throwaway category standing in for `access`, and the operator's (the admin fixture's) own
+ * grants, restored to what they were. Everything is undone last-in first-out, also when a step fails. Never written:
+ * a real category, any value (`settings`, `access`, the key), and `POST /v1/setup` (no backend is set up against a
+ * real host).
+ */
+describe('the setup wizard against the test instance (throwaway objects)', () => {
+    it('operator check, categories, groups with their rights, service user, OAuth client with the login right', { timeout: 600_000 }, async () => {
+        const admin = await adminSession(env);
+        const api = ctApiFor(env, { jar: admin.jar });
+        const undo = new Cleanup();
+        /**
+         * The test instance has `settings`, `encryptionSettings` and `passwordStore` but no `access` (it has the old
+         * layout). The run never adds a real category: `access` is a throwaway category (`TEMP_ACCESS_CATEGORY`, which the
+         * wizard's calls see named `access`), deleted at the end; any other create is refused.
+         */
+        const asAccess = <T extends { name: string }>(c: T): T => (c.name === TEMP_ACCESS_CATEGORY ? { ...c, name: 'access' } : c);
+        const ct: CtApi = {
+            ...api,
+            categories: async (moduleId) => (await api.categories(moduleId)).filter((c) => c.name !== 'access').map(asAccess),
+            createCategory: async (moduleId, category) => {
+                if (category.name !== 'access') throw new Error(`the contract run never creates a real category (${category.name})`);
+                const created = await api.createCategory(moduleId, { name: TEMP_ACCESS_CATEGORY, shorty: 'ctpAcc' });
+                undo.add(`temporary category ${created.id} deleted (as access)`, async () => {
+                    await admin.ok('DELETE', `/custommodules/${moduleId}/customdatacategories/${created.id}`, { csrf: true });
+                });
+                return asAccess(created);
+            },
+        };
+        /** What the run created, to check after the undo that it is gone. */
+        const made: { groups: number[]; person?: number; client?: string } = { groups: [] };
+        try {
+            // Step 1: the admin fixture is an operator (super admin with view and create custom category).
+            const me = await ct.whoami();
+            expect((await loadOperator(ct, me.id)).operator).toBe(true);
+            const moduleId = (await ct.moduleId('ctpassstore')) as number;
+            const catalog = await ct.permissionDefinitions();
+
+            // Step 3: view custom category -1 and O1 for the operator. Their own grants are put back as they were.
+            const operatorAuthIds = [...new Set(rowsFor('operator').map((row) => authIdOf(row, catalog)))];
+            const before = await ownGrants(ct, me.id, operatorAuthIds);
+            const previous = new Map<number, DomainRight>((await ct.domainPermissions('person', me.id)).filter((r) => operatorAuthIds.includes(r.authId)).map((r) => [r.authId, r]));
+            undo.add(`person ${me.id}: own category rights as before`, async () => {
+                await ct.applyPermissions(
+                    operatorAuthIds.flatMap((authId): PermissionChange[] => {
+                        const was = previous.get(authId);
+                        if (!was) return [{ domainType: 'person', domainId: me.id, operation: 'delete', authId }];
+                        // A list right held without a selection can't be written back: left as it is.
+                        return was.dataId ? [{ domainType: 'person', domainId: me.id, operation: 'replace', authId, dataId: was.dataId }] : [];
+                    }),
+                );
+                await eventually(async () => expect(await ownGrants(ct, me.id, operatorAuthIds)).toBe(before));
+            });
+            const { ids: categories, created } = await ensureCategories(ct, moduleId);
+            expect(created).toEqual(['access']);
+            expect(Object.keys(categories).sort()).toEqual([...CATEGORY_NAMES].sort());
+            const departmentIds = (await ct.personMasterdata()).departments.map((d) => d.id);
+            const ids: RightIds = { catalog, categories, departmentIds };
+            await grantOperator(ct, me.id, ids);
+
+            // Step 5: two new groups, the operator a member of the admins; their rights (without the login right) read back.
+            const group = async (role: 'users' | 'admins', usersGroupId?: number) => {
+                const result = await ensureGroup(ct, { kind: 'new', name: TEMP_NAME }, role === 'admins' ? [me.id] : [], (groupId) => {
+                    made.groups.push(groupId);
+                    undo.add(`temporary group ${groupId} deleted`, () => deleteGroup(admin, groupId));
+                });
+                const changes = changesFor(role, { kind: 'group', roleIds: result.roleIds }, { ...ids, ...(usersGroupId === undefined ? {} : { usersGroupId }) }, { without: 'oauthClient' });
+                undo.add(`rights of temporary group ${result.groupId} removed`, () => ct.applyPermissions(undoChanges(changes)));
+                await ct.applyPermissions(changes);
+                return result;
+            };
+            const users = await group('users');
+            const admins = await group('admins', users.groupId);
+            const groups = { users: { groupId: users.groupId, createdBySetup: true }, admins: { groupId: admins.groupId, createdBySetup: true } };
+            await eventually(async () => expect(await readBackGroups(ct, { ...ids, departmentIds: [] }, groups)).toEqual([]));
+
+            // Step 6: the service user (a new person, its first free login), S1–S4 read back, the password set.
+            const form = serviceUserForm(await ct.personMasterdata());
+            const service = await ensureServiceUser(ct, { statusId: form.statuses[0]!.id, departmentId: form.departments[0]!.id, campusId: form.campuses[0]!.id });
+            made.person = service.personId;
+            undo.add(`temporary service user ${service.personId} deleted`, () => deletePerson(admin, service.personId));
+            expect(service.created).toBe(true);
+            expect(service.cmsUserId).toMatch(/^ctpassstore-api(-[2-9])?$/);
+            const serviceChanges = changesFor('serviceUser', { kind: 'person', personId: service.personId }, ids);
+            undo.add(`temporary service user ${service.personId}: S1–S4 removed`, () => ct.applyPermissions(undoChanges(serviceChanges)));
+            await grantServiceUser(ct, service.personId, ids);
+            expect(await setServicePassword(ct, service.personId, generateServicePassword())).toBe('set');
+
+            // Step 7: the OAuth client and its login right on every role of both groups, read back.
+            const client = await createBackendOAuthClient(ct, env.root, TEMP_NAME);
+            made.client = client.identifier;
+            undo.add('temporary OAuth client deleted', () => deleteBackendOAuthClient(ct, client.identifier));
+            const roleIds = [...users.roleIds, ...admins.roleIds];
+            const loginAuthId = catalog.get('churchcore:login to external system')!;
+            undo.add('login right of the temporary groups removed', () =>
+                ct.applyPermissions(roleIds.map((domainId): PermissionChange => ({ domainType: 'group_role', domainId, operation: 'delete', authId: loginAuthId, dataId: [client.id] }))),
+            );
+            await grantLogin(ct, roleIds, client.id, catalog);
+            // No POST /v1/setup: the backend side runs against the sandbox backend only (backend.contract.test.ts).
+        } finally {
+            await undo.runAll();
+        }
+        // Undone: the throwaway objects are gone.
+        expect(made.groups).toHaveLength(2);
+        for (const groupId of made.groups) await expect(ct.groupDetails(groupId)).rejects.toMatchObject({ status: 404 });
+        await expect(ct.personCmsUserId(made.person!)).rejects.toMatchObject({ status: 404 });
+        expect(await ct.oauthClientNumericId(made.client!)).toBeNull();
     });
 });
