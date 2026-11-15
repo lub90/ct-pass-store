@@ -521,6 +521,19 @@ Security M1, final review IMPORTANT 2–3 and minors.
   line; backend spec D6 says the CORS equality is what makes the binding login meaningful.
 - [ ] `npm run check`; commit.
 
+#### Task E20: OAuth client names are unique in ChurchTools [security-critical]
+
+Found by E17's contract run (measured 2026-11-15): ChurchTools refuses `POST /oauthclients` with `400` when a
+client with the same name exists, even with another redirect URI. The wizard always names the client `CtPassStore`,
+so a reconnect (old client kept until after the binding check, W20) always fails on a real instance, and so does a
+setup while any client of that name is left over.
+- [ ] Red tests: the fake refuses a duplicate client name like ChurchTools (measured); a reconnect with the old
+  client still present creates the new one and finishes; a setup with a leftover `CtPassStore` client finishes.
+- [ ] Implement: the wizard names each client uniquely, e.g. `CtPassStore` plus the creation date and time
+  (`CtPassStore 2026-11-15 10:42`), with a numeric suffix if that is taken too; the created-objects list and texts
+  show the name; nothing ever deletes a client by name (only by the stored identifier).
+- [ ] `npm run check`, the contract run (the wizard's real create path); commit.
+
 Not fixed, with reasons (final report): security M5 (no rate limit in setup mode — accepted under D6/#53), M7
 (forge's Fortuna seeded from `getRandomValues` is sound), the E12 login race (closed by both reviewers: `bound()`
 drops a late token), final-review minors 7–8 (duplicated group chooser and small helpers — a refactor across two
