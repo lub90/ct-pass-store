@@ -152,8 +152,11 @@ starts; the OAuth secret and the service-user password exist only in memory.
 1. **Resuming:** every page first checks whether its object exists and reuses it: categories by name; groups and the
    service user by the IDs stored in `access` (written in step 5 as soon as both groups exist, and in step 6 right
    after the person exists). Nothing is created twice.
-2. **Tab closed between steps 7 and 8:** the secret and the password are lost. Resuming deletes the old OAuth client
-   (by `identifier`), creates a new one and sets a new password.
+2. **Tab closed between steps 7 and 8:** the secret and the password are lost. Resuming creates a new OAuth client and
+   sets a new password. A client created before step 8 wrote `settings` is orphaned: nothing stored names it, and the
+   created-objects list shows it only in the same session (threat model #62), so the operator deletes it by hand. A
+   client `settings` already names is deleted by its `identifier` (before the new one is created; with a `backendUrl`,
+   only after the binding check).
 3. **Created-objects list:** every page notes what it created (type, name, ID). The list is shown at the end and after
    any abort, so a half-finished setup can be removed by hand. There is no automatic full rollback.
 4. **Login before `backendUrl` exists (step 9):** the callback route accepts a login for the backend address and
@@ -330,8 +333,9 @@ migration section as a placeholder for part B); 2, 4 and 6 were done by the back
      `credentials.php` is worth keeping; it holds the service token, the OAuth secret, `JWT_SECRET` and
      `CLEANUP_TOKEN`, so a copy must be stored like a password; without a copy, a reconnect replaces it. The data
      itself is backed up in the extension („Sicherung“).
-   - **Moving the backend to another server** (part A): reconnect on the new server, then change `backendUrl` (warning
-     dialog), then remove the old installation.
+   - **Moving the backend to another server** (part A): reconnect with the new server's address (step 10 saves it with
+     the new OAuth client; changing `backendUrl` by hand would leave `oauthClientId` naming the old client), then
+     remove the old installation.
 
 ## 13. Tests
 

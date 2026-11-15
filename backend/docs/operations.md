@@ -25,9 +25,14 @@ An update replaces the backend's code and keeps its configuration.
    secrets“), so the new code is served.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
 
-**The backend answers `500 misconfigured` after the update.** It can't read `config/credentials.php`: the file was
-deleted or overwritten by the upload, or files of an older version are still there. Restore `credentials.php` from your
-server backup (below) if you have one and upload it again. Without a copy, [reconnect](#reconnect).
+**`config/credentials.php` is gone after the update** (deleted or not uploaded back): the backend is in setup mode
+again and **accepts the first valid setup from anyone** who finds its address. Act at once: upload your copy of
+`credentials.php` from the server backup (below), or, without a copy, [reconnect](#reconnect) right away.
+
+**The backend answers `500 misconfigured` after the update.** `config/credentials.php` exists but can't be read or is
+broken (overwritten by the upload, wrong file permissions), or files of an older version are still there. Restore
+`credentials.php` from your server backup and remove the old files. Without a copy, delete the broken file and
+[reconnect](#reconnect) at once.
 
 **Going back.** Upload the contents of the previous release ZIP the same way (keep `config/`), then reset OPcache.
 Downgrade the extension in ChurchTools too if you updated it.
@@ -56,7 +61,8 @@ How:
 3. The web-cron address for the cleanup is shown once with the **new** `CLEANUP_TOKEN`. Change it at your web-cron
    service; the old token no longer works.
 
-Everyone's login to the backend ends with the new `JWT_SECRET`; users are logged in again without noticing. If the
+Everyone's login to the backend ends with the new `JWT_SECRET`; users have to log in again (usually automatic on the
+next page load). If the
 reconnect is interrupted after the backend was connected but before the last step, delete `config/credentials.php`
 again before you repeat it.
 
@@ -89,8 +95,7 @@ backend gets new secrets.
    steps 1–3), with HTTPS. Don't copy `config/credentials.php` from the old server.
 2. [Reconnect](#reconnect) with the new server's address in the assistant's step „Backend“. The last step saves the
    new address together with the new OAuth client. Change the web-cron service to the new address and token.
-3. Check „Backend & Status“ and run the self-test. If you change the address there by hand instead, the extension
-   warns before saving it (whoever can change the address can receive the users' passwords).
+3. Check „Backend & Status“ and run the self-test.
 4. Remove the old installation: delete all its files, above all `config/credentials.php`, which still holds the old
    secrets until you delete it.
 

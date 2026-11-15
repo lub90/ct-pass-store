@@ -199,6 +199,9 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     those persons. Delete the entry by hand (as an admin in the extension, or the value in `passwordStore`).
   - A probe value in `passwordStore` without `personId` (from the ChurchTools cases) is not found automatically either;
     it is harmless to the backend but should be deleted by hand.
+  - The full setup run creates a real service user: after a hard kill it may leave a person „CtPassStore API“ with the
+    login `ctpassstore-api-N` that no `access.serviceUser` references. It can't be told from a real service user by
+    name, so it isn't deleted automatically; delete it by hand in ChurchTools.
 - **One contract run per instance at a time.** The runs (this suite and the backend's PHP contract suite) grant and
   remove the same right and look for leftovers by name; two runs at once would undo each other's objects. There is no
   lock.

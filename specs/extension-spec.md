@@ -900,5 +900,5 @@ Built with wizard spec part A, for operators on „Zugriff“ (users, admins; th
 
 Order of writes: grant on the new group → update `access.groups` → revoke on the old group → delete the old group
 (if chosen). The revoke uses `replace` with each role's current selection minus the table's IDs, so a selection the
-church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left and offers the
-repair. The setup uses the same plan and order for the first assignment, with "no old group".
+church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left (on „Zugriff“; the repair it
+offers is *deferred* with the repair buttons of 16.4). The setup uses the same plan and order for the first assignment, with "no old group".
