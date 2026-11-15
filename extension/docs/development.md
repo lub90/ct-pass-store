@@ -177,12 +177,14 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     `CPS_SANDBOX_OAUTH_CLIENT_SECRET`, `CPS_SANDBOX_JWT_SECRET`, `CPS_SANDBOX_SETTINGS`,
     `CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
     "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a
-    change in the CHANGELOG." `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part
-    of it. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key pair fresh for every run and keep it in
+    change in the CHANGELOG." That CHANGELOG is `extension/CHANGELOG.md` (the repo also has `backend/CHANGELOG.md`).
+    `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part of it. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key pair fresh for every run and keep it in
     memory only (never a fixed or committed key), and list only the permission `entries:read`. Whoever holds a
     listed private key and reaches the sandbox's loopback port can call `GET /v1/entries/{id}`, and the sandbox reads
     `passwordStore` with the service user's `CT_API_TOKEN`, so that covers every stored entry of the shared test
-    instance.
+    instance. Also use a fresh `CPS_SANDBOX_CACHE_DIR` and `CPS_SANDBOX_JWT_SECRET` per run: the backend caches the
+    access value for 300 s in the cache dir (signed with the JWT secret), and logs go to `dirname(CACHE_DIR)/logs`;
+    a reused pair would show the previous run's machine-client list for up to 5 minutes.
   - **Rate limits:** ChurchTools limits `POST /login`, and with a required primary password every backend write is
     one (the backend checks the password that way). The run reuses one session of the normal test user for all
     authorization codes; a `429` on a fixture login is waited out (`Retry-After`, at most 90 s, twice at most), and

@@ -81,8 +81,14 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
             ...['0', '-10', '10.0', 'abc', ' 10', '1e2'].map((id) => ({ CPS_SANDBOX_SETTINGS: '{"allowCustomPassword":false}', CPS_SANDBOX_SETTINGS_CATEGORY_ID: id })),
             ...['0', '-7', '7a', '1.5'].map((id) => ({ CPS_SANDBOX_ADMIN_GROUP_ID: id })),
         ];
+        // Two paths: '[1e400]' decodes but can't be encoded again (the encode path); the 512-deep list is refused by json_decode itself (the decode path). Keep both.
         refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json', '[1e400]', `${'['.repeat(512)}${']'.repeat(512)}`].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
         for (const env of refused) expect(php(env, `return $attempt(fn () => SandboxChurchTools::wrap($inner, getenv()));`), JSON.stringify(env)).toBe('InvalidArgumentException');
+    });
+
+    it('keeps the JSON error as the cause when a list can not be handed on', () => {
+        const code = `try { SandboxChurchTools::wrap($inner, getenv()); return 'no exception'; } catch (InvalidArgumentException $e) { return $e->getPrevious() === null ? null : get_class($e->getPrevious()); }`;
+        expect(php({ CPS_SANDBOX_MACHINE_CLIENTS: '[1e400]' }, code)).toBe('JsonException');
     });
 
     it('replaces only the given settings, only in the settings category, and keeps every other value', () => {
@@ -205,7 +211,7 @@ const ROUTER_READY_MS = 20_000;
  * server binds port 0 (a free port the system picks) and names it in its start line, so no other process can take
  * the port between choosing and binding it.
  */
-async function routerStatus(extraEnv: Record<string, string>, options: { setupMode?: boolean; path?: string } = {}): Promise<number> {
+async function routerStatus(extraEnv: Record<string, string>, options: { setupMode?: boolean; path?: string; stderr?: { text: string } } = {}): Promise<number> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cps-router-unit-'));
     fs.mkdirSync(path.join(dir, 'cache'));
     fs.mkdirSync(path.join(dir, 'logs'));
@@ -234,6 +240,7 @@ async function routerStatus(extraEnv: Record<string, string>, options: { setupMo
             child.stderr.setEncoding('utf8');
             child.stderr.on('data', (chunk: string) => {
                 log += chunk;
+                if (options.stderr) options.stderr.text = log;
                 const started = /Development Server \(http:\/\/127\.0\.0\.1:(\d+)\) started/.exec(log);
                 if (started) {
                     clearTimeout(timer);
@@ -268,7 +275,10 @@ describe.skipIf(!phpReady)('the backend sandbox router (sandbox/router.php)', ()
         expect(await routerStatus({ ...settings, CPS_SANDBOX_SETTINGS: '{"passwordLength":64}' })).toBe(500);
         expect(await routerStatus({ ...settings, CPS_SANDBOX_ADMIN_GROUP_ID: '0' })).toBe(500);
         expect(await routerStatus(machineClients([CLIENT, BAD_KEY_CLIENT]))).toBe(404);
-        expect(await routerStatus({ CPS_SANDBOX_MACHINE_CLIENTS: '{}' })).toBe(500);
+        const stderr = { text: '' };
+        expect(await routerStatus({ CPS_SANDBOX_MACHINE_CLIENTS: '{}' }, { stderr })).toBe(500);
+        // The developer sees which variable is at fault (the message names it, never its value).
+        expect(stderr.text).toContain('CPS_SANDBOX_MACHINE_CLIENTS');
     }, 6 * 2 * ROUTER_READY_MS);
 
     it('in setup mode starts the backend without credentials.php: /v1/setup answers 200, any other route 503', async () => {

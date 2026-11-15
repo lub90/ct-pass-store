@@ -96,8 +96,8 @@ final class SandboxChurchTools implements ChurchToolsClient
             $access['machineClients'] = $machineClients ?? [];
             try {
                 $accessValue = json_encode($access, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
-            } catch (\JsonException) {
-                throw new \InvalidArgumentException('CPS_SANDBOX_MACHINE_CLIENTS can not be handed on as JSON.');
+            } catch (\JsonException $e) {
+                throw new \InvalidArgumentException('CPS_SANDBOX_MACHINE_CLIENTS can not be handed on as JSON.', 0, $e);
             }
         }
 
