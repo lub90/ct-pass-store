@@ -219,6 +219,37 @@ failed. The `Retry-After` header and the member `retryAfter` say how many second
 
 **What to do:** Let the web-cron service call at most every 10 minutes.
 
+## already-configured
+
+- **Status:** 409
+- **Title:** Already configured
+
+`GET` or `POST /v1/setup` was called, but the backend already has a `config/credentials.php`. The setup only runs on a
+backend without one, and the answer says nothing else about the instance.
+
+**What to do:** If you want to run the setup wizard again, delete `config/credentials.php` over FTP and start the wizard
+again. Otherwise there's nothing to do: the backend is set up.
+
+## setup-check-failed
+
+- **Status:** 422
+- **Title:** Setup check failed
+
+The setup wizard sent its values, but at least one check failed, so nothing was written. The member `tests` lists every
+check with its `name`, `status` (`ok` or `fail`) and a `message`.
+
+**What to do:** Fix what the failed checks name (for example the service user's rights or the OAuth client) and run the
+wizard again.
+
+## not-configured
+
+- **Status:** 503
+- **Title:** Not configured
+
+The backend has no `config/credentials.php` yet, so it only answers `/v1/setup`. Every other request gets this answer.
+
+**What to do:** Run the setup wizard in the CtPassStore extension.
+
 ## misconfigured
 
 - **Status:** 500

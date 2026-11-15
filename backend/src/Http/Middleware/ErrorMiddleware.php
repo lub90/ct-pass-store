@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Http\Middleware;
 
 use CtPassStore\Application\Failure\Failure;
+use CtPassStore\Application\Failure\Reason;
 use CtPassStore\Http\Problem\ProblemException;
 use CtPassStore\Http\Problem\ProblemMapping;
 use CtPassStore\Http\Problem\ProblemResponseFactory;
@@ -72,7 +73,8 @@ final class ErrorMiddleware implements MiddlewareInterface
         }
         $problem = new ProblemException($type, $e->publicDetail() ?? ProblemMapping::fixedDetail($reason), $extensions, $headers);
 
-        return $type->status() >= 500 ? $this->logged($e, $problem, $reason->value) : $problem;
+        // `not-configured` is the normal answer of a backend in setup mode; logging every request would flood the log.
+        return $type->status() >= 500 && $reason !== Reason::NotConfigured ? $this->logged($e, $problem, $reason->value) : $problem;
     }
 
     private function logged(\Throwable $cause, ProblemException $problem, ?string $reason = null): ProblemException

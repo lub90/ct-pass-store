@@ -54,20 +54,22 @@ final class MisconfiguredApiTest extends TestCase
         self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
     }
 
-    public function testAMissingCredentialsFileIsMisconfigured(): void
+    /**
+     * Since plan 4.6 a missing file is no longer misconfigured but the setup mode (catalog SU-01); only a file that
+     * exists and can't be used is.
+     */
+    public function testAMissingCredentialsFileStartsTheSetupModeNotMisconfigured(): void
     {
-        $previous = ini_set('error_log', '/dev/null');
-        try {
-            $response = Kernel::bootstrap(sys_get_temp_dir() . '/no-such-credentials.php', sys_get_temp_dir(), '/dev/null')
-                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
-        } finally {
-            ini_set('error_log', (string) $previous);
-        }
+        $dir = sys_get_temp_dir() . '/ctps-nocred-' . bin2hex(random_bytes(6));
+        $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log')
+            ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on']));
 
-        self::assertSame(500, $response->getStatusCode());
+        self::assertSame(503, $response->getStatusCode());
         $body = json_decode((string) $response->getBody(), true);
         self::assertIsArray($body);
-        self::assertStringContainsString('credentials.php is missing', (string) $body['detail']);
+        self::assertSame(ProblemType::NotConfigured->uri(), $body['type']);
+        @unlink($dir . '/logs/app.log');
+        @rmdir($dir . '/logs');
     }
 
     /**

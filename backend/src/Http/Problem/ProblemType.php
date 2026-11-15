@@ -35,6 +35,9 @@ enum ProblemType: string
     case UnsupportedMediaType = 'unsupported-media-type';
     case TooManyAttempts = 'too-many-attempts';
     case CleanupTooSoon = 'cleanup-too-soon';
+    case AlreadyConfigured = 'already-configured';
+    case SetupCheckFailed = 'setup-check-failed';
+    case NotConfigured = 'not-configured';
     case Misconfigured = 'misconfigured';
     case InternalError = 'internal-error';
     case UpstreamUnavailable = 'upstream-unavailable';
@@ -55,13 +58,14 @@ enum ProblemType: string
             self::NoServiceAccess, self::Forbidden, self::InvalidPrimaryPassword => 403,
             self::NotFound, self::EntryNotFound, self::PersonNotFound => 404,
             self::MethodNotAllowed => 405,
-            self::CleanupRunning => 409,
+            self::CleanupRunning, self::AlreadyConfigured => 409,
             self::PayloadTooLarge => 413,
             self::UnsupportedMediaType => 415,
+            self::SetupCheckFailed => 422,
             self::TooManyAttempts, self::CleanupTooSoon => 429,
             self::Misconfigured, self::InternalError => 500,
             self::UpstreamUnavailable, self::UpstreamInvalid => 502,
-            self::UpstreamRateLimited => 503,
+            self::UpstreamRateLimited, self::NotConfigured => 503,
         };
     }
 
@@ -90,6 +94,9 @@ enum ProblemType: string
             self::CleanupRunning => 'Cleanup already running',
             self::TooManyAttempts => 'Too many attempts',
             self::CleanupTooSoon => 'Cleanup ran recently',
+            self::AlreadyConfigured => 'Already configured',
+            self::SetupCheckFailed => 'Setup check failed',
+            self::NotConfigured => 'Not configured',
             self::Misconfigured => 'Backend misconfigured',
             self::InternalError => 'Internal error',
             self::UpstreamUnavailable => 'ChurchTools unavailable',

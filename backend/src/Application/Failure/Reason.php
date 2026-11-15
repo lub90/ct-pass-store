@@ -26,6 +26,9 @@ enum Reason: string
     case OAuthCodeInvalid = 'oauth-code-invalid';
     case CleanupRunning = 'cleanup-running';
     case CleanupTooSoon = 'cleanup-too-soon';
+    case AlreadyConfigured = 'already-configured';
+    case SetupCheckFailed = 'setup-check-failed';
+    case NotConfigured = 'not-configured';
 
     // The backend's setup is broken. All of these are "misconfigured" for the client; the reason tells the admin more.
     case SettingsInvalid = 'settings-invalid';

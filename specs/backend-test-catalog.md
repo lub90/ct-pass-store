@@ -790,6 +790,21 @@ tests are removed; the suite is now `tests/Contract`. Still open from this table
 | Fixture `validPwds_12.json` | Valid custom passwords | PV-01–06 | Moved into unit test data |
 | `sleep(1)` after every test | Avoid ChurchTools' rate limit | – | Dropped; only the few contract tests still need pauses |
 
+## 17. Setup (spec 4.10)
+
+Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the plan add the installer cases).
+
+- [x] **SU-01** (! · A) Mode selection: no `credentials.php` → setup app (`GET /v1/setup` is `200 unconfigured`); an unreadable
+  file, a file returning a non-array, or a file with a syntax error (`\ParseError`) → `500 misconfigured`, never setup — 3.1, 4.10
+- [x] **SU-02** (! · A) `/v1/setup` answers a preflight with `204` and `Access-Control-Allow-Origin: *`, the methods and
+  `Content-Type`, never `Access-Control-Allow-Credentials`, in all three modes (setup, configured, misconfigured); its other
+  responses carry the same headers — 4.2, 4.10
+- [x] **SU-03** (! · A) In setup mode every other path and method answers `503 not-configured` — 4.9, 4.10
+- [x] **SU-04** (! · A) A configured backend answers `GET` and `POST /v1/setup` with `409 already-configured`, without detail about
+  the instance and without authentication — 4.9, 4.10
+- [x] **SU-05** (N · A) `POST /v1/setup` with a missing or empty field answers `400 invalid-body` naming it; a failed check
+  is `422 setup-check-failed` with the member `tests` — 4.9, 4.10
+
 ## 18. Gone persons (design 3–5)
 
 - [x] **GP-01** (N · U) `ChurchToolsPersonDirectory`: `exists()` is true for an active person, false for an archived

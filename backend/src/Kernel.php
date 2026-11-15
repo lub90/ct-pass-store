@@ -12,13 +12,18 @@ use CtPassStore\Application\Cleanup\CleanupLock;
 use CtPassStore\Application\Cleanup\CleanupOrphans;
 use CtPassStore\Application\DeletePassword;
 use CtPassStore\Application\EntryGuard;
+use CtPassStore\Application\Exception\AlreadyConfiguredException;
 use CtPassStore\Application\Exception\ConfigurationException;
+use CtPassStore\Application\Exception\NotConfiguredException;
 use CtPassStore\Application\GetPassword;
 use CtPassStore\Application\GonePersons;
 use CtPassStore\Application\Login;
 use CtPassStore\Application\Port\Clock;
+use CtPassStore\Application\Port\Installer;
 use CtPassStore\Application\SelfCheck\SelfCheck;
 use CtPassStore\Application\SetPassword;
+use CtPassStore\Application\Setup\SetupReport;
+use CtPassStore\Application\Setup\SetupValues;
 use CtPassStore\Cli\CleanupCommand;
 use CtPassStore\Config\BackendConfig;
 use CtPassStore\Domain\PasswordPolicy;
@@ -26,12 +31,14 @@ use CtPassStore\Http\Controller\AuthController;
 use CtPassStore\Http\Controller\CleanupController;
 use CtPassStore\Http\Controller\EntriesController;
 use CtPassStore\Http\Controller\SelfCheckController;
+use CtPassStore\Http\Controller\SetupController;
 use CtPassStore\Http\Middleware\AuthMiddleware;
 use CtPassStore\Http\Middleware\CorsMiddleware;
 use CtPassStore\Http\Middleware\ErrorMiddleware;
 use CtPassStore\Http\Middleware\HeadNotAllowedMiddleware;
 use CtPassStore\Http\Middleware\HttpsOnlyMiddleware;
 use CtPassStore\Http\Middleware\SecurityHeadersMiddleware;
+use CtPassStore\Http\Middleware\SetupCorsMiddleware;
 use CtPassStore\Http\Problem\ProblemResponseFactory;
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Infrastructure\Auth\FileAddressLimiter;
@@ -168,6 +175,13 @@ final class Kernel
             $app->post('/v1/cleanup', [$cleanup, 'run']);
         }
 
+        // The setup routes exist in every mode (spec 4.10.1); with a credentials.php they refuse, without any detail.
+        $alreadyConfigured = static function (): never {
+            throw new AlreadyConfiguredException();
+        };
+        $app->get('/v1/setup', $alreadyConfigured);
+        $app->post('/v1/setup', $alreadyConfigured);
+
         // Authentication runs per route, after routing, so unknown routes and wrong methods get 404/405 first.
         $app->group('/v1', function (RouteCollectorProxyInterface $group) use ($entries, $selfCheck): void {
             $group->get('/entries/{id}', [$entries, 'get']);
@@ -177,13 +191,14 @@ final class Kernel
         })->add(new AuthMiddleware($authenticator, $addressLimiter, $logger, new FileMachineClientUsage($securityStore, $clock, $logger)));
 
         // Slim calls the middleware added last first. Resulting order (spec 4.1, 4.2, 5.7):
-        // security headers → CORS (answers preflights) → HTTPS check → error handling → routing (404/405)
-        // → HEAD is 405 → authentication (per route) → endpoint.
+        // security headers → setup CORS (only /v1/setup, answers its preflights) → CORS (answers preflights) → HTTPS check
+        // → error handling → routing (404/405) → HEAD is 405 → authentication (per route) → endpoint.
         $app->add(new HeadNotAllowedMiddleware());
         $app->addRoutingMiddleware();
         $app->add(new ErrorMiddleware($logger));
         $app->add(new HttpsOnlyMiddleware());
         $app->add(new CorsMiddleware($config->corsOrigins));
+        $app->add(new SetupCorsMiddleware());
         $app->add(new SecurityHeadersMiddleware());
 
         return $app;
@@ -268,11 +283,25 @@ final class Kernel
      */
     public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile): App
     {
+        $version = Version::current(dirname(__DIR__));
+        // No file at all is the one state that starts the setup mode. Anything else that is wrong with the file is
+        // misconfigured, so an existing credentials.php is never overwritten by the wizard (spec 4.10.1).
+        if (!file_exists($credentialsPath)) {
+            return self::setup($credentialsPath, $cacheDir, $logFile, self::installerNotYetAvailable($version), $version);
+        }
         try {
             if (!is_readable($credentialsPath)) {
                 throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
             }
-            $config = BackendConfig::fromArray(require $credentialsPath, $credentialsPath, $cacheDir);
+            try {
+                $credentials = require $credentialsPath;
+            } catch (\Throwable $e) {
+                // A syntax or runtime error in the file. Only the class is logged and nothing of the parser's message is
+                // shown: it could quote a line of the file.
+                error_log('ctpassstore: credentials.php failed to load: ' . $e::class);
+                throw new ConfigurationException('config/credentials.php can\'t be loaded (a syntax or runtime error in the file). Fix it or restore it from a backup.');
+            }
+            $config = BackendConfig::fromArray($credentials, $credentialsPath, $cacheDir);
         } catch (ConfigurationException $e) {
             // Without a valid configuration there's no trustworthy logger either; PHP's error log is the fallback.
             error_log('ctpassstore: misconfigured: ' . $e->getMessage());
@@ -280,7 +309,54 @@ final class Kernel
             return self::misconfigured($e->getMessage());
         }
 
-        return self::create($config, new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken)), self::logger($logFile, $config->logLevel, Version::current(dirname(__DIR__))));
+        return self::create($config, new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken)), self::logger($logFile, $config->logLevel, $version));
+    }
+
+    /**
+     * The setup mode: no `credentials.php` exists. `GET`/`POST /v1/setup` run the wizard's side of the installation;
+     * everything else is `503 not-configured` (spec 4.10.1). The backend accepts requests from any origin on
+     * `/v1/setup` only, over HTTPS.
+     *
+     * @return App<null>
+     */
+    public static function setup(string $credentialsPath, string $cacheDir, string $logFile, Installer $installer, string $version): App
+    {
+        /** @var App<null> $app */
+        $app = AppFactory::create();
+        $controller = new SetupController($installer);
+        $app->get('/v1/setup', [$controller, 'get']);
+        $app->post('/v1/setup', [$controller, 'post']);
+        $app->any('/{path:.*}', static function (): never {
+            throw new NotConfiguredException();
+        });
+
+        $app->addRoutingMiddleware();
+        $app->add(new ErrorMiddleware(self::logger($logFile, 'info', $version)));
+        $app->add(new HttpsOnlyMiddleware());
+        $app->add(new SetupCorsMiddleware());
+        $app->add(new SecurityHeadersMiddleware());
+
+        return $app;
+    }
+
+    /**
+     * Stand-in until the file installer exists (plan 4.6 task 6): the setup mode answers, installing isn't possible yet.
+     */
+    private static function installerNotYetAvailable(string $version): Installer
+    {
+        return new class ($version) implements Installer {
+            public function __construct(private readonly string $version) {}
+
+            public function precheck(): SetupReport
+            {
+                return new SetupReport($this->version, []);
+            }
+
+            public function install(string $origin, SetupValues $values, string $clientIp): SetupReport
+            {
+                throw new ConfigurationException('The setup isn\'t available in this backend version yet.');
+            }
+        };
     }
 
     /**
@@ -324,6 +400,7 @@ final class Kernel
                 return ProblemResponseFactory::create(ProblemType::Misconfigured, $this->detail);
             }
         });
+        $app->add(new SetupCorsMiddleware());
         $app->add(new SecurityHeadersMiddleware());
 
         return $app;
