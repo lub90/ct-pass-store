@@ -223,6 +223,15 @@ export class Auth {
     }
 
     /**
+     * Forgets backend and client (the setup wizard undoes the configuration of its binding login when the app had
+     * none): no token is handed out and no login starts until the next `configure()`.
+     */
+    deconfigure(): void {
+        this.config = null;
+        this.notify();
+    }
+
+    /**
      * The ChurchTools person logged in now (whoami). A token of another person is dropped; an invalid id drops the
      * token too. Called at startup before deciding on a page login.
      */

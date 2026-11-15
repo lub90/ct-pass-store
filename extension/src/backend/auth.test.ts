@@ -624,6 +624,20 @@ describe('Auth.claimLoginRetry (spec 8.2: oauth-code-invalid retries the login o
     });
 });
 
+describe('Auth.deconfigure (the setup wizard undoes its binding login)', () => {
+    it('forgets backend and client: no token, no scope, and no login can start', async () => {
+        const { auth } = setup();
+        const listener = vi.fn();
+        auth.subscribe(listener);
+        auth.deconfigure();
+        expect(auth.scope()).toBeNull();
+        expect(auth.token()).toBeNull();
+        expect(listener).toHaveBeenCalledOnce();
+        await expect(auth.loginInPopup()).rejects.toBeInstanceOf(LoginUnavailable);
+        await expect(auth.startPageLogin('/')).rejects.toBeInstanceOf(LoginUnavailable);
+    });
+});
+
 describe('Auth token', () => {
     async function loggedIn() {
         const s = setup();

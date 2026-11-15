@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from '../ct/types';
-import { ACCESS, button, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./provision/password', () => ({
@@ -915,7 +915,62 @@ describe('page 9: binding check', () => {
     });
 });
 
+describe('page 9: binding check, more', () => {
+    it('a 201 naming another client shows the „someone else“ text', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const real = h.fakeBackend.postSetup;
+        vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => ({ ...(await real(body)), oauthClientId: 'another-client' }));
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect(h.popups).toEqual([]);
+    });
+
+    it('409, then a refused login: „someone else“, no backendUrl', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        h.fakeBackend.breakNext('unreachable', { afterWrite: true });
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.retry);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
+        h.fakeBackend.failNext('oauth-code-invalid', 400);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.wrapper.text()).toContain(TEXT.someoneElse);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+    });
+
+    it('starting over after „someone else“ gives the app its own (none) login configuration back', async () => {
+        const h = await start({ ...FULL, admin: false });
+        await passConnect(h.wrapper);
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(h.auth.scope()).not.toBeNull();
+        await click(h.wrapper, TEXT.restart);
+        // A fresh instance had no backend configured: a login elsewhere can't send a code to that backend.
+        expect(h.auth.scope()).toBeNull();
+        expect(h.auth.token()).toBeNull();
+    });
+
+    it('closing the wizard before step 10 undoes the binding login’s configuration', async () => {
+        const h = await start(FULL);
+        await passBinding(h.wrapper);
+        expect(h.auth.scope()).not.toBeNull();
+        h.wrapper.unmount();
+        expect(h.auth.scope()).toBeNull();
+    });
+});
+
 describe('page 10: done', () => {
+    it('another tab changed the client meanwhile: backendUrl isn’t written', async () => {
+        const h = await start(FULL);
+        await passBinding(h.wrapper);
+        const [value] = await h.fakeCt.values(7, 11);
+        await h.fakeCt.updateValue(7, 11, value!.id, JSON.stringify({ ...(JSON.parse(value!.value) as object), oauthClientId: 'other-tab', revision: 2 }));
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+    });
+
     it('writes backendUrl last, shows the self-test and drops the secrets', async () => {
         const reloadPage = vi.fn();
         const h = await start({ ...FULL, reloadPage });
@@ -1018,12 +1073,19 @@ describe('reconnect', () => {
         setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 },
     };
 
-    it('runs steps 2 and 6–10 with its own counter, keeps the rules, and deletes the old client only after the binding check', async () => {
+    /** The stored settings value as stored (text), to tell „untouched“ from „rewritten with the same content“. */
+    const settingsText = async (h: Harness): Promise<string> => (await h.fakeCt.values(7, 11)).map((v) => v.value).join('|');
+
+    it('runs steps 2 and 6–10 with its own counter; settings stay untouched until step 10 writes client and address together', async () => {
         const h = await start(RECONNECT);
         const record = recordSetup(h);
-        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+        const before = await settingsText(h);
+        const writesAtDelete: number[] = [];
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient').mockImplementation(async () => void writesAtDelete.push(h.writes.length));
         expect(heading(h.wrapper)).toBe('Schritt 2 von 7: Backend');
         expect(h.wrapper.text()).toContain('Lösche zuerst config/credentials.php auf dem Server');
+        // A reload between steps 8 and 10 finds the backend set up already: the guide says to delete the file again.
+        expect(h.wrapper.text()).toContain('auch wenn du eine abgebrochene Neuverbindung wiederholst');
         await passBackend(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 3 von 7: Dienstnutzer');
         expect(h.wrapper.find('#cps-setup-service-status').exists()).toBe(false);
@@ -1033,23 +1095,27 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
         expect(record.bodies[0]).toMatchObject({ serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 });
-        // The rules stay; the new client is stored; the address comes last.
-        const settings = (await storedSettings(h))!;
-        expect(settings).toMatchObject({ passwordLength: 16, oauthClientId: record.bodies[0]!.oauthClientId });
-        expect(settings.backendUrl).toBeUndefined();
+        // Ruling W20: the running installation's settings stay as they are (same text, same revision).
+        expect(await settingsText(h)).toBe(before);
         await click(h.wrapper, TEXT.next);
         expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');
-        expect(remove).not.toHaveBeenCalled();
         await click(h.wrapper, TEXT.bindingLogin);
-        expect(remove).toHaveBeenCalledWith('oauth-client-1');
         expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        expect(await settingsText(h)).toBe(before);
+        // Settings still name the old client: it stays until they don't.
+        expect(remove).not.toHaveBeenCalled();
+        const writes = h.writes.length;
         await click(h.wrapper, TEXT.finish);
-        expect(await storedSettings(h)).toMatchObject({ backendUrl: BACKEND_URL, oauthClientId: record.bodies[0]!.oauthClientId, passwordLength: 16 });
+        expect(h.writes.slice(writes)).toHaveLength(1);
+        expect(await storedSettings(h)).toEqual({ ...SETTINGS, revision: SETTINGS.revision + 1, backendUrl: BACKEND_URL, oauthClientId: record.bodies[0]!.oauthClientId });
+        expect(remove).toHaveBeenCalledWith('oauth-client-1');
+        expect(writesAtDelete).toEqual([writes + 1]);
         expect(await serviceUsers(h)).toEqual([SERVICE]);
     });
 
-    it('a failed binding check in reconnect keeps the old client', async () => {
+    it('a failed binding check in reconnect keeps the old client and leaves settings untouched', async () => {
         const h = await start({ ...RECONNECT, admin: false });
+        const before = await settingsText(h);
         const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
         await passBackend(h.wrapper);
         await click(h.wrapper, TEXT.serviceSubmit);
@@ -1059,5 +1125,23 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.bindingLogin);
         expect(h.wrapper.text()).toContain(TEXT.someoneElse);
         expect(remove).not.toHaveBeenCalledWith('oauth-client-1');
+        expect(await settingsText(h)).toBe(before);
+    });
+
+    it('leaving the wizard before step 10 gives the app its own login configuration back', async () => {
+        const h = await start(RECONNECT);
+        await passBackend(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        const configure = vi.spyOn(h.auth, 'configure');
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
+        await h.router.push('/settings');
+        await settle();
+        expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: SETTINGS.backendUrl, clientId: SETTINGS.oauthClientId }]);
+        // The wizard's token (of the new backend) is gone.
+        expect(h.auth.token()).toBeNull();
     });
 });

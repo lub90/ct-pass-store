@@ -2,8 +2,9 @@
 /**
  * Step 8 „Verbinden“ (wizard spec 5, backend spec 4.10): first `settings` with the new `oauthClientId` and **without**
  * `backendUrl` (a new value gets the policy defaults; an existing one keeps its rules and texts), with `access` already
- * holding the groups and `serviceUser` (rulings W18, W19). Then `POST /v1/setup` with the service user's login and
- * password and the OAuth client.
+ * holding the groups and `serviceUser` (rulings W18, W19). A reconnect leaves `settings` untouched: step 10 writes the
+ * new client and the address together (ruling W20). Then `POST /v1/setup` with the service user's login and password
+ * and the OAuth client.
  *
  * - `201`: the web-cron address and the `CLEANUP_TOKEN` are shown once, here only (W12); the token is never stored,
  *   never put into the wizard session, and gone when the page is left.
@@ -20,12 +21,13 @@ import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';
 import StatusLine from '../../ui/StatusLine.vue';
+import type { SetupMode } from '../plan';
 import type { SetupSession } from '../session';
 
 /** Wizard spec 5 rule 7: the policy of a new `settings` value. */
 const DEFAULTS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12 } as const;
 
-const props = defineProps<{ session: SetupSession; recheck: () => Promise<boolean> }>();
+const props = defineProps<{ session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [result: NonNullable<SetupSession['done']>] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -76,7 +78,7 @@ async function connect(): Promise<void> {
     failedTests.value = [];
     try {
         if (!(await props.recheck())) return;
-        await writeSettings(oauth.identifier);
+        if (props.mode === 'setup') await writeSettings(oauth.identifier);
         await checkAccess();
         tried.value = true;
         const done = await services.backend(backendUrl).postSetup({ serviceLogin, servicePassword: password, oauthClientId: oauth.identifier, oauthClientSecret: oauth.secret });

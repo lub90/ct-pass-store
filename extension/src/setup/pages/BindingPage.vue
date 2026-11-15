@@ -6,7 +6,9 @@
  * 2. one OAuth login of the operator in a popup, against the wizard's backend address and client (`auth.configure`)
  *    and bound to the operator (`auth.bindPerson`, without it the check fails closed); it must answer `admin: true`
  *    (the operator is always in the admin group, W11),
- * 3. only then the client this one replaces is deleted (reconnect, spec 6).
+ * The client this one replaces is deleted only in step 10, right after `settings` stop naming it (ruling W20).
+ * `auth-configured` is emitted before the login is configured, so the wizard can give the app its own login
+ * configuration back when it ends before step 10 (ruling W23).
  *
  * A mismatch or a refused login: „someone else set up this backend“; `backendUrl` is not written. Starting over at
  * step 2 deletes the new client and drops the password, since both went to a backend that isn't ours.
@@ -22,13 +24,12 @@ import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import StatusLine from '../../ui/StatusLine.vue';
 import type { SetupContext } from '../facts';
-import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
 import { bindingCheck } from '../provision/connect';
 import { deleteBackendOAuthClient, httpsOrigin } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
 
-const props = defineProps<{ facts: SetupFacts; context: SetupContext; session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
-const emit = defineEmits<{ done: []; restart: [] }>();
+const props = defineProps<{ context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
+const emit = defineEmits<{ done: []; restart: []; 'auth-configured': [] }>();
 const { t } = useI18n();
 const services = useServices();
 
@@ -43,8 +44,6 @@ const answerMatches = computed(() => {
 const refused = ref(false);
 const someoneElse = computed(() => !answerMatches.value || refused.value);
 const running = ref(false);
-/** The login passed; only deleting the old client is left (it failed once). */
-const verified = ref(false);
 const error = ref<string | null>(null);
 let alive = true;
 onBeforeUnmount(() => (alive = false));
@@ -54,11 +53,8 @@ function login(): void {
     const { backendUrl, oauth } = props.session;
     if (running.value || someoneElse.value || !backendUrl || !oauth) return;
     error.value = null;
-    if (verified.value) {
-        void finish();
-        return;
-    }
     const { auth } = services;
+    emit('auth-configured');
     auth.configure({ backendUrl, clientId: oauth.identifier });
     auth.bindPerson(props.context.me.id);
     const pending = auth.loginInPopup();
@@ -86,8 +82,7 @@ async function check(pending: Promise<void>): Promise<void> {
         refused.value = true;
         return;
     }
-    verified.value = true;
-    await finish();
+    emit('done');
 }
 
 async function deleteIfThere(identifier: string): Promise<void> {
@@ -95,23 +90,6 @@ async function deleteIfThere(identifier: string): Promise<void> {
         await deleteBackendOAuthClient(services.ct, identifier);
     } catch (e) {
         if (!(e instanceof CtHttpError && e.status === 404)) throw e;
-    }
-}
-
-/** Spec 6 rule 2: the replaced client goes only now, after the binding check passed. */
-async function finish(): Promise<void> {
-    running.value = true;
-    try {
-        const stale = staleOAuthClient(props.facts, props.session, props.mode);
-        if (stale?.deleteWhen === 'afterBinding') {
-            if (!(await props.recheck())) return;
-            await deleteIfThere(stale.identifier);
-        }
-        emit('done');
-    } catch (e) {
-        if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
-    } finally {
-        if (alive) running.value = false;
     }
 }
 

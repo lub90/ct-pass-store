@@ -1,21 +1,27 @@
 <script setup lang="ts">
 /**
- * Step 10 „Fertig“ (wizard spec 5): writes `backendUrl` into `settings`, the last write of the setup (E6), only while
- * `settings` still holds the client of step 7. Then the wizard ends (its secrets are dropped) and the self-test
- * `GET /v1/test` runs once with the login of step 9 (the operator is an admin, W11). The created objects stay listed
- * below the page. Test names and messages are the backend's plain text.
+ * Step 10 „Fertig“ (wizard spec 5): the last write of the setup (E6), only after a passed binding check (checked here
+ * again, defence in depth):
+ * - setup: `backendUrl` into `settings`, only while `settings` still hold the client of step 7;
+ * - reconnect (ruling W20): the new `oauthClientId` and `backendUrl` in one save, only while `settings` still hold the
+ *   client this reconnect replaces.
+ * Then the replaced client is deleted (settings no longer name it), the wizard ends (its secrets are dropped) and the
+ * self-test `GET /v1/test` runs once with the login of step 9 (the operator is an admin, W11). The created objects
+ * stay listed below the page. Test names and messages are the backend's plain text.
  */
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import type { SelfTestResult } from '../../backend/api';
-import { CtForbiddenError } from '../../ct/errors';
+import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';
+import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
+import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
 
-const props = defineProps<{ session: SetupSession; recheck: () => Promise<boolean> }>();
+const props = defineProps<{ session: SetupSession; facts: SetupFacts; mode: SetupMode; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ finished: [] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -25,12 +31,15 @@ const finished = ref(false);
 const error = ref<string | null>(null);
 const selfTest = shallowRef<SelfTestResult | null>(null);
 const selfTestFailed = ref(false);
+/** The replaced client couldn't be deleted: the operator deletes it in ChurchTools. */
+const leftOver = ref<string | null>(null);
 let alive = true;
 onBeforeUnmount(() => (alive = false));
 
 async function finish(): Promise<void> {
-    const { backendUrl, oauth } = props.session;
-    if (running.value || !backendUrl || !oauth) return;
+    const { backendUrl, oauth, binding } = props.session;
+    if (running.value || !backendUrl || !oauth || binding !== 'ok') return;
+    const stale = staleOAuthClient(props.facts, props.session, props.mode);
     running.value = true;
     error.value = null;
     try {
@@ -38,8 +47,9 @@ async function finish(): Promise<void> {
         const { store } = services;
         const read = await store.readSettings();
         // Another tab changed the client meanwhile: this address isn't bound to it.
-        if (read.state !== 'ok' || read.value.oauthClientId !== oauth.identifier) throw new Error('settings no longer hold the client of this setup');
-        await store.saveSettings({ ...read.value, backendUrl }, read.value.revision);
+        const expected = props.mode === 'reconnect' ? props.session.staleOAuthIdentifier : oauth.identifier;
+        if (read.state !== 'ok' || expected === undefined || read.value.oauthClientId !== expected) throw new Error('settings no longer hold the client of this setup');
+        await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
         if (!alive) return;
         finished.value = true;
         emit('finished');
@@ -48,6 +58,13 @@ async function finish(): Promise<void> {
         return;
     } finally {
         if (alive) running.value = false;
+    }
+    if (stale?.deleteWhen === 'afterBinding') {
+        try {
+            await deleteBackendOAuthClient(services.ct, stale.identifier);
+        } catch (e) {
+            if (alive && !(e instanceof CtHttpError && e.status === 404)) leftOver.value = stale.identifier;
+        }
     }
     try {
         const result = await services.backend(backendUrl).selfTest();
@@ -85,6 +102,12 @@ function reload(): void {
                 </li>
             </ul>
         </section>
+        <Banner
+            v-if="leftOver"
+            kind="warning"
+        >
+            <p>{{ t('setup.done.leftOver', { id: leftOver }) }}</p>
+        </Banner>
         <Banner
             v-if="selfTestFailed"
             kind="warning"

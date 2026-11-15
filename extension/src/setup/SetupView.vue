@@ -46,6 +46,8 @@ const loading = ref(false);
 const failed = ref(false);
 /** `backendUrl` is written: the wizard has ended and stays on its last page. */
 const finished = ref(false);
+/** The binding login configured the app-wide `Auth` with the wizard's backend and client (step 9). */
+let authTouched = false;
 let alive = true;
 
 const step = computed<StepId | null>(() => (finished.value ? 'done' : facts.value ? nextStep(facts.value, session, mode.value) : null));
@@ -109,11 +111,27 @@ function oauthDone(result: { identifier: string; secret: string; stale?: string 
  * made new (the page deleted the client); the client a reconnect replaces stays marked.
  */
 function restart(): void {
+    restoreAuth();
     dropSecrets();
     delete session.serviceLogin;
     delete session.binding;
     delete session.backendUrl;
     void refresh();
+}
+
+/**
+ * Ruling W23: the binding login configured the app-wide `Auth` with the wizard's backend and client. Unless the setup
+ * finished, the app gets its startup configuration back (or none), and the wizard's token goes, so a later login or
+ * renewal never sends the operator's code to a backend that may be someone else's.
+ */
+function restoreAuth(): void {
+    if (!authTouched) return;
+    authTouched = false;
+    const { auth } = services;
+    auth.clear();
+    const { backendUrl, oauthClientId } = app.settings.value ?? {};
+    if (backendUrl && oauthClientId) auth.configure({ backendUrl, clientId: oauthClientId });
+    else auth.deconfigure();
 }
 
 function finish(): void {
@@ -124,6 +142,7 @@ function finish(): void {
 onMounted(() => void refresh());
 onBeforeUnmount(() => {
     alive = false;
+    if (!finished.value) restoreAuth();
     dropSecrets();
 });
 </script>
@@ -227,22 +246,24 @@ onBeforeUnmount(() => {
             <ConnectPage
                 v-else-if="step === 'connect'"
                 :session="session"
+                :mode="mode"
                 :recheck="recheck"
                 @done="(result) => (session.done = result)"
             />
             <BindingPage
                 v-else-if="step === 'binding'"
-                :facts="facts"
                 :context="context"
                 :session="session"
-                :mode="mode"
                 :recheck="recheck"
+                @auth-configured="authTouched = true"
                 @done="session.binding = 'ok'"
                 @restart="restart"
             />
             <DonePage
                 v-else-if="step === 'done'"
                 :session="session"
+                :facts="facts"
+                :mode="mode"
                 :recheck="recheck"
                 @finished="finish"
             />

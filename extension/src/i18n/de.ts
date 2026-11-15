@@ -535,11 +535,12 @@ const de = {
             ok: 'ok',
             fail: 'fehlgeschlagen',
             backup: 'Lade unter „Einstellungen“ → „Sicherung“ eine Sicherung herunter, sobald die Erweiterung sie anbietet.',
+            leftOver: 'Der alte OAuth-Client {id} konnte nicht gelöscht werden. Lösch ihn in ChurchTools unter Administration → OAuth-Clients.',
             reload: 'Zur Erweiterung',
         },
         reconnect: {
             intro: 'Der Assistent verbindet das Backend neu: Der Dienstnutzer bekommt ein neues Passwort, und es gibt einen neuen OAuth-Client. Schlüssel, Kategorien, Gruppen und Daten bleiben.',
-            guide: 'Lösche zuerst config/credentials.php auf dem Server (per FTP). Danach wartet das Backend auf die Einrichtung.',
+            guide: 'Lösche zuerst config/credentials.php auf dem Server (per FTP), auch wenn du eine abgebrochene Neuverbindung wiederholst. Danach wartet das Backend auf die Einrichtung.',
         },
     },
     // App states (spec 3.2, 3.3, versioning.md 3).

@@ -522,11 +522,12 @@ const en: Messages = {
             ok: 'ok',
             fail: 'failed',
             backup: 'Download a backup under “Settings” → “Backup” as soon as the extension offers it.',
+            leftOver: 'The old OAuth client {id} couldn’t be deleted. Delete it in ChurchTools under Administration → OAuth clients.',
             reload: 'To the extension',
         },
         reconnect: {
             intro: 'The assistant connects the backend again: the service user gets a new password, and there is a new OAuth client. Key, categories, groups and data stay.',
-            guide: 'First delete config/credentials.php on the server (by FTP). The backend then waits for its setup.',
+            guide: 'First delete config/credentials.php on the server (by FTP), also when you repeat an interrupted reconnect. The backend then waits for its setup.',
         },
     },
     state: {
