@@ -13,6 +13,7 @@ use CtPassStore\Infrastructure\ChurchTools\Exception\OAuthCodeRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\RateLimitedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceCredentialRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\UnavailableException;
+use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use GuzzleHttp\Client;
 use GuzzleHttp\ClientInterface;
 use GuzzleHttp\Exception\ConnectException;
@@ -33,6 +34,8 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
 {
     public const DEFAULT_TIMEOUT_SECONDS = 5.0;
     public const MIN_RETRY_AFTER_SECONDS = 60;
+    /** Largest response body of a pinned (setup) call, 1 MiB. */
+    public const MAX_PINNED_RESPONSE_BYTES = 1048576;
 
     private const GROUPS_PAGE_SIZE = 100;
     private const MAX_GROUP_PAGES = 100;
@@ -47,6 +50,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
      * @param string $apiUrl ChurchTools API base URL, e.g. `https://example.church.tools/api`
      * @param ClientInterface|null $http only for tests; must be configured like the default client
      * @param (\Closure(): int)|null $now current Unix time, only for tests
+     * @param InstanceAddress|null $pin the checked address of the setup: the connection goes to its IP, the body is limited
      */
     public function __construct(
         string $apiUrl,
@@ -54,8 +58,9 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         float $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,
         ?ClientInterface $http = null,
         ?\Closure $now = null,
+        ?InstanceAddress $pin = null,
     ) {
-        $this->http = $http ?? new Client(self::guzzleOptions($apiUrl, $timeoutSeconds));
+        $this->http = $http ?? new Client(self::guzzleOptions($apiUrl, $timeoutSeconds, $pin));
         $this->now = $now ?? static fn(): int => time();
     }
 
@@ -64,9 +69,12 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
      *
      * @return array<string, mixed>
      */
-    public static function guzzleOptions(string $apiUrl, float $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS): array
-    {
-        return [
+    public static function guzzleOptions(
+        string $apiUrl,
+        float $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,
+        ?InstanceAddress $pin = null,
+    ): array {
+        $options = [
             'base_uri' => rtrim($apiUrl, '/') . '/',
             RequestOptions::TIMEOUT => $timeoutSeconds,
             RequestOptions::CONNECT_TIMEOUT => $timeoutSeconds,
@@ -75,6 +83,20 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
             RequestOptions::COOKIES => false,
             RequestOptions::HTTP_ERRORS => false,
         ];
+
+        if ($pin !== null) {
+            // Connect to the checked IP, whatever DNS says now. The host name stays in the URL, so TLS and SNI still
+            // verify against it.
+            $ip = str_contains($pin->ip, ':') ? '[' . $pin->ip . ']' : $pin->ip;
+            $options['curl'] = [CURLOPT_RESOLVE => ["{$pin->host}:{$pin->port}:{$ip}"]];
+            $options[RequestOptions::PROGRESS] = static function (int|float $downloadTotal = 0, int|float $downloaded = 0): void {
+                if ($downloaded > self::MAX_PINNED_RESPONSE_BYTES) {
+                    throw new InvalidResponseException('ChurchTools answered with more than 1 MiB.');
+                }
+            };
+        }
+
+        return $options;
     }
 
     public function exchangeAuthorizationCode(

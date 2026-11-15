@@ -804,6 +804,12 @@ Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the pl
   the instance and without authentication — 4.9, 4.10
 - [x] **SU-05** (N · A) `POST /v1/setup` with a missing or empty field answers `400 invalid-body` naming it; a failed check
   is `422 setup-check-failed` with the member `tests` — 4.9, 4.10
+- [x] **SU-06** (! · U) `InstanceAddress::fromOrigin()`: only `https://<lowercase host>[:port]` is accepted (no `http`, uppercase,
+  `:443`, trailing dot, path, userinfo, IP literal); every resolved IP must be public (not private, reserved, `fc00::/7`,
+  `fe80::/10`, IPv4-mapped); one bad IP among good ones, no IP, or a bad lookup rejects; the first IP is pinned — 4.10.5.1
+- [x] **SU-07** (! · U) Pinned outgoing calls: `guzzleOptions(..., pin:)` adds `CURLOPT_RESOLVE` to the checked IP (IPv6 in
+  brackets) and a progress callback that aborts above 1 MiB; redirects stay off, a `302` is not followed; without a pin
+  the options are unchanged — 4.10.6
 
 ## 18. Gone persons (design 3–5)
 

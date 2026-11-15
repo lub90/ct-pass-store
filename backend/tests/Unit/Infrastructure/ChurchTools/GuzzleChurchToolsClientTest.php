@@ -19,6 +19,7 @@ use CtPassStore\Infrastructure\ChurchTools\Exception\UnavailableException;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
+use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -978,6 +979,92 @@ final class GuzzleChurchToolsClientTest extends TestCase
             $client->getCategories(7);
             self::fail('Expected an exception.');
         } catch (ChurchToolsException) {
+            self::assertCount(1, $this->history);
+        }
+    }
+
+    // ---------------------------------------------------------------- SU-07 pinned outgoing calls
+
+    private static function pin(string $origin = 'https://example.church.tools', string $ip = '93.184.216.34'): InstanceAddress
+    {
+        return InstanceAddress::fromOrigin($origin, static fn(): array => [$ip]);
+    }
+
+    public function testPinnedOptionsResolveToTheCheckedIp(): void
+    {
+        $pin = self::pin();
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+
+        self::assertSame([CURLOPT_RESOLVE => ['example.church.tools:443:93.184.216.34']], $options['curl']);
+    }
+
+    public function testPinnedOptionsUseTheOriginsPortAndBracketIpv6(): void
+    {
+        $pin = self::pin('https://x.church.tools:8443', '2606:2800:220:1:248:1893:25c8:1946');
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+
+        self::assertSame(
+            [CURLOPT_RESOLVE => ['x.church.tools:8443:[2606:2800:220:1:248:1893:25c8:1946]']],
+            $options['curl'],
+        );
+    }
+
+    public function testPinnedOptionsAbortAboveOneMebibyte(): void
+    {
+        $pin = self::pin();
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+        $progress = $options[RequestOptions::PROGRESS];
+
+        self::assertSame(1048576, GuzzleChurchToolsClient::MAX_PINNED_RESPONSE_BYTES);
+        $progress(0, 1048576); // exactly at the limit is fine
+        $this->expectException(InvalidResponseException::class);
+        $progress(0, 1048577);
+    }
+
+    public function testPinnedOptionsKeepTheSafeDefaults(): void
+    {
+        $pin = self::pin();
+        $options = GuzzleChurchToolsClient::guzzleOptions($pin->apiUrl(), pin: $pin);
+
+        self::assertFalse($options[RequestOptions::ALLOW_REDIRECTS]);
+        self::assertTrue($options[RequestOptions::VERIFY]);
+        self::assertSame(5.0, $options[RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $options[RequestOptions::CONNECT_TIMEOUT]);
+    }
+
+    public function testOptionsWithoutPinAreUnchanged(): void
+    {
+        $options = GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api');
+
+        self::assertSame([
+            'base_uri' => 'https://example.church.tools/api/',
+            RequestOptions::TIMEOUT => 5.0,
+            RequestOptions::CONNECT_TIMEOUT => 5.0,
+            RequestOptions::VERIFY => true,
+            RequestOptions::ALLOW_REDIRECTS => false,
+            RequestOptions::COOKIES => false,
+            RequestOptions::HTTP_ERRORS => false,
+        ], $options);
+    }
+
+    public function testThePinIsPassedToTheDefaultClient(): void
+    {
+        $pin = self::pin();
+        $client = new GuzzleChurchToolsClient($pin->apiUrl(), Credential::loginToken(self::SERVICE_TOKEN), pin: $pin);
+
+        self::assertInstanceOf(GuzzleChurchToolsClient::class, $client);
+    }
+
+    public function testRedirectIsNotFollowed(): void
+    {
+        $client = $this->client();
+        $this->respond(302, '', ['Location' => 'https://evil.example/steal']);
+        $this->respond(200, ['data' => []]);
+
+        try {
+            $client->getCategories(7);
+            self::fail('Expected an exception.');
+        } catch (InvalidResponseException) {
             self::assertCount(1, $this->history);
         }
     }
