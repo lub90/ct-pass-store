@@ -105,12 +105,31 @@ export function authIdOf(row: Pick<RightRow, 'module' | 'key'>, catalog: Permiss
     return authId;
 }
 
+/** Who may hold rights on which kind of target: the groups' rows go to roles, the persons' rows to one person. */
+const GROUP_HOLDERS: readonly RightHolder[] = ['users', 'admins'];
+const PERSON_HOLDERS: readonly RightHolder[] = ['serviceUser', 'operator'];
+const validId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
+
 /**
  * The bulk changes that grant a holder's rows (`save`: adds, never removes other rights). Rows with the same right
  * (A1 and A2 both give `view custom data`) become one change, since a bulk names each (domain, right) once. A group
- * gets every right on every role. Throws before anything is sent when an ID is missing.
+ * gets every right on every role. Throws before anything is sent when an ID is missing, and when the holder doesn't
+ * fit the target: O1 and S1–S4 only ever go to a person, U and A rows only to group roles (also at runtime, whatever
+ * the caller passes).
  */
+export function changesFor(holder: 'users' | 'admins', target: { kind: 'group'; roleIds: number[] }, ids: RightIds): PermissionChange[];
+export function changesFor(holder: 'serviceUser' | 'operator', target: { kind: 'person'; personId: number }, ids: RightIds): PermissionChange[];
 export function changesFor(holder: RightHolder, target: GrantTarget, ids: RightIds): PermissionChange[] {
+    const kind = (target as { kind?: unknown } | null)?.kind;
+    const fits = (GROUP_HOLDERS.includes(holder) && kind === 'group') || (PERSON_HOLDERS.includes(holder) && kind === 'person');
+    if (!fits) throw new Error(`Rights of ${String(holder)} can't be granted to a ${String(kind)}`);
+    const domains =
+        target.kind === 'person'
+            ? [{ domainType: 'person' as const, domainId: target.personId }]
+            : target.roleIds.map((domainId) => ({ domainType: 'group_role' as const, domainId }));
+    if (domains.length === 0) throw new Error(`The group of ${holder} has no role to grant its rights to`);
+    for (const { domainId } of domains) if (!validId(domainId)) throw new Error(`Not a person or role ID: ${String(domainId)}`);
+
     const merged = new Map<number, number[] | undefined>();
     for (const row of rowsFor(holder)) {
         const authId = authIdOf(row, ids.catalog);
@@ -118,7 +137,6 @@ export function changesFor(holder: RightHolder, target: GrantTarget, ids: RightI
         const before = merged.get(authId);
         merged.set(authId, data === undefined ? before : [...new Set([...(before ?? []), ...data])]);
     }
-    const domains = target.kind === 'person' ? [{ domainType: 'person' as const, domainId: target.personId }] : target.roleIds.map((domainId) => ({ domainType: 'group_role' as const, domainId }));
     return domains.flatMap(({ domainType, domainId }) =>
         [...merged].map(([authId, dataId]): PermissionChange => ({ domainType, domainId, operation: 'save', authId, ...(dataId === undefined ? {} : { dataId }) })),
     );

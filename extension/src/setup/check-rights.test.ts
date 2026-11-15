@@ -7,7 +7,7 @@ import de from '@/i18n/de';
 import en from '@/i18n/en';
 import type { AccessV2 } from '@/model/schemas';
 import { checkRights, effectiveRightsOf, loadRightsInput, type EffectiveRights, type GroupInput, type RightsFinding, type RightsInput } from './check-rights';
-import { changesFor, type RightHolder, type RightIds } from './rights';
+import { changesFor, type RightIds } from './rights';
 
 const NO_RIGHTS: Permissions = {
     view: false,
@@ -58,7 +58,7 @@ const IDS: RightIds = { catalog: CATALOG, categories: CATEGORIES, oauthClientId:
 const auth = (key: string) => CATALOG.get(key)!;
 
 /** The rights `changesFor` gives a holder, as `domainPermissions` shows them for one role. */
-function granted(holder: RightHolder): DomainRight[] {
+function granted(holder: 'users' | 'admins'): DomainRight[] {
     return changesFor(holder, { kind: 'group', roleIds: [1] }, IDS).map((c) => ({ authId: c.authId, dataId: c.dataId ?? null }));
 }
 
@@ -242,6 +242,10 @@ describe('checkRights', () => {
             [6, 'warn', 'rightsCheck.adminGroupDynamic'],
         ]);
         expect(problems(checkRights(admins({ dynamicGroupStatus: 'none' })))).toEqual([]);
+        const unreadable = good({ groups: { ...good().groups, admins: group('admins', { details: 'unknown' }) } });
+        expect(problems(checkRights(unreadable)).filter((f) => f.rule === 6)).toEqual(
+            ['isOpenForMembers', 'autoAccept', 'dynamicGroupStatus'].map((right) => ({ level: 'warn', rule: 6, holder: 'admins', right, detail: 'rightsCheck.unverifiedAdminGroupSettings' })),
+        );
         expect(problems(checkRights(admins({ autoAccept: undefined })))).toEqual([{ level: 'warn', rule: 6, holder: 'admins', right: 'autoAccept', detail: 'rightsCheck.unverifiedAdminGroupSettings' }]);
     });
 

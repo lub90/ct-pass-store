@@ -265,7 +265,9 @@ function membershipFindings(input: RightsInput): RightsFinding[] {
     // (a) Leader roles with group-internal rights: their auth IDs aren't in the global catalog (not measured yet).
     out.push(f('leaderRolesUnverified'));
     // (b) Settings that let people in without an admin.
-    if (details !== 'unknown') {
+    if (details === 'unknown') {
+        for (const setting of ['isOpenForMembers', 'autoAccept', 'dynamicGroupStatus']) out.push(f('unverifiedAdminGroupSettings', setting));
+    } else {
         if (details.isOpenForMembers === undefined) out.push(f('unverifiedAdminGroupSettings', 'isOpenForMembers'));
         else if (details.isOpenForMembers) out.push(f('adminGroupOpen'));
         if (details.autoAccept === undefined) out.push(f('unverifiedAdminGroupSettings', 'autoAccept'));

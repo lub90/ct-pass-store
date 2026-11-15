@@ -131,6 +131,19 @@ describe('changesFor', () => {
         const catalog = new Map(CATALOG);
         catalog.delete('churchdb:view archive');
         expect(() => changesFor('serviceUser', { kind: 'person', personId: 7 }, { ...IDS, catalog })).toThrow('churchdb:view archive');
-        expect(changesFor('users', { kind: 'group', roleIds: [] }, IDS)).toEqual([]);
+        expect(() => changesFor('users', { kind: 'group', roleIds: [] }, IDS)).toThrow('role');
+    });
+
+    it('refuses a holder on the wrong kind of target, so no role ever gets O1 or S1–S4', () => {
+        const person = { kind: 'person' as const, personId: 5 };
+        const roles = { kind: 'group' as const, roleIds: [40] };
+        // Data reaches this from anywhere at runtime; the overloads alone don't stop it.
+        const call = changesFor as (holder: string, target: unknown, ids: RightIds) => unknown;
+        expect(() => call('operator', roles, IDS)).toThrow('operator');
+        expect(() => call('serviceUser', roles, IDS)).toThrow('serviceUser');
+        expect(() => call('users', person, IDS)).toThrow('users');
+        expect(() => call('admins', person, IDS)).toThrow('admins');
+        expect(() => call('nobody', person, IDS)).toThrow('nobody');
+        expect(() => call('admins', { kind: 'group', roleIds: [0] }, IDS)).toThrow();
     });
 });
