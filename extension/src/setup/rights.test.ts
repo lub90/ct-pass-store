@@ -123,6 +123,14 @@ describe('changesFor', () => {
         expect(o1.every((c) => c.domainType === 'person' && c.domainId === 5 && c.dataId?.join() === '1,2,3,4')).toBe(true);
     });
 
+    it('leaves out the login right only when asked (setup step 5: the OAuth client comes in step 7)', () => {
+        const ids = { ...IDS, oauthClientId: undefined };
+        expect(changesFor('users', { kind: 'group', roleIds: [40] }, ids, { without: 'oauthClient' }).map((c) => c.authId)).toEqual([2050, 2051, 2055]);
+        expect(changesFor('admins', { kind: 'group', roleIds: [41] }, ids, { without: 'oauthClient' }).map((c) => c.authId)).toEqual([2050, 2051, 2055, 105]);
+        // With the client known, the option still leaves only the login right out.
+        expect(changesFor('users', { kind: 'group', roleIds: [40] }, IDS, { without: 'oauthClient' }).some((c) => c.authId === 104)).toBe(false);
+    });
+
     it('refuses when an ID the table needs is missing, instead of granting less', () => {
         const users = { kind: 'group' as const, roleIds: [40] };
         expect(() => changesFor('users', users, { ...IDS, oauthClientId: undefined })).toThrow('oauthClient');

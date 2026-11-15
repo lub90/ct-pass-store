@@ -324,7 +324,7 @@ describe('routes (spec 4.1)', () => {
         expect(wrapper.find('h1').text()).toBe(title);
     });
 
-    it.each(['/settings/backup', '/settings/setup'])('%s says for whom it is: it comes with the setup assistant', async (path) => {
+    it.each(['/settings/backup'])('%s says for whom it is: it comes with the setup assistant', async (path) => {
         const { wrapper } = await start({ token: { admin: true }, perms: OPERATOR, superAdmin: true, path });
         expect(wrapper.find('main .cps-status--empty').text()).toBe(TEXT.page);
     });
@@ -1000,10 +1000,13 @@ describe('app states as shown (spec 3.2)', () => {
         expect(assigned).toEqual([]);
     });
 
-    it('row 5: setup-capable people see the waiting text and the note', async () => {
-        const { wrapper } = await start({ settings: null, perms: { 'create custom category': true }, superAdmin: true });
-        expect(wrapper.find('main').text()).toContain(TEXT.waiting);
-        expect(wrapper.find('main').text()).toContain(TEXT.setupNote);
+    it('row 5: the operator gets the setup wizard instead of the waiting text, whatever the path', async () => {
+        for (const path of ['/', '/manage', '/settings/setup']) {
+            const { wrapper } = await start({ settings: null, perms: { 'create custom category': true }, superAdmin: true, path });
+            expect(wrapper.find('main .cps-setup').exists()).toBe(true);
+            expect(wrapper.find('main').text()).not.toContain(TEXT.waiting);
+            wrapper.unmount();
+        }
     });
 
     it('row 5: create custom category alone (no super admin) is no operator: no note', async () => {

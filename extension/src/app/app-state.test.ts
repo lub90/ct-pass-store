@@ -259,6 +259,14 @@ describe('routeView: no page content before the state and the role allow it', ()
         expect(routeView('user', none, '/manage', 'admin', true)).toBe('missing-rights');
         expect(routeView('no-access', none, '/settings/setup', 'operator', true)).toBe('state');
     });
+    it('the setup route opens for the operator in backend-error too (reconnect), not for others', () => {
+        expect(routeView('backend-error', none, '/settings/setup', 'operator', true)).toBe('page');
+        expect(routeView('backend-error', none, '/settings/setup', 'operator', false)).toBe('state');
+        expect(routeView('backend-error', none, '/settings/backup', 'operator', true)).toBe('state');
+        // `setup-needed` draws the wizard itself (App.vue), whatever the path.
+        expect(routeView('setup-needed', none, '/settings/setup', 'operator', true)).toBe('state');
+    });
+
     it('`editor` routes are pages for admins and settings editors of either category', () => {
         expect(routeView('admin', none, '/settings/rules', 'editor')).toBe('page');
         expect(routeView('user', editor, '/settings/rules', 'editor')).toBe('page');

@@ -117,9 +117,18 @@ const validId = (id: unknown): id is number => typeof id === 'number' && Number.
  * fit the target: O1 and S1–S4 only ever go to a person, U and A rows only to group roles (also at runtime, whatever
  * the caller passes).
  */
-export function changesFor(holder: 'users' | 'admins', target: { kind: 'group'; roleIds: number[] }, ids: RightIds): PermissionChange[];
-export function changesFor(holder: 'serviceUser' | 'operator', target: { kind: 'person'; personId: number }, ids: RightIds): PermissionChange[];
-export function changesFor(holder: RightHolder, target: GrantTarget, ids: RightIds): PermissionChange[] {
+export interface ChangesOptions {
+    /**
+     * Leaves out the rows on this target: `oauthClient` for the setup's group step (wizard spec 5 step 5), which comes
+     * before the OAuth client exists; its login right (U3, A1) is granted in step 7 (`grantLogin`). Explicit, so a
+     * missing ID never silently grants less.
+     */
+    without?: 'oauthClient';
+}
+
+export function changesFor(holder: 'users' | 'admins', target: { kind: 'group'; roleIds: number[] }, ids: RightIds, options?: ChangesOptions): PermissionChange[];
+export function changesFor(holder: 'serviceUser' | 'operator', target: { kind: 'person'; personId: number }, ids: RightIds, options?: ChangesOptions): PermissionChange[];
+export function changesFor(holder: RightHolder, target: GrantTarget, ids: RightIds, options: ChangesOptions = {}): PermissionChange[] {
     const kind = (target as { kind?: unknown } | null)?.kind;
     const fits = (GROUP_HOLDERS.includes(holder) && kind === 'group') || (PERSON_HOLDERS.includes(holder) && kind === 'person');
     if (!fits) throw new Error(`Rights of ${String(holder)} can't be granted to a ${String(kind)}`);
@@ -131,7 +140,7 @@ export function changesFor(holder: RightHolder, target: GrantTarget, ids: RightI
     for (const { domainId } of domains) if (!validId(domainId)) throw new Error(`Not a person or role ID: ${String(domainId)}`);
 
     const merged = new Map<number, number[] | undefined>();
-    for (const row of rowsFor(holder)) {
+    for (const row of rowsFor(holder).filter((r) => options.without === undefined || r.on !== options.without)) {
         const authId = authIdOf(row, ids.catalog);
         const data = dataIdsOf(row, ids);
         const before = merged.get(authId);

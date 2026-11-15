@@ -282,7 +282,9 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         if (moduleId !== seed.moduleId) throw new CtHttpError(400, 'validation.integer');
     };
     const requireRight = (right: keyof Permissions & `${string} custom data`, categoryId: number) => {
-        if (!permissions[right].includes(categoryId)) throw new CtForbiddenError(`Missing right: ${right}`, right);
+        // The person's own rights and those granted to them (`applyPermissions`, e.g. O1 right after the setup grants it).
+        const held = current === null ? permissions : effective(current, permissions);
+        if (!held[right].includes(categoryId)) throw new CtForbiddenError(`Missing right: ${right}`, right);
     };
     // Measured: ChurchTools stores at most 10,000 characters (code points) per value; more is `400 validation.error`.
     // ASSUMPTION (not measured): the right is checked before the size, so a forbidden write is a 403 whatever its size.

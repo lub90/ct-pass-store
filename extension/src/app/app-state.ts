@@ -118,6 +118,9 @@ export function frameFor(state: AppState, editor: SettingsEditor): { mode: 'card
     return { mode: 'card', nav: [] };
 }
 
+/** The setup wizard's route; in `setup-needed` App.vue draws the wizard for the operator on any path. */
+export const SETUP_PATH = '/settings/setup';
+
 const isSettingsPath = (path: string): boolean => path === '/settings' || path.startsWith('/settings/');
 
 /**
@@ -131,7 +134,12 @@ export type RouteRequirement = 'admin' | 'editor' | 'operator';
  * the backend and ChurchTools decide every request.
  */
 export function routeView(state: AppState, editor: SettingsEditor, path: string, requires?: RouteRequirement, operator = false): 'page' | 'missing-rights' | 'state' {
-    const shown = state === 'user' || state === 'admin' || (state === 'backend-error' && isSettingsEditor(editor) && isSettingsPath(path));
+    const shown =
+        state === 'user' ||
+        state === 'admin' ||
+        (state === 'backend-error' && isSettingsEditor(editor) && isSettingsPath(path)) ||
+        // Reconnect (wizard spec 6) repairs a broken backend: the operator reaches it whatever else is broken.
+        (state === 'backend-error' && operator && path === SETUP_PATH);
     if (!shown) return 'state';
     if (requires === 'admin' && state !== 'admin') return 'missing-rights';
     if (requires === 'editor' && state !== 'admin' && !isSettingsEditor(editor)) return 'missing-rights';

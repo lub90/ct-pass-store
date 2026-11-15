@@ -18,7 +18,7 @@ import { CtHttpError } from '../../ct/errors';
 import type { CtValue, Permissions } from '../../ct/types';
 import { createFakeBackend } from '../../dev/fake-backend';
 import { createFakeChurchTools, type FakeCtSeed, type FakeGroup } from '../../dev/fake-churchtools';
-import { createAppI18n } from '../../i18n';
+import { createAppI18n, type Language } from '../../i18n';
 import { createAppRouter } from '../../router';
 import { ChurchToolsKv } from '../../store/churchtools-kv';
 import { ExtensionStore } from '../../store/repository';
@@ -30,6 +30,9 @@ export const NOW = 1_800_000_000_000;
 export const ME = 1;
 export const SETTINGS_ID = 11;
 export const ACCESS_ID = 12;
+/** Only with `categories` (setup tests): the other two categories of the module. */
+export const ENCRYPTION_ID = 13;
+export const STORE_ID = 14;
 export const SETTINGS_VALUE_ID = 101;
 export const ACCESS_VALUE_ID = 102;
 
@@ -84,6 +87,18 @@ export interface HarnessOptions {
     noDelete?: boolean;
     /** Every delete of a value fails (ChurchTools answers 500). */
     failDelete?: boolean;
+    /** The categories that exist (default `settings` and `access`); setup tests leave some out. */
+    categories?: ('settings' | 'access' | 'encryptionSettings' | 'passwordStore')[];
+    /** A stored `publicKey` in `encryptionSettings` (needs that category). */
+    publicKey?: string;
+    /** The backend is in setup mode (`GET /v1/setup` answers); default configured (`409`). */
+    backendUnconfigured?: boolean;
+    /** Replaces the fake backend's `getSetup`. */
+    getSetup?: BackendApi['getSetup'];
+    /** The app's language (default `de`). */
+    language?: Language;
+    /** Roles of the seeded groups (rights are granted to roles). */
+    groupRoles?: FakeCtSeed['groupRoles'];
 }
 
 const mounted: VueWrapper[] = [];
@@ -137,7 +152,9 @@ const encode = (value: unknown): string => (typeof value === 'string' ? value : 
 export async function start(o: HarnessOptions) {
     const settings = o.settings === undefined ? SETTINGS : o.settings;
     const access = o.access === undefined ? ACCESS : o.access;
-    const values: CtValue[] = [{ id: SETTINGS_VALUE_ID, dataCategoryId: SETTINGS_ID, value: encode(settings) }];
+    // `settings: null`: no settings value at all (a fresh instance).
+    const values: CtValue[] = settings === null ? [] : [{ id: SETTINGS_VALUE_ID, dataCategoryId: SETTINGS_ID, value: encode(settings) }];
+    if (o.publicKey !== undefined) values.push({ id: 201, dataCategoryId: ENCRYPTION_ID, value: JSON.stringify({ publicKey: o.publicKey }) });
     if (access !== null) values.push({ id: ACCESS_VALUE_ID, dataCategoryId: ACCESS_ID, value: encode(access) });
     (o.extra ?? []).forEach((x, i) => values.push({ id: 301 + i, dataCategoryId: x.category === 'settings' ? SETTINGS_ID : ACCESS_ID, value: encode(x.value) }));
     const fakeCt = createFakeChurchTools({
@@ -147,10 +164,13 @@ export async function start(o: HarnessOptions) {
         persons: [{ id: ME, firstName: 'Anna', lastName: 'Admin' }, ...(o.persons ?? [])],
         groups: o.groups ?? [],
         viewGroupIds: o.viewGroupIds ?? [],
+        ...(o.groupRoles ? { groupRoles: o.groupRoles } : {}),
         categories: [
             { id: SETTINGS_ID, name: 'settings', shorty: 'settings' },
             { id: ACCESS_ID, name: 'access', shorty: 'access' },
-        ],
+            { id: ENCRYPTION_ID, name: 'encryptionSettings', shorty: 'eSett' },
+            { id: STORE_ID, name: 'passwordStore', shorty: 'pwdSt' },
+        ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
         values,
         permissions: permissions(o),
         ...(o.operator ? { superAdminIds: [ME] } : {}),
@@ -169,12 +189,13 @@ export async function start(o: HarnessOptions) {
         deleteValue: (moduleId, categoryId, valueId) => (o.failDelete ? Promise.reject(new CtHttpError(500, 'boom')) : fakeCt.deleteValue(moduleId, categoryId, valueId)),
     };
     const admin = o.admin ?? true;
-    const fakeBackend = createFakeBackend({ personId: ME, admin, ctOrigin: ORIGIN, version: '0.1.0' });
+    const fakeBackend = createFakeBackend({ personId: ME, admin, ctOrigin: ORIGIN, version: '0.1.0', ...(o.backendUnconfigured ? { unconfigured: true } : {}) });
     /** The `write` argument of each self-test call. */
     const selfTests: (boolean | undefined)[] = [];
     const backend: BackendApi = {
         ...fakeBackend,
         selfTest: (write) => (selfTests.push(write), (o.selfTest ?? fakeBackend.selfTest)(write)),
+        getSetup: () => (o.getSetup ?? fakeBackend.getSetup)(),
     };
 
     const storage = new MemoryStorage();
@@ -211,7 +232,7 @@ export async function start(o: HarnessOptions) {
         store,
         auth,
         backend: (url) => (backendUrls.push(url), backend),
-        language: 'de',
+        language: o.language ?? 'de',
         appVersion: o.appVersion ?? '0.1.0',
         ctBaseUrl: ORIGIN,
         ...(o.reloadPage ? { reloadPage: o.reloadPage } : {}),
@@ -220,7 +241,7 @@ export async function start(o: HarnessOptions) {
     await router.push(o.path);
     const wrapper = mount(App, {
         attachTo: document.body,
-        global: { plugins: [router, createAppI18n('de')], provide: { [SERVICES_KEY as symbol]: services, [CALLBACK_WINDOW_KEY as symbol]: win } },
+        global: { plugins: [router, createAppI18n(o.language ?? 'de')], provide: { [SERVICES_KEY as symbol]: services, [CALLBACK_WINDOW_KEY as symbol]: win } },
     });
     mounted.push(wrapper);
     await settle();

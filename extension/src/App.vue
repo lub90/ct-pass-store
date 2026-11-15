@@ -14,6 +14,7 @@ import { SESSION_KEY, createSession } from './app/useSession';
 import { AUTH_KEY, CALLBACK_WINDOW_KEY, callbackWindow } from './backend/auth';
 import { APP_VERSION } from './config';
 import Banner from './ui/Banner.vue';
+import SetupView from './setup/SetupView.vue';
 import ConfirmDialog from './ui/ConfirmDialog.vue';
 import type { IconName } from './ui/Icon.vue';
 import PageFrame from './ui/PageFrame.vue';
@@ -58,6 +59,8 @@ const nav = computed(() => frame.value.nav.map((to) => ({ to, label: t(NAV[to].l
 const current = computed(() => currentNav(route.path, frame.value.nav));
 const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
 const waiting = computed(() => state.value === 'setup-needed' || state.value === 'migration-needed');
+/** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
+const setupWizard = computed(() => state.value === 'setup-needed' && app.operator.value);
 /** Normal users reach „Über“ through a small link in the card's footer (spec 4.1). */
 const footerLink = computed(() =>
     frame.value.mode === 'card' && view.value !== 'state' ? (route.path === '/about' ? { to: '/', label: t('nav.myPassword') } : { to: '/about', label: t('nav.about') }) : null,
@@ -105,6 +108,7 @@ function navigate(to: string): void {
                 </RouterLink>
             </p>
         </template>
+        <SetupView v-else-if="setupWizard" />
         <WaitingView
             v-else-if="waiting"
             :operator="app.operator.value"
