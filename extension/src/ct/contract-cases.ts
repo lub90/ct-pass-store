@@ -613,6 +613,7 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             const { id, cmsUserId, person } = await throwawayPerson(s);
             expect(id).toBeGreaterThan(0);
             expect(await admin.personCmsUserId(id)).toBe(cmsUserId);
+            expect(await admin.personLogin(id)).toEqual({ firstName: 'CtPassStore', lastName: TEMP_PERSON_LAST_NAME, cmsUserId });
             // The same login again (the name is a duplicate on purpose, `force`): refused on the cmsUserId field.
             const again = await admin.createPerson(person).catch((e: unknown) => e);
             if (typeof again === 'number') s.rights.undo(`temporary person ${again} deleted (duplicate case)`, () => s.provision!.removePerson(again));

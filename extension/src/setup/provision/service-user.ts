@@ -66,6 +66,38 @@ export class ServiceUserWithoutLoginError extends Error {
     }
 }
 
+/**
+ * A stored person whose login isn't one the wizard creates (`ctpassstore-api`, `-2` … `-9`): reused only after the
+ * operator saw its name and login and confirmed it (security review, task E16). `access` may be written by others.
+ */
+export class ServiceUserNotOursError extends Error {
+    constructor(personId: number) {
+        super(`Person ${personId} has no login of the wizard and wasn't confirmed`);
+        this.name = 'ServiceUserNotOursError';
+    }
+}
+
+/** Whether a login is one the wizard creates: exactly `ctpassstore-api` or `ctpassstore-api-2` … `-9`. */
+export function isOurLogin(cmsUserId: string): boolean {
+    return LOGINS.includes(cmsUserId);
+}
+
+export interface StoredServiceUser {
+    personId: number;
+    firstName: string;
+    lastName: string;
+    /** `''` when the person has no login. */
+    cmsUserId: string;
+    /** The login is one the wizard creates: reused without asking. */
+    ours: boolean;
+}
+
+/** The stored service user as ChurchTools names it, to show it before it is reused; a deleted one passes the `404` on. */
+export async function describeServiceUser(ct: CtApi, personId: number): Promise<StoredServiceUser> {
+    const { firstName, lastName, cmsUserId } = await ct.personLogin(personId);
+    return { personId, firstName, lastName, cmsUserId, ours: isOurLogin(cmsUserId) };
+}
+
 /** Today in the instance's format for the privacy date (`Y-m-d`), in local time. */
 function today(): string {
     const now = new Date();
@@ -82,7 +114,8 @@ function privacyFrom(error: CtValidationError): NewPerson['privacy'] {
 
 /**
  * The service user: `existing` (from `access.serviceUser` or the wizard session) is reused as it is, with its login
- * read back; a deleted one passes the `404` on. Otherwise creates „CtPassStore API“, no email, with the first free
+ * read back, but only when the login is ours (`isOurLogin`) or the operator `confirmed` this person
+ * (`ServiceUserNotOursError` otherwise); a deleted one passes the `404` on. Otherwise creates „CtPassStore API“, no email, with the first free
  * login of `ctpassstore-api`, `-2` … `-9` (`ServiceUserLoginTakenError` after that). Privacy fields only when the
  * instance requires them: ChurchTools names their valid IDs only in the `400`, so the first create goes without, and
  * one retry sends the first of each `validOptions` with today's date (decided 2026-11-11: the service user isn't a
@@ -91,11 +124,12 @@ function privacyFrom(error: CtValidationError): NewPerson['privacy'] {
 export async function ensureServiceUser(
     ct: CtApi,
     choice: ServiceUserChoice,
-    existing?: { personId: number },
+    existing?: { personId: number; confirmed?: boolean },
 ): Promise<{ personId: number; cmsUserId: string; created: boolean }> {
     if (existing) {
-        const cmsUserId = await ct.personCmsUserId(existing.personId);
+        const { cmsUserId } = await ct.personLogin(existing.personId);
         if (cmsUserId === '') throw new ServiceUserWithoutLoginError(existing.personId);
+        if (!isOurLogin(cmsUserId) && existing.confirmed !== true) throw new ServiceUserNotOursError(existing.personId);
         return { personId: existing.personId, cmsUserId, created: false };
     }
     const mandatory = await ct.privacyFieldsMandatory();
@@ -142,21 +176,32 @@ export class ServiceUserRightsNotEffectiveError extends Error {
     }
 }
 
+/** The failing findings for a person's effective rights now: `failed` all of them, `excess` the refused ones (rules 2, 3). */
+async function rightsFindings(ct: CtApi, personId: number, ids: RightIds): Promise<{ failed: string[]; excess: string[] }> {
+    const rights = effectiveRightsOf(await ct.permissionOrigins(personId));
+    const fails = serviceUserFindings({ personId, createdBySetup: true, rights }, ids).filter((f) => f.level === 'fail');
+    return {
+        failed: [...new Set(fails.map((f) => f.right))],
+        excess: [...new Set(fails.filter((f) => f.rule !== 1 && f.rule !== 5).map((f) => f.right))],
+    };
+}
+
 /**
- * Grants S1–S4 to the service user with one bulk call (`save`: repeatable), then reads its **effective** rights back
+ * First reads the person's effective rights: one holding refused rights already (`excess`, e.g. a planted
+ * `access.serviceUser` pointing to an administrator) gets nothing, `ServiceUserRightsNotEffectiveError` before any
+ * grant (security review, task E16). Then grants S1–S4 with one bulk call (`save`: repeatable) and reads its **effective** rights back
  * (all origins, so a status or group that gives too much shows too) and checks them with the backend's rules
  * (`serviceUserFindings`): ChurchTools answers 204 for a person it ignores and caches rights for a few seconds. The
  * read is repeated with `withRightsRetry`'s waits; still failing: `ServiceUserRightsNotEffectiveError`. Refused rights
  * (`excess`) fail at once: waiting doesn't remove them.
  */
 export async function grantServiceUser(ct: CtApi, personId: number, ids: RightIds): Promise<void> {
+    const before = await rightsFindings(ct, personId, ids);
+    if (before.excess.length > 0) throw new ServiceUserRightsNotEffectiveError(before.excess, before.excess);
     await ct.applyPermissions(changesFor('serviceUser', { kind: 'person', personId }, ids));
     await withRightsRetry(
         async () => {
-            const rights = effectiveRightsOf(await ct.permissionOrigins(personId));
-            const fails = serviceUserFindings({ personId, createdBySetup: true, rights }, ids).filter((f) => f.level === 'fail');
-            const failed = [...new Set(fails.map((f) => f.right))];
-            const excess = [...new Set(fails.filter((f) => f.rule !== 1 && f.rule !== 5).map((f) => f.right))];
+            const { failed, excess } = await rightsFindings(ct, personId, ids);
             if (failed.length > 0) throw new ServiceUserRightsNotEffectiveError(failed, excess);
         },
         undefined,

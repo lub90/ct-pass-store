@@ -753,6 +753,84 @@ describe('page 6: service user', () => {
     });
 });
 
+describe('page 6: a stored service user the wizard didn’t create (security review, task E16)', () => {
+    const VICTIM = 9;
+    const VERA = { id: VICTIM, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', statusId: 1 };
+    const USE = 'input[type="radio"][value="reuse"]';
+    const NEW = 'input[type="radio"][value="new"]';
+
+    /** Someone with write on `access` points `access.serviceUser` at another person. */
+    async function plantServiceUser(h: Harness, personId: number): Promise<void> {
+        const [value] = await h.fakeCt.values(7, 12);
+        const access = JSON.parse(value!.value) as { revision: number };
+        await h.fakeCt.updateValue(7, 12, value!.id, JSON.stringify({ ...access, serviceUser: { personId, createdBySetup: true }, revision: access.revision + 1 }));
+    }
+
+    /** Setup resumed (reload) after the groups, with `access.serviceUser` planted. */
+    async function resumeWithPlanted(options: Partial<HarnessOptions> = {}): Promise<{ h: Harness; w: VueWrapper }> {
+        const h = await start({ ...FULL, persons: [VERA], ...options });
+        await passGroups(h.wrapper);
+        await plantServiceUser(h, VICTIM);
+        const w = await h.remount();
+        await passBackend(w);
+        return { h, w };
+    }
+
+    it('names the person, defaults to a new service user, and does nothing to the stored one', async () => {
+        const { h, w } = await resumeWithPlanted();
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        const shown = w.find('.cps-setup__stored-user').text();
+        for (const part of ['Vera', 'Victim', 'vera', String(VICTIM)]) expect(shown).toContain(part);
+        expect(w.find<HTMLInputElement>(NEW).element.checked).toBe(true);
+        expect(w.find<HTMLInputElement>(USE).element.checked).toBe(false);
+        expect(w.text()).not.toContain(`Bleibt: Person ${VICTIM}`);
+        // Nothing happens until the operator submits.
+        expect(h.fakeCt.passwordsSet()).toEqual([]);
+        expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
+
+        await chooseStatus(w);
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 7 von 10: OAuth-Client');
+        const [personId] = await serviceUsers(h);
+        expect(personId).not.toBe(VICTIM);
+        expect((await storedAccess(h)).serviceUser).toEqual({ personId, createdBySetup: true });
+        expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
+        expect(h.fakeCt.passwordsSet()).toEqual([personId]);
+    });
+
+    it('only an explicit „use this person“ reuses it', async () => {
+        const { h, w } = await resumeWithPlanted();
+        await w.find<HTMLInputElement>(USE).setValue(true);
+        await settle();
+        expect(w.find('#cps-setup-service-status').exists()).toBe(false);
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 7 von 10: OAuth-Client');
+        expect(h.fakeCt.passwordsSet()).toEqual([VICTIM]);
+        expect(await serviceUsers(h)).toEqual([]);
+    });
+
+    it('a confirmed person with refused rights gets neither S1–S4 nor a new password', async () => {
+        const { h, w } = await resumeWithPlanted({ statusSecurityLevels: { 1: 2 } });
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        const setPassword = vi.spyOn(h.ct, 'setPersonPassword');
+        await w.find<HTMLInputElement>(USE).setValue(true);
+        await settle();
+        await click(w, TEXT.serviceSubmit);
+        expect(w.text()).toContain('Der Dienstnutzer hat Rechte, die das Backend ablehnt (churchdb:security level person)');
+        expect(apply).not.toHaveBeenCalled();
+        expect(setPassword).not.toHaveBeenCalled();
+        expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
+    });
+
+    it('a stored person with our login is reused without asking', async () => {
+        const { h, w } = await resumeWithPlanted({ persons: [{ ...VERA, cmsUserId: 'ctpassstore-api-4' }] });
+        expect(w.find(USE).exists()).toBe(false);
+        expect(w.text()).toContain(`Bleibt: Person ${VICTIM}`);
+        await click(w, TEXT.serviceSubmit);
+        expect(h.fakeCt.passwordsSet()).toEqual([VICTIM]);
+    });
+});
+
 describe('page 7: OAuth client', () => {
     it('creates the client and grants the login right for it to every role of both groups', async () => {
         const h = await start(FULL);
@@ -1072,6 +1150,17 @@ describe('reconnect', () => {
         ],
         setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 },
     };
+
+    it('a stored service user the wizard didn’t create is named and not reused without confirmation', async () => {
+        const h = await start({ ...RECONNECT, persons: [{ id: SERVICE, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', statusId: 1 }] });
+        await passBackend(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 3 von 7: Dienstnutzer');
+        expect(h.wrapper.find('.cps-setup__stored-user').text()).toContain('vera');
+        expect(h.wrapper.find<HTMLInputElement>('input[type="radio"][value="new"]').element.checked).toBe(true);
+        expect(h.wrapper.find('#cps-setup-service-status').exists()).toBe(true);
+        expect(h.fakeCt.passwordsSet()).toEqual([]);
+        expect(await h.fakeCt.domainPermissions('person', SERVICE)).toEqual([]);
+    });
 
     /** The stored settings value as stored (text), to tell „untouched“ from „rewritten with the same content“. */
     const settingsText = async (h: Harness): Promise<string> => (await h.fakeCt.values(7, 11)).map((v) => v.value).join('|');

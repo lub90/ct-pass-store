@@ -133,6 +133,11 @@ export interface CtApi {
     /** The login name (`cmsUserId`) of a person, `''` if it has none; `404` (`CtHttpError`) for a deleted person. */
     personCmsUserId(personId: number): Promise<string>;
     /**
+     * Name and login name of a person (`GET /persons/{id}`; `''` for a missing field), to name a stored service user
+     * before it is reused; `404` (`CtHttpError`) for a deleted person.
+     */
+    personLogin(personId: number): Promise<{ firstName: string; lastName: string; cmsUserId: string }>;
+    /**
      * Sets another person's password with the legacy AJAX call `churchdb/ajax` `setPersonPassword` (wizard spec W8; no
      * REST call can, and `PUT /persons/{id}/password` changes the caller's own). Through the client's `oldApi`: it
      * fetches the CSRF token, sends it as `CSRF-Token` and resolves only on a JSON answer with `status: 'success'`.
@@ -581,6 +586,12 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             assertId(personId);
             const p = await guarded(() => client.get<Json>(`/persons/${personId}`));
             return text(p.cmsUserId);
+        },
+
+        async personLogin(personId) {
+            assertId(personId);
+            const p = await guarded(() => client.get<Json>(`/persons/${personId}`));
+            return { firstName: text(p.firstName), lastName: text(p.lastName), cmsUserId: text(p.cmsUserId) };
         },
 
         async setPersonPassword(personId, password) {

@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
  * Step 6 „Dienstnutzer“ (wizard spec 5, W5, W8): the person the backend logs in as. Order (ruling W18):
- * 1. the person: the stored `access.serviceUser` (or the one created earlier in this session) is reused; otherwise
- *    „CtPassStore API“ is created with the status the operator picks (no preselection), and department and campus
- *    chosen automatically when there is only one,
+ * 1. the person: the stored `access.serviceUser` (or the one created earlier in this session) is reused when its login is
+ *    one the wizard creates (`ctpassstore-api`, `-2` … `-9`). Any other stored person (`access` may be written by
+ *    others, security review task E16) is shown with name, login and ID, and reused only when the operator picks
+ *    „use this person“; the default is a new service user. Otherwise „CtPassStore API“ is created with the status
+ *    the operator picks (no preselection), and department and campus chosen automatically when there is only one,
  * 2. `access.serviceUser` written right away, so a reload never creates a second service user,
- * 3. S1–S4 granted to the person and read back,
+ * 3. S1–S4 granted to the person and read back; a person that already holds refused rights gets nothing,
  * 4. a new password generated and set with `setPersonPassword`; when that fails, the page shows it once with a copy
  *    button and the person's link, and the operator sets it in ChurchTools.
  *
  * The password lives in this page's memory until it is handed to the wizard session (never to any storage); it is
  * dropped when the page is left. Status, department and campus names are ChurchTools data, shown as plain text.
  */
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { personPageUrl } from '../../admin/machine-clients';
 import { useServices } from '../../app/services';
@@ -26,14 +28,17 @@ import { categoryIds, type SetupContext } from '../facts';
 import type { SetupFacts } from '../plan';
 import { generateServicePassword } from '../provision/password';
 import {
+    describeServiceUser,
     ensureServiceUser,
     grantServiceUser,
     ServiceUserLoginTakenError,
     serviceUserForm,
+    ServiceUserNotOursError,
     ServiceUserRightsNotEffectiveError,
     ServiceUserWithoutLoginError,
     setServicePassword,
     type ServiceUserForm,
+    type StoredServiceUser,
 } from '../provision/service-user';
 import type { RightIds } from '../rights';
 import { findCreated, type CreatedObject, type SetupSession } from '../session';
@@ -61,8 +66,37 @@ const existing = computed<{ personId: number; createdBySetup: boolean } | null>(
     return noted ? { personId: Number(noted.id), createdBySetup: true } : null;
 });
 
+/** The person to reuse as ChurchTools names it; `null` while it is read. */
+const stored = shallowRef<StoredServiceUser | null>(null);
+const storedFailed = ref(false);
+/** For a person whose login isn't ours: the operator's choice, „create a new service user“ by default. */
+const storedChoice = ref<'new' | 'reuse'>('new');
+
+async function loadStored(personId: number | undefined): Promise<void> {
+    stored.value = null;
+    storedFailed.value = false;
+    storedChoice.value = 'new';
+    if (personId === undefined) return;
+    try {
+        const next = await describeServiceUser(services.ct, personId);
+        if (alive && existing.value?.personId === personId) stored.value = next;
+    } catch {
+        if (alive) storedFailed.value = true;
+    }
+}
+
+/** The stored person is ours, or the operator explicitly picked it. */
+const reuse = computed(() => {
+    const person = existing.value;
+    const named = stored.value;
+    if (!person || !named || named.personId !== person.personId) return null;
+    return named.ours || storedChoice.value === 'reuse' ? { ...person, confirmed: !named.ours } : null;
+});
+/** A new service user is created: nothing to reuse, or the operator chose a new one over a person that isn't ours. */
+const creating = computed(() => existing.value === null || (stored.value !== null && !stored.value.ours && storedChoice.value === 'new'));
+
 const noDepartment = computed(() => form.value !== null && form.value.departments.length === 0);
-const noCampus = computed(() => form.value !== null && existing.value === null && form.value.campuses.length === 0);
+const noCampus = computed(() => form.value !== null && creating.value && form.value.campuses.length === 0);
 const chosen = computed(() => {
     const f = form.value;
     if (!f) return null;
@@ -72,7 +106,7 @@ const chosen = computed(() => {
     const campusId = pick(f.campusId, choice.campusId);
     return statusId === null || departmentId === null || campusId === null ? null : { statusId, departmentId, campusId };
 });
-const ready = computed(() => form.value !== null && !noDepartment.value && !noCampus.value && (existing.value !== null || chosen.value !== null));
+const ready = computed(() => form.value !== null && !noDepartment.value && !noCampus.value && (creating.value ? chosen.value !== null : reuse.value !== null));
 
 const running = ref(false);
 const error = ref<string | null>(null);
@@ -99,6 +133,7 @@ async function load(): Promise<void> {
     }
 }
 onMounted(load);
+watch(() => existing.value?.personId, loadStored, { immediate: true });
 
 /** Ruling W18: `access.serviceUser` right after the person exists; unchanged values aren't written again. */
 async function saveServiceUser(serviceUser: { personId: number; createdBySetup: boolean }): Promise<void> {
@@ -124,11 +159,11 @@ async function run(): Promise<void> {
             // S4 `view alldata` on every department of the instance.
             departmentIds: f.departments.map((d) => d.id),
         };
-        const reuse = existing.value;
+        const kept = creating.value ? null : reuse.value;
         // With a person to reuse, the choice isn't used (nothing is created).
-        const person = await ensureServiceUser(ct, chosen.value ?? { statusId: 0, departmentId: 0, campusId: 0 }, reuse ?? undefined);
+        const person = await ensureServiceUser(ct, chosen.value ?? { statusId: 0, departmentId: 0, campusId: 0 }, kept ? { personId: kept.personId, confirmed: kept.confirmed } : undefined);
         if (person.created) emit('created', { type: 'person', name: NAME, id: person.personId });
-        await saveServiceUser({ personId: person.personId, createdBySetup: person.created || (reuse?.createdBySetup ?? false) });
+        await saveServiceUser({ personId: person.personId, createdBySetup: person.created || (kept?.createdBySetup ?? false) });
         await grantServiceUser(ct, person.personId, ids);
         const password = generateServicePassword();
         if ((await setServicePassword(ct, person.personId, password)) === 'set') emit('done', { password, login: person.cmsUserId });
@@ -139,6 +174,7 @@ async function run(): Promise<void> {
             error.value = e.excess.length > 0 ? t('setup.serviceUser.excess', { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
         } else if (e instanceof ServiceUserLoginTakenError) error.value = t('setup.serviceUser.loginTaken');
         else if (e instanceof ServiceUserWithoutLoginError) error.value = t('setup.serviceUser.withoutLogin');
+        else if (e instanceof ServiceUserNotOursError) error.value = t('setup.serviceUser.notConfirmed');
         else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
         else error.value = t('setup.failed');
     } finally {
@@ -176,11 +212,62 @@ function confirmManual(): void {
             </button>
         </div>
     </Banner>
+    <Banner
+        v-if="storedFailed"
+        kind="error"
+    >
+        <p>{{ t('setup.failed') }}</p>
+        <div class="cps-form-actions">
+            <button
+                type="button"
+                class="cps-btn cps-btn--ghost"
+                @click="loadStored(existing?.personId)"
+            >
+                {{ t('setup.retry') }}
+            </button>
+        </div>
+    </Banner>
     <template v-if="form && !manual">
-        <p v-if="existing">
+        <p v-if="existing && stored?.ours">
             {{ t('setup.serviceUser.kept', { id: existing.personId }) }}
         </p>
-        <template v-else>
+        <template v-if="stored && !stored.ours">
+            <Banner kind="warning">
+                <p>{{ t('setup.serviceUser.notOurs') }}</p>
+                <dl class="cps-setup__stored-user">
+                    <dt>{{ t('setup.serviceUser.firstName') }}</dt>
+                    <dd>{{ stored.firstName }}</dd>
+                    <dt>{{ t('setup.serviceUser.lastName') }}</dt>
+                    <dd>{{ stored.lastName }}</dd>
+                    <dt>{{ t('setup.serviceUser.login') }}</dt>
+                    <dd>{{ stored.cmsUserId === '' ? t('setup.serviceUser.noLogin') : stored.cmsUserId }}</dd>
+                    <dt>{{ t('setup.serviceUser.personId') }}</dt>
+                    <dd>{{ stored.personId }}</dd>
+                </dl>
+            </Banner>
+            <fieldset class="cps-setup__stored-choice">
+                <legend>{{ t('setup.serviceUser.storedChoice') }}</legend>
+                <label>
+                    <input
+                        v-model="storedChoice"
+                        type="radio"
+                        name="cps-setup-stored-user"
+                        value="new"
+                    >
+                    {{ t('setup.serviceUser.createNew') }}
+                </label>
+                <label>
+                    <input
+                        v-model="storedChoice"
+                        type="radio"
+                        name="cps-setup-stored-user"
+                        value="reuse"
+                    >
+                    {{ t('setup.serviceUser.useStored') }}
+                </label>
+            </fieldset>
+        </template>
+        <template v-if="creating">
             <Field
                 id="cps-setup-service-status"
                 v-slot="{ id, describedby, invalid }"

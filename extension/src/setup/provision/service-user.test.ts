@@ -6,10 +6,13 @@ import { createFakeChurchTools, type FakeCtSeed } from '@/dev/fake-churchtools';
 import { checkRights, effectiveRightsOf } from '../check-rights';
 import type { RightIds } from '../rights';
 import {
+    describeServiceUser,
     ensureServiceUser,
     grantServiceUser,
+    isOurLogin,
     serviceUserForm,
     ServiceUserLoginTakenError,
+    ServiceUserNotOursError,
     ServiceUserRightsNotEffectiveError,
     ServiceUserWithoutLoginError,
     setServicePassword,
@@ -152,6 +155,14 @@ describe('ensureServiceUser', () => {
         await expect(ensureServiceUser(ct, CHOICE, { personId: 999 })).rejects.toMatchObject({ name: 'CtHttpError', status: 404 });
     });
 
+    it('a stored person with another login is not reused without the operator’s confirmation; confirmed, it is', async () => {
+        const ct = instance({ persons: [{ id: OPERATOR, firstName: 'O', lastName: 'O' }, { id: 72, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera' }] });
+        const create = vi.spyOn(ct, 'createPerson');
+        await expect(ensureServiceUser(ct, CHOICE, { personId: 72 })).rejects.toBeInstanceOf(ServiceUserNotOursError);
+        expect(await ensureServiceUser(ct, CHOICE, { personId: 72, confirmed: true })).toEqual({ personId: 72, cmsUserId: 'vera', created: false });
+        expect(create).not.toHaveBeenCalled();
+    });
+
     it('other validation errors are not retried', async () => {
         const ct = instance({ privacyMandatory: false });
         const create = vi.spyOn(ct, 'createPerson');
@@ -172,7 +183,50 @@ describe('ensureServiceUser', () => {
     });
 });
 
+describe('isOurLogin and describeServiceUser', () => {
+    it('only the logins the wizard creates are ours: ctpassstore-api and -2 … -9', () => {
+        for (const login of ['ctpassstore-api', 'ctpassstore-api-2', 'ctpassstore-api-9']) expect(isOurLogin(login)).toBe(true);
+        for (const login of ['', 'vera', 'ctpassstore-api-1', 'ctpassstore-api-10', 'ctpassstore-api-', 'CTPASSSTORE-API', ' ctpassstore-api', 'ctpassstore-api2', 'ctpassstore-apix'])
+            expect(isOurLogin(login)).toBe(false);
+    });
+
+    it('names the stored person: name, login, ID and whether it is ours', async () => {
+        const ct = instance({
+            persons: [
+                { id: OPERATOR, firstName: 'O', lastName: 'O' },
+                { id: 70, firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api-3' },
+                { id: 72, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera' },
+                { id: 73, firstName: 'No', lastName: 'Login' },
+            ],
+        });
+        expect(await describeServiceUser(ct, 70)).toEqual({ personId: 70, firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api-3', ours: true });
+        expect(await describeServiceUser(ct, 72)).toEqual({ personId: 72, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', ours: false });
+        expect(await describeServiceUser(ct, 73)).toEqual({ personId: 73, firstName: 'No', lastName: 'Login', cmsUserId: '', ours: false });
+        await expect(describeServiceUser(ct, 999)).rejects.toMatchObject({ status: 404 });
+    });
+});
+
 describe('grantServiceUser', () => {
+    it('a person that already holds refused rights gets nothing: no grant, refused before applyPermissions', async () => {
+        const ct = instance({ persons: [{ id: OPERATOR, firstName: 'O', lastName: 'O' }, { id: 72, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', statusId: 0 }], statusSecurityLevels: { 0: 2 } });
+        const apply = vi.spyOn(ct, 'applyPermissions');
+        const error = (await grantServiceUser(ct, 72, await rightIds(ct)).catch((e: unknown) => e)) as ServiceUserRightsNotEffectiveError;
+        expect(error).toBeInstanceOf(ServiceUserRightsNotEffectiveError);
+        expect(error.excess).toEqual(['churchdb:security level person']);
+        expect(apply).not.toHaveBeenCalled();
+        expect(await ct.domainPermissions('person', 72)).toEqual([]);
+    });
+
+    it('a churchdb deny-list right held before the grant refuses it too, before applyPermissions', async () => {
+        const ct = instance({ persons: [{ id: OPERATOR, firstName: 'O', lastName: 'O' }, { id: 72, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera' }] });
+        const writeAccess = (await ct.permissionDefinitions()).get('churchdb:write access')!;
+        await ct.applyPermissions([{ domainType: 'person', domainId: 72, operation: 'save', authId: writeAccess }]);
+        const apply = vi.spyOn(ct, 'applyPermissions');
+        const error = (await grantServiceUser(ct, 72, await rightIds(ct)).catch((e: unknown) => e)) as ServiceUserRightsNotEffectiveError;
+        expect(error.excess).toEqual(['churchdb:write access']);
+        expect(apply).not.toHaveBeenCalled();
+    });
+
     it('grants S1–S4 with one bulk call, and the service user then passes the rights check', async () => {
         const ct = instance({ privacyMandatory: false });
         const { personId } = await ensureServiceUser(ct, CHOICE);
@@ -216,7 +270,8 @@ describe('grantServiceUser', () => {
         const error = await settled;
         expect(error).toBeInstanceOf(ServiceUserRightsNotEffectiveError);
         expect((error as ServiceUserRightsNotEffectiveError).failed).toEqual(expect.arrayContaining(['ctpassstore:view', 'churchdb:view alldata']));
-        expect(permissionOrigins).toHaveBeenCalledTimes(4);
+        // One read before the grant, then the first read back and three retries.
+        expect(permissionOrigins).toHaveBeenCalledTimes(5);
         expect(applyPermissions).toHaveBeenCalledTimes(1);
     });
 
@@ -225,11 +280,12 @@ describe('grantServiceUser', () => {
         const { personId } = await ensureServiceUser(ct, CHOICE);
         const ids = await rightIds(ct);
         const real = ct.permissionOrigins.bind(ct);
-        const origins = vi.spyOn(ct, 'permissionOrigins').mockResolvedValueOnce([]).mockImplementation(real);
+        // The read before the grant is real; the first read back still sees nothing (cache).
+        const origins = vi.spyOn(ct, 'permissionOrigins').mockImplementationOnce(real).mockResolvedValueOnce([]).mockImplementation(real);
         const done = grantServiceUser(ct, personId, ids);
         await vi.advanceTimersByTimeAsync(1000);
         await expect(done).resolves.toBeUndefined();
-        expect(origins).toHaveBeenCalledTimes(2);
+        expect(origins).toHaveBeenCalledTimes(3);
     });
 
     it('rights beyond the backend'+"'s rules fail it too: a status with a higher security level, a churchdb deny-list right", async () => {

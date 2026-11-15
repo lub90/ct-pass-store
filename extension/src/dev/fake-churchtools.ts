@@ -584,6 +584,13 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             if (!p) throw new CtHttpError(404, `Person [${personId}] not found.`);
             return p.cmsUserId ?? '';
         },
+        async personLogin(personId) {
+            step();
+            requireAdmin();
+            const p = persons.find((x) => x.id === personId);
+            if (!p) throw new CtHttpError(404, `Person [${personId}] not found.`);
+            return { firstName: p.firstName, lastName: p.lastName, cmsUserId: p.cmsUserId ?? '' };
+        },
         async setPersonPassword(personId) {
             step();
             if (ajaxDisabled) throw new CtPasswordNotSetError({ httpStatus: 404 });

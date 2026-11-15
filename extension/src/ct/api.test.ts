@@ -940,6 +940,17 @@ describe('service-user endpoints', () => {
         await expect(setup(() => ({ status: 404, data: { message: 'Person [3040] not found.' } })).api.personCmsUserId(3040)).rejects.toMatchObject({ status: 404 });
     });
 
+    it('personLogin reads the name and login name of a person; a deleted one is 404', async () => {
+        const { api, seen } = setup(reply({ id: 3040, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera' }));
+        expect(await api.personLogin(3040)).toEqual({ firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera' });
+        expect(seen[0]?.url).toBe('https://example.invalid/api/persons/3040');
+        expect(await setup(reply({ id: 3040, firstName: null, cmsUserId: null })).api.personLogin(3040)).toEqual({ firstName: '', lastName: '', cmsUserId: '' });
+        await expect(setup(() => ({ status: 404, data: { message: 'Person [3040] not found.' } })).api.personLogin(3040)).rejects.toMatchObject({ status: 404 });
+        const none = setup(reply({}));
+        await expect(none.api.personLogin(0)).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(none.seen).toEqual([]);
+    });
+
     describe('setPersonPassword', () => {
         const ajax = (answer: (s: Seen) => Reply) => setup((s) => (csrf(s) ? { status: 200, data: { data: 'tok' } } : answer(s)));
 
