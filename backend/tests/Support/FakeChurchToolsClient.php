@@ -12,9 +12,12 @@ use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\OAuthClientRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\OAuthCodeRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceCredentialRejectedException;
+use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceLoginRejectedException;
+use CtPassStore\Infrastructure\ChurchTools\FetchedToken;
 use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\ChurchTools\Permissions;
 use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
+use CtPassStore\Infrastructure\ChurchTools\ServiceTokenFetcher;
 use CtPassStore\Infrastructure\ChurchTools\ServiceUserPersonsRight;
 use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
 
@@ -24,7 +27,7 @@ use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
  * It behaves like the real ChurchTools as far as the backend relies on it. The contract cases (catalog CT-06a)
  * keep it honest. Every call is recorded, and single calls can be made to fail.
  */
-final class FakeChurchToolsClient implements ChurchToolsClient
+final class FakeChurchToolsClient implements ChurchToolsClient, ServiceTokenFetcher
 {
     /** @var array<string, array<string, mixed>> person data per Authorization header */
     private array $people = [];
@@ -34,6 +37,9 @@ final class FakeChurchToolsClient implements ChurchToolsClient
 
     /** @var array<string, array{password: string, personId: int, status: string}> */
     private array $logins = [];
+
+    /** @var array<int, string> login token per person ID, for fetch() */
+    private array $loginTokens = [];
 
     /** @var array<string, array<string, mixed>> modules by key */
     private array $modules = [];
@@ -125,6 +131,11 @@ final class FakeChurchToolsClient implements ChurchToolsClient
     public function addLogin(string $username, string $password, int $personId, string $status = LoginResult::STATUS_SUCCESS): void
     {
         $this->logins[$username] = ['password' => $password, 'personId' => $personId, 'status' => $status];
+    }
+
+    public function setLoginToken(int $personId, #[\SensitiveParameter] string $token): void
+    {
+        $this->loginTokens[$personId] = $token;
     }
 
     /**
@@ -389,6 +400,25 @@ final class FakeChurchToolsClient implements ChurchToolsClient
         }
 
         return new LoginResult($login['personId'], $login['status']);
+    }
+
+    public function fetch(string $login, #[\SensitiveParameter] string $password): FetchedToken
+    {
+        $this->record(__FUNCTION__, [$login]);
+
+        $entry = $this->logins[$login] ?? null;
+        if ($entry === null || !hash_equals($entry['password'], $password)) {
+            throw new ServiceLoginRejectedException('ChurchTools rejected the service user\'s login name or password.');
+        }
+        if ($entry['status'] !== LoginResult::STATUS_SUCCESS) {
+            throw new ServiceLoginRejectedException('ChurchTools asks the service user for a second factor. Turn off two-factor login for this person.');
+        }
+        $token = $this->loginTokens[$entry['personId']] ?? null;
+        if ($token === null) {
+            throw new InvalidResponseException('GET persons/{id}/logintoken: data is missing or not a usable token.');
+        }
+
+        return new FetchedToken($entry['personId'], $token);
     }
 
     public function personStatus(int $personId): PersonStatus

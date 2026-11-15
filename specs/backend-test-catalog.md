@@ -810,6 +810,11 @@ Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the pl
 - [x] **SU-07** (! · U) Pinned outgoing calls: `guzzleOptions(..., pin:)` adds `CURLOPT_RESOLVE` to the checked IP (IPv6 in
   brackets) and a progress callback that aborts above 1 MiB; redirects stay off, a `302` is not followed; without a pin
   the options are unchanged — 4.10.6
+- [x] **SU-08** (! · U+C) `GuzzleServiceTokenFetcher::fetch()`: `POST login`, then `GET persons/{id}/logintoken` with the session
+  cookie of the login, on the pinned connection; `400`/`401`/`403` and a second-factor status (`totp`, `twoFactorSetup`) are
+  `ServiceLoginRejectedException` (own message each); a missing or empty token is `InvalidResponseException`; every fetch has its own cookie jar;
+  no message contains the login, the password or the token; `FetchedToken` is redacted in dumps. Contract: the fixture user's
+  token works for `whoami` and returns the fixture's ID — 4.10.5.3, D6
 
 ## 18. Gone persons (design 3–5)
 

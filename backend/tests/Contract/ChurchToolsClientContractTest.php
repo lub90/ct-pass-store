@@ -7,6 +7,8 @@ namespace CtPassStore\Tests\Contract;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
+use CtPassStore\Infrastructure\ChurchTools\GuzzleServiceTokenFetcher;
+use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use CtPassStore\Tests\Contract\Helpers\ContractPrerequisites;
 use CtPassStore\Tests\Support\ChurchToolsClientContractTestCase;
 
@@ -55,6 +57,25 @@ final class ChurchToolsClientContractTest extends ChurchToolsClientContractTestC
         self::assertIsArray($user);
 
         return ['username' => (string) $user['username'], 'password' => (string) $user['pwd'], 'personId' => (int) $user['id']];
+    }
+
+    /**
+     * SU-08: the fetched token is the fixture user's own (a repeated GET returns the same token, measured 2026-11-11).
+     */
+    public function testServiceTokenCanBeFetchedWithLoginAndPassword(): void
+    {
+        $user = $this->loginUser();
+        $apiUrl = (string) getenv('CT_API_URL');
+        $host = (string) parse_url($apiUrl, PHP_URL_HOST);
+        $ips = gethostbynamel($host);
+        self::assertIsArray($ips);
+        $address = new InstanceAddress('https://' . $host, $host, 443, $ips[0]);
+
+        $fetched = (new GuzzleServiceTokenFetcher($address))->fetch($user['username'], $user['password']);
+
+        self::assertSame($user['personId'], $fetched->personId);
+        $whoami = (new GuzzleChurchToolsClient($apiUrl, Credential::loginToken($fetched->token)))->whoami(Credential::loginToken($fetched->token));
+        self::assertSame($user['personId'], $whoami->id);
     }
 
     protected function personIds(): array
