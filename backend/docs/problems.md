@@ -255,7 +255,7 @@ The backend has no `config/credentials.php` yet, so it only answers `/v1/setup`.
 - **Status:** 500
 - **Title:** Backend misconfigured
 
-The backend or ChurchTools isn't set up correctly. `detail` names exactly what's wrong: a key in `credentials.php`, a setting, the public key, the extension's data structure, the OAuth application or the service user's rights.
+The backend or ChurchTools isn't set up correctly. A `config/credentials.php` that is **missing** isn't this problem: the backend then starts setup mode (see [not-configured](#not-configured)). A file that exists but is unreadable, invalid or has a syntax error is this problem and never starts setup mode. `detail` names exactly what's wrong: a key in `credentials.php`, a setting, the public key, the extension's data structure, the OAuth application or the service user's rights.
 
 **What to do:** Fix what `detail` names. The self-check `/v1/test` and the backend log give more information.
 

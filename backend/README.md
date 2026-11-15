@@ -15,11 +15,11 @@ All routes live under `/v1/` and need HTTPS. Bodies are JSON (`Content-Type: app
 | `PUT /v1/entries/{id}` | the person, admins | Sets the password. Body (all optional): `primaryPwd`, `secondaryPwd`. `204` for a custom password; `200` with the generated one if `secondaryPwd` is omitted. `404 person-not-found` if the person is deleted or archived |
 | `DELETE /v1/entries/{id}` | the person, admins | Deletes the entry, `204` |
 | `GET /v1/test` | admins | Self-check, `200` or `207`; `?write=1` also tests writing to `passwordStore` |
+| `GET /v1/setup`, `POST /v1/setup` | the extension's setup wizard | First configuration: only while `config/credentials.php` doesn't exist. `GET` is the pre-check, `POST` checks everything against ChurchTools and writes `credentials.php` (`201`, with the one-time `cleanupToken`). All other routes answer `503 not-configured` until then; a configured backend answers `409 already-configured` (spec 4.10) |
 | `POST /v1/cleanup` | a web-cron service with `CLEANUP_TOKEN` | Deletes the entries of deleted and archived persons (`?apply=1`; a dry run without). Counts only in the answer. Off unless `CLEANUP_TOKEN` is set (spec 4.12) |
 
 `{id}` is the ChurchTools person ID. `PUT` and `DELETE` need the caller's own `primaryPwd` when
 `requirePasswordForPasswordChange` is set. Other paths answer `404 not-found`, other methods `405`.
-`/v1/setup` (first configuration over the extension) is planned (spec 4.10).
 
 ### Cleanup of gone persons
 

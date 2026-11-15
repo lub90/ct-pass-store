@@ -1,11 +1,9 @@
 # PHP Backend Setup
 
-This guide installs the PHP backend by hand. It assumes that the CtPassStore extension is installed in your
-ChurchTools instance and that its data categories (`passwordStore`, `encryptionSettings`, `settings`, `access`) exist. If you
-arrived here through the CtPassStore setup process, that is already the case.
-
-> A shell-free installation (a release zip that the extension's setup wizard configures through the backend) is
-> planned; until then, follow the steps below.
+This guide installs the PHP backend. You need FTP access to a web server and no shell: you upload a release zip, and
+the CtPassStore extension's setup wizard configures the backend for you. It assumes that the extension is installed in
+your ChurchTools instance. Writing `config/credentials.php` by hand stays possible; the sections from
+[step 1](#1-create-the-service-user) on describe that manual path and the background.
 
 **Where to host it.** Every request calls ChurchTools at least once, so the backend's network path to ChurchTools
 decides how fast it is. Run it on a web server in a data centre, ideally close to your ChurchTools instance (for a
@@ -22,7 +20,35 @@ version (`expose_php` off). The check "OPcache" in `GET /v1/test` (section 6) sh
 need a `phpinfo()` page for that. `public/.htaccess` keeps that `php.ini` from being served. Hosts with PHP-FPM or
 `mod_php` ignore a folder `php.ini`.
 
+## Install with the setup wizard
+
+1. **Download** the release zip `ctpassstore-backend-x.y.z.zip` from the
+   [releases page](https://github.com/lub90/ct-pass-store/releases) and unpack it. It contains everything the backend
+   needs, including its libraries, and no `credentials.php`.
+2. **Upload** the unpacked contents to your web hosting by FTP.
+3. **Make `public/` the web root** (see [step 5](#5-upload-and-set-permissions) for what the web server must allow).
+   The backend must be served over HTTPS.
+4. **Continue in the extension's setup wizard right after the upload, without a break.** Until the wizard has run,
+   the backend is in setup mode and accepts the first valid setup from anyone who finds its URL. Such a person can
+   only block your setup (they can't take it over unnoticed: the wizard checks that the backend belongs to your
+   instance and tells you otherwise), but you avoid even that by running the wizard at once.
+
+The wizard checks the server first (PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and
+`sodium`; the `config/`, `cache/` and `logs/` folders; file locking), then creates the service user, the OAuth
+application and the groups in ChurchTools and sends the service user's login and the OAuth client to the backend. The
+backend checks everything against ChurchTools, generates `JWT_SECRET` and the `CLEANUP_TOKEN` and writes
+`config/credentials.php` itself, with mode `600`, and creates `cache/` and `logs/` with mode `700`. Nobody copies a
+secret. The wizard shows the web-cron URL with the `CLEANUP_TOKEN` **once**; save it right away (see
+[step 7](#7-clean-up-entries-of-gone-persons-optional)). When the wizard is done, call `GET /v1/test` (step 6).
+
+**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. It sets a new
+password for the service user (which invalidates the old token), creates a new OAuth client, and the backend generates
+a new `JWT_SECRET` and `CLEANUP_TOKEN`.
+
 ## 1. Create the service user
+
+The setup wizard creates this user and grants the rights below to the person (not to a group). Read on to do it by
+hand or to know what the backend expects.
 
 The backend needs its own ChurchTools account, the **service user**. It is the only account that may write to
 `passwordStore`, so give it **no more rights than needed**. Pick a name you will recognize later and assign these
@@ -32,7 +58,8 @@ rights in ChurchTools' rights management:
   fails).
 - **View custom category** and **view custom data** for `passwordStore`, `encryptionSettings`, `settings` and `access`
   (the admin group and the machine clients are in `access`; the service user only reads it).
-- **Create, edit and delete custom data** in `passwordStore` only.
+- **Create, edit and delete custom data** in `passwordStore` only. `/v1/test` checks it as `Service user write rights`
+  and names the missing right.
 - **Read persons**, so the backend can tell a deleted or archived person from an active one (the read check and the
   cleanup, see below).
 
@@ -70,7 +97,7 @@ the token. It goes into `credentials.php` as `CT_API_TOKEN`.
 Users log in through ChurchTools' OAuth server. Each ChurchTools instance needs:
 
 1. **An OAuth application** for the backend, confidential (with client secret), with the redirect URI
-   `https://<your instance>/ccm/ctpassstore/`. The extension's setup wizard can create it for you (it needs the
+   `https://<your instance>/ccm/ctpassstore/auth/callback`. The extension's setup wizard can create it for you (it needs the
    right "administer settings"). ChurchTools shows the client secret **only once**, so copy the client ID and the
    secret right away.
 2. **The right to use it** for every user of the extension: `churchcore` "Bei Drittsystem via
@@ -79,10 +106,11 @@ Users log in through ChurchTools' OAuth server. Each ChurchTools instance needs:
 
 ## 3. Build the backend files
 
-You need PHP 8.3 or newer and [Composer](https://getcomposer.org/) on your machine, not on the webserver.
+This step is for developers and for building the zip yourself; admins use the release zip. You need PHP 8.3 or newer
+and [Composer](https://getcomposer.org/) on your machine, not on the webserver.
 
-The webserver needs PHP 8.3 or newer with the extensions `mbstring` and `sodium` (both are part of most hosting
-PHPs; `composer.json` requires them, so `composer install` refuses a PHP without them).
+The webserver needs PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and `sodium` (all are
+part of most hosting PHPs; `composer.json` requires them, so `composer install` refuses a PHP without them).
 
 ```bash
 git clone https://github.com/lub90/ct-pass-store
@@ -98,7 +126,10 @@ instance URL or something that looks like a login token, with anything in `publi
 `.htaccess` and an optional `php.ini`, or with parts of the layout missing. It also works on any folder you built
 another way. Don't add other files to `public/` after the check: everything there can be served.
 
-## 4. Configure `config/credentials.php`
+## 4. Configure `config/credentials.php` by hand
+
+Only needed without the setup wizard (for example for a self-hosted ChurchTools that is reachable only on an internal
+network, see the troubleshooting section). While `config/credentials.php` doesn't exist, the backend is in setup mode.
 
 Copy `config/credentials-example.php` to `config/credentials.php` in the new folder and fill in:
 
@@ -128,7 +159,8 @@ return [
 | `LOG_LEVEL` | Optional. `debug`, `info` (default), `notice`, `warning` or `error`. Anything else makes the backend answer `500 misconfigured`. Keep `info`: `notice` or higher hides the `info` audit lines (who set or deleted whose password, machine-client usage summaries; see [Logs and personal data](#logs-and-personal-data)). |
 
 A missing or invalid key never fails silently: every request answers `500 misconfigured` and names the key (never its
-value).
+value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file
+that doesn't exist at all starts setup mode.
 
 ## 5. Upload and set permissions
 
@@ -139,7 +171,8 @@ is `public/` or the folder above it. These deny blocks need `AllowOverride AuthC
 `public/`; if every request answers `500` right after the upload, the host doesn't allow them, which its error log
 shows. Nginx needs its own rules (not yet tested).
 
-**Uploads do not keep file modes**, so set them again on the server. Which modes are right depends on who runs PHP:
+**Uploads do not keep file modes.** The setup wizard sets the modes of `credentials.php`, `cache/` and `logs/` itself;
+if you write `credentials.php` by hand, set them on the server. Which modes are right depends on who runs PHP:
 
 | Hosting | `config/credentials.php` | `config/` | `cache/` and `logs/` |
 | --- | --- | --- | --- |
@@ -351,3 +384,33 @@ ChurchTools, and without verification anyone on the network path could pose as C
 add your certificate authority to the trusted certificates of the server the backend runs on (for example with
 `update-ca-certificates` on Debian or Ubuntu, or through your hosting provider), or give ChurchTools a certificate
 from a public authority such as Let's Encrypt.
+
+### The wizard answers `409 already-configured`
+
+The backend already has a `config/credentials.php`. If you ran the wizard before and it timed out, log in again: the
+wizard tries the login first and carries on if it works. If someone else configured the backend, or you want to start
+over (new secrets), delete `config/credentials.php` over FTP and run the wizard again.
+
+### The wizard reports failed checks (`422 setup-check-failed`)
+
+Nothing was written. The wizard lists every check with its message; fix what it names and run the wizard again.
+Frequent causes:
+
+- **HTTPS or certificate errors:** the backend must be served over HTTPS with a valid certificate, or the extension
+  can't reach it. For a certificate error of the *ChurchTools* side, see the first troubleshooting entry.
+- **The web root ignores `.htaccess`:** every request is answered over plain HTTP or without the protection of
+  `public/.htaccess`. Check `AllowOverride` (step 5) or ask your host.
+- **`Config folder writable` fails:** PHP can't write `config/`, or the folder doesn't support hard links (the backend
+  publishes `credentials.php` with a hard link so it never overwrites an existing file). Make `config/` writable for
+  the PHP user, or write `credentials.php` by hand (step 4).
+- **`Cache folder`, `Log folder`, `File locking`:** `cache/` and `logs/` must be writable and on a local disk.
+- **The service user needs a second factor:** the instance requires two-factor login for this person, which the
+  backend can't do. Turn the second factor off for the service user if your ChurchTools allows it, or write `credentials.php` by hand.
+- **`Service user write rights` fails:** the service user lacks create, edit or delete rights for `passwordStore`
+  (step 1). The wizard grants them; check the person's rights if you changed them.
+
+### A self-hosted ChurchTools that is reachable only internally
+
+The setup refuses an instance whose address resolves to a loopback, private or link-local address (protection against
+request forgery), so the wizard can't set such a backend up. Create the service user and the OAuth application as in
+steps 1 and 2 and write `credentials.php` by hand (step 4).

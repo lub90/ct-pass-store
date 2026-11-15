@@ -1,5 +1,6 @@
 #!/bin/bash
-# Builds an upload-ready folder of the PHP backend (spec 6.5).
+# Builds an upload-ready folder of the PHP backend (spec 6.5). Admins normally download the release zip instead;
+# this script is the build script of the release workflow and of developers.
 #
 # Usage: bash setup/setup.sh [TARGET_DIR]
 #
@@ -83,13 +84,10 @@ fi
 
 echo "=== Setup completed successfully! Version $VERSION ==="
 echo "Next steps:"
-echo "1. Copy $TARGET_DIR/config/credentials-example.php to credentials.php (same folder) and fill in your values."
-echo "   See docs/setup.md for every key."
-echo "2. Upload the contents of $TARGET_DIR to your webserver and make public/ the web root."
-echo "3. Uploads don't keep file modes. Set them again on the server (spec 3.1). Which mode depends on your hosting:"
-echo "   - PHP runs as your hosting user (PHP-FPM, suPHP; most shared hosts): config/credentials.php 600,"
-echo "     config/, cache/ and logs/ 700."
-echo "   - PHP runs as the web server user (e.g. mod_php): give the web server's group read access, e.g."
-echo "     config/credentials.php 640 and config/ 750 with that group, and let that group write cache/ and logs/ (770)."
+echo "1. Upload the contents of $TARGET_DIR to your webserver and make public/ the web root."
+echo "2. Right after the upload, run the setup wizard in the CtPassStore extension. It writes config/credentials.php"
+echo "   through the backend. Don't wait: until then, anyone who finds the URL can block the setup."
+echo "3. Writing config/credentials.php by hand stays possible (docs/setup.md): copy credentials-example.php to"
+echo "   credentials.php, fill in your values, and set the file modes as described there."
 echo "4. Keep cache/ on a local disk (not NFS or a network share) so file locking works."
 echo "5. Call GET /v1/test as an admin to verify the installation."

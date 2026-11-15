@@ -178,7 +178,7 @@ Decided: Q11, Q14, Q17, Q18 (spec section 7).
   - The version string `x.y.z[+sha[-dirty]]` (spec 6.5).
   - A `CHANGELOG.md` and a release workflow on tags with a release check.
   - Updated API docs in `backend/README.md`. First release of the new API.
-- [ ] **4.6 Setup endpoint `/v1/setup`, installation without a shell** (after the first release; spec 4.10, 6.5, D6)
+- [x] **4.6 Setup endpoint `/v1/setup`, installation without a shell** (after the first release; spec 4.10, 6.5, D6)
   - **Why:** the new authentication makes the backend's setup harder: an OAuth application whose secret is shown only
     once, `JWT_SECRET`, the service user's token, the per-user login right, file permissions that uploads don't keep,
     and Ed25519 keys for machine clients. The setup is accepted as it is for the first release and documented in
@@ -204,7 +204,8 @@ Decided: Q11, Q14, Q17, Q18 (spec section 7).
     - New problem types `already-configured`, `setup-check-failed`, `not-configured` (spec 4.9), documented in
       `backend/docs/problems.md`.
   - **Release and deployment** (takes over from 4.4 and 4.5 without changing what they ship for the first release):
-    - Remove `setup/setup.sh`.
+    - `setup/setup.sh` stays as the build script of the release workflow (phase-4 Task 14) and of developers; admins
+      no longer run it (spec 6.5).
     - The release workflow builds `ctpassstore-backend-x.y.z.zip` (`vendor/` with `--no-dev`, no `credentials.php`, no
       dev files); the deploy-folder check of 4.4 runs on the zip.
     - Rewrite `backend/docs/setup.md`: download the zip, upload it by FTP, set `public/` as the web root, and
@@ -336,6 +337,8 @@ These live outside the backend, but the new API is only usable once they're done
     - **Binding check** (spec D6): compare `instanceUrl` and `oauthClientId` of the `201` with the wizard's own values,
       then log in once through OAuth against the backend. `409`, values that don't match or a failed login give a red
       warning: "someone else configured this backend; delete `config/credentials.php` over FTP and repeat".
+    - On `409` (for example a retried `POST` after a timeout), try the OAuth login first; if it works, the setup was
+      ours, and the wizard goes on. Only if it fails is it the red warning above.
     - Only then save `backendUrl` in the settings.
     - **Re-arm** is the same flow after the admin deleted `credentials.php`: the existing service user gets a new
       password (which invalidates its old token), and the backend fetches the new token.

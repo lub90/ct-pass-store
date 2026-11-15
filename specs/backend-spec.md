@@ -89,13 +89,13 @@ Data lives in three KV categories of the `ctpassstore` module:
   with `500 misconfigured` (see 4.9), naming the missing or invalid key (never its value) in `detail`, and logs an `error`. If the `CORS` key itself is
   broken, the answer (also to `OPTIONS`) has no CORS headers, so browsers show a CORS error; the admin finds the cause
   by calling the backend directly or in the log.
-- **⏳ 4.6** Normally the file is written by the backend itself, through `POST /v1/setup` (4.10, D6). Because PHP
+- Normally the file is written by the backend itself, through `POST /v1/setup` (4.10, D6). Because PHP
   creates it, PHP owns it, and the mode is always `600`, whatever the hosting case. Writing the file by hand stays
   possible (`config/credentials-example.php` documents it).
-- **⏳ 4.6** The three states of the file decide what the backend is (4.10):
+- The three states of the file decide what the backend is (4.10):
   - **Doesn't exist:** setup mode. Only `/v1/setup` works.
   - **Exists and is valid:** the normal backend.
-  - **Exists but is unreadable or invalid:** `500 misconfigured` as above. This **never** falls back to setup mode,
+  - **Exists but is unreadable, invalid or has a syntax error:** `500 misconfigured` as above. This **never** falls back to setup mode,
     so a lost read permission or a broken upload can't reopen the setup.
 
 ### 3.2 Settings from ChurchTools
@@ -190,7 +190,7 @@ Users log in through ChurchTools' OAuth server (D4). Each ChurchTools instance n
    - confidential (with client secret)
    - redirect URI = `https://<instance>/ccm/ctpassstore/auth/callback`
    - The setup wizard can create it through `POST /api/oauthclients` (needs "administer settings"). ChurchTools
-     returns the secret **only once**; the admin copies client ID and secret into `credentials.php`. **⏳ 4.6** The
+     returns the secret **only once**; the admin copies client ID and secret into `credentials.php`. The
      extension's setup wizard sends them to `POST /v1/setup` (4.10) instead, so nobody copies them.
 2. **The right to use it** for every user of the extension: `churchcore` → "Bei Drittsystem via
    ChurchTools-Benutzerkonto einloggen" (`login to external system`, a per-client data permission). Without it, users
@@ -258,7 +258,7 @@ Users log in through ChurchTools' OAuth server (D4). Each ChurchTools instance n
 - `Vary: Origin` on every response.
 - Error responses (`4xx`, `5xx`) carry the same CORS headers as successful ones. Otherwise the extension
   couldn't read the problem details.
-- **⏳ 4.6** **Exception: `/v1/setup`** (4.10) answers **every** origin, in every mode (setup, normal, misconfigured),
+- **Exception: `/v1/setup`** (4.10) answers **every** origin, in every mode (setup, normal, misconfigured),
   with `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET, POST, OPTIONS` and
   `Access-Control-Allow-Headers: Content-Type`, without `Access-Control-Allow-Credentials`.
   - In setup mode, the backend has no `CORS` list yet.
@@ -573,7 +573,7 @@ Deletes the entry of person `{id}`.
     docs/setup.md).", naming the missing parts (e.g. `churchdb view archive`, `churchdb view alldata for department 3`).
     The administrative rights stay forbidden. The service user also needs `view custom category` on the
     extension's categories; without it ChurchTools lists no category and the check can't find `passwordStore`.
-  - **⏳ 4.6** the service user may **create, edit and delete values in `passwordStore`** (`ServiceUserWriteRightsCheck`):
+  - the service user may **create, edit and delete values in `passwordStore`** (`ServiceUserWriteRightsCheck`):
     `ctpassstore` `create custom data`, `edit custom data` and `delete custom data` each contain the category ID of
     `passwordStore`; the check fails naming the missing rights. The setup grants them (4.10).
   - ~~every person in `adminUsers` exists and isn't archived (`AdminUsersCheck`)~~ **Removed (D9):** membership lives in
@@ -611,7 +611,7 @@ Deletes the entry of person `{id}`.
 | `title` | Short, fixed summary of the type |
 | `status` | The HTTP status, repeated |
 | `detail` | Explanation of this specific occurrence. For configuration problems it names exactly what's wrong and how to fix it. |
-| Extension members | Only where useful: `violations` (list of rule codes) for `password-invalid`; `retryAfter` (seconds, the same value as the `Retry-After` header) for `upstream-rate-limited`, `too-many-attempts` and `cleanup-too-soon`; **⏳ 4.6** `tests` (the check list of 4.10) for `setup-check-failed` |
+| Extension members | Only where useful: `violations` (list of rule codes) for `password-invalid`; `retryAfter` (seconds, the same value as the `Retry-After` header) for `upstream-rate-limited`, `too-many-attempts` and `cleanup-too-soon`; `tests` (the check list of 4.10) for `setup-check-failed` |
 
 **Problem types:**
 
@@ -635,10 +635,10 @@ Deletes the entry of person `{id}`.
 | 404 | `person-not-found` | The person doesn't exist in ChurchTools or is archived (`GET` and `PUT` of `/v1/entries/{id}`, 4.5, 4.6) |
 | 405 | `method-not-allowed` | Known route, wrong method |
 | 409 | `cleanup-running` | `POST /v1/cleanup` while another cleanup runs (4.12) |
-| 409 | `already-configured` | **⏳ 4.6** `/v1/setup` called while `credentials.php` exists (4.10) |
+| 409 | `already-configured` | `/v1/setup` called while `credentials.php` exists (4.10) |
 | 413 | `payload-too-large` | Body larger than 16 KB |
 | 415 | `unsupported-media-type` | Non-empty body without `Content-Type: application/json` |
-| 422 | `setup-check-failed` | **⏳ 4.6** A check of `POST /v1/setup` failed; `tests` lists all checks (4.10) |
+| 422 | `setup-check-failed` | A check of `POST /v1/setup` failed; `tests` lists all checks (4.10) |
 | 429 | `too-many-attempts` | Too many primary-password attempts, or too many logins or rejected tokens from one address (see 6.3); with `Retry-After` |
 | 429 | `cleanup-too-soon` | `POST /v1/cleanup` less than 600 seconds after the last start (4.12); with `Retry-After` |
 | 500 | `misconfigured` | Configuration, settings, OAuth setup or service-user rights are missing or wrong. `detail` says exactly what. |
@@ -646,7 +646,7 @@ Deletes the entry of person `{id}`.
 | 502 | `upstream-unavailable` | ChurchTools unreachable, timed out or answered `5xx` |
 | 502 | `upstream-invalid` | ChurchTools answered something the backend can't use (e.g. a token without the `api` scope) |
 | 503 | `upstream-rate-limited` | ChurchTools answered `429`; with a `Retry-After` header |
-| 503 | `not-configured` | **⏳ 4.6** Setup mode: any route except `/v1/setup` (4.10) |
+| 503 | `not-configured` | Setup mode: any route except `/v1/setup` (4.10) |
 
 - `detail` may contain input from the request (e.g. an unknown path), but only JSON-encoded inside the problem body.
   Error responses are always `application/problem+json`, also when the client sends `Accept: text/html`; an HTML error
@@ -659,8 +659,8 @@ real bugs are `internal-error`.
 
 ### 4.10 `/v1/setup` (first configuration)
 
-**⏳ 4.6, D6.** The backend configures itself from a request of the extension's setup wizard. The admin needs only FTP:
-no shell, no `setup.sh`, no copying secrets. The extension side is in the plan (5.1).
+**D6.** The backend configures itself from a request of the extension's setup wizard. The admin needs only FTP:
+no shell, no build script, no copying secrets. The extension side is in the plan (5.1).
 
 1. **Setup mode.** It exists only while `config/credentials.php` doesn't exist (3.1). Then:
    - `GET /v1/setup` and `POST /v1/setup` work, with the CORS rules of 4.2 for this route.
@@ -676,7 +676,7 @@ no shell, no `setup.sh`, no copying secrets. The extension side is in the plan (
     "tests": [{"name": "...", "status": "ok"|"fail", "message": "..."}]}
    ```
 
-   The checks: the PHP version and the extensions the backend needs; `config/` writable by PHP; `cache/` and `logs/`
+   The checks: PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and `sodium`; `config/` writable by PHP; `cache/` and `logs/`
    exist and are writable, or can be created; `flock` works in `cache/` (6.1). It calls nothing outside the server.
    The extension runs it **before** it creates anything in ChurchTools.
 4. **`POST /v1/setup`** takes the body
@@ -720,7 +720,9 @@ no shell, no `setup.sh`, no copying secrets. The extension side is in the plan (
    1. Take an exclusive `flock` on `config/.setup.lock`.
    2. Check again that `credentials.php` doesn't exist; otherwise `409`. Of two parallel requests, only one wins.
    3. Write a temp file in `config/`. Values are written with `var_export`, so no input can inject PHP code.
-   4. Set the mode to `600` and `rename` the temp file to `credentials.php`.
+   4. Set the mode to `600` and publish the temp file as `credentials.php` with `link()`, which never overwrites an
+      existing file, then remove the temp name. So `config/` must support hard links; a host without them fails the
+      check `Config folder writable`, and the admin writes `credentials.php` by hand (3.1).
    5. Create `cache/` and `logs/` (mode `700`) if they're missing.
 
    If writing fails, the temp file is removed, and the answer is `500 misconfigured` with a `detail` that says which
@@ -728,13 +730,15 @@ no shell, no `setup.sh`, no copying secrets. The extension side is in the plan (
 8. **Success** answers `201`:
 
    ```json
-   {"instanceUrl": "https://example.church.tools", "oauthClientId": "...", "version": "1.2.0", "tests": [...]}
+   {"instanceUrl": "https://example.church.tools", "oauthClientId": "...", "cleanupToken": "...", "version": "1.2.0", "tests": [...]}
    ```
 
+   - `cleanupToken` is a generated `CLEANUP_TOKEN` (32 random bytes, base64url, written to `credentials.php`). It is the
+     one secret the answer returns, **once**, so the wizard can show the web-cron URL (wizard spec 11.1).
    - `instanceUrl` and `oauthClientId` are what the backend is now connected to. The extension compares them with its
      own values (the binding check, D6).
    - `tests` are the checks of 4.8 (without `?write=1`), run once with the new file.
-   - Neither the token nor the password is part of the answer.
+   - Neither the service user's token nor the password is part of the answer.
 9. **Logging:** a successful setup is logged as `info` with the instance URL and the IP address; a failed one as
    `warning` with the failed check names and the IP address. Before `logs/` exists, PHP's `error_log` is used. No
    secret is ever logged, in particular not `servicePassword` or the fetched token.
@@ -1246,10 +1250,10 @@ The security stores (`jti` replay cache, rate-limit counters;
   | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one |
   | `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one, put it in both places. Rotate it if it may have leaked (4.12). |
 
-  **⏳ 4.6** The first three can also be replaced together: delete `config/credentials.php` over FTP and run the
+  The first three can also be replaced together: delete `config/credentials.php` over FTP and run the
   extension's setup wizard again (4.10). It sets a new random password for the service user (which invalidates the old
   token) and creates a new OAuth client; the backend fetches the new token and generates a new `JWT_SECRET`.
-- **⏳ 4.6** **Setup mode is open to the first caller** (4.10, D6). Between the upload and the setup, anyone who finds the
+- **Setup mode is open to the first caller** (4.10, D6). Between the upload and the setup, anyone who finds the
   backend's URL can configure it. Accepted (ruling 2026-11-11), because:
   - They can only connect it to an instance where they have a working login and an OAuth client, which in practice
     means their own instance. A member of the real instance can't create an OAuth client there.
@@ -1286,10 +1290,11 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **PHP:** `^8.3`; tested with 8.3, 8.4 and 8.5 (D3).
 - Runs on ordinary shared hosting with Apache and `.htaccess`. No daemon, no database, no shell access needed at
   runtime.
-- The `setup/setup.sh` script produces an upload-ready folder. It sets sensible permissions
+- The `setup/setup.sh` build script produces an upload-ready folder. It sets sensible permissions
   there, and the setup docs list the target permissions for both hosting cases (3.1), because uploads don't keep them.
-- **⏳ 4.6** Installation without a shell (D6):
-  - `setup/setup.sh` is removed. The release workflow builds an upload-ready zip,
+- Installation without a shell (D6):
+  - `setup/setup.sh` **stays** as the build script: the release workflow (plan, phase-4 Task 14) and developers use
+    it. Admins no longer run it. The release workflow builds an upload-ready zip,
     `ctpassstore-backend-x.y.z.zip`, with `vendor/` installed `--no-dev`, and without `credentials.php` or dev files.
     The deploy-folder check of 4.4 runs on that zip.
   - The admin uploads the zip's contents by FTP, sets `public/` as the web root and **right away** runs the extension's
