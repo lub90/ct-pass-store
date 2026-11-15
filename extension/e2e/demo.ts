@@ -5,13 +5,20 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-export type Scenario = 'user' | 'admin' | 'setup-needed' | 'no-access' | 'churchtools-error' | 'version-mismatch';
+export type Scenario = 'user' | 'admin' | 'setup-needed' | 'reconnect' | 'no-access' | 'churchtools-error' | 'version-mismatch';
 
 /** `localStorage` key of the demo state (`DEMO_STORAGE_KEY`). */
 const DEMO_STORAGE_KEY = 'cps-demo-state';
 
 /** The demo's ChurchTools password (`DEMO_CT_PASSWORD`). */
 export const DEMO_CT_PASSWORD = 'demo-passwort';
+
+/** The backend address the demo's stored settings name (`DEMO_BACKEND_URL`). */
+export const DEMO_BACKEND_URL = 'https://passwoerter.demo.invalid';
+/** A backend address for the setup scenarios (`DEMO_SETUP_BACKEND_URL`): waits for its setup. */
+export const DEMO_SETUP_BACKEND_URL = 'https://neues-backend.demo.invalid';
+/** A backend set up for another ChurchTools (`DEMO_FOREIGN_BACKEND_URL`): the binding check fails. */
+export const DEMO_FOREIGN_BACKEND_URL = 'https://fremdes-backend.demo.invalid';
 
 /** Invented demo people (`DEMO_SEED.persons`). */
 export const CLARA = { id: 9003, name: 'Clara Erfundenreich' };
@@ -67,6 +74,7 @@ export const ROUTES: { path: string; scenario: Scenario }[] = [
     { path: 'about', scenario: 'admin' },
     { path: 'settings', scenario: 'user' },
     { path: './', scenario: 'setup-needed' },
+    { path: 'settings/setup', scenario: 'reconnect' },
     { path: './', scenario: 'no-access' },
     { path: './', scenario: 'churchtools-error' },
     { path: './', scenario: 'version-mismatch' },

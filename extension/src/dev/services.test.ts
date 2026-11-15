@@ -13,7 +13,11 @@ import { createAppRouter } from '../router';
 import {
     DEMO_ADMIN_ID,
     DEMO_BACKEND_URL,
+    DEMO_CT_ORIGIN,
     DEMO_CT_PASSWORD,
+    DEMO_FOREIGN_BACKEND_URL,
+    DEMO_FOREIGN_CT_ORIGIN,
+    DEMO_SETUP_BACKEND_URL,
     DEMO_SETTINGS_CATEGORY,
     DEMO_STORAGE_KEY,
     DEMO_USER_ID,
@@ -112,6 +116,42 @@ describe('createDemoServices', () => {
         await services.ct.createValue((await services.ct.moduleId(EXTENSION_KEY))!, DEMO_SETTINGS_CATEGORY, '{"x":1}');
         const admin = createDemoServices('de', env(withScenario('admin', storage)));
         expect((await admin.store.readSettings()).state).toBe('ok');
+    });
+
+    it.each(['setup-needed', 'reconnect'] as const)('in the %s scenario Ada is the operator, ChurchTools is https and the backend waits for its setup', async (scenario) => {
+        const services = createDemoServices('de', env(withScenario(scenario)));
+        expect((await services.ct.whoami()).id).toBe(DEMO_ADMIN_ID);
+        expect((await services.ct.permissionOrigins(DEMO_ADMIN_ID)).length).toBeGreaterThan(0);
+        expect(services.ctBaseUrl).toBe(DEMO_CT_ORIGIN);
+        await expect(services.backend(DEMO_SETUP_BACKEND_URL).getSetup()).resolves.toMatchObject({ state: 'unconfigured' });
+    });
+
+    it('reconnect: a running installation (settings, access, key) whose backend lost its credentials', async () => {
+        const services = createDemoServices('de', env(withScenario('reconnect')));
+        expect((await services.store.readSettings()).state).toBe('ok');
+        const access = await services.store.readAccess();
+        expect(access.state === 'ok' && access.value.serviceUser).toBeTruthy();
+        const moduleId = (await services.ct.moduleId(EXTENSION_KEY))!;
+        expect((await services.ct.categories(moduleId)).map((c) => c.name).sort()).toEqual(['access', 'encryptionSettings', 'passwordStore', 'settings']);
+    });
+
+    it('setup-needed: the backend accepts the service password the wizard set; the foreign address binds to another ChurchTools', async () => {
+        const services = createDemoServices('de', env(withScenario('setup-needed')));
+        await services.ct.setPersonPassword(9006, 'DemoServicePassword1');
+        const body = { serviceLogin: 'ctpassstore-api', servicePassword: 'DemoServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' };
+        await expect(services.backend(DEMO_FOREIGN_BACKEND_URL).postSetup(body)).resolves.toMatchObject({ instanceUrl: DEMO_FOREIGN_CT_ORIGIN });
+        await expect(services.backend(DEMO_SETUP_BACKEND_URL).postSetup({ ...body, servicePassword: 'wrong' })).rejects.toMatchObject({ slug: 'setup-check-failed' });
+        await expect(services.backend(DEMO_SETUP_BACKEND_URL).postSetup(body)).resolves.toMatchObject({ instanceUrl: DEMO_CT_ORIGIN });
+    });
+
+    it('setup-needed: after the setup the login popup answers with a code the demo backend takes', async () => {
+        const services = createDemoServices('de', env(withScenario('setup-needed')));
+        await services.ct.setPersonPassword(9006, 'DemoServicePassword1');
+        await services.backend(DEMO_SETUP_BACKEND_URL).postSetup({ serviceLogin: 'ctpassstore-api', servicePassword: 'DemoServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' });
+        services.auth.configure({ backendUrl: DEMO_SETUP_BACKEND_URL, clientId: 'c' });
+        services.auth.bindPerson(DEMO_ADMIN_ID);
+        await services.auth.loginInPopup();
+        expect(services.auth.tokenFor(DEMO_SETUP_BACKEND_URL)).not.toBeNull();
     });
 
     it('keeps passwords across page loads (localStorage)', async () => {

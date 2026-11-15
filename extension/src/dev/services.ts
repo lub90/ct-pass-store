@@ -9,7 +9,7 @@
  */
 import * as v from 'valibot';
 import type { BackendApi } from '../backend/api';
-import { Auth, TOKEN_KEY, type AuthEnv, type StorageLike } from '../backend/auth';
+import { Auth, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type MessageLike, type PopupLike, type StorageLike } from '../backend/auth';
 import { backendBase } from '../backend/http';
 import { APP_VERSION, BASE_PATH, CALLBACK_PATH, EXTENSION_KEY } from '../config';
 import type { CtApi } from '../ct/api';
@@ -24,9 +24,16 @@ import {
     DEMO_ADMIN_ID,
     DEMO_ADMIN_VIEW_GROUPS,
     DEMO_BACKEND_URL,
+    DEMO_CT_ORIGIN,
     DEMO_CT_PASSWORD,
+    DEMO_ENCRYPTION_CATEGORY,
+    DEMO_FOREIGN_BACKEND_URL,
+    DEMO_FOREIGN_CT_ORIGIN,
     DEMO_MODULE_ID,
+    DEMO_OAUTH_CLIENT,
+    DEMO_OPERATOR_PERMISSIONS,
     DEMO_PERMISSIONS,
+    DEMO_PUBLIC_KEY,
     DEMO_SEED,
     DEMO_SETTINGS_CATEGORY,
     DEMO_STORAGE_KEY,
@@ -36,13 +43,14 @@ import { createFakeBackend } from './fake-backend';
 import { createFakeChurchTools } from './fake-churchtools';
 import { tagDemo } from './marker';
 
-export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
+export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 const SCENARIO_LABELS: Record<DemoScenario, string> = {
     user: 'Nutzer (Bruno)',
     admin: 'Admin (Ada)',
     'setup-needed': 'Einrichtung fehlt',
+    reconnect: 'Backend neu verbinden',
     'no-access': 'Kein Zugriff',
     'churchtools-error': 'ChurchTools-Fehler',
     'version-mismatch': 'Versionen passen nicht',
@@ -130,6 +138,30 @@ function storedSettings(values: CtValue[]): Record<string, unknown> {
     }
 }
 
+/**
+ * The login popup of the setup scenarios: the demo has no OAuth, so the "popup" answers at once like the callback
+ * after a ChurchTools login, with a code the demo backend accepts. `listen` is the `Auth` env's message hook.
+ */
+function demoPopup(origin: string, codes: string[], listeners: Set<(event: MessageLike) => void>): () => PopupLike {
+    return () => {
+        const popup: PopupLike & { closed: boolean } = {
+            closed: false,
+            close: () => void (popup.closed = true),
+            location: {
+                replace: (url: string) => {
+                    const state = new URL(url).searchParams.get('state');
+                    const code = codes.shift() ?? 'demo-no-code-left';
+                    setTimeout(() => {
+                        for (const listener of listeners) listener({ origin, source: popup, data: { type: POPUP_MESSAGE, state, code } });
+                        popup.closed = true;
+                    }, 0);
+                },
+            },
+        };
+        return popup;
+    };
+}
+
 /** A token shaped like the backend's (the app reads `sub`); the signature is fake. */
 function demoJwt(personId: number): string {
     const part = (x: unknown) => btoa(JSON.stringify(x)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -148,26 +180,44 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
     const scenario: DemoScenario = state.scenario ?? 'user';
     const asAdmin = scenario !== 'user' && scenario !== 'no-access';
     const me = asAdmin ? DEMO_ADMIN_ID : DEMO_USER_ID;
-    // The setup-needed scenario starts without settings and keeps nothing it writes (the other scenarios stay intact).
-    const keepCt = scenario !== 'setup-needed';
-    const keptValues = state.values ?? seedValues();
-    const values = keepCt ? keptValues : keptValues.filter((x) => x.dataCategoryId !== DEMO_SETTINGS_CATEGORY);
+    /**
+     * The wizard's scenarios (wizard spec 5, 6): Ada is the operator (a super admin), ChurchTools has an `https`
+     * address, and the backend waits for its setup. `setup-needed` is a fresh instance (no values at all);
+     * `reconnect` a running installation whose backend lost its credentials. Both start fresh on every load and keep
+     * nothing they write (the other scenarios stay intact).
+     */
+    const setupScenario = scenario === 'setup-needed' || scenario === 'reconnect';
+    const keepCt = !setupScenario;
+    const values: CtValue[] =
+        scenario === 'setup-needed'
+            ? []
+            : scenario === 'reconnect'
+              ? [...seedValues(), { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_PUBLIC_KEY }) }]
+              : (state.values ?? seedValues());
+    const ctOrigin = setupScenario ? DEMO_CT_ORIGIN : env.origin;
     const entries: Record<number, string> = state.entries
         ? Object.fromEntries(Object.entries(state.entries).map(([id, pwd]) => [Number(id), pwd]))
         : { ...DEMO_SEED.entries };
 
-    const permissions = asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
+    const permissions = scenario === 'reconnect' ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
     const fakeCt = createFakeChurchTools({
         moduleKey: EXTENSION_KEY,
         moduleId: DEMO_MODULE_ID,
         currentPersonId: me,
         persons: DEMO_SEED.persons,
         groups: DEMO_SEED.groups,
-        categories: DEMO_SEED.categories,
+        categories: scenario === 'reconnect' ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
         values,
         permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
         viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
+        ...(setupScenario ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
+        ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
     });
+    /**
+     * The service user's login the demo backends accept: whatever the wizard last set as the person's password (in
+     * memory only, like the wizard's own copy). The fake backends keep this object and read it on every `postSetup`.
+     */
+    const serviceLogin = { serviceLogin: '', servicePassword: '' };
 
     const keep = (): void => {
         saveState(env.storage, {
@@ -187,9 +237,15 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         createValue: (...args) => kept(() => fakeCt.createValue(...args)),
         updateValue: (...args) => kept(() => fakeCt.updateValue(...args)),
         deleteValue: (...args) => kept(() => fakeCt.deleteValue(...args)),
+        setPersonPassword: async (personId, password) => {
+            await fakeCt.setPersonPassword(personId, password);
+            serviceLogin.serviceLogin = await fakeCt.personCmsUserId(personId);
+            serviceLogin.servicePassword = password;
+        },
     };
 
     const version = backendVersion(env.appVersion, scenario === 'version-mismatch');
+    const codes = Array.from({ length: 20 }, (_, i) => `demo-code-${i + 1}`);
     const fakeBackend = createFakeBackend({
         personId: me,
         admin: asAdmin,
@@ -197,8 +253,12 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         primaryPassword: DEMO_CT_PASSWORD,
         version,
         entries,
-        ctOrigin: env.origin,
+        ctOrigin,
+        validCodes: [...codes],
+        ...(setupScenario ? { unconfigured: true, serviceUser: serviceLogin } : {}),
     });
+    /** `DEMO_FOREIGN_BACKEND_URL`: a backend whose setup binds it to another ChurchTools (the binding check fails). */
+    const foreignBackend: BackendApi = createFakeBackend({ personId: me, admin: asAdmin, version, ctOrigin: DEMO_FOREIGN_CT_ORIGIN, unconfigured: true, serviceUser: serviceLogin });
     /** Like the real backend, the fake follows the stored settings on every request. */
     const syncSettings = (): void => {
         const s = storedSettings(fakeCt.dumpValues());
@@ -221,6 +281,7 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
     // The login is already done: the token belongs to the backend the stored settings name, so a changed address in
     // the demo still starts logged in after the reload.
     const sessionStorage = new MemoryStorage();
+    const listeners = new Set<(event: MessageLike) => void>();
     const stored = storedSettings(values).backendUrl;
     const tokenBackend = typeof stored === 'string' && stored !== '' ? stored : DEMO_BACKEND_URL;
     sessionStorage.setItem(
@@ -235,14 +296,18 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         }),
     );
     const authEnv: AuthEnv = {
-        origin: env.origin,
-        instanceBaseUrl: env.origin,
+        origin: ctOrigin,
+        instanceBaseUrl: ctOrigin,
         redirectPath: `${BASE_PATH}${CALLBACK_PATH}`,
         storage: () => sessionStorage,
-        // No real OAuth in the demo: a login that would leave the page does nothing, a popup is "blocked".
+        // No real OAuth in the demo: a login that would leave the page does nothing, a popup is "blocked" — except in
+        // the setup scenarios, whose binding check (step 9) needs one login.
         assign: () => undefined,
-        open: () => null,
-        listen: () => () => undefined,
+        open: setupScenario ? demoPopup(ctOrigin, codes, listeners) : () => null,
+        listen: (handler) => {
+            listeners.add(handler);
+            return () => void listeners.delete(handler);
+        },
         every: () => () => undefined,
         now: env.now,
     };
@@ -268,10 +333,10 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         ct,
         store: new ExtensionStore(new ChurchToolsKv(ct, EXTENSION_KEY)),
         auth,
-        backend: () => backendApi,
+        backend: (url) => (setupScenario && backendBase(url) === backendBase(DEMO_FOREIGN_BACKEND_URL) ? foreignBackend : backendApi),
         language,
         appVersion: env.appVersion,
-        ctBaseUrl: env.origin,
+        ctBaseUrl: ctOrigin,
         reloadPage: env.reload,
         demo,
     });

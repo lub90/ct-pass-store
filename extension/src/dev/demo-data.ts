@@ -15,16 +15,30 @@ export const DEMO_USER_ID = 9002;
 export const DEMO_MODULE_ID = 9000;
 export const DEMO_SETTINGS_CATEGORY = 9011;
 export const DEMO_ACCESS_CATEGORY = 9012;
+/** Only in the `reconnect` scenario (a running installation); the setup creates them. */
+export const DEMO_ENCRYPTION_CATEGORY = 9013;
+export const DEMO_STORE_CATEGORY = 9014;
 
 export const DEMO_BACKEND_URL = 'https://passwoerter.demo.invalid';
 export const DEMO_OAUTH_CLIENT = 'demo-oauth-client';
+/**
+ * The setup scenarios (`setup-needed`, `reconnect`): ChurchTools as the wizard sees it, under an `https` address (the
+ * wizard refuses another), and two backend addresses the demo answers for: one waiting for its setup, one set up for
+ * another ChurchTools (its answer names `DEMO_FOREIGN_CT_ORIGIN`, so the binding check fails).
+ */
+export const DEMO_CT_ORIGIN = 'https://gemeinde.demo.invalid';
+export const DEMO_SETUP_BACKEND_URL = 'https://neues-backend.demo.invalid';
+export const DEMO_FOREIGN_BACKEND_URL = 'https://fremdes-backend.demo.invalid';
+export const DEMO_FOREIGN_CT_ORIGIN = 'https://andere-gemeinde.demo.invalid';
+/** A placeholder, not a key: the reconnect scenario only needs `encryptionSettings` to hold a value. */
+export const DEMO_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nDEMO-KEIN-SCHLUESSEL\n-----END PUBLIC KEY-----\n';
 /** The ChurchTools password every demo person „has“ (the fake backend asks for it before a change). */
 export const DEMO_CT_PASSWORD = 'demo-passwort';
 /** Where the demo keeps its state (`localStorage`, development only). */
 export const DEMO_STORAGE_KEY = 'cps-demo-state';
 
 const GROUPS = { users: 9101, admins: 9102 } as const;
-const DEMO_SERVICE_USER_ID = 9006;
+export const DEMO_SERVICE_USER_ID = 9006;
 
 /** The demo world. `marker` carries the demo marker (spec 13.5); everything else is what the fakes start with. */
 export const DEMO_SEED = {
@@ -35,15 +49,25 @@ export const DEMO_SEED = {
         { id: 9003, firstName: 'Clara', lastName: 'Erfundenreich' },
         { id: 9004, firstName: 'Dario', lastName: 'Fiktivo' },
         { id: 9005, firstName: 'Edda', lastName: 'Ausgedachtova', archived: true },
-        { id: DEMO_SERVICE_USER_ID, firstName: 'Demo', lastName: 'Dienstkonto' },
+        { id: DEMO_SERVICE_USER_ID, firstName: 'Demo', lastName: 'Dienstkonto', cmsUserId: 'ctpassstore-api', statusId: 1 },
     ],
     groups: [
         { id: GROUPS.users, name: 'Demo-Gruppe Passwortnutzer', memberIds: [DEMO_ADMIN_ID, DEMO_USER_ID, 9003, 9004, 9005] },
         { id: GROUPS.admins, name: 'Demo-Gruppe Passwortadmins', memberIds: [DEMO_ADMIN_ID] },
     ],
+    /** One role per group (rights go to every role of a group). */
+    groupRoles: [
+        { id: 9201, groupId: GROUPS.users, isDefault: true },
+        { id: 9202, groupId: GROUPS.admins, isDefault: true },
+    ],
     categories: [
         { id: DEMO_SETTINGS_CATEGORY, name: 'settings', shorty: 'settings' },
         { id: DEMO_ACCESS_CATEGORY, name: 'access', shorty: 'access' },
+    ],
+    /** The two categories a running installation has besides (the `reconnect` scenario). */
+    installedCategories: [
+        { id: DEMO_ENCRYPTION_CATEGORY, name: 'encryptionSettings', shorty: 'eSett' },
+        { id: DEMO_STORE_CATEGORY, name: 'passwordStore', shorty: 'pwdSt' },
     ],
     settings: {
         schema: 2,
@@ -103,6 +127,17 @@ export const DEMO_PERMISSIONS: { admin: Permissions; user: Permissions } = {
     },
 };
 
+/** The operator of the `reconnect` scenario (O1: everything on all four categories, wizard spec 3.4). */
+const ALL_CATEGORIES = [DEMO_SETTINGS_CATEGORY, DEMO_ACCESS_CATEGORY, DEMO_ENCRYPTION_CATEGORY, DEMO_STORE_CATEGORY];
+export const DEMO_OPERATOR_PERMISSIONS: Permissions = {
+    ...DEMO_PERMISSIONS.admin,
+    'view custom category': ALL_CATEGORIES,
+    'view custom data': ALL_CATEGORIES,
+    'create custom data': ALL_CATEGORIES,
+    'edit custom data': ALL_CATEGORIES,
+    'delete custom data': ALL_CATEGORIES,
+};
+
 /** The groups the demo admin has the „view group“ right on. */
 export const DEMO_ADMIN_VIEW_GROUPS: number[] = [GROUPS.users, GROUPS.admins];
 
@@ -126,4 +161,5 @@ export const DEMO_STRINGS: string[] = [
     DEMO_CT_PASSWORD,
     DEMO_STORAGE_KEY,
     'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA',
+    'DEMO-KEIN-SCHLUESSEL',
 ];
