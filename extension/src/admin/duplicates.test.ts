@@ -5,7 +5,7 @@ import { describeDuplicates, shownText } from './duplicates';
 
 const settings = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16, backendUrl: 'https://pw.example', oauthClientId: 'client-1' };
 const group = (groupId: number) => ({ groupId, createdBySetup: true });
-const access = { schema: 2, revision: 1, groups: { users: group(40), admins: group(41), service: group(42) }, machineClients: [] as unknown[] };
+const access = { schema: 2, revision: 1, groups: { users: group(40), admins: group(41) }, serviceUser: { personId: 42, createdBySetup: true }, machineClients: [] as unknown[] };
 const key = (c: string) => btoa(c.repeat(32));
 const reader = { id: 'reader', name: 'Reader', publicKeys: [key('r')], permissions: ['entries:read'], createdAt: '2026-01-01' };
 
@@ -165,7 +165,7 @@ describe('describeDuplicates: access', () => {
         expect(at(shown, 2).fields.map((f) => [f.name, f.text, f.differs])).toEqual([
             ['groups.users', '40', false],
             ['groups.admins', '41', false],
-            ['groups.service', '42', false],
+            ['serviceUser.personId', '42', false],
         ]);
         expect(shown.map((v) => v.clientsDiffer)).toEqual([true, true]);
     });
@@ -191,11 +191,11 @@ describe('describeDuplicates: access', () => {
 
     it('marks another admin group as different, and lists clients of an invalid value too; names and ids cut to 40', async () => {
         const long = { ...reader, id: 'a'.repeat(40), name: 'N'.repeat(60) };
-        const invalid = { ...access, groups: { ...access.groups, admins: group(99), service: 'x' }, machineClients: [long] };
+        const invalid = { ...access, groups: { ...access.groups, admins: group(99) }, serviceUser: 'x', machineClients: [long] };
         const shown = describeDuplicates('access', await values('access', access, invalid));
         expect(at(shown, 2).state).toBe('invalid');
         expect(field(at(shown, 2), 'groups.admins')).toMatchObject({ text: '99', differs: true });
-        expect(field(at(shown, 2), 'groups.service')).toMatchObject({ text: 'x', isolate: true, differs: true });
+        expect(field(at(shown, 2), 'serviceUser.personId')).toMatchObject({ text: 'x', isolate: true, differs: true });
         expect(at(shown, 2).clients).toEqual([{ id: 'a'.repeat(40), name: `${'N'.repeat(40)}…`, canRead: true, fingerprints: [expect.any(String)] }]);
     });
 

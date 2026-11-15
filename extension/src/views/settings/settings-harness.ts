@@ -49,7 +49,6 @@ export const ACCESS = {
     groups: {
         users: { groupId: 40, createdBySetup: true },
         admins: { groupId: 41, createdBySetup: true },
-        service: { groupId: 42, createdBySetup: true },
     },
     machineClients: [] as unknown[],
 };

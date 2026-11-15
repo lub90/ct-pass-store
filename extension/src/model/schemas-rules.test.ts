@@ -6,7 +6,7 @@ const key = (n: number, fill = 97) => btoa(String.fromCharCode(...new Uint8Array
 const client = { id: 'ct-radius', name: 'Radius', publicKeys: [key(32)], permissions: ['entries:read'], createdAt: '2026-01-01' };
 const settings = { schema: 2, revision: 1, requirePasswordForPasswordChange: false, allowCustomPassword: true, passwordLength: 16, backendUrl: 'https://b.example' };
 const g = { groupId: 1, createdBySetup: false };
-const access = { schema: 2, revision: 1, groups: { users: g, admins: g, service: g }, machineClients: [client] };
+const access = { schema: 2, revision: 1, groups: { users: g, admins: g }, machineClients: [client] };
 
 const table = <T>(schema: v.GenericSchema, base: T, cases: [string, Partial<Record<string, unknown>>, boolean][]) =>
     it.each(cases)('%s', (_name, patch, accepted) => {
@@ -122,14 +122,20 @@ describe('settings (mirror of backend 3.2)', () => {
 
 describe('access', () => {
     table(AccessSchema, access, [
-        ['groupId "12"', { groups: { users: { groupId: '12', createdBySetup: true }, admins: g, service: g } }, false],
-        ['groupId -1', { groups: { users: { groupId: -1, createdBySetup: true }, admins: g, service: g } }, false],
-        ['groupId 0', { groups: { users: { groupId: 0, createdBySetup: true }, admins: g, service: g } }, false],
-        ['groupId null', { groups: { users: { groupId: null, createdBySetup: true }, admins: g, service: g } }, false],
-        ['groupId 1.5', { groups: { users: { groupId: 1.5, createdBySetup: true }, admins: g, service: g } }, false],
-        ['createdBySetup "true"', { groups: { users: { groupId: 1, createdBySetup: 'true' }, admins: g, service: g } }, false],
-        ['createdBySetup missing', { groups: { users: { groupId: 1 }, admins: g, service: g } }, false],
-        ['missing service group', { groups: { users: g, admins: g } }, false],
+        ['groupId "12"', { groups: { users: { groupId: '12', createdBySetup: true }, admins: g } }, false],
+        ['groupId -1', { groups: { users: { groupId: -1, createdBySetup: true }, admins: g } }, false],
+        ['groupId 0', { groups: { users: { groupId: 0, createdBySetup: true }, admins: g } }, false],
+        ['groupId null', { groups: { users: { groupId: null, createdBySetup: true }, admins: g } }, false],
+        ['groupId 1.5', { groups: { users: { groupId: 1.5, createdBySetup: true }, admins: g } }, false],
+        ['createdBySetup "true"', { groups: { users: { groupId: 1, createdBySetup: 'true' }, admins: g } }, false],
+        ['createdBySetup missing', { groups: { users: { groupId: 1 }, admins: g } }, false],
+        ['without groups.service (no service group any more)', { groups: { users: g, admins: g } }, true],
+        ['serviceUser valid', { serviceUser: { personId: 5, createdBySetup: true } }, true],
+        ['serviceUser personId 0', { serviceUser: { personId: 0, createdBySetup: true } }, false],
+        ['serviceUser personId -3', { serviceUser: { personId: -3, createdBySetup: true } }, false],
+        ['serviceUser personId 1.5', { serviceUser: { personId: 1.5, createdBySetup: true } }, false],
+        ['serviceUser personId "5"', { serviceUser: { personId: '5', createdBySetup: true } }, false],
+        ['serviceUser createdBySetup missing', { serviceUser: { personId: 5 } }, false],
         ['valid', {}, true],
     ]);
 });

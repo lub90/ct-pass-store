@@ -34,7 +34,7 @@ const SETTINGS_ID = 11;
 const ACCESS_ID = 12;
 
 const SETTINGS = { schema: 2, revision: 1, requirePasswordForPasswordChange: false, allowCustomPassword: true, passwordLength: 16, backendUrl: BACKEND, oauthClientId: CLIENT };
-const ACCESS = { schema: 2, revision: 1, groups: { users: { groupId: 1, createdBySetup: true }, admins: { groupId: 2, createdBySetup: true }, service: { groupId: 3, createdBySetup: true } }, machineClients: [] };
+const ACCESS = { schema: 2, revision: 1, groups: { users: { groupId: 1, createdBySetup: true }, admins: { groupId: 2, createdBySetup: true } }, machineClients: [] };
 
 const b64 = (v: unknown) => Buffer.from(JSON.stringify(v)).toString('base64url');
 const jwt = (sub: number) => `${b64({ alg: 'HS256', typ: 'JWT' })}.${b64({ sub: String(sub) })}.c2ln`;

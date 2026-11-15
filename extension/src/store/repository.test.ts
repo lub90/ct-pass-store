@@ -16,7 +16,7 @@ const settings: SettingsV2 = {
     backendUrl: 'https://b.example',
 };
 const group = { groupId: 1, createdBySetup: true };
-const access: AccessV2 = { schema: 2, revision: 1, groups: { users: group, admins: group, service: group }, machineClients: [] };
+const access: AccessV2 = { schema: 2, revision: 1, groups: { users: group, admins: group }, machineClients: [] };
 const setup = (values: string[] = [JSON.stringify(settings)]) => {
     const kv = new MemoryKv({ settings: values, access: [JSON.stringify(access)] });
     return { kv, store: new ExtensionStore(kv) };
@@ -160,6 +160,21 @@ describe('ExtensionStore writes', () => {
         await store.saveSettings(settings, 0);
         expect(kv.writes.map((w) => w.kind)).toEqual(['create']);
         expect(await store.readSettings()).toMatchObject({ value: { revision: 1 } });
+    });
+
+    it('a stored groups.service is dropped on save, serviceUser and other unknown keys stay', async () => {
+        const stored = { ...access, groups: { ...access.groups, service: { groupId: 3, createdBySetup: true } }, serviceUser: { personId: 7, createdBySetup: true }, note: 1 };
+        const kv = new MemoryKv({ access: [JSON.stringify(stored)] });
+        const store = new ExtensionStore(kv);
+        const r = await store.readAccess();
+        if (r.state !== 'ok') throw new Error('not ok');
+        expect(r.value.serviceUser).toEqual({ personId: 7, createdBySetup: true });
+        expect('service' in r.value.groups).toBe(false);
+        await store.saveAccess(r.value, 1);
+        const written = JSON.parse(kv.writes[0]?.value ?? '{}') as { groups: Record<string, unknown>; serviceUser: unknown; note: unknown };
+        expect(Object.keys(written.groups)).toEqual(['users', 'admins']);
+        expect(written.serviceUser).toEqual({ personId: 7, createdBySetup: true });
+        expect(written.note).toBe(1);
     });
 
     it('never deletes values the caller has not seen: a save over duplicates is a conflict, nothing written (E1)', async () => {
@@ -902,7 +917,7 @@ describe('stored machine client entries, and removing them from a value of any s
     const noName = { id: 'noname', publicKeys: [key('n')], permissions: ['entries:read'], createdAt: '2026-01-01' };
     /** `access` the extension reads as invalid, while the backend (groups.admins and machineClients only) enables clients. */
     const brokenGroups = { ...group, createdBySetup: 'x' };
-    const invalidAccess = (clients: unknown[], extra: Record<string, unknown> = {}) => ({ ...access, groups: { ...access.groups, service: brokenGroups }, machineClients: clients, note: { kept: [1, 'x'] }, ...extra });
+    const invalidAccess = (clients: unknown[], extra: Record<string, unknown> = {}) => ({ ...access, groups: { ...access.groups, users: brokenGroups }, machineClients: clients, note: { kept: [1, 'x'] }, ...extra });
     const run = (value: unknown) => {
         const kv = new MemoryKv({ access: [JSON.stringify(value)] });
         return { kv, store: new ExtensionStore(kv) };

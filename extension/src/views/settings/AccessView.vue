@@ -121,7 +121,7 @@ async function loadGroup(role: Role, id: number, mine: number): Promise<void> {
     if (mine === run) groups.value = { ...groups.value, [role]: view };
 }
 
-/** Only the users and admins groups; the service user's group is shown on „Einrichtung“. */
+/** Only the users and admins groups (there is no service group; the service user is a person). */
 async function loadGroups(value: AccessV2, mine: number): Promise<void> {
     const roles: Role[] = ['users', 'admins'];
     groups.value = Object.fromEntries(roles.map((role) => [role, { state: 'loading', id: value.groups[role].groupId }]));

@@ -125,6 +125,8 @@ export const MachineClientSchema = v.looseObject({
 });
 export type MachineClient = v.InferOutput<typeof MachineClientSchema>;
 
+/** The person the setup created (or the operator reused) as the service user. */
+const ServiceUserRef = v.looseObject({ personId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)), createdBySetup: v.boolean() });
 const GroupRef = v.looseObject({ groupId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)), createdBySetup: v.boolean() });
 
 /** Keys the old (v1) layout had in a category; they are never read into a value and never written back. */
@@ -149,7 +151,10 @@ export function conflictingClients(clients: readonly MachineClient[]): Set<numbe
 export const AccessSchema = v.looseObject({
     schema: v.literal(SCHEMA_VERSION),
     revision: Revision,
-    groups: v.looseObject({ users: GroupRef, admins: GroupRef, service: GroupRef }),
+    // No service group any more (wizard spec W5): a stored `groups.service` is not read and dropped on the next save
+    // (`v.object` strips unknown keys). The service user's rights are granted to the person.
+    groups: v.object({ users: GroupRef, admins: GroupRef }),
+    serviceUser: v.optional(ServiceUserRef),
     machineClients: v.pipe(
         v.array(MachineClientSchema),
         v.check((clients) => conflictingClients(clients).size === 0, 'client ids must be unique and a public key must belong to one client only'),

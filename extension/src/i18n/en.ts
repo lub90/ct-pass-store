@@ -160,7 +160,7 @@ const en: Messages = {
             texts: 'Custom texts',
             groups_users: 'Group “Users”',
             groups_admins: 'Group “Admins”',
-            groups_service: 'Group of the service user',
+            serviceUser_personId: 'Service user (person)',
         },
         differs: 'differs',
         invisible: 'contains invisible characters',

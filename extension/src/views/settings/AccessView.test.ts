@@ -104,7 +104,6 @@ describe('Zugriff (spec 4.7)', () => {
         expect(admins.find('.cps-access__group-name').text()).toBe('CtPassStore Admins');
         expect(admins.find('.cps-access__group-count').text()).toBe('1 Mitglied');
         expect(admins.find('a.cps-access__group-link').attributes('href')).toBe(`${ORIGIN}/groups/41/dashboard`);
-        // The service user's group is shown on „Einrichtung“, not here.
         expect(wrapper.find('[data-role="service"]').exists()).toBe(false);
         expect(wrapper.text()).not.toContain('CtPassStore API');
     });
@@ -318,7 +317,7 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
 
     it('an access value invalid here but used by the backend (F1): lists active and broken clients, removes one changing nothing else', async () => {
         const { wrapper, router, replaceAccess, storedAccess } = await open({ path: '/settings' });
-        const value = { ...ACCESS, groups: { ...ACCESS.groups, service: { groupId: 42, createdBySetup: 'x' } }, machineClients: [client('reader', 'Leser', [key(1)]), noName], extra: { a: [1] } };
+        const value = { ...ACCESS, groups: { ...ACCESS.groups, users: { groupId: 42, createdBySetup: 'x' } }, machineClients: [client('reader', 'Leser', [key(1)]), noName], extra: { a: [1] } };
         await replaceAccess(value);
         await router.push('/settings/access');
         await settle();

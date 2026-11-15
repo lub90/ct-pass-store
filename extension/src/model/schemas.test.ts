@@ -27,7 +27,7 @@ describe('schemas', () => {
         expect(v.safeParse(MachineClientSchema, { ...client, id: 'AB' }).success).toBe(false);
         expect(v.safeParse(MachineClientSchema, { ...client, permissions: ['entries:write'] }).success).toBe(false);
         const g = { groupId: 1, createdBySetup: false };
-        const access = { schema: 2, revision: 1, groups: { users: g, admins: g, service: g }, machineClients: [client] };
+        const access = { schema: 2, revision: 1, groups: { users: g, admins: g }, machineClients: [client] };
         expect(v.safeParse(AccessSchema, access).success).toBe(true);
         expect(v.safeParse(AccessSchema, { ...access, groups: { ...access.groups, admins: { groupId: 0, createdBySetup: true } } }).success).toBe(false);
     });
@@ -40,7 +40,7 @@ describe('schemas', () => {
 
     it('rejects duplicate client ids and keys shared between clients (also base64 vs base64url)', () => {
         const g = { groupId: 1, createdBySetup: false };
-        const access = (machineClients: unknown[]) => ({ schema: 2, revision: 1, groups: { users: g, admins: g, service: g }, machineClients });
+        const access = (machineClients: unknown[]) => ({ schema: 2, revision: 1, groups: { users: g, admins: g }, machineClients });
         const bytes = String.fromCharCode(...new Uint8Array(32).fill(251));
         const std = btoa(bytes);
         const url = std.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
@@ -54,14 +54,14 @@ describe('schemas', () => {
 
     it('requires safe positive integer group ids', () => {
         const g = { groupId: 1, createdBySetup: false };
-        const bad = { schema: 2, revision: 1, groups: { users: g, admins: { groupId: 2 ** 60, createdBySetup: false }, service: g }, machineClients: [] };
+        const bad = { schema: 2, revision: 1, groups: { users: g, admins: { groupId: 2 ** 60, createdBySetup: false } }, machineClients: [] };
         expect(v.safeParse(AccessSchema, bad).success).toBe(false);
     });
 
     it('never throws on malformed keys', () => {
         const g = { groupId: 1, createdBySetup: false };
         for (const bad of ['!!!', 'AAAAA', 'A']) {
-            const value = { schema: 2, revision: 1, groups: { users: g, admins: g, service: g }, machineClients: [{ ...client, publicKeys: [bad] }, { ...client, id: 'other', publicKeys: [bad] }] };
+            const value = { schema: 2, revision: 1, groups: { users: g, admins: g }, machineClients: [{ ...client, publicKeys: [bad] }, { ...client, id: 'other', publicKeys: [bad] }] };
             expect(v.safeParse(AccessSchema, value).success).toBe(false);
         }
     });

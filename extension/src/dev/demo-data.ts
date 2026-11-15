@@ -23,7 +23,8 @@ export const DEMO_CT_PASSWORD = 'demo-passwort';
 /** Where the demo keeps its state (`localStorage`, development only). */
 export const DEMO_STORAGE_KEY = 'cps-demo-state';
 
-const GROUPS = { users: 9101, admins: 9102, service: 9103 } as const;
+const GROUPS = { users: 9101, admins: 9102 } as const;
+const DEMO_SERVICE_USER_ID = 9006;
 
 /** The demo world. `marker` carries the demo marker (spec 13.5); everything else is what the fakes start with. */
 export const DEMO_SEED = {
@@ -34,11 +35,11 @@ export const DEMO_SEED = {
         { id: 9003, firstName: 'Clara', lastName: 'Erfundenreich' },
         { id: 9004, firstName: 'Dario', lastName: 'Fiktivo' },
         { id: 9005, firstName: 'Edda', lastName: 'Ausgedachtova', archived: true },
+        { id: DEMO_SERVICE_USER_ID, firstName: 'Demo', lastName: 'Dienstkonto' },
     ],
     groups: [
         { id: GROUPS.users, name: 'Demo-Gruppe Passwortnutzer', memberIds: [DEMO_ADMIN_ID, DEMO_USER_ID, 9003, 9004, 9005] },
         { id: GROUPS.admins, name: 'Demo-Gruppe Passwortadmins', memberIds: [DEMO_ADMIN_ID] },
-        { id: GROUPS.service, name: 'Demo-Gruppe Dienstkonto', memberIds: [] },
     ],
     categories: [
         { id: DEMO_SETTINGS_CATEGORY, name: 'settings', shorty: 'settings' },
@@ -59,8 +60,8 @@ export const DEMO_SEED = {
         groups: {
             users: { groupId: GROUPS.users, createdBySetup: true },
             admins: { groupId: GROUPS.admins, createdBySetup: true },
-            service: { groupId: GROUPS.service, createdBySetup: true },
         },
+        serviceUser: { personId: DEMO_SERVICE_USER_ID, createdBySetup: true },
         machineClients: [
             {
                 id: 'demo-lesezugriff',
@@ -103,7 +104,7 @@ export const DEMO_PERMISSIONS: { admin: Permissions; user: Permissions } = {
 };
 
 /** The groups the demo admin has the „view group“ right on. */
-export const DEMO_ADMIN_VIEW_GROUPS: number[] = [GROUPS.users, GROUPS.admins, GROUPS.service];
+export const DEMO_ADMIN_VIEW_GROUPS: number[] = [GROUPS.users, GROUPS.admins];
 
 /**
  * Texts of the demo data that must never appear in a production build (`check-dist`). `demo-data.test.ts` checks
@@ -113,6 +114,7 @@ export const DEMO_STRINGS: string[] = [
     'Beispielmann',
     'Platzhalterberg',
     'Erfundenreich',
+    'Dienstkonto',
     'Fiktivo',
     'Ausgedachtova',
     'Demo-Gruppe',

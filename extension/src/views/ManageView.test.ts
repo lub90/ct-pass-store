@@ -120,7 +120,6 @@ const ACCESS = {
     groups: {
         users: { groupId: USERS_GROUP, createdBySetup: true },
         admins: { groupId: ADMINS_GROUP, createdBySetup: true },
-        service: { groupId: 42, createdBySetup: true },
     },
     machineClients: [],
 };

@@ -167,7 +167,7 @@ const de = {
             texts: 'Eigene Texte',
             groups_users: 'Gruppe „Nutzer“',
             groups_admins: 'Gruppe „Admins“',
-            groups_service: 'Gruppe des Dienstnutzers',
+            serviceUser_personId: 'Dienstnutzer (Person)',
         },
         differs: 'unterschiedlich',
         invisible: 'enthält unsichtbare Zeichen',

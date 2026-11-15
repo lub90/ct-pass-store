@@ -89,8 +89,7 @@ function parsed(text: string): Record<string, unknown> {
 }
 
 const SETTINGS_FIELDS = ['backendUrl', 'oauthClientId', 'requirePasswordForPasswordChange', 'allowCustomPassword', 'passwordLength', 'texts'] as const;
-const ACCESS_FIELDS = ['users', 'admins', 'service'] as const;
-const KNOWN = { settings: new Set<string>(['schema', 'revision', ...SETTINGS_FIELDS]), access: new Set<string>(['schema', 'revision', 'groups', 'machineClients']) };
+const KNOWN = { settings: new Set<string>(['schema', 'revision', ...SETTINGS_FIELDS]), access: new Set<string>(['schema', 'revision', 'groups', 'serviceUser', 'machineClients']) };
 
 /** A field with its full stored value (`full`, what `differs` compares). */
 type RawField = Omit<ShownField, 'differs'> & { full: string };
@@ -115,10 +114,13 @@ const cutLeft = (text: string, max: number): string => (text.length > max ? `…
 function fieldsOf(category: 'settings' | 'access', raw: Record<string, unknown>): RawField[] {
     if (category === 'access') {
         const groups = isObject(raw.groups) ? raw.groups : {};
-        return ACCESS_FIELDS.map((role) => {
-            const g = groups[role];
-            return shownField(`groups.${role}`, isObject(g) ? g.groupId : g);
-        });
+        const idOf = (g: unknown): unknown => (isObject(g) ? g.groupId : g);
+        const service = raw.serviceUser;
+        return [
+            shownField('groups.users', idOf(groups.users)),
+            shownField('groups.admins', idOf(groups.admins)),
+            shownField('serviceUser.personId', isObject(service) ? service.personId : service),
+        ];
     }
     return SETTINGS_FIELDS.map((name) => {
         const value = raw[name];
