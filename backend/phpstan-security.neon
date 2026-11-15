@@ -50,3 +50,5 @@ parameters:
               - tests/Api/*
               - tests/Contract/*
               - tests/Support/*
+              # writes the setup values into credentials.php; it is the point of the call, nothing is output
+              - src/Infrastructure/Setup/CredentialsWriter.php

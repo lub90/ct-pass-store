@@ -818,6 +818,18 @@ Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the pl
   `ServiceLoginRejectedException` (own message each); a missing or empty token is `InvalidResponseException`; every fetch has its own cookie jar;
   no message contains the login, the password or the token; `FetchedToken` is redacted in dumps. Contract: the fixture user's
   token works for `whoami` and returns the fixture's ID — 4.10.5.3, D6
+- [x] **SU-09** (N · U) Pre-checks: `PhpRuntimeCheck` fails below PHP 8.3 and names a missing extension (`curl`, `json`, `mbstring`,
+  `openssl`, `sodium`); `WritableFolderCheck` is ok for a writable folder, and for a missing one only if it may be created and
+  the parent is writable, fails for a read-only folder, never creates anything; `LockingCheck` probes the folder (the parent if
+  it's missing, and says so) and leaves no probe file; no message holds an absolute path — 4.10
+- [x] **SU-10** (! · U) `CredentialsWriter::write()`: the file loads through `BackendConfig::fromArray()` and equals the input; a secret
+  with `'`, `\`, `?><?php echo 1;`, `$`, a newline and multibyte characters round-trips and no code appears outside strings;
+  mode `600`; only `credentials.php` and `.setup.lock` remain — 3.1, 4.10.7
+- [x] **SU-11** (! · U) An existing `credentials.php` is `AlreadyConfiguredException` and stays unchanged; so is a name that only
+  looks absent to `file_exists()` (dangling symlink), which is not replaced; two parallel writers have exactly one winner — 4.10.7
+- [x] **SU-12** (! · U) A `config/` that can't be written or entered (`600`, `500`) is `ConfigurationException` naming `config/`
+  without an absolute path and leaves no file, no temp file; a `config/` with mode `300` writes once and then refuses;
+  `ensureFolder()` creates with `700` whatever the umask and leaves an existing folder alone — 4.10.7
 
 ## 18. Gone persons (design 3–5)
 
