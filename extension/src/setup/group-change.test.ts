@@ -1,0 +1,322 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { CtApi } from '@/ct/api';
+import type { PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
+import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { ConflictError } from '@/model/errors';
+import { ChurchToolsKv } from '@/store/churchtools-kv';
+import { ExtensionStore } from '@/store/repository';
+import {
+    changeGroup,
+    chunked,
+    GroupChangedElsewhereError,
+    GroupChangeError,
+    groupChanges,
+    NotOperatorError,
+    OAuthClientUnknownError,
+    planItems,
+    RightsNotEffectiveError,
+    type GroupChangeRequest,
+} from './group-change';
+import { changesFor, type RightIds } from './rights';
+
+/** A catalog shaped like the fake's: the module at 2050 …, the other modules at 101 …. */
+const CATALOG: PermissionCatalog = new Map([
+    ['ctpassstore:view', 2050],
+    ['ctpassstore:view custom category', 2051],
+    ['ctpassstore:create custom category', 2052],
+    ['ctpassstore:view custom data', 2055],
+    ['ctpassstore:create custom data', 2056],
+    ['ctpassstore:edit custom data', 2057],
+    ['ctpassstore:delete custom data', 2058],
+    ['churchcore:login to external system', 104],
+    ['churchgroup:view group', 105],
+]);
+const IDS: RightIds = { catalog: CATALOG, categories: { settings: 1, access: 2, encryptionSettings: 3, passwordStore: 4 }, oauthClientId: 9, departmentIds: [] };
+
+const sorted = (changes: PermissionChange[]) => [...changes].sort((a, b) => a.domainId - b.domainId || a.authId - b.authId);
+const role = (domainId: number, operation: PermissionChange['operation'], authId: number, dataId?: number[]): PermissionChange => ({
+    domainType: 'group_role',
+    domainId,
+    operation,
+    authId,
+    ...(dataId ? { dataId } : {}),
+});
+
+describe('groupChanges (extension spec 16.5)', () => {
+    it('users: grants U1–U3 on every role of the new group and A5 on the new users group to the admins; revokes the same on the old', () => {
+        const { grant, revoke } = groupChanges('users', IDS, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430, 431], adminRoleIds: [410] });
+        expect(sorted(grant)).toEqual(
+            sorted([
+                ...[430, 431].flatMap((id) => [role(id, 'save', 2050), role(id, 'save', 2051, [1]), role(id, 'save', 2055, [1]), role(id, 'save', 104, [9])]),
+                role(410, 'save', 105, [43]),
+            ]),
+        );
+        // Only the table's rights, with `delete` and the same selections: never other rights, never the whole right
+        // where the table names a selection.
+        expect(sorted(revoke)).toEqual(sorted([role(400, 'delete', 2050), role(400, 'delete', 2051, [1]), role(400, 'delete', 2055, [1]), role(400, 'delete', 104, [9]), role(410, 'delete', 105, [40])]));
+    });
+
+    it('admins: A1, A2 and A5 (on the current users group) on the new roles; the same removed from the old roles', () => {
+        const { grant, revoke } = groupChanges('admins', IDS, { oldGroupId: 41, newGroupId: 44, otherGroupId: 40 }, { oldRoleIds: [410], newRoleIds: [440], adminRoleIds: [410] });
+        expect(sorted(grant)).toEqual(sorted([role(440, 'save', 2050), role(440, 'save', 2051, [1, 2]), role(440, 'save', 2055, [1, 2]), role(440, 'save', 104, [9]), role(440, 'save', 105, [40])]));
+        expect(sorted(revoke)).toEqual(sorted([role(410, 'delete', 2050), role(410, 'delete', 2051, [1, 2]), role(410, 'delete', 2055, [1, 2]), role(410, 'delete', 104, [9]), role(410, 'delete', 105, [40])]));
+    });
+
+    it('an old group that is gone (no roles) revokes nothing there', () => {
+        const { revoke } = groupChanges('admins', IDS, { oldGroupId: 41, newGroupId: 44, otherGroupId: 40 }, { oldRoleIds: [], newRoleIds: [440], adminRoleIds: [] });
+        expect(revoke).toEqual([]);
+    });
+
+    it('an old users group that is also the admins group keeps what the admins need there', () => {
+        const { revoke } = groupChanges('users', IDS, { oldGroupId: 41, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [410], newRoleIds: [430], adminRoleIds: [410] });
+        // U1–U3 are A1: all stay; only A5 on the old users group goes.
+        expect(revoke).toEqual([role(410, 'delete', 105, [41])]);
+    });
+
+    it('an old admins group that is also the users group keeps U1–U3 there', () => {
+        const { revoke } = groupChanges('admins', IDS, { oldGroupId: 40, newGroupId: 44, otherGroupId: 40 }, { oldRoleIds: [400], newRoleIds: [440], adminRoleIds: [400] });
+        expect(sorted(revoke)).toEqual(sorted([role(400, 'delete', 2051, [2]), role(400, 'delete', 2055, [2]), role(400, 'delete', 105, [40])]));
+    });
+
+    it('refuses a new group that is the old one or the other role’s group, and one without roles', () => {
+        const roles = { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] };
+        expect(() => groupChanges('users', IDS, { oldGroupId: 40, newGroupId: 40, otherGroupId: 41 }, roles)).toThrow();
+        expect(() => groupChanges('users', IDS, { oldGroupId: 40, newGroupId: 41, otherGroupId: 41 }, roles)).toThrow();
+        expect(() => groupChanges('users', IDS, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { ...roles, newRoleIds: [] })).toThrow();
+    });
+
+    it('needs the OAuth client’s ID: without it nothing is planned (a grant without U3 would be too few)', () => {
+        const without: RightIds = { ...IDS };
+        delete without.oauthClientId;
+        expect(() => groupChanges('users', without, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] })).toThrow('oauthClient');
+    });
+});
+
+describe('planItems', () => {
+    it('lists the table rows per holder, merged per right; users also name the admins’ view group', () => {
+        expect(planItems('users')).toEqual([
+            { holder: 'users', right: 'ctpassstore:view', on: null },
+            { holder: 'users', right: 'ctpassstore:view custom category', on: ['settings'] },
+            { holder: 'users', right: 'ctpassstore:view custom data', on: ['settings'] },
+            { holder: 'users', right: 'churchcore:login to external system', on: 'oauthClient' },
+            { holder: 'admins', right: 'churchgroup:view group', on: 'usersGroup' },
+        ]);
+        expect(planItems('admins')).toEqual([
+            { holder: 'admins', right: 'ctpassstore:view', on: null },
+            { holder: 'admins', right: 'ctpassstore:view custom category', on: ['settings', 'access'] },
+            { holder: 'admins', right: 'ctpassstore:view custom data', on: ['settings', 'access'] },
+            { holder: 'admins', right: 'churchcore:login to external system', on: 'oauthClient' },
+            { holder: 'admins', right: 'churchgroup:view group', on: 'usersGroup' },
+        ]);
+    });
+});
+
+describe('chunked', () => {
+    it('splits into bulks of at most 100', () => {
+        const list = Array.from({ length: 205 }, (_, i) => i);
+        expect(chunked(list).map((c) => c.length)).toEqual([100, 100, 5]);
+        expect(chunked([])).toEqual([]);
+    });
+});
+
+// --- changeGroup against the in-memory ChurchTools and the real store ---
+
+const ME = 1;
+const ALL_CATEGORIES = [11, 12, 13, 14];
+const OPERATOR: Permissions = {
+    view: true,
+    'create custom category': true,
+    'view custom category': ALL_CATEGORIES,
+    'edit custom category': [],
+    'delete custom category': [],
+    'view custom data': ALL_CATEGORIES,
+    'create custom data': ALL_CATEGORIES,
+    'edit custom data': ALL_CATEGORIES,
+    'delete custom data': ALL_CATEGORIES,
+};
+const ACCESS_VALUE = { schema: 2, revision: 3, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [] };
+const SETTINGS_VALUE = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16, backendUrl: 'https://pw.example', oauthClientId: 'oc-1' };
+
+async function world(o: { access?: unknown; oauthClients?: { id: number; identifier: string }[] } = {}) {
+    const fake = createFakeChurchTools({
+        moduleKey: 'ctpassstore',
+        moduleId: 7,
+        currentPersonId: ME,
+        persons: [
+            { id: ME, firstName: 'Olga', lastName: 'Operator' },
+            { id: 2, firstName: 'Bert', lastName: 'B' },
+            { id: 3, firstName: 'Cleo', lastName: 'C' },
+        ],
+        groups: [
+            { id: 40, name: 'CtPassStore Nutzer', memberIds: [ME, 2] },
+            { id: 41, name: 'CtPassStore Admins', memberIds: [ME] },
+            { id: 43, name: 'Gemeinde', memberIds: [2, 3] },
+            { id: 44, name: 'Leitung', memberIds: [3] },
+        ],
+        viewGroupIds: [40, 43],
+        groupRoles: [
+            { id: 400, groupId: 40, isDefault: true },
+            { id: 410, groupId: 41, isDefault: true },
+            { id: 430, groupId: 43, isDefault: true },
+            { id: 431, groupId: 43 },
+            { id: 440, groupId: 44, isDefault: true },
+        ],
+        categories: [
+            { id: 11, name: 'settings', shorty: 'settings' },
+            { id: 12, name: 'access', shorty: 'access' },
+            { id: 13, name: 'encryptionSettings', shorty: 'eSett' },
+            { id: 14, name: 'passwordStore', shorty: 'pwdSt' },
+        ],
+        values: [
+            { id: 101, dataCategoryId: 11, value: JSON.stringify(SETTINGS_VALUE) },
+            { id: 102, dataCategoryId: 12, value: JSON.stringify(o.access ?? ACCESS_VALUE) },
+        ],
+        permissions: OPERATOR,
+        superAdminIds: [ME],
+        oauthClients: o.oauthClients ?? [{ id: 5, identifier: 'oc-1' }],
+    });
+    const catalog = await fake.permissionDefinitions();
+    const ids: RightIds = { catalog, categories: { settings: 11, access: 12, encryptionSettings: 13, passwordStore: 14 }, oauthClientId: 5, usersGroupId: 40, departmentIds: [] };
+    // The table's rights on the stored groups, and one right the church gave the users group itself.
+    await fake.applyPermissions([...changesFor('users', { kind: 'group', roleIds: [400] }, ids), ...changesFor('admins', { kind: 'group', roleIds: [410] }, ids)]);
+    const churchdbView = catalog.get('churchdb:view')!;
+    await fake.applyPermissions([{ domainType: 'group_role', domainId: 400, operation: 'save', authId: churchdbView }]);
+
+    const events: string[] = [];
+    const ct: CtApi = {
+        ...fake,
+        applyPermissions: (changes) => (events.push(changes[0]?.operation === 'delete' ? 'revoke' : 'grant'), fake.applyPermissions(changes)),
+        deleteGroup: (id) => (events.push(`delete ${id}`), fake.deleteGroup(id)),
+        createGroup: (name, type) => (events.push(`create ${name}`), fake.createGroup(name, type)),
+    };
+    const store = new ExtensionStore(new ChurchToolsKv(ct, 'ctpassstore'));
+    const save = store.saveAccess.bind(store);
+    store.saveAccess = (next, revision, drop) => (events.push('access'), save(next, revision, drop));
+    const storedAccess = async () => JSON.parse((await fake.values(7, 12))[0]!.value) as typeof ACCESS_VALUE;
+    const rights = async (roleId: number) => Object.fromEntries((await fake.domainPermissions('group_role', roleId)).map((r) => [[...catalog].find(([, id]) => id === r.authId)![0], r.dataId]));
+    return { fake, ct, store, events, storedAccess, rights, ids };
+}
+
+const yes = () => Promise.resolve(true);
+const usersTo = (target: GroupChangeRequest['target'], deleteOld = false): GroupChangeRequest => ({ role: 'users', moduleId: 7, me: ME, oldGroup: { groupId: 40, createdBySetup: true }, target, deleteOld });
+const failure = (e: unknown) => e as GroupChangeError;
+
+describe('changeGroup (16.5 write order)', () => {
+    afterEach(() => vi.useRealTimers());
+
+    it('users to an existing group: grant → access → revoke; only the table’s rights leave the old group', async () => {
+        const w = await world();
+        expect(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes)).toEqual({ groupId: 43, createdBySetup: false });
+        expect(w.events).toEqual(['grant', 'access', 'revoke']);
+        expect((await w.storedAccess()).groups).toEqual({ users: { groupId: 43, createdBySetup: false }, admins: { groupId: 41, createdBySetup: true } });
+        expect((await w.storedAccess()).revision).toBe(4);
+        for (const role of [430, 431]) {
+            expect(await w.rights(role)).toEqual({
+                'ctpassstore:view': null,
+                'ctpassstore:view custom category': [11],
+                'ctpassstore:view custom data': [11],
+                'churchcore:login to external system': [5],
+            });
+        }
+        // The church's own right stays; the table's are gone.
+        expect(await w.rights(400)).toEqual({ 'churchdb:view': null });
+        // A5 follows the users group.
+        expect((await w.rights(410))['churchgroup:view group']).toEqual([43]);
+        // Kept unless asked to delete.
+        expect((await w.fake.groupDetails(40)).id).toBe(40);
+    });
+
+    it('users to a new group with members, deleting the old one (created by the setup): delete comes last', async () => {
+        const w = await world();
+        const result = await changeGroup(w.ct, w.store, usersTo({ kind: 'new', name: 'Neue Nutzer', members: [2, 3] }, true), yes);
+        expect(w.events).toEqual(['create Neue Nutzer', 'grant', 'access', 'revoke', 'delete 40']);
+        expect(result.createdBySetup).toBe(true);
+        expect(w.fake.memberRoles(result.groupId).map((m) => m.personId)).toEqual([2, 3]);
+        await expect(w.fake.groupDetails(40)).rejects.toMatchObject({ status: 404 });
+    });
+
+    it('never deletes an old group the setup didn’t create, even when asked', async () => {
+        const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 40, createdBySetup: false } } } });
+        await changeGroup(w.ct, w.store, { ...usersTo({ kind: 'existing', groupId: 43 }, true), oldGroup: { groupId: 40, createdBySetup: false } }, yes);
+        expect(w.events).toEqual(['grant', 'access', 'revoke']);
+    });
+
+    it('admins to an existing group the operator isn’t in: the operator is added first (W11)', async () => {
+        const w = await world();
+        await changeGroup(w.ct, w.store, { role: 'admins', moduleId: 7, me: ME, oldGroup: { groupId: 41, createdBySetup: true }, target: { kind: 'existing', groupId: 44 }, deleteOld: false }, yes);
+        expect(w.fake.memberRoles(44)).toEqual([{ personId: ME, roleId: 901 }]);
+        expect((await w.storedAccess()).groups.admins).toEqual({ groupId: 44, createdBySetup: false });
+        expect((await w.rights(440))['churchgroup:view group']).toEqual([40]);
+        expect(await w.rights(410)).toEqual({});
+    });
+
+    it('admins to a new group: the operator is always a member', async () => {
+        const w = await world();
+        const result = await changeGroup(w.ct, w.store, { role: 'admins', moduleId: 7, me: ME, oldGroup: { groupId: 41, createdBySetup: true }, target: { kind: 'new', name: 'Neue Admins', members: [3] }, deleteOld: false }, yes);
+        expect(w.fake.memberRoles(result.groupId).map((m) => m.personId).sort()).toEqual([ME, 3]);
+    });
+
+    it('the operator check fails before the access write: stops there, the new group keeps its rights, nothing revoked', async () => {
+        const w = await world();
+        const answers = [true, true, false];
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), () => Promise.resolve(answers.shift() ?? false)).catch((e: unknown) => e));
+        expect(error).toBeInstanceOf(GroupChangeError);
+        expect(error.step).toBe('access');
+        expect(error.cause).toBeInstanceOf(NotOperatorError);
+        expect(w.events).toEqual(['grant']);
+        expect((await w.storedAccess()).groups.users.groupId).toBe(40);
+        expect((await w.rights(400))['ctpassstore:view']).toBeNull();
+    });
+
+    it('the operator check fails at the start: nothing is written at all', async () => {
+        const w = await world();
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'new', name: 'X', members: [] }), () => Promise.resolve(false)).catch((e: unknown) => e));
+        expect(error.step).toBe('group');
+        expect(w.events).toEqual([]);
+    });
+
+    it('rights that don’t read back stop the change before access is written (bulk answers 204 without effect)', async () => {
+        vi.useFakeTimers();
+        const w = await world();
+        const ignored: CtApi = { ...w.ct, applyPermissions: (changes) => (w.events.push('ignored'), changes[0]?.operation === 'save' ? Promise.resolve() : w.ct.applyPermissions(changes)) };
+        const run = changeGroup(ignored, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e);
+        await vi.advanceTimersByTimeAsync(1000 + 2000 + 4000);
+        const error = failure(await run);
+        expect(error.step).toBe('readBack');
+        expect(error.cause).toBeInstanceOf(RightsNotEffectiveError);
+        expect(w.events).toEqual(['ignored']);
+        expect((await w.storedAccess()).groups.users.groupId).toBe(40);
+    });
+
+    it('a conflict on the access write stops before the revoke', async () => {
+        const w = await world();
+        w.store.saveAccess = () => Promise.reject(new ConflictError(9));
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('access');
+        expect(error.cause).toBeInstanceOf(ConflictError);
+        expect(w.events).toEqual(['grant']);
+    });
+
+    it('access changed elsewhere (another group stored now): nothing is written', async () => {
+        const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 44, createdBySetup: false } } } });
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('prepare');
+        expect(error.cause).toBeInstanceOf(GroupChangedElsewhereError);
+        expect(w.events).toEqual([]);
+    });
+
+    it('an OAuth client ChurchTools doesn’t list: nothing is written (U3 can’t be granted)', async () => {
+        const w = await world({ oauthClients: [] });
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('prepare');
+        expect(error.cause).toBeInstanceOf(OAuthClientUnknownError);
+        expect(w.events).toEqual([]);
+    });
+
+    it('refuses the other role’s group as the new one before writing', async () => {
+        const w = await world();
+        const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 41 }), yes).catch((e: unknown) => e));
+        expect(error.step).toBe('prepare');
+        expect(w.events).toEqual([]);
+    });
+});

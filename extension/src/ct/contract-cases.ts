@@ -533,6 +533,21 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             expect(roles.filter((r) => r.isDefault)).toHaveLength(1);
         });
 
+        it('deleteGroup deletes a group: it then answers 404', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo } = s.rights;
+            const groupId = await admin.createGroup('ctpassstore extension contract test', 2);
+            // Registered right after the create; once deleted, there is nothing left to undo.
+            let deleted = false;
+            undo(`temporary group ${groupId} deleted (deleteGroup case)`, async () => {
+                if (!deleted) await s.provision!.removeGroup(groupId);
+            });
+            await admin.deleteGroup(groupId);
+            deleted = true;
+            await expect(admin.groupDetails(groupId)).rejects.toMatchObject({ name: 'CtHttpError', status: 404 });
+        });
+
         it('personMasterdata names statuses, departments and campuses; privacyFieldsMandatory is a boolean', async (ctx) => {
             const s = await make();
             if (!s.rights || !s.provision) return ctx.skip();
@@ -590,8 +605,11 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             expect(created.id).toBeGreaterThan(0);
             expect(created.identifier).not.toBe('');
             expect(created.secret).not.toBe('');
+            // The numeric ID (the login right's dataId) is found by the identifier.
+            expect(await admin.oauthClientNumericId(created.identifier)).toBe(created.id);
             await deleteBackendOAuthClient(admin, created.identifier);
             deleted = true;
+            expect(await admin.oauthClientNumericId(created.identifier)).toBeNull();
             // Gone: a second delete is refused.
             await expect(deleteBackendOAuthClient(admin, created.identifier)).rejects.toBeInstanceOf(CtHttpError);
         });

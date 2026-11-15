@@ -1,17 +1,18 @@
 <script setup lang="ts">
 /**
  * The settings overview (spec 4.4): one card per settings page. A card the person can't use is shown disabled with
- * the missing ChurchTools right. „Sicherung“ and „Einrichtung“ (spec 3.1.3) get their cards with the setup assistant.
- * Display only: ChurchTools and the backend decide every request.
+ * the missing ChurchTools right. „Einrichtung“ is shown to operators only (wizard spec 3.1.3), whether or not they are
+ * admins; „Sicherung“ gets its card with part C (its page is a placeholder until then). Admins reach „Zugriff“
+ * read-only (wizard spec 3.1). Display only: ChurchTools and the backend decide every request.
  *
- * Two pills, each read only when the person may read it: the number of machine clients (`access`, for
+ * Two pills, each read only when the person may read it: the number of machine clients (`access`, for admins and
  * editors of `access`) and the self-test (`GET /v1/test`, admins only — the backend answers it for admins only), sent
  * through `services.backend`, which carries the token only to the configured backend. The pill shows counts only,
  * never the backend's messages.
  */
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { isSettingsEditor } from '../../app/app-state';
+import { isSettingsEditor, SETUP_PATH } from '../../app/app-state';
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
 import Banner from '../../ui/Banner.vue';
@@ -26,7 +27,8 @@ const app = useAppState();
 const admin = computed(() => app.state.value === 'admin');
 const editor = computed(() => app.settingsEditor.value);
 const allowed = computed(() => admin.value || isSettingsEditor(editor.value));
-const canAccess = computed(() => editor.value.access);
+/** Editors of `access` change it; admins read it (A2) and see the page read-only. */
+const canAccess = computed(() => editor.value.access || admin.value);
 const canSettings = computed(() => editor.value.settings);
 
 type Pill = { text: string; kind: 'ok' | 'neutral' | 'warning' };
@@ -102,7 +104,6 @@ interface Card {
     disabledReason?: string;
 }
 
-// „Sicherung“ and „Einrichtung“ (spec 3.1.3) come with the setup assistant; until then no card leads to them.
 const cards = computed<Card[]>(() => [
     { to: '/settings/rules', icon: 'lock', title: t('pages.rules'), text: t('settings.cards.rules'), disabledReason: canSettings.value ? undefined : missing('settings') },
     { to: '/settings/texts', icon: 'text', title: t('pages.texts'), text: t('settings.cards.texts'), disabledReason: canSettings.value ? undefined : missing('settings') },
@@ -112,7 +113,6 @@ const cards = computed<Card[]>(() => [
         title: t('pages.access'),
         text: t('settings.cards.access'),
         pill: clients.value === null ? null : { text: t('settings.clients', { n: clients.value }), kind: 'neutral' },
-        // The page needs the edit right (spec 4.7), admins too.
         disabledReason: canAccess.value ? undefined : missing('access'),
     },
     {
@@ -123,6 +123,8 @@ const cards = computed<Card[]>(() => [
         pill: selfTest.value,
         disabledReason: canSettings.value ? undefined : missing('settings'),
     },
+    // Operators only, not shown disabled to anyone else (wizard spec 3.1.3).
+    ...(app.operator.value ? [{ to: SETUP_PATH, icon: 'wrench' as const, title: t('pages.setup'), text: t('settings.cards.setup') }] : []),
 ]);
 </script>
 

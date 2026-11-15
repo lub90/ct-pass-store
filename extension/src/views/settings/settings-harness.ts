@@ -114,6 +114,8 @@ export interface HarnessOptions {
     ctBaseUrl?: string;
     /** Replaces the rights built from `edit`, `viewAccess`, `operator` and `noDelete`. */
     permissions?: Permissions;
+    /** OAuth clients ChurchTools has (default none), e.g. the one of the stored settings. */
+    oauthClients?: FakeCtSeed['oauthClients'];
 }
 
 const mounted: VueWrapper[] = [];
@@ -192,6 +194,7 @@ export async function start(o: HarnessOptions) {
         ...(o.masterdata ? { masterdata: o.masterdata } : {}),
         ...(o.statusSecurityLevels ? { statusSecurityLevels: o.statusSecurityLevels } : {}),
         ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),
+        ...(o.oauthClients ? { oauthClients: o.oauthClients } : {}),
     });
     const reads = { settings: 0, access: 0 };
     const writes: { categoryId: number; value: string }[] = [];

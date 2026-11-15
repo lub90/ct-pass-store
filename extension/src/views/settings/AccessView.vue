@@ -1,10 +1,13 @@
 <script setup lang="ts">
 /**
- * „Zugriff“ (spec 4.7). Needs „edit custom data“ on `access` (spec 3.1, 8.1); without it nothing is read.
+ * „Zugriff“ (spec 4.7). Editors of `access` („edit custom data“) change it; admins see it read-only (wizard spec 3.1,
+ * they read `access` with A2). Everybody else is told the missing right and nothing is read.
  *
  * - The users and admins groups (from `access.groups`): name, active member count, a link to the group in ChurchTools
  *   (built from the ChurchTools base URL and the group id only). A group ChurchTools doesn't know any more, or one
- *   the person may not see, shows the error. „Gruppe ändern“ comes with the setup assistant (spec 12.6, 16.5).
+ *   the person may not see, shows the error.
+ * - For the operator only (W3; the rights check reads rights only they may read): a status dot per group from the
+ *   rights check (16.4; for the admins with rule 6) with its findings, and „Gruppe ändern“ (16.5, `GroupChangePanel`).
  * - Every stored machine client entry, from the store's `clientEntries`: those the backend enables („aktiv“), and
  *   those it disables („falsch konfiguriert“, USER DECISION 2026-11-14) with their reasons. Each row shows the name
  *   (isolated, `<bdi>`), the permission, when and by whom it was created, and a fingerprint per key, so look-alikes
@@ -19,7 +22,7 @@
  *
  * Every name, id and group name is plain text.
  */
-import { computed, onBeforeUnmount, ref, shallowRef, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { cut, describeEntry, groupPageUrl, newlyEnabled, type EntryInfo } from '../../admin/machine-clients';
@@ -27,16 +30,22 @@ import { settingsErrorText } from '../../admin/useSettingsForm';
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
 import { instanceBaseUrl } from '../../ct/client';
+import { EXTENSION_KEY } from '../../config';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import { ConflictError } from '../../model/errors';
 import type { AccessV2 } from '../../model/schemas';
+import { checkRights, loadRightsInput, type RightsFinding } from '../../setup/check-rights';
+import { categoryIds } from '../../setup/facts';
+import type { RightIds } from '../../setup/rights';
 import type { ClientEntry, Read } from '../../store/repository';
 import Banner from '../../ui/Banner.vue';
 import PageHeader from '../../ui/PageHeader.vue';
+import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';
 import { useConfirm } from '../../ui/useConfirm';
 import { isolate } from '../../ui/text';
 import DuplicatesChooser from './DuplicatesChooser.vue';
+import GroupChangePanel from './GroupChangePanel.vue';
 
 type Role = 'users' | 'admins';
 type GroupView =
@@ -49,9 +58,12 @@ const services = useServices();
 const app = useAppState();
 const router = useRouter();
 const confirm = useConfirm();
-const uid = useId();
 
-const allowed = computed(() => app.settingsEditor.value.access);
+/** Editors of `access` change it; admins read it (A2). */
+const canEdit = computed(() => app.settingsEditor.value.access);
+const allowed = computed(() => canEdit.value || app.state.value === 'admin');
+/** The rights check and the group change: the operator only, who also edits `access` (O1). */
+const operator = computed(() => app.operator.value && canEdit.value);
 const ctBase = services.ctBaseUrl ?? instanceBaseUrl();
 
 const read = shallowRef<Read<AccessV2> | null>(null);
@@ -63,6 +75,14 @@ const busy = ref(false);
 const actionError = ref<string | null>(null);
 const conflict = ref(false);
 const done = ref(false);
+/** A group change just finished. */
+const changed = ref(false);
+/** The role whose „Gruppe ändern“ is open. */
+const changing = ref<Role | null>(null);
+
+/** The rights check's verdict per group (16.4): the findings that aren't ok, or `unchecked` when it couldn't run. */
+type Status = { level: 'ok' | 'warn' | 'fail'; findings: RightsFinding[] } | 'unchecked';
+const statuses = ref<Partial<Record<Role, Status>>>({});
 /** Duplicates were resolved here: the value kept (E1). */
 const keptId = ref<number | null>(null);
 /** The app started without these values (row 4a): only a page load uses the kept one. */
@@ -90,11 +110,13 @@ async function load(): Promise<void> {
     const mine = ++run;
     read.value = null;
     loadError.value = null;
+    statuses.value = {};
     try {
         const r = await services.store.readAccess();
         if (mine !== run) return;
         read.value = r;
         if (r.state === 'ok') void loadGroups(r.value, mine);
+        if (r.state === 'ok' && operator.value) void loadStatus(r.value, mine);
         if (r.state === 'ok' || r.state === 'invalid') void loadCreators(r.clientEntries ?? [], mine);
     } catch (e) {
         if (mine !== run) return;
@@ -127,6 +149,60 @@ async function loadGroups(value: AccessV2, mine: number): Promise<void> {
     groups.value = Object.fromEntries(roles.map((role) => [role, { state: 'loading', id: value.groups[role].groupId }]));
     await Promise.all(roles.map((role) => loadGroup(role, value.groups[role].groupId, mine)));
 }
+
+/** A role's findings (the admins' with rule 6, 4.7) and the worst level among them. */
+function statusOf(findings: RightsFinding[], role: Role): Status {
+    const own = findings.filter((f) => f.level !== 'ok' && (f.holder === role || (role === 'admins' && f.rule === 6)));
+    const level = own.some((f) => f.level === 'fail') ? 'fail' : own.length > 0 ? 'warn' : 'ok';
+    return { level, findings: own };
+}
+
+/** Runs the rights check (display only); anything it can't read makes both dots „Nicht geprüft“. */
+async function loadStatus(value: AccessV2, mine: number): Promise<void> {
+    const { ct } = services;
+    try {
+        const moduleId = await ct.moduleId(EXTENSION_KEY);
+        if (moduleId === null) throw new Error('The module is missing');
+        const identifier = app.settings.value?.oauthClientId;
+        const oauthClientId = identifier ? await ct.oauthClientNumericId(identifier) : null;
+        const ids: RightIds = {
+            catalog: await ct.permissionDefinitions(),
+            categories: await categoryIds(ct, moduleId),
+            // Unknown: the check says it can't verify the login right yet.
+            ...(oauthClientId === null ? {} : { oauthClientId }),
+            usersGroupId: value.groups.users.groupId,
+            departmentIds: [],
+        };
+        const findings = checkRights(await loadRightsInput(ct, ids, value));
+        if (mine === run) statuses.value = { users: statusOf(findings, 'users'), admins: statusOf(findings, 'admins') };
+    } catch {
+        if (mine === run) statuses.value = { users: 'unchecked', admins: 'unchecked' };
+    }
+}
+
+const pillOf = (status: Status): { kind: 'ok' | 'warning' | 'error' | 'neutral'; text: string } => {
+    if (status === 'unchecked') return { kind: 'neutral', text: t('access.status.unchecked') };
+    if (status.level === 'ok') return { kind: 'ok', text: t('access.status.ok') };
+    const n = status.findings.filter((f) => f.level === status.level).length;
+    return status.level === 'fail' ? { kind: 'error', text: t('access.status.fail', { n }, n) } : { kind: 'warning', text: t('access.status.warn', { n }, n) };
+};
+const findingText = (f: RightsFinding): string => t(f.detail, { right: f.right });
+
+function startChange(role: Role): void {
+    changed.value = false;
+    done.value = false;
+    changing.value = role;
+}
+function changeDone(): void {
+    changing.value = null;
+    void load().then(() => {
+        changed.value = true;
+    });
+}
+const groupName = (role: Role): string => {
+    const view = groups.value[role];
+    return view?.state === 'ok' ? view.name : String(value.value?.groups[role].groupId ?? '');
+};
 
 async function loadCreators(list: readonly ClientEntry[], mine: number): Promise<void> {
     const ids = [...new Set(list.map((e) => describeEntry(e.raw).createdBy).filter((id): id is number => id !== undefined))].filter((id) => !(id in creators.value));
@@ -331,6 +407,11 @@ async function remove(row: Row): Promise<void> {
                 kind="empty"
                 :text="t('access.newer')"
             />
+            <StatusLine
+                v-else-if="read.state === 'duplicates' && !canEdit"
+                kind="error"
+                :text="t('state.duplicates', { categories: 'access' })"
+            />
             <DuplicatesChooser
                 v-else-if="read.state === 'duplicates'"
                 category="access"
@@ -397,11 +478,11 @@ async function remove(row: Row): Promise<void> {
                     {{ actionError }}
                 </p>
                 <p
-                    v-else-if="done"
+                    v-else-if="done || changed"
                     class="cps-access__done"
                     role="status"
                 >
-                    {{ t('access.removed') }}
+                    {{ done ? t('access.removed') : t('access.changed') }}
                 </p>
 
                 <section
@@ -420,6 +501,25 @@ async function remove(row: Row): Promise<void> {
                         <p class="cps-access__role">
                             {{ t(`access.roles.${role}`) }}
                         </p>
+                        <div
+                            v-if="statuses[role]"
+                            class="cps-access__status"
+                        >
+                            <Pill :kind="pillOf(statuses[role]).kind">
+                                {{ pillOf(statuses[role]).text }}
+                            </Pill>
+                            <ul
+                                v-if="statuses[role] !== 'unchecked' && statuses[role].findings.length > 0"
+                                class="cps-access__findings"
+                            >
+                                <li
+                                    v-for="(finding, i) in statuses[role].findings"
+                                    :key="i"
+                                >
+                                    {{ findingText(finding) }}
+                                </li>
+                            </ul>
+                        </div>
                         <template v-if="groups[role]?.state === 'ok'">
                             <p>
                                 <bdi class="cps-access__group-name">{{ groups[role].name }}</bdi>
@@ -450,20 +550,27 @@ async function remove(row: Row): Promise<void> {
                                 rel="noopener noreferrer"
                             >{{ t('access.openInCt') }}</a>
                         </p>
-                        <div class="cps-access__group-actions">
+                        <div
+                            v-if="operator && changing !== role"
+                            class="cps-access__group-actions"
+                        >
                             <button
                                 type="button"
                                 class="cps-btn cps-btn--ghost"
-                                disabled
-                                :aria-describedby="`${uid}-${role}-later`"
+                                :disabled="changing !== null"
+                                @click="startChange(role)"
                             >
                                 {{ t('access.changeGroup') }}
                             </button>
-                            <span
-                                :id="`${uid}-${role}-later`"
-                                class="cps-access__muted"
-                            >{{ t('access.changeGroupLater') }}</span>
                         </div>
+                        <GroupChangePanel
+                            v-if="operator && changing === role"
+                            :role="role"
+                            :access="value"
+                            :old-name="groupName(role)"
+                            @done="changeDone()"
+                            @cancel="changing = null"
+                        />
                     </div>
                 </section>
 
@@ -510,14 +617,14 @@ async function remove(row: Row): Promise<void> {
                             </div>
                             <div class="cps-access__client-actions">
                                 <RouterLink
-                                    v-if="value"
+                                    v-if="value && canEdit"
                                     :to="`/settings/access/clients/${row.entry.client!.id}`"
                                     class="cps-btn cps-btn--ghost"
                                 >
                                     {{ t('access.edit') }}
                                 </RouterLink>
                                 <button
-                                    v-if="revision !== null"
+                                    v-if="revision !== null && canEdit"
                                     type="button"
                                     class="cps-btn cps-btn--danger"
                                     :disabled="busy"
@@ -532,7 +639,7 @@ async function remove(row: Row): Promise<void> {
                         {{ t('access.creatorNote') }}
                     </p>
                     <div
-                        v-if="value"
+                        v-if="value && canEdit"
                         class="cps-form-actions"
                     >
                         <button
@@ -598,7 +705,7 @@ async function remove(row: Row): Promise<void> {
                                 </ul>
                             </div>
                             <div
-                                v-if="revision !== null"
+                                v-if="revision !== null && canEdit"
                                 class="cps-access__client-actions"
                             >
                                 <button
@@ -668,6 +775,15 @@ async function remove(row: Row): Promise<void> {
 }
 .cps-access__group-error {
     color: var(--cps-danger);
+}
+.cps-access__status {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--cps-space-1);
+}
+.cps-access__findings {
+    font-size: var(--cps-size-sm);
 }
 .cps-access__group-actions,
 .cps-access__client-actions {

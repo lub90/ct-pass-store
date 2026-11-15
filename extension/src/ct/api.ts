@@ -147,6 +147,13 @@ export interface CtApi {
     createOAuthClient(name: string, redirectUri: string): Promise<CtOAuthClient>;
     /** Deletes an OAuth client by its `identifier` (`DELETE /oauthclients/{identifier}`, not by the numeric ID). */
     deleteOAuthClient(identifier: string): Promise<void>;
+    /**
+     * The numeric ID (the `dataId` of "login to external system") of the client with this `identifier`, from
+     * `GET /oauthclients`; `null` when none is listed. Nothing else of the answer is kept (it may hold secrets).
+     */
+    oauthClientNumericId(identifier: string): Promise<number | null>;
+    /** Deletes a group (`DELETE /groups/{id}`, `204`, then `404`). */
+    deleteGroup(groupId: number): Promise<void>;
 }
 
 /** A taken login name: `createPerson`'s `400` names the field `cmsUserId` (measured: `validation.cmsuserid`). */
@@ -490,6 +497,20 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
         async deleteOAuthClient(identifier) {
             if (typeof identifier !== 'string' || identifier === '') throw new CtInvalidIdError(identifier);
             await guarded(() => client.deleteApi<unknown>(`/oauthclients/${encodeURIComponent(identifier)}`));
+        },
+
+        async oauthClientNumericId(identifier) {
+            if (typeof identifier !== 'string' || identifier === '') throw new CtInvalidIdError(identifier);
+            const listed = await guarded(() => client.get<unknown>('/oauthclients'));
+            // Only the IDs: no other value of the answer goes anywhere.
+            const ids = list(listed).flatMap((c) => (c.identifier === identifier && positiveInt(c.id) ? [c.id] : []));
+            if (ids.length > 1) throw new Error('ChurchTools lists more than one OAuth client with this identifier');
+            return ids[0] ?? null;
+        },
+
+        async deleteGroup(groupId) {
+            assertId(groupId);
+            await guarded(() => client.deleteApi<unknown>(`/groups/${groupId}`));
         },
 
         async defaultRole(groupTypeId) {

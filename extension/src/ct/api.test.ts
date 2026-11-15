@@ -1044,5 +1044,31 @@ describe('OAuth clients', () => {
         expect(del?.url).toBe('https://example.invalid/api/oauthclients/a%2Fb%20c');
         await expect(api.deleteOAuthClient('')).rejects.toBeInstanceOf(CtInvalidIdError);
     });
+
+    it('oauthClientNumericId finds the numeric id of an identifier in GET /oauthclients, without keeping any secret', async () => {
+        const { api, seen } = setup(() => ({ status: 200, data: { data: [{ id: 3, identifier: 'other', clientSecret: 'x1' }, { id: 7, identifier: 'mine', clientSecret: 'x2' }, { id: 'bad', identifier: 'odd' }] } }));
+        expect(await api.oauthClientNumericId('mine')).toBe(7);
+        expect(seen[0]?.method).toBe('get');
+        expect(seen[0]?.url).toBe('https://example.invalid/api/oauthclients');
+        expect(await api.oauthClientNumericId('missing')).toBeNull();
+        // An entry without a usable id is not found.
+        expect(await api.oauthClientNumericId('odd')).toBeNull();
+        await expect(api.oauthClientNumericId('')).rejects.toBeInstanceOf(CtInvalidIdError);
+    });
+
+    it('oauthClientNumericId: two entries with the identifier are an error (no guessing)', async () => {
+        const { api } = setup(() => ({ status: 200, data: { data: [{ id: 3, identifier: 'mine' }, { id: 7, identifier: 'mine' }] } }));
+        await expect(api.oauthClientNumericId('mine')).rejects.toThrow('more than one');
+    });
+
+    it('deleteGroup deletes by id and refuses a bad id before any request', async () => {
+        const { api, seen } = setup((s) => CSRF(s) ?? { status: 204 });
+        await api.deleteGroup(44);
+        const del = seen.find((s) => s.method === 'delete');
+        expect(del?.url).toBe('https://example.invalid/api/groups/44');
+        const before = seen.length;
+        await expect(api.deleteGroup(0)).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(seen.length).toBe(before);
+    });
 });
 

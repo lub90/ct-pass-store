@@ -41,6 +41,8 @@ export interface FakeCtSeed {
     statusSecurityLevels?: Record<number, number>;
     /** The legacy AJAX API is switched off: `setPersonPassword` fails (see `setAjaxDisabled`). */
     ajaxDisabled?: boolean;
+    /** OAuth clients that exist already (e.g. the backend's, named in the stored settings). */
+    oauthClients?: { id: number; identifier: string }[];
 }
 
 export interface FakePerson {
@@ -166,8 +168,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
     const memberships = new Map<number, Map<number, number>>();
     let nextValueId = Math.max(0, ...values.map((v) => v.id)) + 1;
     let failure: number | null = null;
-    const oauthClients = new Map<string, { name: string; redirectUri: string }>();
-    let nextOAuthClientId = 1;
+    const oauthClients = new Map<string, { id: number; name: string; redirectUri: string }>((seed.oauthClients ?? []).map((c) => [c.identifier, { id: c.id, name: '', redirectUri: '' }]));
+    let nextOAuthClientId = Math.max(0, ...(seed.oauthClients ?? []).map((c) => c.id)) + 1;
     const grants = new Map<string, Grant>();
     /** The whole catalog: `"module:key"` → auth ID and whether the right is a plain flag. */
     const catalog = new Map<string, { authId: number; boolean: boolean }>([
@@ -594,13 +596,30 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             step();
             requireAdmin();
             const created = { id: nextOAuthClientId++, identifier: `fake-client-${nextOAuthClientId}`, clientSecret: `fake-secret-${nextOAuthClientId}` };
-            oauthClients.set(created.identifier, { name, redirectUri });
+            oauthClients.set(created.identifier, { id: created.id, name, redirectUri });
             return { ...created };
         },
         async deleteOAuthClient(identifier) {
             step();
             requireAdmin();
             if (!oauthClients.delete(identifier)) throw new CtHttpError(404, 'OAuth client not found');
+        },
+        async oauthClientNumericId(identifier) {
+            step();
+            requireAdmin();
+            return oauthClients.get(identifier)?.id ?? null;
+        },
+        async deleteGroup(groupId) {
+            step();
+            requireAdmin();
+            const index = groups.findIndex((g) => g.id === groupId);
+            if (index < 0) throw new CtHttpError(404, 'Group not found');
+            groups.splice(index, 1);
+            // Its roles go with it, and the rights granted to them.
+            const roleIds = roleList.filter((r) => r.groupId === groupId).map((r) => r.id);
+            for (const key of [...grants.keys()]) if (roleIds.some((id) => key.startsWith(`group_role:${id}:`))) grants.delete(key);
+            for (let i = roleList.length - 1; i >= 0; i--) if (roleList[i]!.groupId === groupId) roleList.splice(i, 1);
+            memberships.delete(groupId);
         },
         async groupDetails(groupId): Promise<CtGroupDetails> {
             step();

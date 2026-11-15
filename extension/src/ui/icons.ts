@@ -17,4 +17,5 @@ export {
     mdiServerNetwork as server,
     mdiShieldAccountOutline as shield,
     mdiTextBoxOutline as text,
+    mdiWrenchOutline as wrench,
 } from '@mdi/js';

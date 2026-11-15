@@ -4,7 +4,9 @@
  */
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ACCESS, ME, ORIGIN, answer, button, cleanup, click, dialog, settle, start } from './settings-harness';
+import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ME, ORIGIN, SETTINGS_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from './settings-harness';
+import type { CtApi } from '../../ct/api';
+import { changesFor } from '../../setup/rights';
 import { keyFingerprint } from '../../admin/machine-clients';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import { InvalidValueError } from '../../model/errors';
@@ -18,7 +20,6 @@ const TEXT = {
     membersHint: 'Mitglieder verwaltest du in ChurchTools.',
     open: 'In ChurchTools öffnen ↗',
     change: 'Gruppe ändern',
-    changeLater: 'Kommt mit dem Einrichtungsassistenten.',
     users: 'Nutzer',
     admins: 'Admins',
     canRead: 'darf lesen',
@@ -67,8 +68,8 @@ const broken = (w: VueWrapper) => w.findAll('.cps-access__broken-entry');
 const rowButton = (w: ReturnType<typeof row>, text: string) => w.findAll('button').find((b) => b.text() === text);
 
 describe('Zugriff (spec 4.7)', () => {
-    it('without edit custom data on access: names the right, reads nothing', async () => {
-        const { wrapper, storeReads, router } = await open({ path: '/settings', edit: ['settings'] });
+    it('without edit custom data on access and no admin: names the right, reads nothing', async () => {
+        const { wrapper, storeReads, router } = await open({ path: '/settings', admin: false, edit: ['settings'] });
         const before = storeReads.access;
         await router.push('/settings/access');
         await settle();
@@ -108,23 +109,18 @@ describe('Zugriff (spec 4.7)', () => {
         expect(wrapper.text()).not.toContain('CtPassStore API');
     });
 
-    it('„Gruppe ändern“ is shown disabled, with the hint that it comes with the setup assistant (spec 12.6)', async () => {
+    it('„Gruppe ändern“ is only there for the operator', async () => {
         const { wrapper } = await open({ path: '/settings/access' });
-        for (const role of ['users', 'admins'] as const) {
-            const b = group(wrapper, role).findAll('button').find((x) => x.text() === TEXT.change);
-            expect(b?.element.disabled).toBe(true);
-            const hint = wrapper.find(`#${b!.attributes('aria-describedby')}`);
-            expect(hint.text()).toBe(TEXT.changeLater);
-        }
+        for (const role of ['users', 'admins'] as const) expect(group(wrapper, role).findAll('button').some((x) => x.text() === TEXT.change)).toBe(false);
     });
 
-    it('a deleted group shows the error with the fix (setup-capable: with the setup assistant)', async () => {
+    it('a deleted group shows the error with the fix (the operator: „Gruppe ändern“)', async () => {
         const { wrapper } = await open({ path: '/settings/access', groups: GROUPS.filter((g) => g.id !== 41), operator: true });
         const admins = group(wrapper, 'admins');
         const error = admins.find('.cps-access__group-error');
         expect(error.attributes('role')).toBe('alert');
         expect(error.text()).toContain('Die Gruppe mit der ID 41 gibt es in ChurchTools nicht mehr.');
-        expect(error.text()).toContain('Eine andere Gruppe ordnest du mit dem Einrichtungsassistenten zu, sobald es ihn gibt.');
+        expect(error.text()).toContain('Ordne mit „Gruppe ändern“ eine andere Gruppe zu.');
         expect(admins.find('.cps-access__group-count').exists()).toBe(false);
         // The other group still shows.
         expect(group(wrapper, 'users').find('.cps-access__group-name').text()).toBe('CtPassStore Nutzer');
@@ -633,7 +629,7 @@ describe('Zugriff: guards and details (minors)', () => {
         expect(reasons).toEqual(['Die ID kommt mehrmals vor.', 'Die ID kommt mehrmals vor.', 'Ein öffentlicher Schlüssel gehört auch einem anderen Client.', 'Ein öffentlicher Schlüssel gehört auch einem anderen Client.']);
     });
 
-    it('no status dot on the groups until the rights check exists (spec 4.7, 12.6)', async () => {
+    it('no status dot on the groups for a person who isn’t the operator (the check reads rights only operators may read)', async () => {
         const { wrapper } = await open({ path: '/settings/access' });
         for (const role of ['users', 'admins'] as const) expect(group(wrapper, role).find('.cps-pill').exists()).toBe(false);
     });
@@ -704,5 +700,239 @@ describe('Zugriff: round 2', () => {
         for (const resolve of held) resolve({ id: ME, name: 'STALE' });
         await settle();
         expect(row(wrapper, 'one').find('.cps-access__created').text()).toBe('angelegt am 2026-11-01 von Anna Admin');
+    });
+});
+
+describe('Zugriff for admins without edit rights (wizard spec 3.1: read-only)', () => {
+    it('shows the groups and clients, but no action', async () => {
+        const { wrapper } = await open({ path: '/settings/access', admin: true, edit: ['settings'], access: access([client('wlan-radius', 'WLAN RADIUS', [key(1)])]) });
+        expect(wrapper.find('main .cps-banner--warning').text()).not.toContain(TEXT.missingRight);
+        expect(group(wrapper, 'users').find('.cps-access__group-name').text()).toBe('CtPassStore Nutzer');
+        expect(row(wrapper, 'wlan-radius').find('.cps-access__client-name').text()).toBe('WLAN RADIUS');
+        for (const text of [TEXT.remove, TEXT.add, TEXT.change]) expect(button(wrapper, text)).toBeUndefined();
+        expect(row(wrapper, 'wlan-radius').find('a').exists()).toBe(false);
+    });
+});
+
+// --- The rights status (16.4) and „Gruppe ändern“ (16.5), for the operator ---
+
+const OAUTH = [{ id: 5, identifier: 'oauth-client-1' }];
+const ROLES = [
+    { id: 400, groupId: 40, isDefault: true },
+    { id: 410, groupId: 41, isDefault: true },
+    { id: 430, groupId: 43, isDefault: true },
+    { id: 440, groupId: 44, isDefault: true },
+];
+const MORE_GROUPS = [...GROUPS, { id: 43, name: 'Gemeinde', memberIds: [2] }, { id: 44, name: 'Leitung', memberIds: [3] }];
+const CATEGORIES = { settings: SETTINGS_ID, access: ACCESS_ID, encryptionSettings: ENCRYPTION_ID, passwordStore: STORE_ID };
+const ALL_IDS = Object.values(CATEGORIES);
+/** The operator with O1 on all four categories (as after the setup). */
+const OPERATOR = { ...permissions({ operator: true }), 'view custom category': ALL_IDS, 'view custom data': ALL_IDS, 'create custom data': ALL_IDS, 'edit custom data': ALL_IDS, 'delete custom data': ALL_IDS };
+
+async function tableIds(ct: CtApi) {
+    return { catalog: await ct.permissionDefinitions(), categories: CATEGORIES, oauthClientId: 5, usersGroupId: 40, departmentIds: [] };
+}
+
+/** The operator's page, after the setup granted the table on the stored groups (users 40, admins 41). */
+async function operatorPage(o: Partial<Parameters<typeof start>[0]> = {}, before?: (h: Awaited<ReturnType<typeof start>>) => Promise<void>) {
+    const h = await open({ path: '/settings', operator: true, permissions: OPERATOR, categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'], groups: MORE_GROUPS, viewGroupIds: [40, 43, 44], groupRoles: ROLES, oauthClients: OAUTH, ...o });
+    const ids = await tableIds(h.fakeCt);
+    await h.fakeCt.applyPermissions([...changesFor('users', { kind: 'group', roleIds: [400] }, ids), ...changesFor('admins', { kind: 'group', roleIds: [410] }, ids)]);
+    await before?.(h);
+    await h.router.push('/settings/access');
+    await settle();
+    return h;
+}
+
+/** Text without the bidi isolates around names. */
+const plain = (text: string) => text.replace(/[\u2068\u2069]/g, '');
+const status = (w: VueWrapper, role: 'users' | 'admins') => group(w, role).find('.cps-access__status');
+const panel = (w: VueWrapper) => w.find('.cps-groupchange');
+
+async function openChange(w: VueWrapper, role: 'users' | 'admins'): Promise<void> {
+    group(w, role).findAll('button').find((b) => b.text() === TEXT.change)!.element.click();
+    await settle();
+}
+async function chooseExisting(w: VueWrapper, id: number): Promise<void> {
+    await panel(w).find<HTMLInputElement>('input[type="radio"][value="existing"]').setValue(true);
+    const input = panel(w).find<HTMLInputElement>('input[inputmode="numeric"]');
+    await input.setValue(String(id));
+    await input.trigger('change');
+    await settle();
+}
+
+describe('Zugriff: rights status dots (16.4)', () => {
+    it('ok for the users; the admins show rule 6 as a warning, with the finding listed', async () => {
+        const { wrapper } = await operatorPage();
+        expect(status(wrapper, 'users').find('.cps-pill').classes()).toContain('cps-pill--ok');
+        expect(status(wrapper, 'users').find('.cps-pill').text()).toBe('Rechte in Ordnung');
+        const admins = status(wrapper, 'admins');
+        expect(admins.find('.cps-pill').classes()).toContain('cps-pill--warning');
+        expect(admins.find('.cps-pill').text()).toBe('1 Hinweis');
+        expect(admins.find('.cps-access__findings').text()).toContain('Ob eine Rolle der Admin-Gruppe (z. B. Leitung) Mitglieder hinzufügen darf');
+    });
+
+    it('a missing right is a fail, naming the right', async () => {
+        const { wrapper } = await operatorPage({}, async (h) => {
+            const ids = await tableIds(h.fakeCt);
+            await h.fakeCt.applyPermissions([{ domainType: 'group_role', domainId: 400, operation: 'delete', authId: ids.catalog.get('ctpassstore:view')! }]);
+        });
+        const users = status(wrapper, 'users');
+        expect(users.find('.cps-pill').classes()).toContain('cps-pill--error');
+        expect(users.find('.cps-pill').text()).toBe('1 Problem');
+        expect(users.find('.cps-access__findings').text()).toContain('Es fehlt das Recht „ctpassstore:view“.');
+    });
+
+    it('rights that can’t be read: says it couldn’t check them instead of ok', async () => {
+        const { wrapper } = await operatorPage({}, async (h) => {
+            vi.spyOn(h.ct, 'permissionDefinitions').mockRejectedValue(new CtHttpError(500));
+        });
+        expect(status(wrapper, 'users').find('.cps-pill').text()).toBe('Nicht geprüft');
+        expect(status(wrapper, 'users').find('.cps-pill').classes()).toContain('cps-pill--neutral');
+    });
+});
+
+describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
+    it('the plan lists what the new group gets and the only rights the old one loses; deleting is offered unticked', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'users');
+        await chooseExisting(wrapper, 43);
+        expect(panel(wrapper).text()).toContain('Gemeinde');
+        await click(wrapper, 'Plan anzeigen');
+        const grant = plain(panel(wrapper).find('.cps-groupchange__grant').text());
+        expect(grant).toContain('„Gemeinde“');
+        for (const right of ['ctpassstore:view', 'ctpassstore:view custom category (settings)', 'ctpassstore:view custom data (settings)', 'churchcore:login to external system (OAuth-Client des Backends)', 'Admins: churchgroup:view group (Nutzer-Gruppe)']) expect(grant).toContain(right);
+        const revoke = plain(panel(wrapper).find('.cps-groupchange__revoke').text());
+        expect(revoke).toContain('„CtPassStore Nutzer“');
+        expect(revoke).toContain('alle anderen bleiben');
+        expect(revoke).toContain('churchcore:login to external system (OAuth-Client des Backends)');
+        const remove = panel(wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]');
+        expect(remove.element.checked).toBe(false);
+        expect(plain(panel(wrapper).find('.cps-groupchange__delete').text())).toContain('„CtPassStore Nutzer“');
+        // Names are isolated (bidi).
+        expect(panel(wrapper).find('.cps-groupchange__grant').text()).toContain('„\u2068Gemeinde\u2069“');
+    });
+
+    it('no delete option for an old group the setup didn’t create', async () => {
+        const { wrapper } = await operatorPage({ access: { ...ACCESS, groups: { ...ACCESS.groups, users: { groupId: 40, createdBySetup: false } } } });
+        await openChange(wrapper, 'users');
+        await chooseExisting(wrapper, 43);
+        await click(wrapper, 'Plan anzeigen');
+        expect(panel(wrapper).find('.cps-groupchange__delete').exists()).toBe(false);
+    });
+
+    it('users: warns with the number of people who lose access', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'users');
+        await chooseExisting(wrapper, 43);
+        await click(wrapper, 'Plan anzeigen');
+        // 40 has Anna, Bert and Cleo; 43 only Bert.
+        expect(panel(wrapper).find('.cps-groupchange__warning').text()).toContain('2 Personen verlieren damit den Zugriff auf CtPassStore.');
+    });
+
+    it('refuses the other role’s group', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'users');
+        await chooseExisting(wrapper, 41);
+        expect(panel(wrapper).text()).toContain('Diese Gruppe ist schon für die andere Rolle eingetragen.');
+        expect(button(wrapper, 'Plan anzeigen')!.element.disabled).toBe(true);
+    });
+
+    it('carrying it out writes grant → access → revoke → delete, then shows the new group', async () => {
+        const h = await operatorPage();
+        const order: string[] = [];
+        const apply = h.ct.applyPermissions.bind(h.ct);
+        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((changes) => (order.push(changes[0]!.operation === 'delete' ? 'revoke' : 'grant'), apply(changes)));
+        const remove = h.ct.deleteGroup.bind(h.ct);
+        vi.spyOn(h.ct, 'deleteGroup').mockImplementation((id) => (order.push(`delete ${id}`), remove(id)));
+        const save = h.store.saveAccess.bind(h.store);
+        vi.spyOn(h.store, 'saveAccess').mockImplementation((...args) => (order.push('access'), save(...args)));
+        await openChange(h.wrapper, 'users');
+        await chooseExisting(h.wrapper, 43);
+        await click(h.wrapper, 'Plan anzeigen');
+        await panel(h.wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]').setValue(true);
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        expect(order).toEqual(['grant', 'access', 'revoke', 'delete 40']);
+        expect(((await h.storedAccess()).groups as Record<string, unknown>).users).toEqual({ groupId: 43, createdBySetup: false });
+        expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
+        expect(group(h.wrapper, 'users').find('.cps-access__group-name').text()).toBe('Gemeinde');
+        expect(panel(h.wrapper).exists()).toBe(false);
+    });
+
+    it('a new admin group: the operator is listed as always a member and can’t be removed', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'admins');
+        expect(panel(wrapper).find<HTMLInputElement>('input[type="text"]').element.value).toBe('CtPassStore Admins');
+        const members = panel(wrapper).findAll('.cps-groupchange__members li');
+        expect(members.map((m) => m.text())).toEqual([expect.stringContaining('Anna Admin')]);
+        expect(members[0]!.text()).toContain('immer dabei');
+        expect(members[0]!.find('button').exists()).toBe(false);
+    });
+
+    it('admins: an existing group without the operator warns, asks to type its name; cancelling writes nothing', async () => {
+        const h = await operatorPage();
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        await openChange(h.wrapper, 'admins');
+        await chooseExisting(h.wrapper, 44);
+        await click(h.wrapper, 'Plan anzeigen');
+        expect(panel(h.wrapper).find('.cps-groupchange__warning').text()).toContain('Du bist kein Mitglied dieser Gruppe.');
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        const d = dialog()!;
+        expect(d.querySelector('.cps-confirm__text')?.textContent).toContain('verlierst du damit deine Admin-Rechte');
+        expect(d.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(true);
+        await answer('Abbrechen');
+        expect(apply).not.toHaveBeenCalled();
+        expect(((await h.storedAccess()).groups as Record<string, { groupId: number }>).admins!.groupId).toBe(41);
+    });
+
+    it('admins: typing the group name carries it out and keeps the operator a member (W11)', async () => {
+        const h = await operatorPage();
+        await openChange(h.wrapper, 'admins');
+        await chooseExisting(h.wrapper, 44);
+        await click(h.wrapper, 'Plan anzeigen');
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        const input = dialog()!.querySelector<HTMLInputElement>('input')!;
+        input.value = 'Leitung';
+        input.dispatchEvent(new Event('input'));
+        await settle();
+        dialog()!.querySelector<HTMLButtonElement>('[data-confirm]')!.click();
+        await settle();
+        expect(((await h.storedAccess()).groups as Record<string, { groupId: number }>).admins!.groupId).toBe(44);
+        expect(h.fakeCt.memberRoles(44).map((m) => m.personId)).toEqual([ME]);
+    });
+
+    it('the operator check fails right before writing: nothing is written, and it says why', async () => {
+        const h = await operatorPage();
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        await openChange(h.wrapper, 'users');
+        await chooseExisting(h.wrapper, 43);
+        await click(h.wrapper, 'Plan anzeigen');
+        vi.spyOn(h.ct, 'globalPermissions').mockResolvedValue({ ...OPERATOR, 'create custom category': false });
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        const alert = panel(h.wrapper).find('[role="alert"]').text();
+        expect(alert).toContain('Du erfüllst die Voraussetzungen für die Einrichtung nicht mehr');
+        expect(alert).toContain('Es wurde nichts geändert.');
+        expect(apply).not.toHaveBeenCalled();
+        expect(((await h.storedAccess()).groups as Record<string, { groupId: number }>).users!.groupId).toBe(40);
+    });
+
+    it('a failed grant stops before access: says how far it got', async () => {
+        const h = await operatorPage();
+        vi.spyOn(h.ct, 'applyPermissions').mockRejectedValue(new CtHttpError(500));
+        await openChange(h.wrapper, 'users');
+        await chooseExisting(h.wrapper, 43);
+        await click(h.wrapper, 'Plan anzeigen');
+        await click(h.wrapper, 'Gruppe jetzt ändern');
+        expect(panel(h.wrapper).find('[role="alert"]').text()).toContain('„Rechte vergeben“');
+        expect(((await h.storedAccess()).groups as Record<string, { groupId: number }>).users!.groupId).toBe(40);
+    });
+
+    it('a name typed for a new group is plain text', async () => {
+        const { wrapper } = await operatorPage();
+        await openChange(wrapper, 'users');
+        await panel(wrapper).find<HTMLInputElement>('input[type="text"]').setValue('<b>{x}</b>');
+        await click(wrapper, 'Plan anzeigen');
+        expect(panel(wrapper).find('.cps-groupchange__grant').text()).toContain('<b>{x}</b>');
+        expect(panel(wrapper).find('.cps-groupchange__grant b').exists()).toBe(false);
     });
 });

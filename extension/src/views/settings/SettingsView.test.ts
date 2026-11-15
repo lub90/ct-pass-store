@@ -52,8 +52,8 @@ const failing = (n: number): (() => Promise<{ version: string; summary: string; 
     });
 
 describe('settings overview (spec 4.4)', () => {
-    it('shows the header and, for a setup-capable admin with all rights, the four cards in order with their sentences', async () => {
-        const { wrapper } = await start({ path: '/settings', operator: true });
+    it('shows the header and, for an admin with all rights, the four cards in order with their sentences', async () => {
+        const { wrapper } = await start({ path: '/settings' });
         expect(wrapper.find('h1').text()).toBe('Einstellungen');
         expect(titles(wrapper)).toEqual(Object.values(CARDS).map(([title]) => title));
         for (const [title, text, to] of Object.values(CARDS)) {
@@ -64,21 +64,24 @@ describe('settings overview (spec 4.4)', () => {
         }
     });
 
-    it('hides Sicherung and Einrichtung for everyone until the setup assistant exists, even a setup-capable admin', async () => {
+    it('shows „Einrichtung“ to the operator, after the four cards, leading to the setup; „Sicherung“ not yet (part C)', async () => {
         const { wrapper } = await start({ path: '/settings', operator: true });
+        expect(titles(wrapper)).toEqual([...Object.values(CARDS).map(([title]) => title), 'Einrichtung']);
+        const c = card(wrapper, 'Einrichtung');
+        expect(c.find('.cps-linkcard__text').text()).toBe('Rechte und Gruppen prüfen oder reparieren');
+        expect(c.attributes('href')).toBe('/settings/setup');
         expect(titles(wrapper)).not.toContain('Sicherung');
-        expect(titles(wrapper)).not.toContain('Einrichtung');
     });
 
-    it('hides Sicherung and Einrichtung for an admin who is not setup-capable', async () => {
+    it('hides „Einrichtung“ for an admin who is not the operator', async () => {
         const { wrapper } = await start({ path: '/settings', operator: false });
         expect(titles(wrapper)).toEqual([CARDS.rules[0], CARDS.texts[0], CARDS.access[0], CARDS.backend[0]]);
     });
 
-    it('hides Sicherung and Einrichtung for a setup-capable settings editor who is no admin', async () => {
+    it('shows „Einrichtung“ to an operator who is no admin (wizard spec 3.1.3)', async () => {
         const { wrapper } = await start({ path: '/settings', admin: false, operator: true });
+        expect(titles(wrapper)).toContain('Einrichtung');
         expect(titles(wrapper)).not.toContain('Sicherung');
-        expect(titles(wrapper)).not.toContain('Einrichtung');
     });
 
     it('an admin without the rights on settings sees Regeln, Texte and Backend disabled, naming the right', async () => {
@@ -177,12 +180,11 @@ describe('self-test cache (S4)', () => {
 });
 
 describe('Zugriff pill', () => {
-    it('an admin without the edit right on access gets Zugriff disabled, naming the right (the page needs it)', async () => {
+    it('an admin without the edit right on access reaches Zugriff read-only, with the pill (wizard spec 3.1)', async () => {
         const { wrapper } = await start({ path: '/settings', edit: ['settings'], access: { ...ACCESS, machineClients: [client('wlan', KEY_A)] } });
         const c = card(wrapper, CARDS.access[0]);
-        expect(c.element.tagName).toBe('DIV');
-        expect(c.find('.cps-linkcard__reason').text()).toBe(missing('access'));
-        expect(pill(wrapper, CARDS.access[0])).toBeNull();
+        expect(c.element.tagName).toBe('A');
+        expect(pill(wrapper, CARDS.access[0])).toBe('1 Client');
     });
 
     it('shows the number of machine clients', async () => {
@@ -287,7 +289,8 @@ describe('the page checks its own rights, on top of the frame (spec 4.1)', () =>
         expect(wrapper.text()).not.toContain(BANNER);
         expect(titlesOf(wrapper)).toEqual([CARDS.rules[0], CARDS.texts[0], CARDS.access[0], CARDS.backend[0]]);
         expect(wrapper.text()).toContain(missing('settings'));
-        expect(readAccess).not.toHaveBeenCalled();
+        // Admins read `access` (A2) for the clients pill.
+        expect(readAccess).toHaveBeenCalledTimes(1);
         expect(backend).toHaveBeenCalledWith(BACKEND);
         wrapper.unmount();
     });
