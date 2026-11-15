@@ -18,15 +18,33 @@ export class PublicKeyExistsError extends Error {
     }
 }
 
+/** Key generation needs WebCrypto (a secure HTTPS context): forge's fallbacks would hang or seed from `Math.random`. */
+export class KeyGenerationUnavailableError extends Error {
+    constructor() {
+        super('Key generation needs WebCrypto, which browsers offer only in a secure (HTTPS) context');
+        this.name = 'KeyGenerationUnavailableError';
+    }
+}
+
 const BITS = 4096;
 const PASSWORD_BYTES = 24;
 
-/** Generates the RSA 4096 key pair in the browser (node-forge). `workers: 0`: forge's worker mode loads a separate `prime.worker.js` by URL, which the
- * single-bundle build (`check-dist.js`) doesn't have; without it the browser would wait for a worker that never starts.
- * Takes several seconds; forge yields to the event loop in between. */
+/**
+ * Generates the RSA 4096 key pair in the browser with node-forge. With WebCrypto forge generates the key natively
+ * (`crypto.subtle.generateKey`; Node's crypto in tests) and draws random bytes from `crypto.getRandomValues`. Without
+ * it forge would fall back to a pure-JS prime search that starts `new Worker('forge/prime.worker.js')`, a file the
+ * single-bundle build doesn't ship (the promise would never settle), and to a `Math.random` seed; so both are required
+ * and the call rejects with `KeyGenerationUnavailableError` otherwise. No `workers` option: it is unused on the native path.
+ *
+ * The private key is forge's PKCS#8 `ENCRYPTED PRIVATE KEY`: PBES2, PBKDF2-HMAC-SHA1 with 2048 iterations and an
+ * 8-byte salt, AES-256-CBC.
+ */
 export async function generateKeyPair(): Promise<GeneratedKeyPair> {
+    if (typeof globalThis.crypto?.subtle?.generateKey !== 'function' || typeof globalThis.crypto?.getRandomValues !== 'function') {
+        throw new KeyGenerationUnavailableError();
+    }
     const { privateKey, publicKey } = await new Promise<forge.pki.rsa.KeyPair>((resolve, reject) => {
-        forge.pki.rsa.generateKeyPair({ bits: BITS, workers: 0 }, (error, keys) => (error ? reject(error) : resolve(keys)));
+        forge.pki.rsa.generateKeyPair({ bits: BITS }, (error, keys) => (error ? reject(error) : resolve(keys)));
     });
     const password = forge.util.encode64(forge.random.getBytesSync(PASSWORD_BYTES));
     return {

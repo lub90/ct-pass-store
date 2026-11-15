@@ -1,9 +1,9 @@
 import { spawnSync } from 'node:child_process';
 import forge from 'node-forge';
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
-import { generateKeyPair, PublicKeyExistsError, writePublicKey } from './keypair';
+import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey } from './keypair';
 
 const NO_RIGHTS: Permissions = {
     view: true,
@@ -51,13 +51,15 @@ describe('generateKeyPair', () => {
     });
 
     it("the wrong password doesn't", () => {
-        let result: unknown = null;
+        // forge answers a wrong password with `null` or with an Error from the failed padding/ASN.1 parse, depending on
+        // the random bytes the wrong key happens to decrypt to; what must never happen is a usable private key.
+        let outcome: unknown;
         try {
-            result = forge.pki.decryptRsaPrivateKey(pair.encryptedPrivateKeyPem, pair.password + 'x');
-        } catch {
-            // forge may throw instead of returning null
+            outcome = forge.pki.decryptRsaPrivateKey(pair.encryptedPrivateKeyPem, pair.password + 'x');
+        } catch (error) {
+            outcome = error;
         }
-        expect(result).toBeNull();
+        expect(outcome === null || outcome instanceof Error).toBe(true);
     });
 
     it.skipIf(!hasOpenssl)('openssl reads the private key with the password', () => {
@@ -75,6 +77,28 @@ describe('generateKeyPair', () => {
             "require 'vendor/autoload.php'; $pem = stream_get_contents(STDIN); CtPassStore\\Infrastructure\\Crypto\\RsaPublicKey::fromPem($pem); echo 'ok';";
         const result = spawnSync('php', ['-r', code], { cwd: '../backend', input: pair.publicKeyPem, encoding: 'utf8' });
         expect(result.stdout, result.stderr).toBe('ok');
+    });
+});
+
+describe('generateKeyPair without WebCrypto', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('rejects without crypto.subtle and starts no Worker', async () => {
+        const worker = vi.fn();
+        vi.stubGlobal('Worker', worker);
+        vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
+        await expect(generateKeyPair()).rejects.toBeInstanceOf(KeyGenerationUnavailableError);
+        expect(worker).not.toHaveBeenCalled();
+    });
+
+    it('rejects without crypto.getRandomValues', async () => {
+        vi.stubGlobal('crypto', { subtle: crypto.subtle });
+        await expect(generateKeyPair()).rejects.toBeInstanceOf(KeyGenerationUnavailableError);
+    });
+
+    it('rejects without any crypto', async () => {
+        vi.stubGlobal('crypto', undefined);
+        await expect(generateKeyPair()).rejects.toBeInstanceOf(KeyGenerationUnavailableError);
     });
 });
 
