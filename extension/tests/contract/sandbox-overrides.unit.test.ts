@@ -81,7 +81,7 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
             ...['0', '-10', '10.0', 'abc', ' 10', '1e2'].map((id) => ({ CPS_SANDBOX_SETTINGS: '{"allowCustomPassword":false}', CPS_SANDBOX_SETTINGS_CATEGORY_ID: id })),
             ...['0', '-7', '7a', '1.5'].map((id) => ({ CPS_SANDBOX_ADMIN_GROUP_ID: id })),
         ];
-        refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json'].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
+        refused.push(...['{}', '{"0":{}}', JSON.stringify(CLIENT), '"x"', 'true', '1', 'null', 'not json', '[1e400]', `${'['.repeat(511)}${']'.repeat(511)}`].map((s) => ({ CPS_SANDBOX_MACHINE_CLIENTS: s })));
         for (const env of refused) expect(php(env, `return $attempt(fn () => SandboxChurchTools::wrap($inner, getenv()));`), JSON.stringify(env)).toBe('InvalidArgumentException');
     });
 
@@ -145,6 +145,14 @@ describe.skipIf(!phpReady)('the backend sandbox override (SandboxChurchTools)', 
         const code = `${WRAP} return json_decode($c->getValues(5, -1)[0]['value'], true);`;
         expect(php({ ...machineClients([CLIENT]), CPS_SANDBOX_ADMIN_GROUP_ID: '7' }, code)).toEqual({ groups: { admins: { groupId: 7 } }, machineClients: [CLIENT] });
         expect(php(machineClients([]), code)).toEqual({ machineClients: [] });
+    });
+
+    it('with settings and machine clients both, the settings category is still overridden and the access value carries the list', () => {
+        const code = `${WRAP} return [json_decode($c->getValues(5, 10)[0]['value'], true), json_decode($c->getValues(5, -1)[0]['value'], true)];`;
+        expect(php({ ...SETTINGS, ...machineClients([CLIENT]) }, code)).toEqual([
+            { requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, backendUrl: 'https://b.example/x' },
+            { machineClients: [CLIENT] },
+        ]);
     });
 
     it('with only machine clients, writes to the access category are refused; other writes reach ChurchTools', () => {

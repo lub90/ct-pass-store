@@ -39,14 +39,13 @@ final class SandboxChurchTools implements ChurchToolsClient
 
     /**
      * @param array<string, bool> $settings
-     * @param list<mixed>|null $machineClients the entries as decoded (objects stay objects), null when not given
+     * @param string|null $accessValue the made-up `access` value as JSON text, null when not overridden
      */
     private function __construct(
         private readonly ChurchToolsClient $inner,
         private readonly array $settings,
         private readonly ?int $settingsCategoryId,
-        private readonly ?int $adminGroupId,
-        private readonly ?array $machineClients,
+        private readonly ?string $accessValue,
     ) {}
 
     /**
@@ -87,7 +86,22 @@ final class SandboxChurchTools implements ChurchToolsClient
             }
         }
 
-        return new self($inner, $settings, $categoryId, $adminGroupId, $machineClients);
+        // Encoded here, once, so a list that decodes but can't be encoded again stops the start, not every read.
+        $accessValue = null;
+        if ($adminGroupId !== null || $machineClients !== null) {
+            $access = [];
+            if ($adminGroupId !== null) {
+                $access['groups'] = ['admins' => ['groupId' => $adminGroupId]];
+            }
+            $access['machineClients'] = $machineClients ?? [];
+            try {
+                $accessValue = json_encode($access, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+            } catch (\JsonException) {
+                throw new \InvalidArgumentException('CPS_SANDBOX_MACHINE_CLIENTS can not be handed on as JSON.');
+            }
+        }
+
+        return new self($inner, $settings, $categoryId, $accessValue);
     }
 
     private static function present(string|false $value): ?string
@@ -106,7 +120,7 @@ final class SandboxChurchTools implements ChurchToolsClient
 
     private function accessOverridden(): bool
     {
-        return $this->adminGroupId !== null || $this->machineClients !== null;
+        return $this->accessValue !== null;
     }
 
     public function getCategories(int $moduleId): array
@@ -124,13 +138,7 @@ final class SandboxChurchTools implements ChurchToolsClient
     public function getValues(int $moduleId, int $categoryId): array
     {
         if ($this->accessOverridden() && $categoryId === self::ACCESS_CATEGORY_ID) {
-            $access = [];
-            if ($this->adminGroupId !== null) {
-                $access['groups'] = ['admins' => ['groupId' => $this->adminGroupId]];
-            }
-            $access['machineClients'] = $this->machineClients ?? [];
-
-            return [['id' => self::ACCESS_CATEGORY_ID, 'dataCategoryId' => self::ACCESS_CATEGORY_ID, 'value' => json_encode($access, JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE)]];
+            return [['id' => self::ACCESS_CATEGORY_ID, 'dataCategoryId' => self::ACCESS_CATEGORY_ID, 'value' => $this->accessValue]];
         }
         $values = $this->inner->getValues($moduleId, $categoryId);
         if ($this->settingsCategoryId === null || $categoryId !== $this->settingsCategoryId) {
