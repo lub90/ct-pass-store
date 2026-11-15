@@ -831,10 +831,69 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 - **Proposed 2026-11-15 (merged review): deleted persons' IDs stay in the logs for up to 14 days** as the audit trail
   of the cleanup (data minimisation vs. traceability).
 
+## Setup, migration, backup and restore (wizard spec)
+
+> **New 2026-11-15** (brainstorming, approved by the maintainer as a design; not built). Design:
+> [`specs/wizard-spec.md`](../specs/wizard-spec.md); backend side: backend spec 4.10 and D6. Covers the setup wizard,
+> reconnecting the backend, the migration from the old CtPassStore, and backup and restore.
+
+### Assets
+
+- The private RSA key and its password: they decrypt every secondary password.
+- `credentials.php` of a freshly uploaded backend, and while the setup runs the OAuth secret, the service-user password
+  and the `CLEANUP_TOKEN`.
+- The rights model: who is admin, settings editor or operator, and who may read or write which category.
+- `backendUrl`: it decides where users' passwords are sent (E15).
+- The backup file, and the existing data during a restore.
+
+### Attackers
+
+| Attacker | Can do |
+| --- | --- |
+| Anonymous internet user | Call `/v1/setup` on a freshly uploaded backend before the operator does |
+| Extension admin (admin group) | Use the extension with admin rights; may know the backend address |
+| ChurchTools user who isn't an operator | Open `/settings/setup` or `/settings/backup` directly |
+| Holder of a backup file or of the key download | Read their contents |
+| Malicious script on the ChurchTools origin (another extension) | Run in the same origin while a wizard is open |
+
+### Scenarios and mitigations
+
+| Scenario | Mitigation |
+| --- | --- |
+| A stranger configures the backend before the operator | The pre-check reports `409`; the binding check compares `instanceUrl` and `oauthClientId` and needs one successful OAuth login; `backendUrl` is written only after it (wizard spec 5, steps 8–10). |
+| An extension admin redirects passwords by changing `backendUrl` | Admins get no write right on any category (A3 removed, W2); only the operator writes `settings` and `access`. |
+| A non-operator starts setup, migration or restore | Every page checks the operator (W3) before it starts and before each write; ChurchTools enforces the rights; routes are display only. |
+| The setup grants too many rights | Rights come only from `rights.ts`, granted atomically with `permissions/bulk`; the rights check verifies them afterwards; the migration removes old write rights (wizard spec 7, step 7). |
+| The key is replaced unnoticed and all entries become unreadable | Setup, reconnect, migration and restore keep an existing key (W7); a different key in a restore needs its own confirmation. |
+| A restore plants or overwrites data | Operator only; schema check of the whole file before any write; comparison and typed confirmation; `backendUrl` behind the warning dialog. |
+| The wrong person is deleted as the old API user | The dialog shows name, login and ID and needs the typed last name; refused for the operator, the new service user and group members; only after a successful connection. |
+| Secrets leak from the wizard | OAuth secret, service-user password and cron token live only in memory, never in KV, `sessionStorage`, `localStorage` or logs; the cron token is shown once. |
+| The backend URL entered in the wizard points to an internal target | https only and `newBackendUrlProblem` in the extension; the backend's own SSRF guards for its outgoing calls (backend spec 4.10 rules 5 and 6). |
+| A backup of the old layout is restored by mistake | The state goes back to `migration-needed`; the migration offers itself; nothing is decrypted or lost. |
+
+### Accepted risks (approved by the maintainer with the design, 2026-11-15)
+
+- **#53 Setup mode is open to the first caller** until the binding check, on a freshly uploaded backend (backend spec
+  6.3, accepted by the maintainer 2026-11-11; listed here so the section is complete).
+- **#54 The private key and its password pass through the operator's browser and computer;** the key file may land in
+  a synced Downloads folder. The operator is a ChurchTools super admin and trusted with it (maintainer, 2026-11-15);
+  the wizard warns about synced folders and asks to store the password separately.
+- **#55 The operator can plant `passwordStore` entries through a restore** and so bypass the backend's policy. A
+  ChurchTools super admin can already set passwords and simulate persons.
+- **#56 The backup file is unencrypted.** It holds ciphertexts, the public key, person IDs and the machine-client
+  configuration.
+- **#57 Restore and migration aren't atomic** (KV has no transactions). The write order and resuming limit the damage.
+- **#58 After a migration the brute-force counters and the replay cache start empty** (new `JWT_SECRET`), as on a
+  fresh install.
+- **#59 `setPersonPassword` is legacy AJAX.** The wizard depends on it until ChurchTools switches it off; the manual
+  step is the fallback (W8).
+- **#60 A restore during a backend cleanup run can conflict with it;** the page tells the operator to avoid the
+  web-cron window.
+
 ## Proposed accepted risks awaiting the maintainer (index, updated 2026-11-15, after point B round 3 and the merged review)
 
 Every risk marked **Proposed** above, in one place (this is the only index; section lists above are the details).
-Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **The tuning-file risks are not
+Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **#53–#60** (setup, migration, backup, wizard spec) were approved with the design on 2026-11-15; they apply once it is built. **The tuning-file risks are not
 approved for the built feature:** the tuning design is "designed, not built" and its plan needs revision first
 (settings/access cache max 300 s or a separate `access` TTL, see the tuning section); only the draft was discussed.
 **Merged review 2026-11-15 (47c296e):** #49–#52 new; no open IMPORTANT or CRITICAL scenario. **Point B round 2 on the merged branch (fdf67e6):** no new accepted risk; hosting/tooling rows re-checked and marked resolved; two new scenarios (privacy check self-leak, resolved by design; `--range=` argument injection, MINOR); no open IMPORTANT or CRITICAL scenario. **Point B round 3 on the merged branch (d587c60):** no new accepted risk; code-owner, self-leak test gap and binary-content rows updated (resolved / documented in `CONTRIBUTING.md`); one new scenario (merge lines from a parent outside the range, no finding); no open IMPORTANT or CRITICAL scenario. **Scoped point B round 4 (Task M6, f411527..fix/merged-m6):** no new accepted risk; two new scenarios (paths of empty/binary/renamed files, worktree credential sources), both resolved with MINOR residuals; no open IMPORTANT or CRITICAL scenario. Status after point B round 3 (ebc3fa1): no open IMPORTANT or CRITICAL scenario; #11 withdrawn; #47 and
@@ -897,3 +956,11 @@ a8b95a3):** #11 is withdrawn.
 | 50 | Hosting and dev tooling (merged review) | Developer tooling (load test, contract suites) trusts the developer's machine and writes to the instance its config names |
 | 51 | Gone-persons cleanup (merged review) | No cap on how many entries one cleanup run deletes (a ChurchTools defect or a mass archive by accident removes them all); maintainer decision 2026-11-15: no cap (ChurchTools trusted, #3; deletes only on its explicit per-person answer; a cap would block legitimate bulk cleanups); optional waiting period in `TODO.md` |
 | 52 | Gone-persons cleanup (merged review) | Deleted persons' IDs stay in the logs for up to 14 days (audit trail of the cleanup) |
+| 53 | Setup, migration, backup (wizard spec) | Setup mode open to the first caller until the binding check (already accepted 2026-11-11, backend spec 6.3) (approved 2026-11-15) |
+| 54 | Setup, migration, backup (wizard spec) | Private key and its password pass through the operator's browser and computer (approved 2026-11-15) |
+| 55 | Setup, migration, backup (wizard spec) | The operator can plant `passwordStore` entries through a restore (approved 2026-11-15) |
+| 56 | Setup, migration, backup (wizard spec) | The backup file is unencrypted (ciphertexts, public key, person IDs, machine clients) (approved 2026-11-15) |
+| 57 | Setup, migration, backup (wizard spec) | Restore and migration aren't atomic (approved 2026-11-15) |
+| 58 | Setup, migration, backup (wizard spec) | Brute-force counters and replay cache start empty after a migration (approved 2026-11-15) |
+| 59 | Setup, migration, backup (wizard spec) | `setPersonPassword` is legacy AJAX; manual step as fallback (approved 2026-11-15) |
+| 60 | Setup, migration, backup (wizard spec) | A restore during a cleanup run can conflict with it (approved 2026-11-15) |
