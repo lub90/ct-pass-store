@@ -485,6 +485,39 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             await eventually(async () => expect(await row()).toBeUndefined());
         });
 
+        // The provisioning (grantLogin, the group grants, O1, the view-all grant) saves into assignments the role or person
+        // may hold already (an existing group, an operator with own rights): `save` must add, never replace the selection.
+        for (const domainType of ['group_role', 'person'] as const) {
+            it(`bulk save adds to the selection a ${domainType} already holds ([a], save [b] → [a, b])`, async (ctx) => {
+                const s = await make();
+                if (!s.rights) return ctx.skip();
+                const { admin, categoryId, undo, groupRoleIds, personId } = s.rights;
+                const moduleId = (await s.moduleId(s.moduleKey)) as number;
+                const other = (await admin.categories(moduleId)).find((c) => c.id !== categoryId);
+                if (!other) return ctx.skip();
+                const domainId = domainType === 'group_role' ? groupRoleIds[0]! : personId;
+                const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom data`)!;
+                const row = async () => (await admin.domainPermissions(domainType, domainId)).find((r) => r.authId === authId);
+                const sorted = (ids: readonly number[] | null | undefined) => [...(ids ?? [])].sort((a, b) => a - b);
+                // Only where this right isn't assigned yet: the cleanup removes the whole assignment.
+                if ((await row()) !== undefined) return ctx.skip();
+                const clear = () => admin.applyPermissions([{ domainType, domainId, operation: 'replace', authId, dataId: [] }]);
+                undo(`${domainType} ${domainId}: view custom data removed (save-adds case)`, async () => {
+                    if ((await row()) !== undefined) await clear();
+                });
+                const save = (id: number) => admin.applyPermissions([{ domainType, domainId, operation: 'save', authId, dataId: [id] }]);
+                try {
+                    await save(categoryId);
+                    await eventually(async () => expect((await row())?.dataId).toEqual([categoryId]));
+                    await save(other.id);
+                    await eventually(async () => expect(sorted((await row())?.dataId)).toEqual(sorted([categoryId, other.id])));
+                } finally {
+                    if ((await row()) !== undefined) await clear();
+                }
+                await eventually(async () => expect(await row()).toBeUndefined());
+            });
+        }
+
         it('groupRoles lists every role of a group, one of them the default', async (ctx) => {
             const s = await make();
             if (!s.rights) return ctx.skip();
@@ -654,7 +687,10 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             // Wizard spec 14.5, measured 2026-11-15: ChurchTools refuses no password through this call, not even one
             // with a part of the name; so a refusal can't be told from a failure, and the wizard checks its own rules.
             await expect(admin.setPersonPassword(id, 'xxCtPassStoreApi0xx')).resolves.toBeUndefined();
-            await expect(admin.setPersonPassword(987654321, 'Contract0Probe0Password0Value0Ab')).rejects.toMatchObject({ name: 'CtPasswordNotSetError', httpStatus: 404 });
+            // A person that existed a moment ago (never a guessed ID, which could belong to a real person): 404.
+            const gone = await throwawayPerson(s);
+            await admin.deletePerson(gone.id);
+            await expect(admin.setPersonPassword(gone.id, 'Contract0Probe0Password0Value0Ab')).rejects.toMatchObject({ name: 'CtPasswordNotSetError', httpStatus: 404 });
             if (s.limited) {
                 // Without "simulate persons": 200 with status fail (measured 2026-11-11).
                 const error = await (await s.limited()).setPersonPassword(id, 'Contract0Probe0Password0Value0Ab').catch((e: unknown) => e);

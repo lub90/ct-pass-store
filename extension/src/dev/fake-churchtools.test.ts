@@ -130,6 +130,14 @@ describe('fake ChurchTools domain rights and group data', () => {
         await expect(fake.as(2).domainPermissions('group_role', 100)).rejects.toMatchObject({ missing: 'administer persons' });
     });
 
+    it('applyPermissions needs administer persons (measured: 403) and then changes nothing', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1], groups, groupRoles: roles }));
+        await expect(fake.as(2).applyPermissions([{ domainType: 'person', domainId: 2, operation: 'save', authId: 2055, dataId: [4] }])).rejects.toMatchObject({
+            missing: 'administer persons',
+        });
+        expect(await fake.domainPermissions('person', 2)).toEqual([]);
+    });
+
     it('a granted right of another module shows in the origins with its effective value', async () => {
         const fake = createFakeChurchTools(seed({ superAdminIds: [1] }));
         const alldata = (await fake.permissionDefinitions()).get('churchdb:view alldata')!;

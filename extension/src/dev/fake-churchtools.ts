@@ -429,31 +429,46 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async applyPermissions(changes: PermissionChange[]) {
             step();
+            // Measured 2026-11-15: without `administer persons` 403 (`Forbidden to update permission of type: …`).
+            requireAdmin();
+            // At most 100 per request: the layer's limit (api.ts MAX_BULK_CHANGES); ChurchTools' own limit is not measured.
             if (changes.length > 100) throw new Error('At most 100 permission changes per request');
-            // Like ChurchTools: validate every entry first, then apply all; one bad entry changes nothing.
+            // Measured 2026-11-15: validate every entry first, then apply all; one bad entry (unknown authId: 400)
+            // changes nothing.
             const seen = new Set<string>();
             const staged = changes.map((c, i) => {
                 const right = rightOf(c.authId);
                 if (!right) throw new CtHttpError(400, `changes.${i}.authId`);
                 // Measured 2026-11-15: ChurchTools does not check that the person or group role exists (204, no effect).
                 const key = `${c.domainType}:${c.domainId}:${c.authId}`;
+                // ASSUMPTION (not measured): the same (domain, right) twice in one bulk is refused with a 400.
                 if (seen.has(key)) throw new CtHttpError(400, `changes.${i} duplicate`);
                 seen.add(key);
                 return { key, c };
             });
+            // ASSUMPTION (not measured): `dataId` is neither required nor refused by kind of right; a boolean right
+            // saved with data IDs counts as held, a selectable right saved without them is a row without data.
             for (const { key, c } of staged) {
                 const row = grants.get(key) ?? { ids: new Set<number>(), plain: false };
                 const ids = c.dataId ?? [];
                 if (c.operation === 'save') {
+                    // ASSUMPTION (not measured; the bulk endpoint's documentation says so): an empty `dataId` writes a
+                    // row without data.
                     if (ids.length === 0) row.plain = true;
+                    // Measured 2026-11-15 (contract case "bulk save adds to the selection …", group role and person):
+                    // `save` adds to the selection already assigned, it never replaces it.
                     ids.forEach((id) => row.ids.add(id));
                 } else if (c.operation === 'replace') {
+                    // Measured 2026-11-15 (contract case W24 revoke): `replace` sets the whole selection, `[]` removes
+                    // the assignment. ASSUMPTION (not measured): it also drops a row without data.
                     row.ids = new Set(ids);
                     row.plain = false;
                 } else if (ids.length === 0) {
+                    // ASSUMPTION (not measured): `delete` without `dataId` removes the whole assignment.
                     row.ids.clear();
                     row.plain = false;
                 } else {
+                    // Measured 2026-11-15: `delete` with `dataId` removes exactly those selections.
                     ids.forEach((id) => row.ids.delete(id));
                 }
                 if (row.ids.size === 0 && !row.plain) grants.delete(key);
@@ -462,7 +477,9 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async permissionOrigins(personId): Promise<OriginEntry[]> {
             step();
+            // Measured 2026-11-15: needs `administer persons` (403 otherwise, also for one's own ID).
             requireAdmin();
+            // ASSUMPTION (not measured): an unknown person is a 404.
             if (!persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
             const origins = originsOf(personId, personId === current ? permissions : emptyBase());
             return [...origins].map(([right, byType]) => {
@@ -477,11 +494,14 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async permissionHolders(authId, dataId): Promise<Holder[]> {
             step();
+            // Measured 2026-11-15: needs `administer persons`.
             requireAdmin();
             const right = rightOf(authId);
+            // ASSUMPTION (not measured): an unknown auth ID is a 404.
             if (!right) throw new CtHttpError(404, 'Unknown permission');
             // Measured API rule: data_id is required for selectable rights and forbidden for boolean ones.
             if (isBoolean(right) === (dataId !== undefined)) throw new CtHttpError(400, 'data_id');
+            // ASSUMPTION (not measured): a grant of `-1` (all) makes its holder a holder of every data ID.
             const holders: Holder[] = [];
             for (const person of persons) {
                 const byType = originsOf(person.id, person.id === current ? permissions : emptyBase()).get(right);
@@ -492,6 +512,9 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async domainPermissions(domainType, id): Promise<DomainRight[]> {
             step();
+            // ASSUMPTION (not measured): needs `administer persons` like the other permission endpoints. Measured
+            // 2026-11-12: a domain without rights is an empty list; a selection is listed as given (also `[-1]`, 2026-11-15).
+            // ASSUMPTION (not measured): a row without data has `dataId: null`.
             requireAdmin();
             // Only rights granted with `applyPermissions`; the seeded base rights of the current person aren't rows.
             const result: DomainRight[] = [];
@@ -504,12 +527,15 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async groupRoles(groupId) {
             step();
+            // ASSUMPTION (not measured): the roles are readable wherever the group is (members, view group, admins).
             visibleGroup(groupId);
             return roleList.filter((r) => r.groupId === groupId).map((r) => ({ id: r.id, isDefault: r.isDefault === true }));
         },
         async createCategory(moduleId, category) {
             step();
             requireModule(moduleId);
+            // ASSUMPTION (not measured): without `create custom category` a 403. Measured 2026-11-15: the creator sees
+            // the new category only once `view custom category` covers it (contract case "create and list a category").
             if (current === null || effective(current, permissions)['create custom category'] !== true) {
                 throw new CtForbiddenError('Missing right: create custom category', 'create custom category');
             }
@@ -519,8 +545,10 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async createGroup(name, groupTypeId) {
             step();
+            // ASSUMPTION (not measured here): any logged-in person may create a group; measured only that an admin can.
             if (current === null) throw new NotAuthenticatedError();
             const id = Math.max(0, ...groups.map((g) => g.id)) + 1;
+            // Measured 2026-11-15: a new group gets one role of its own per role of its type, one of them the default.
             groups.push({ id, name, memberIds: [], details: { groupTypeId, groupStatusId: 1 } });
             for (const role of typeRoles.filter((r) => r.groupTypeId === groupTypeId)) roleList.push({ id: nextRoleId++, groupId: id, isDefault: role.isDefault });
             return id;
@@ -534,6 +562,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async addMember(groupId, personId, roleId) {
             step();
             const g = visibleGroup(groupId);
+            // ASSUMPTION (not measured): an unknown person is a 404, a role of another group type a 400.
             if (!persons.some((p) => p.id === personId)) throw new CtHttpError(404, 'Person not found');
             if (!typeRoles.some((r) => r.id === roleId && r.groupTypeId === (g.details?.groupTypeId ?? 2))) throw new CtHttpError(400, 'groupTypeRoleId');
             if (!g.memberIds.includes(personId)) g.memberIds.push(personId);
@@ -549,10 +578,13 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async createPerson(person) {
             step();
+            // ASSUMPTION (not measured): needs `administer persons`.
             requireAdmin();
             // Like ChurchTools: every field error in one 400 (measured: a taken login together with the privacy fields).
             const fields: CtFieldError[] = [];
             const field = (fieldId: string, messageKey: string, validOptions: number[] = []) => fields.push({ fieldId, messageKey, validOptions });
+            // ASSUMPTION (not measured): the status, campus, department and login-name rules below (only the taken login
+            // name and the privacy fields are measured, 2026-11-15). Not modelled: `Duplicate found` without `force`.
             if (!masterdata.statuses.some((x) => x.id === person.statusId)) field('statusId', 'validation.db.field.option', masterdata.statuses.map((x) => x.id));
             if (!masterdata.campuses.some((x) => x.id === person.campusId)) field('campusId', 'validation.db.field.option', masterdata.campuses.map((x) => x.id));
             if (person.departmentIds.length === 0 || !person.departmentIds.every((id) => masterdata.departments.some((x) => x.id === id))) field('departmentIds', 'validation.not.empty');
@@ -574,6 +606,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             const index = persons.findIndex((p) => p.id === personId);
             if (index < 0) throw new CtHttpError(404, `Person [${personId}] not found.`);
             persons.splice(index, 1);
+            // ASSUMPTION (not measured): the person's grants and memberships go with them.
             for (const key of [...grants.keys()]) if (key.startsWith(`person:${personId}:`)) grants.delete(key);
             for (const g of groups) g.memberIds = g.memberIds.filter((id) => id !== personId);
         },
@@ -594,13 +627,15 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async setPersonPassword(personId) {
             step();
             if (ajaxDisabled) throw new CtPasswordNotSetError({ httpStatus: 404 });
-            // Measured: without "simulate persons" ChurchTools answers 200 with status fail; an unknown person is a 404.
+            // Measured: without "simulate persons" ChurchTools answers 200 with status fail (2026-11-11); an unknown
+            // person, also one deleted a moment ago, is a 404 (2026-11-15). No password is refused (2026-11-15).
             if (current === null || !seed.superAdminIds?.includes(current)) throw new CtPasswordNotSetError({ answer: 'fail' });
             if (!persons.some((p) => p.id === personId)) throw new CtPasswordNotSetError({ httpStatus: 404 });
             passwordsSet.push(personId);
         },
         async createOAuthClient(name, redirectUri) {
             step();
+            // ASSUMPTION (not measured): needs `administer persons` (the real right is not known).
             requireAdmin();
             const created = { id: nextOAuthClientId++, identifier: `fake-client-${nextOAuthClientId}`, clientSecret: `fake-secret-${nextOAuthClientId}` };
             oauthClients.set(created.identifier, { id: created.id, name, redirectUri });
@@ -609,20 +644,24 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         async deleteOAuthClient(identifier) {
             step();
             requireAdmin();
+            // Measured 2026-11-15: a second delete is refused (an HTTP error); ASSUMPTION (not measured): as a 404.
             if (!oauthClients.delete(identifier)) throw new CtHttpError(404, 'OAuth client not found');
         },
         async oauthClientNumericId(identifier) {
             step();
             requireAdmin();
+            // Measured 2026-11-15: found by the identifier; `null` once deleted.
             return oauthClients.get(identifier)?.id ?? null;
         },
         async deleteGroup(groupId) {
             step();
+            // Measured 2026-11-12: needs an admin; afterwards the group answers 404 (also 2026-11-15, contract case).
             requireAdmin();
             const index = groups.findIndex((g) => g.id === groupId);
+            // ASSUMPTION (not measured): deleting an unknown group is a 404.
             if (index < 0) throw new CtHttpError(404, 'Group not found');
             groups.splice(index, 1);
-            // Its roles go with it, and the rights granted to them.
+            // ASSUMPTION (not measured): its roles go with it, and the rights granted to them.
             const roleIds = roleList.filter((r) => r.groupId === groupId).map((r) => r.id);
             for (const key of [...grants.keys()]) if (roleIds.some((id) => key.startsWith(`group_role:${id}:`))) grants.delete(key);
             for (let i = roleList.length - 1; i >= 0; i--) if (roleList[i]!.groupId === groupId) roleList.splice(i, 1);
@@ -630,6 +669,8 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         },
         async groupDetails(groupId): Promise<CtGroupDetails> {
             step();
+            // Measured 2026-11-15: a deleted or unknown group is a 404. ASSUMPTION (not measured): readable wherever
+            // the group is (members, view group, admins).
             const g = visibleGroup(groupId);
             return {
                 groupStatusId: 1,

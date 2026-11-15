@@ -44,7 +44,10 @@ export type PermissionCatalog = Map<string, number>;
 export interface PermissionChange {
     domainType: 'person' | 'group_role';
     domainId: number;
-    /** `save` adds, `replace` sets the whole selection (`[]` removes it), `delete` removes the given selections (or all). */
+    /**
+     * `save` adds to the selection already assigned (measured 2026-11-15, group role and person), `replace` sets the
+     * whole selection (`[]` removes it), `delete` removes the given selections (or all).
+     */
     operation: 'save' | 'replace' | 'delete';
     authId: number;
     dataId?: number[];

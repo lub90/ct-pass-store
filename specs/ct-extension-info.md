@@ -439,6 +439,17 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     validation errors`) and the valid one is not applied. **A non-existing person or group role ID is accepted
     (`204`) without any visible effect**, so the caller must pass real IDs. A person who may not administer persons
     gets `403` (`Forbidden to update permission of type: person[<id>]`).
+  - **`save` adds, `replace` replaces** (measured 2026-11-15 on the test instance, contract cases `bulk save adds to
+    the selection a group_role / person already holds` and `the group change's revoke (W24)`): on a group role and on
+    a person that hold `view custom data` with `[a]`, `save` with `dataId: [b]` leaves `[a, b]` in
+    `GET /api/permissions/{domainType}/{id}`; the selection already assigned is kept. `replace` with `[b]` sets exactly
+    `[b]`, and `replace` with `[]` removes the assignment. So a setup can `save` its own selection into an existing
+    group or onto the operator without removing anything else (e.g. the church's other OAuth clients in `login to
+    external system`). Measured with a category right; the same operation is assumed for other selectable rights.
+    **Not measured:** a `save` with an empty `dataId` (the bulk endpoint's documentation says it writes a row without
+    data), a `delete` without `dataId`, the same (domain, right) twice in one bulk, `dataId` on a boolean right, and
+    ChurchTools' own limit of changes per bulk (the extension sends at most 100). The extension's fake marks these as
+    `ASSUMPTION (not measured)`.
   - **Holders (14.3):** `GET /permissions/global/auths/{authId}/persons?data_id=<categoryId>&include=origins&limit=100`.
     `data_id` is required for selectable rights (`400`, `data_id is required for permissions with selection values`)
     and forbidden for boolean ones (`400`, `data_id must be omitted for permissions without selection values`).
@@ -468,9 +479,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     unique. `DELETE /persons/{id}` → `204`.
   - **`setPersonPassword` (wizard spec 14.5):** no password was refused: an empty one and one containing
     `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
-    "switched off"; the wizard applies its own rules. An unknown person ID: `404` (JSON `Person [<id>] not found.`);
-    without the `CSRF-Token` header `401 CSRF-Token is invalid`; without "simulate persons" `200` with `status: 'fail'`
-    (2026-11-11). The JS client's `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to
+    "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before
+    (2026-11-15): `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is
+    invalid`; without "simulate persons" `200` with `status: 'fail'` (2026-11-11). The JS client's `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to
     `/?q=churchdb/ajax`, CSRF token from `GET /csrftoken`) sets the password just like the form-encoded call to
     `/index.php?q=churchdb/ajax`: the person could log in with it right after either.
 

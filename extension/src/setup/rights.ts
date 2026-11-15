@@ -111,8 +111,10 @@ const PERSON_HOLDERS: readonly RightHolder[] = ['serviceUser', 'operator'];
 const validId = (id: unknown): id is number => typeof id === 'number' && Number.isSafeInteger(id) && id > 0;
 
 /**
- * The bulk changes that grant a holder's rows (`save`: adds, never removes other rights). Rows with the same right
- * (A1 and A2 both give `view custom data`) become one change, since a bulk names each (domain, right) once. A group
+ * The bulk changes that grant a holder's rows (`save`: adds to what the role or person holds already, never removes
+ * other rights or other selections of the same right; measured 2026-11-15, contract case "bulk save adds to the
+ * selection …"). Rows with the same right (A1 and A2 both give `view custom data`) become one change, since a bulk
+ * names each (domain, right) once. A group
  * gets every right on every role. Throws before anything is sent when an ID is missing, and when the holder doesn't
  * fit the target: O1 and S1–S4 only ever go to a person, U and A rows only to group roles (also at runtime, whatever
  * the caller passes).
