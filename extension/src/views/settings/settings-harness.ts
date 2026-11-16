@@ -13,6 +13,7 @@ import { createSession } from '../../app/useSession';
 import type { BackendApi, SelfTestResult } from '../../backend/api';
 import { Auth, CALLBACK_WINDOW_KEY, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type CallbackWindow, type MessageLike, type PopupLike } from '../../backend/auth';
 import { backendBase } from '../../backend/http';
+import { BackendProblem } from '../../backend/problems';
 import type { CtApi } from '../../ct/api';
 import { CtHttpError } from '../../ct/errors';
 import type { CtValue, Permissions } from '../../ct/types';
@@ -291,7 +292,8 @@ export async function start(o: HarnessOptions) {
         ct,
         store,
         auth,
-        backend: (url) => (backendUrls.push(url), backend),
+        // Like the real backend: `GET /v1/test` needs the token, and `Auth` gives it only to the configured address.
+        backend: (url) => (backendUrls.push(url), { ...backend, selfTest: (write) => (auth.tokenFor(url) === null ? (selfTests.push(write), Promise.reject(new BackendProblem('missing-token', 401))) : backend.selfTest(write)) }),
         language: o.language ?? 'de',
         appVersion: o.appVersion ?? '0.1.0',
         ctBaseUrl: o.ctBaseUrl ?? ORIGIN,

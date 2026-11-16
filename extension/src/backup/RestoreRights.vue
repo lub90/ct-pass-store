@@ -45,6 +45,9 @@ const granted = ref<string[]>([]);
 const error = ref<string | null>(null);
 const selfTest = shallowRef<SelfTestResult | null>(null);
 const selfTestFailed = ref(false);
+/** No login for the restored address in this tab: the self-check runs after the reload. */
+const selfTestLater = ref(false);
+const noBackend = ref(false);
 const reconnect = ref(false);
 let alive = true;
 onBeforeUnmount(() => (alive = false));
@@ -137,15 +140,22 @@ async function run(): Promise<void> {
         running.value = false;
         return;
     }
-    try {
-        if (props.backendUrl === null) {
-            if (alive) selfTestFailed.value = true;
-        } else {
-            const result = await services.backend(props.backendUrl).selfTest();
-            if (!alive) return;
-            selfTest.value = result;
-            selfTestFailed.value = result.tests.some((test) => test.status !== 'ok');
+    // `GET /v1/test` needs the login of that backend. After a reinstall (the app started without an address) or a
+    // changed address there is none in this tab: the address isn't contacted before the reload (as on „Backend &
+    // Status“), and the check runs after it. The reconnect is offered only when a check with a login failed.
+    if (props.backendUrl === null || services.auth.tokenFor(props.backendUrl) === null) {
+        if (alive) {
+            selfTestLater.value = props.backendUrl !== null;
+            noBackend.value = props.backendUrl === null;
+            running.value = false;
         }
+        return;
+    }
+    try {
+        const result = await services.backend(props.backendUrl).selfTest();
+        if (!alive) return;
+        selfTest.value = result;
+        selfTestFailed.value = result.tests.some((test) => test.status !== 'ok');
     } catch {
         if (alive) selfTestFailed.value = true;
     } finally {
@@ -207,7 +217,16 @@ onMounted(run);
             v-if="selfTestFailed"
             kind="warning"
         >
-            <p>{{ backendUrl === null ? t('backup.rights.noBackend') : t('backup.rights.selfTestFailed') }}</p>
+            <p>{{ t('backup.rights.selfTestFailed') }}</p>
+        </Banner>
+        <p v-if="selfTestLater">
+            {{ t('backup.rights.selfTestLater') }}
+        </p>
+        <Banner
+            v-if="noBackend"
+            kind="warning"
+        >
+            <p>{{ t('backup.rights.noBackend') }}</p>
         </Banner>
         <p v-if="reconnect">
             <RouterLink

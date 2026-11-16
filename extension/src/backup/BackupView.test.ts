@@ -104,6 +104,7 @@ const RESTORE = {
     migration: 'Die Erweiterung ist jetzt im Zustand „Datenumstellung nötig“. Als Nächstes kommt die Datenumstellung.',
 };
 
+const SELF_TEST_LATER = 'Der Selbsttest läuft nach dem Neuladen der Seite, unter „Backend & Status“.';
 const SERVICE_USER = 2900;
 const USERS_ROLE = 400;
 const ADMINS_ROLE = 410;
@@ -357,8 +358,25 @@ describe('„Sicherung“: restore', () => {
         expect((await h.fakeCt.domainPermissions('group_role', ADMINS_ROLE)).find((r) => r.authId === 2055)?.dataId?.sort()).toEqual([ids.settings, ids.access].sort());
         expect((await h.fakeCt.domainPermissions('person', SERVICE_USER)).find((r) => r.authId === 2056)?.dataId).toEqual([ids.passwordStore]);
         expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte des Dienstnutzers ctpassstore-api vergeben.');
-        expect(h.selfTests).toEqual([undefined]);
+        // The app started without a backend address, so there is no login for it: no self-check (it would fail without
+        // a token) and no reconnect; the check comes after the page reload.
+        expect(h.selfTests).toEqual([]);
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain(SELF_TEST_LATER);
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').exists()).toBe(false);
         // The app is still `setup-needed` in this tab: the page asks for a reload.
+        expect(button(h.wrapper, 'Seite neu laden')).toBeDefined();
+    });
+
+    it('a changed backend address is never contacted before the reload: no self-check, no reconnect', async () => {
+        const h = await start(RESTORE_START);
+        await restore(h.wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://neu.example' }], access: [RESTORED_ACCESS] }));
+        await answer('Adresse ändern');
+        await settle();
+        expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
+        expect(h.backendUrls).not.toContain('https://neu.example');
+        expect(h.selfTests).toEqual([]);
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain(SELF_TEST_LATER);
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').exists()).toBe(false);
         expect(button(h.wrapper, 'Seite neu laden')).toBeDefined();
     });
 

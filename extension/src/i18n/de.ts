@@ -494,6 +494,7 @@ const de = {
             serviceUserGone: 'Den Dienstnutzer aus der Sicherung gibt es in ChurchTools nicht mehr. Verbinde das Backend neu, um einen neuen einzurichten.',
             failed: 'Die Rechte konnten nicht vergeben werden.',
             noBackend: 'Die Sicherung enthält keine Backend-Adresse, deshalb kann der Selbsttest nicht laufen.',
+            selfTestLater: 'Der Selbsttest läuft nach dem Neuladen der Seite, unter „Backend & Status“.',
             selfTest: 'Selbsttest des Backends:',
             selfTestFailed: 'Der Selbsttest des Backends ist fehlgeschlagen, z. B. weil es den Dienstnutzer oder den OAuth-Client nicht mehr gibt.',
             reconnect: 'Backend neu verbinden',

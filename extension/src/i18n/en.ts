@@ -481,6 +481,7 @@ const en: Messages = {
             serviceUserGone: 'The service user of the backup no longer exists in ChurchTools. Reconnect the backend to set up a new one.',
             failed: 'The rights could not be granted.',
             noBackend: 'The backup holds no backend address, so the self-test can’t run.',
+            selfTestLater: 'The self-test runs after the page reload, under “Backend & Status”.',
             selfTest: 'Self-test of the backend:',
             selfTestFailed: 'The backend’s self-test failed, e.g. because the service user or the OAuth client no longer exists.',
             reconnect: 'Reconnect backend',
