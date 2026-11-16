@@ -42,6 +42,11 @@ export interface AppStateHandle {
     operator: Ref<boolean>;
     /** Why not, for the pages that tell it; `null` until known (or when it couldn't be read). */
     operatorStatus: Ref<OperatorStatus | null>;
+    /**
+     * Operators only (security review Q3a): layout-2 `settings` are stored, but `access` is missing or names no admins
+     * group, so they were probably written outside the setup. Pages show a warning in the states `user` and `admin`.
+     */
+    accessUnconfigured: Ref<boolean>;
     /** The settings read at startup (`ok` only), for the pages; `reloadSettings()` refreshes them. */
     settings: Ref<SettingsV2 | null>;
     /** The ChurchTools person logged in (whoami), once known. „Mein Passwort“ acts for this person only. */
@@ -109,6 +114,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
     const settingsEditor = ref<SettingsEditor>({ settings: false, access: false });
     const operator = ref(false);
     const operatorStatus = ref<OperatorStatus | null>(null);
+    const accessUnconfigured = ref(false);
     const settings = ref<SettingsV2 | null>(null);
     const personId = ref<number | null>(null);
     const onCallback = ref(false);
@@ -201,6 +207,8 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             ready.value = settingsReady(read);
             if (read.state === 'ok') settings.value = read.value;
             personId.value = person;
+            // Q3a, one more read for operators only; one that fails tells nothing (unknown is not missing).
+            if (operator.value && read.state === 'ok' && !old && access !== null) accessUnconfigured.value = !(await store.accessNamesAdminsGroup().catch(() => true));
         } catch (error) {
             ctFailed(error);
             return null;
@@ -324,6 +332,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         settingsEditor,
         operator,
         operatorStatus,
+        accessUnconfigured,
         settings,
         personId,
         reloadSettings,

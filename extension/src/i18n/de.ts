@@ -886,6 +886,7 @@ const de = {
         versionMismatch: 'Erweiterung (Version {app}) und Backend (Version {backend}) passen nicht zusammen. Aktualisiere beide, sodass die ersten zwei Stellen der Versionsnummer übereinstimmen.',
         needsAdmin: 'Diese Seite ist nur für Admins.',
         needsEditor: 'Diese Seite ist nur für Admins und für Personen, die die Einstellungen ändern dürfen.',
+        accessUnconfigured: 'Einstellungen ohne Zugriffskonfiguration – möglicherweise von außen angelegt. Die Einstellungen (settings) sind im neuen Format, aber der Zugriff (access) fehlt oder nennt keine Admin-Gruppe. Prüfe, wer in ChurchTools die Einstellungen ändern darf, und spiel eine Sicherung zurück oder richte die Erweiterung neu ein.',
         needsOperator: 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.',
     },
     notFound: {

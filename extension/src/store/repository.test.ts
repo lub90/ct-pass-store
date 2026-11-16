@@ -1200,3 +1200,16 @@ describe('currentSettingsValueId', () => {
         expect(await new ExtensionStore(new MemoryKv()).currentSettingsValueId()).toBeNull();
     });
 });
+
+describe('ExtensionStore.accessNamesAdminsGroup (Q3a)', () => {
+    const named = (access?: string[]) => new ExtensionStore(new MemoryKv(access === undefined ? {} : { access })).accessNamesAdminsGroup();
+    it('true only when the newest access value names groups.admins.groupId', async () => {
+        expect(await named([JSON.stringify({ schema: 2, groups: { admins: { groupId: 41 } } })])).toBe(true);
+        expect(await named()).toBe(false);
+        expect(await named([])).toBe(false);
+        expect(await named([JSON.stringify({ schema: 2, groups: { users: { groupId: 40 } } })])).toBe(false);
+        expect(await named([JSON.stringify({ schema: 2, groups: { admins: { groupId: '41' } } })])).toBe(false);
+        expect(await named(['{nope'])).toBe(false);
+        expect(await named([JSON.stringify(null)])).toBe(false);
+    });
+});

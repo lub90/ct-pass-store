@@ -203,6 +203,23 @@ export class ExtensionStore {
         return this.read('access', AccessSchema);
     }
 
+    /**
+     * Whether the newest stored `access` value names an admins group (`groups.admins.groupId`), read raw (security
+     * review Q3a: layout-2 settings without it were probably written outside the setup). `false` when there is none.
+     */
+    async accessNamesAdminsGroup(): Promise<boolean> {
+        const { newest } = await this.load('access');
+        if (!newest) return false;
+        let raw: unknown;
+        try {
+            raw = JSON.parse(newest.value);
+        } catch {
+            return false;
+        }
+        const field = (o: unknown, key: string): unknown => (typeof o === 'object' && o !== null && !Array.isArray(o) && Object.hasOwn(o, key) ? (o as Record<string, unknown>)[key] : undefined);
+        return typeof field(field(field(raw, 'groups'), 'admins'), 'groupId') === 'number';
+    }
+
     /** `next.revision` is ignored: the stored one is raised by 1. Unknown fields of the stored value survive. */
     saveSettings(next: SettingsV2, expectedRevision: number): Promise<void> {
         return this.save('settings', SettingsSchema, next, expectedRevision);

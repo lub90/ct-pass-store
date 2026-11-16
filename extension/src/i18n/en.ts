@@ -871,6 +871,7 @@ const en: Messages = {
         versionMismatch: 'Extension (version {app}) and backend (version {backend}) do not match. Update both so that the first two parts of the version number are the same.',
         needsAdmin: 'This page is for admins only.',
         needsEditor: 'This page is only for admins and for people who may change the settings.',
+        accessUnconfigured: 'Settings without an access configuration – possibly created from outside. The settings are in the new format, but the access is missing or names no admins group. Check who may change the settings in ChurchTools, and restore a backup or set the extension up again.',
         needsOperator: 'This page is only for operators: super admins who have granted themselves “view” and “create custom category” for CtPassStore.',
     },
     notFound: {

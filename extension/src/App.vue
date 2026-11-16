@@ -7,7 +7,7 @@
 import { computed, inject, provide } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { currentNav, frameFor, routeView, type NavPath } from './app/app-state';
+import { currentNav, frameFor, routeView, SETUP_PATH, type NavPath } from './app/app-state';
 import { useServices } from './app/services';
 import { APP_STATE_KEY, createAppState } from './app/useAppState';
 import { SESSION_KEY, createSession } from './app/useSession';
@@ -58,6 +58,8 @@ const state = computed(() => app.state.value);
 const frame = computed(() => frameFor(state.value, app.settingsEditor.value));
 const nav = computed(() => frame.value.nav.map((to) => ({ to, label: t(NAV[to].label), icon: NAV[to].icon, bottom: to === '/about' })));
 const current = computed(() => currentNav(route.path, frame.value.nav));
+/** Q3a: the operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
+const accessWarning = computed(() => app.accessUnconfigured.value && app.operator.value && (state.value === 'user' || state.value === 'admin'));
 const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
 const waiting = computed(() => state.value === 'setup-needed' || state.value === 'migration-needed');
 /** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
@@ -90,6 +92,28 @@ function navigate(to: string): void {
         <template v-else-if="view === 'page'">
             <!-- Spec 7.2: on every page, so a blocked renewal can be retried wherever the person is. -->
             <SessionBanner class="cps-app__session" />
+            <Banner
+                v-if="accessWarning"
+                kind="error"
+                class="cps-app__access-warning"
+            >
+                <p>{{ t('state.accessUnconfigured') }}</p>
+                <p>
+                    <RouterLink
+                        to="/settings/backup"
+                        class="cps-link"
+                    >
+                        {{ t('pages.backup') }}
+                    </RouterLink>
+                    ·
+                    <RouterLink
+                        :to="SETUP_PATH"
+                        class="cps-link"
+                    >
+                        {{ t('pages.setup') }}
+                    </RouterLink>
+                </p>
+            </Banner>
             <!-- A page whose route says so is a fresh instance per path (e.g. one machine client after another). -->
             <RouterView v-slot="{ Component, route: shown }">
                 <component
@@ -136,7 +160,8 @@ function navigate(to: string): void {
 </template>
 
 <style scoped>
-.cps-app__session {
+.cps-app__session,
+.cps-app__access-warning {
     margin-bottom: var(--cps-space-4);
 }
 
