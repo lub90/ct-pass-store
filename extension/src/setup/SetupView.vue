@@ -22,7 +22,7 @@ import CategoriesPage from './pages/CategoriesPage.vue';
 import ConnectPage from '@/wizard/steps/ConnectPage.vue';
 import DonePage from './pages/DonePage.vue';
 import GroupsPage from '@/wizard/steps/GroupsPage.vue';
-import KeyPage from './pages/KeyPage.vue';
+import KeyPage from '@/wizard/steps/KeyPage.vue';
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';

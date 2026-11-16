@@ -15,7 +15,7 @@ import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, w
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import type { SetupContext } from '../facts';
+import type { SetupContext } from '@/setup/facts';
 
 const props = defineProps<{ context: SetupContext; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [] }>();

@@ -297,8 +297,8 @@ existing `version-mismatch` state.
 | --- | --- |
 | `src/setup/rights.ts` | The rights table of section 3.2 as data; read by the setup, the check and the group change |
 | `src/setup/provision/` | Provisioning modules without UI: `categories`, `rights` (catalog, `bulk`), `groups`, `service-user` (create, password with fallback), `oauth-client`, `operator` (W3), `connect` (`GET`/`POST /v1/setup`, binding check) |
-| `src/wizard/steps/` | Steps shared by setup and migration: `RequirementsPage`, `BackendPage`, `GroupsPage`, `ServiceUserPage`, `OAuthPage`, `ConnectPage`, `BindingPage`; import no `src/setup/pages/` or `SetupView.vue` |
-| `src/setup/` | Setup and reconnect pages that only the setup uses (`CategoriesPage`, `KeyPage`, `DonePage`), `SetupView.vue` as entry |
+| `src/wizard/steps/` | Steps shared by setup and migration: `RequirementsPage`, `BackendPage`, `KeyPage`, `GroupsPage`, `ServiceUserPage`, `OAuthPage`, `ConnectPage`, `BindingPage`; import no `src/setup/pages/` or `SetupView.vue` |
+| `src/setup/` | Setup and reconnect pages that only the setup uses (`CategoriesPage`, `DonePage`), `SetupView.vue` as entry |
 | `src/migration/` | Migration pages, `MigrationView.vue` as entry; imports from `src/setup/` only `provision/` and `rights`, `check-rights`, `facts`, `plan`, `session`, `group-change`, never `pages/` or `SetupView.vue` |
 | `src/backup/` | Backup format, reader per `formatVersion`, restore planner (pure) and writer; `BackupView.vue` |
 | `src/crypto/keypair.ts` | node-forge key generation and PKCS#8 encryption |
