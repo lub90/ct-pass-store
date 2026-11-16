@@ -1,10 +1,11 @@
 import * as v from 'valibot';
-import { decodeKey, phpTrim, readMachineClients, type ClientReason, type UnusableClient } from '@/model/machine-clients';
+import { decodeKey, readMachineClients, type ClientReason, type UnusableClient } from '@/model/machine-clients';
 import { isOldLayout } from '@/model/layout';
 import { InvalidValueError, ConflictError, ValueTooLargeError } from '@/model/errors';
-import { AccessSchema, BIDI_CONTROLS, isUsableRevision, newBackendUrlProblem, RETIRED_KEYS, SCHEMA_VERSION, SettingsSchema, SettingsTextsSchema, withoutTrailingSlashes, type AccessV2, type MachineClient, type SettingsV2 } from '@/model/schemas';
+import { AccessSchema, isUsableRevision, newBackendUrlProblem, RETIRED_KEYS, SCHEMA_VERSION, SettingsSchema, SettingsTextsSchema, withoutTrailingSlashes, type AccessV2, type MachineClient, type SettingsV2 } from '@/model/schemas';
 import type { CtValue } from '@/ct/types';
 import type { KvBackend } from './kv';
+import { asNewValue, type NewValueProblem } from './new-value';
 
 export const VALUE_LIMIT = 10_000;
 
@@ -107,6 +108,18 @@ function repairOf(raw: Record<string, unknown>): Repair<SettingsV2> {
 function normalize<T>(value: T): T {
     const url = (value as { backendUrl?: unknown }).backendUrl;
     return typeof url === 'string' ? { ...value, backendUrl: withoutTrailingSlashes(url) } : value;
+}
+
+/** The issue text of a refused new value (the store's errors are English, like Valibot's). */
+function newValueIssue(problem: NewValueProblem): string {
+    switch (problem.key) {
+        case 'backendUrl-invisible':
+            return 'backendUrl: contains invisible characters';
+        case 'backendUrl-host':
+            return 'backendUrl: the host must be written as the browser uses it';
+        case 'clientName-bidi':
+            return clip(`machineClients: the name of "${problem.clientId}" contains bidi control characters`);
+    }
 }
 
 const MAX_ISSUE = 200;
@@ -416,29 +429,19 @@ export class ExtensionStore {
         // Retired v1 fields never survive. Stored machine clients that read as invalid are kept unchanged.
         const retired = RETIRED_KEYS[category];
         const unknown = Object.fromEntries(Object.entries(stored).filter(([k]) => !(k in schema.entries) && !retired.includes(k)));
-        const merged: Record<string, unknown> = { ...unknown, ...checked.output, revision: expectedRevision + 1 };
-        for (const key of retired) delete merged[key];
+        const draft: Record<string, unknown> = { ...unknown, ...checked.output, revision: expectedRevision + 1 };
         const storedClients = Array.isArray(stored.machineClients) ? (stored.machineClients as unknown[]) : null;
         if (dropUnusable.length > 0) {
             const now = storedClients ? readMachineClients(storedClients).unusable : [];
             const stale = dropUnusable.some((d) => !now.some((u) => u.index === d.index && u.id === d.id) || !matches(storedClients ?? [], d));
             if (stale) throw new ConflictError(currentRevision);
         }
-        if (schema === SettingsSchema) {
-            // A new or changed address must not carry invisible characters nor a host other than the one the browser
-            // connects to; a stored one is kept (the backend reads it).
-            const url = (checked.output as SettingsV2).backendUrl;
-            const before = typeof stored.backendUrl === 'string' ? withoutTrailingSlashes(stored.backendUrl) : undefined;
-            const problem = url === undefined || url === before ? null : newBackendUrlProblem(url);
-            if (problem) throw new InvalidValueError([`backendUrl: ${problem === 'invisible' ? 'contains invisible characters' : 'the host must be written as the browser uses it'}`]);
-        }
-        if (schema === AccessSchema) {
-            // A new or changed name must not carry bidi controls; a stored one is kept as it is (the backend reads it).
-            // Compared trimmed: the read trims names like the backend (a padded stored name comes back trimmed).
-            const storedNames = new Map((storedClients ?? []).filter(isObject).map((c) => [c.id, typeof c.name === 'string' ? phpTrim(c.name) : c.name] as const));
-            const bad = (checked.output as AccessV2).machineClients.find((c) => BIDI_CONTROLS.test(c.name) && storedNames.get(c.id) !== c.name);
-            if (bad) throw new InvalidValueError([clip(`machineClients: the name of "${bad.id}" contains bidi control characters`)]);
-        }
+        // The new-value rules (retired keys stripped; a new or changed address without invisible characters and with the
+        // host the browser connects to; a new or changed client name without bidi controls). What is stored is kept as
+        // it is (the backend reads it). The restore applies the same rules.
+        const written = asNewValue(category, draft, stored);
+        if (!written.ok) throw new InvalidValueError([newValueIssue(written.problem)]);
+        const merged = written.value;
         if (schema === AccessSchema && storedClients && Array.isArray(merged.machineClients)) {
             const drop = new Set(dropUnusable.map((d) => d.index));
             const rejected = readMachineClients(storedClients)

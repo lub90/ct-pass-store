@@ -1,4 +1,6 @@
-import { bareUrl, SCHEMA_VERSION } from '@/model/schemas';
+import { bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
+import { asNewValue, type NewValueProblem } from '@/store/new-value';
+import { VALUE_LIMIT } from '@/store/repository';
 import type { BackupCategory, BackupLayout, ParsedBackup } from './format';
 
 /** What the instance holds now: the parsed values per category, and the categories that don't exist (yet). */
@@ -24,7 +26,19 @@ export interface WriteStep {
     values: unknown[];
 }
 
+/**
+ * Why the file is not restored, found before any write: a layout-2 `settings` or `access` value the store would refuse
+ * as a new value (`NewValueProblem`), one whose revision leaves no room to raise it, or one that the raised revision
+ * makes larger than `VALUE_LIMIT`.
+ */
+export interface RestoreRefusal {
+    category: 'settings' | 'access';
+    problem: NewValueProblem | { key: 'revision' } | { key: 'too-large' };
+}
+
 export interface RestorePlan {
+    /** Not `null`: the file is refused, `writes` is empty. */
+    refusal: RestoreRefusal | null;
     comparison: CategoryComparison[];
     otherInstance: boolean;
     /** Hosts (lower case) for the warning text. */
@@ -57,9 +71,51 @@ function hostnameOf(instance: string): string {
     }
 }
 
+/**
+ * The layout-2 `settings` or `access` values of the file as the store would write them over the current ones
+ * (`asNewValue`; only a single current value counts as the stored one, with duplicates every value is new), each
+ * with `revision` raised above the current ones and its own (as `resolveDuplicates`), so a page that read the
+ * current value gets a conflict instead of overwriting the restored one. A current revision that isn't usable counts
+ * as 0.
+ */
+function asRestored(category: 'settings' | 'access', values: unknown[], current: unknown[]): { values: unknown[] } | { refusal: RestoreRefusal } {
+    const stored = current.length === 1 && isRecord(current[0]) ? current[0] : null;
+    const revisionOf = (value: unknown): number => {
+        const revision = field(value, 'revision');
+        return isUsableRevision(revision) ? revision : 0;
+    };
+    const highest = Math.max(0, ...current.map(revisionOf));
+    const out: unknown[] = [];
+    for (const value of values) {
+        if (!isRecord(value)) {
+            out.push(value);
+            continue;
+        }
+        const written = asNewValue(category, value, stored);
+        if (!written.ok) return { refusal: { category, problem: written.problem } };
+        const revision = Math.max(highest, revisionOf(value)) + 1;
+        if (!isUsableRevision(revision)) return { refusal: { category, problem: { key: 'revision' } } };
+        const restored = { ...written.value, revision };
+        if (JSON.stringify(restored).length > VALUE_LIMIT) return { refusal: { category, problem: { key: 'too-large' } } };
+        out.push(restored);
+    }
+    return { values: out };
+}
+
 export function planRestore(file: ParsedBackup, current: CurrentState): RestorePlan {
-    const inFile = (c: BackupCategory): unknown[] | undefined => file.categories[c];
     const now = (c: BackupCategory): unknown[] => current.categories[c] ?? [];
+    let refusal: RestoreRefusal | null = null;
+    const restored: Partial<Record<BackupCategory, unknown[]>> = { ...file.categories };
+    if (file.layout === 'v2') {
+        for (const category of ['settings', 'access'] as const) {
+            const values = file.categories[category];
+            if (values === undefined || refusal !== null) continue;
+            const result = asRestored(category, values, now(category));
+            if ('refusal' in result) refusal = result.refusal;
+            else restored[category] = result.values;
+        }
+    }
+    const inFile = (c: BackupCategory): unknown[] | undefined => restored[c];
 
     const pair = inFile('encryptionSettings') !== undefined || inFile('passwordStore') !== undefined;
     const writes: WriteStep[] = [];
@@ -124,7 +180,9 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         backendUrlChange,
         keyChange,
         converted,
-        writes,
+        // A refused file writes nothing, not even a deletion.
+        writes: refusal === null ? writes : [],
         layout: file.layout,
+        refusal,
     };
 }

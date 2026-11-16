@@ -91,6 +91,17 @@ describe('readBackup problems', () => {
         expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: 'x' }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings', index: 0 });
         expect(problem(parse(base({ categories: { passwordStore: [null] } })))).toEqual({ kind: 'invalid', category: 'passwordStore', index: 0 });
     });
+    it('refuses more than one value in settings, access or encryptionSettings, naming the category (F7)', () => {
+        expect(problem(parse(base({ categories: { settings: [settings, settings] } })))).toEqual({ kind: 'invalid', category: 'settings' });
+        expect(problem(parse(base({ categories: { access: [access, { ...access, revision: 2 }] } })))).toEqual({ kind: 'invalid', category: 'access' });
+        expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings' });
+        expect(problem(parse(base({ layout: 'old', categories: { settings: [oldSettings, oldSettings] } })))).toEqual({ kind: 'invalid', category: 'settings' });
+        expect(problem(parse(base({ layout: 'old', categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings' });
+    });
+    it('allows duplicates in passwordStore and setupCompleted, and an empty category', () => {
+        expect(parse(base({ categories: { passwordStore: [pwd, pwd, pwd], settings: [], access: [], encryptionSettings: [] } })).ok).toBe(true);
+        expect(parse(base({ layout: 'old', categories: { setupCompleted: [{ setupCompleted: true }, { setupCompleted: true }] } })).ok).toBe(true);
+    });
     it('unknown categories are invalid, unknown top-level keys are ignored', () => {
         expect(problem(parse(base({ categories: { other: [] } })))).toEqual({ kind: 'invalid', category: 'other' });
         expect(parse(base({ extra: 1, categories: { passwordStore: [pwd] } })).ok).toBe(true);

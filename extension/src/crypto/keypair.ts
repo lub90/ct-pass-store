@@ -46,7 +46,7 @@ export async function generateKeyPair(): Promise<GeneratedKeyPair> {
         throw new KeyGenerationUnavailableError();
     }
     const { privateKey, publicKey } = await new Promise<forge.pki.rsa.KeyPair>((resolve, reject) => {
-        forge.pki.rsa.generateKeyPair({ bits: BITS }, (error, keys) => (error ? reject(error) : resolve(keys)));
+        forge.pki.rsa.generateKeyPair({ bits: BITS, e: 0x10001 }, (error, keys) => (error ? reject(error) : resolve(keys)));
     });
     const password = forge.util.encode64(forge.random.getBytesSync(PASSWORD_BYTES));
     return {

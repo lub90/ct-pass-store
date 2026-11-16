@@ -31,6 +31,8 @@ describe('generateKeyPair', () => {
         expect(pair.publicKeyPem).toMatch(/^-----BEGIN PUBLIC KEY-----\r?\n/);
         const key = forge.pki.publicKeyFromPem(pair.publicKeyPem);
         expect(key.n.bitLength()).toBe(4096);
+        // The extension and the backend accept only e = 65537.
+        expect(key.e.toString(10)).toBe('65537');
     });
 
     it('private key PEM is ENCRYPTED PRIVATE KEY', () => {

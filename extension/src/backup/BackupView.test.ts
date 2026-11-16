@@ -36,6 +36,7 @@ let blobs: Blob[];
 let clicked: string[];
 let revoked: string[];
 beforeEach(() => {
+    restoreSpy.mockClear();
     blobs = [];
     clicked = [];
     revoked = [];
@@ -301,7 +302,58 @@ describe('„Sicherung“: restore', () => {
         await restore(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://neu.example' }] }));
         await answer('Adresse ändern');
         await settle();
-        expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, backendUrl: 'https://neu.example' }]);
+        expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, backendUrl: 'https://neu.example', revision: SETTINGS.revision + 1 }]);
+    });
+
+    it('refuses an address with an IDN host before any write, naming the category (F2)', async () => {
+        const { wrapper, writes, fakeCt } = await start(RESTORE_START);
+        const deletes = vi.spyOn(fakeCt, 'deleteValue');
+        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://pаypal.example' }], passwordStore: [ENTRY] }));
+        const error = wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('„settings“');
+        expect(error).toContain('wie der Browser ihn verwendet');
+        expect(error).toContain('Es wurde nichts geschrieben.');
+        expect(restoreButton(wrapper)).toBeUndefined();
+        expect(wrapper.find('main .cps-restore__compare').exists()).toBe(false);
+        expect(restoreSpy).not.toHaveBeenCalled();
+        expect(deletes).not.toHaveBeenCalled();
+        expect(writes).toEqual([]);
+    });
+
+    it('refuses an address with invisible characters before any write', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://pw\u200B.example' }] }));
+        expect(wrapper.find('main .cps-banner--error').text()).toContain('unsichtbare Zeichen');
+        expect(restoreSpy).not.toHaveBeenCalled();
+        expect(writes).toEqual([]);
+    });
+
+    it('refuses a new machine-client name with bidi controls, naming the client', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        const evil = { id: 'report', name: 'evil\u202Eexe.', publicKeys: ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'], permissions: ['entries:read'], createdAt: '2026-11-01' };
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, machineClients: [evil] }] }));
+        const error = wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('„report“');
+        expect(error).toContain('„access“');
+        expect(restoreSpy).not.toHaveBeenCalled();
+        expect(writes).toEqual([]);
+    });
+
+    it('refuses a file with two settings values (F7)', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await pickFile(wrapper, backupOf({ settings: [SETTINGS, SETTINGS] }));
+        const error = wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('„settings“');
+        expect(error).toContain('Es wurde nichts geschrieben.');
+        expect(restoreButton(wrapper)).toBeUndefined();
+        expect(writes).toEqual([]);
+    });
+
+    it('does not write the retired v1 keys of a v2 file (adminUsers)', async () => {
+        const { wrapper, fakeCt } = await start(RESTORE_START);
+        await restore(wrapper, backupOf({ settings: [{ ...SETTINGS, adminUsers: [66], readAccessUsers: [67] }] }));
+        expect(wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
+        expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, revision: SETTINGS.revision + 1 }]);
     });
 
     it('writes nothing when the operator check fails right before the writes', async () => {
@@ -326,8 +378,9 @@ describe('„Sicherung“: restore', () => {
         expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
         expect(await parsed(h.fakeCt, STORE_ID)).toEqual([ENTRY, ENTRY]);
         expect(await parsed(h.fakeCt, ENCRYPTION_ID)).toEqual([{ publicKey: pem }]);
-        expect(await parsed(h.fakeCt, ACCESS_ID)).toEqual([RESTORED_ACCESS]);
-        expect(await parsed(h.fakeCt, SETTINGS_ID)).toEqual([SETTINGS]);
+        // Revisions raised above the current ones and the file's (F8).
+        expect(await parsed(h.fakeCt, ACCESS_ID)).toEqual([{ ...RESTORED_ACCESS, revision: ACCESS.revision + 1 }]);
+        expect(await parsed(h.fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, revision: SETTINGS.revision + 1 }]);
         // Each group's role holds the module rights again (A1/A2 for admins, U1/U2 for users), read back.
         const authIds = async (domain: 'group_role' | 'person', id: number) => (await h.fakeCt.domainPermissions(domain, id)).map((r) => r.authId).sort();
         expect(await authIds('group_role', USERS_ROLE)).toEqual([2050, 2051, 2055]);
@@ -352,7 +405,7 @@ describe('„Sicherung“: restore', () => {
         await answer('Adresse ändern');
         expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
         const ids = Object.fromEntries((await h.fakeCt.categories(7)).map((c) => [c.name, c.id]));
-        expect(await parsed(h.fakeCt, ids.access!)).toEqual([RESTORED_ACCESS]);
+        expect(await parsed(h.fakeCt, ids.access!)).toEqual([{ ...RESTORED_ACCESS, revision: RESTORED_ACCESS.revision + 1 }]);
         expect(await parsed(h.fakeCt, ids.passwordStore!)).toEqual([ENTRY, ENTRY]);
         const viewData = (await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).find((r) => r.authId === 2055);
         expect(viewData?.dataId).toEqual([ids.settings]);

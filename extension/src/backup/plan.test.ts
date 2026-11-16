@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BackupCategory, ParsedBackup } from './format';
+import { VALUE_LIMIT } from '@/store/repository';
 import { planRestore, type CurrentState } from './plan';
 
 const file = (categories: Partial<Record<BackupCategory, unknown[]>>, over: Partial<ParsedBackup> = {}): ParsedBackup => ({
@@ -41,7 +42,7 @@ describe('planRestore write order', () => {
 
     it('neither deletes nor writes a category the file lacks', () => {
         const plan = planRestore(file({ settings: [{ x: 1 }] }), state({ access: [{}], settings: [{}, {}] }));
-        expect(plan.writes).toEqual([{ category: 'settings', deleteCount: 2, values: [{ x: 1 }] }]);
+        expect(plan.writes).toEqual([{ category: 'settings', deleteCount: 2, values: [{ x: 1, revision: 1 }] }]);
     });
 
     it('plans nothing for an empty file', () => {
@@ -63,7 +64,7 @@ describe('planRestore write order', () => {
 
     it('uses the number of current values as deleteCount, 0 for a missing category', () => {
         const plan = planRestore(file({ access: [{ a: 1 }] }), state({}, { missingCategories: ['access'] }));
-        expect(plan.writes).toEqual([{ category: 'access', deleteCount: 0, values: [{ a: 1 }] }]);
+        expect(plan.writes).toEqual([{ category: 'access', deleteCount: 0, values: [{ a: 1, revision: 1 }] }]);
     });
 
     it('deletes setupCompleted last when a v2 file goes into an instance that has it', () => {
@@ -176,9 +177,9 @@ describe('planRestore converted', () => {
         expect(planRestore(file({ settings: [{}, { schema: 'x' }], passwordStore: [{ schema: 1 }] }), state()).converted).toEqual([]);
         expect(planRestore(file({ settings: [{ schema: 1 }] }, { layout: 'old' }), state()).converted).toEqual([]);
     });
-    it('does not change the values to write', () => {
+    it('does not convert the values to write (only the revision is raised)', () => {
         const values = [{ schema: 1, a: 1 }];
-        expect(planRestore(file({ settings: values }), state()).writes[0]!.values).toEqual([{ schema: 1, a: 1 }]);
+        expect(planRestore(file({ settings: values }), state()).writes[0]!.values).toEqual([{ schema: 1, a: 1, revision: 1 }]);
     });
 });
 
@@ -208,5 +209,82 @@ describe('planRestore comparison', () => {
     });
     it('is empty when nothing is anywhere', () => {
         expect(planRestore(file({}), state()).comparison).toEqual([]);
+    });
+});
+
+describe('planRestore: settings and access as the store would write them (F2, F8)', () => {
+    const settings = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16 };
+    const client = (id: string, name: string) => ({ id, name, publicKeys: ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'], permissions: ['entries:read'], createdAt: '2026-11-01' });
+    const access = (clients: unknown[], revision = 1) => ({ schema: 2, revision, groups: { users: { groupId: 1, createdBySetup: true }, admins: { groupId: 2, createdBySetup: true } }, machineClients: clients });
+    const valuesOf = (plan: ReturnType<typeof planRestore>, category: BackupCategory) => plan.writes.find((w) => w.category === category)?.values;
+
+    it.each([
+        ['an IDN host', 'https://pаypal.example', 'backendUrl-host'],
+        ['an invisible character', 'https://pw.exam\u00ADple', 'backendUrl-invisible'],
+        ['a host the browser rewrites', 'https://0x7f000001', 'backendUrl-host'],
+    ])('refuses a new backendUrl with %s and plans no write at all', (_n, backendUrl, key) => {
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl }], passwordStore: [pw(1)] }), state({ settings: [{ ...settings, backendUrl: 'https://pw.example' }] }));
+        expect(plan.refusal).toEqual({ category: 'settings', problem: { key } });
+        expect(plan.writes).toEqual([]);
+    });
+
+    it('keeps the current backendUrl as it is, compared without trailing slashes', () => {
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: 'https://pаypal.example/' }] }), state({ settings: [{ ...settings, backendUrl: 'https://pаypal.example' }] }));
+        expect(plan.refusal).toBeNull();
+        expect(valuesOf(plan, 'settings')).toEqual([{ ...settings, backendUrl: 'https://pаypal.example', revision: 4 }]);
+    });
+
+    it('with duplicate current values no address counts as the current one', () => {
+        const odd = 'https://pаypal.example';
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: odd }] }), state({ settings: [{ ...settings, backendUrl: odd }, { ...settings, backendUrl: odd }] }));
+        expect(plan.refusal).toEqual({ category: 'settings', problem: { key: 'backendUrl-host' } });
+    });
+
+    it('strips the retired v1 keys from a v2 settings value', () => {
+        const plan = planRestore(file({ settings: [{ ...settings, adminUsers: [66], readAccessUsers: [67], machineClients: [{ id: 'x' }] }] }), state());
+        expect(valuesOf(plan, 'settings')).toEqual([{ ...settings, revision: 4 }]);
+    });
+
+    it('refuses a new machine-client name with bidi controls, naming the client', () => {
+        const plan = planRestore(file({ access: [access([client('abc', 'evil\u202Eexe.')])] }), state({ access: [access([client('abc', 'Report')])] }));
+        expect(plan.refusal).toEqual({ category: 'access', problem: { key: 'clientName-bidi', clientId: 'abc' } });
+        expect(plan.writes).toEqual([]);
+    });
+
+    it('keeps a current machine-client name with bidi controls', () => {
+        const name = 'x\u202Ey';
+        const plan = planRestore(file({ access: [access([client('abc', name)])] }), state({ access: [access([client('abc', name)], 5)] }));
+        expect(plan.refusal).toBeNull();
+        expect(valuesOf(plan, 'access')).toEqual([access([client('abc', name)], 6)]);
+    });
+
+    it('raises the revision above the current one and the file’s', () => {
+        expect(valuesOf(planRestore(file({ settings: [settings] }), state({ settings: [{ ...settings, revision: 7 }] })), 'settings')).toEqual([{ ...settings, revision: 8 }]);
+        expect(valuesOf(planRestore(file({ settings: [{ ...settings, revision: 5 }] }), state({ settings: [{ ...settings, revision: 2 }] })), 'settings')).toEqual([{ ...settings, revision: 6 }]);
+        expect(valuesOf(planRestore(file({ access: [access([], 2)] }), state({ access: [access([], 4), access([], 9)] })), 'access')).toEqual([access([], 10)]);
+        // A current value that isn't JSON, or has no usable revision, counts as 0.
+        expect(valuesOf(planRestore(file({ settings: [settings] }), state({ settings: ['not json', { revision: 2 ** 60 }] })), 'settings')).toEqual([{ ...settings, revision: 4 }]);
+    });
+
+    it('refuses a revision that leaves no room to raise it', () => {
+        const plan = planRestore(file({ settings: [{ ...settings, revision: Number.MAX_SAFE_INTEGER - 1 }] }), state());
+        expect(plan.refusal).toEqual({ category: 'settings', problem: { key: 'revision' } });
+        expect(plan.writes).toEqual([]);
+    });
+
+    it('refuses a value the raised revision makes larger than VALUE_LIMIT', () => {
+        const probe = JSON.stringify({ ...settings, revision: 4, pad: '' }).length;
+        const fits = { ...settings, pad: 'a'.repeat(VALUE_LIMIT - probe) };
+        expect(planRestore(file({ settings: [fits] }), state()).refusal).toBeNull();
+        const plan = planRestore(file({ settings: [fits] }), state({ settings: [{ revision: 10 }] }));
+        expect(plan.refusal).toEqual({ category: 'settings', problem: { key: 'too-large' } });
+    });
+
+    it('is not refused and changes nothing else for other categories and the old layout', () => {
+        const old = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
+        const plan = planRestore(file({ settings: [old], passwordStore: [pw(1)] }, { layout: 'old' }), state());
+        expect(plan.refusal).toBeNull();
+        expect(valuesOf(plan, 'settings')).toEqual([old]);
+        expect(valuesOf(plan, 'passwordStore')).toEqual([pw(1)]);
     });
 });

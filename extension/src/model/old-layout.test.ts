@@ -47,5 +47,13 @@ describe('old layout schemas', () => {
             expect(ok(EncryptionSettingsSchema, { publicKey: 5 })).toBe(false);
             expect(ok(EncryptionSettingsSchema, {})).toBe(false);
         });
+        it('refuses a 4096-bit key whose exponent is not 65537 (e=1 or e=3 would make ciphertexts readable)', () => {
+            const { n } = forge.pki.publicKeyFromPem(pem4096);
+            const withExponent = (e: number) => forge.pki.publicKeyToPem(forge.pki.setRsaPublicKey(n, new forge.jsbn.BigInteger(String(e))));
+            expect(ok(EncryptionSettingsSchema, { publicKey: withExponent(65537) })).toBe(true);
+            for (const e of [1, 3, 17, 65539]) expect(ok(EncryptionSettingsSchema, { publicKey: withExponent(e) })).toBe(false);
+            const issue = v.safeParse(EncryptionSettingsSchema, { publicKey: withExponent(3) });
+            expect(issue.success ? '' : issue.issues[0].message).toContain('65537');
+        });
     });
 });

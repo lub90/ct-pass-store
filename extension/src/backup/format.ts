@@ -85,6 +85,9 @@ const OLD_SCHEMAS: Partial<Record<BackupCategory, v.GenericSchema>> = {
     setupCompleted: SetupCompletedSchema,
 };
 
+/** Categories that hold one value: a file with more is refused (the restore would show and grant only one of them). */
+const SINGLE: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings'];
+
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
 const invalid = (category?: BackupCategory, index?: number): ReadResult => ({
@@ -92,7 +95,10 @@ const invalid = (category?: BackupCategory, index?: number): ReadResult => ({
     problem: { kind: 'invalid', ...(category !== undefined && { category }), ...(index !== undefined && { index }) },
 });
 
-/** Checks the whole file; nothing is returned as usable unless every value passed its schema. */
+/**
+ * Checks the whole file; nothing is returned as usable unless every value passed its schema and `settings`, `access`
+ * and `encryptionSettings` hold at most one value each.
+ */
 export function readBackup(text: string): ReadResult {
     if (text.length > MAX_TEXT_LENGTH) return invalid();
     let root: unknown;
@@ -137,6 +143,7 @@ export function readBackup(text: string): ReadResult {
             if (!result.success) return invalid(category, index);
             validated.push(result.output);
         }
+        if (SINGLE.includes(category) && validated.length > 1) return invalid(category);
         out[category] = validated;
     }
     return { ok: true, file: { format: FORMAT, formatVersion: 1, layout, createdAt, instance, extensionVersion, categories: out } };

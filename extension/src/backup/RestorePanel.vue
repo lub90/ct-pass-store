@@ -2,7 +2,8 @@
 /**
  * „Sicherung zurückspielen“ (wizard spec 8.2, 8.3; operators only), the steps of the restore on the backup page:
  * 1. the file: refused above 20 MB before it is read (`File.size`), then `readBackup` checks every value; anything
- *    invalid stops here, before any write, naming the first problem;
+ *    invalid stops here, before any write, naming the first problem; so does a `settings` or `access` value the store
+ *    would refuse as a new value over the current one (`planRestore`'s `refusal`);
  * 2. the comparison per category (now / from the file, or unchanged; „umgewandelt von Version n“), and a warning
  *    naming both hosts when the file is of another instance;
  * 3. the confirmations: the typed host of this instance when anything exists, its own confirmation when the public key
@@ -33,7 +34,7 @@ import StatusLine from '../ui/StatusLine.vue';
 import { useConfirm } from '../ui/useConfirm';
 import { readStoredTexts } from './collect';
 import { MAX_TEXT_LENGTH, readBackup, type BackupCategory, type BackupProblem, type ParsedBackup } from './format';
-import { planRestore, type CurrentState, type RestorePlan } from './plan';
+import { planRestore, type CurrentState, type RestorePlan, type RestoreRefusal } from './plan';
 import { executeRestore, RestoreError } from './restore';
 import RestoreRights from './RestoreRights.vue';
 
@@ -82,6 +83,22 @@ function problemText(problem: BackupProblem): string {
             if (problem.category === undefined) return t('backup.restore.invalid');
             if (problem.index === undefined) return t('backup.restore.invalidCategory', { category: problem.category });
             return t('backup.restore.invalidValue', { category: problem.category, n: problem.index + 1 });
+    }
+}
+
+function refusalText(refusal: RestoreRefusal): string {
+    const { category, problem } = refusal;
+    switch (problem.key) {
+        case 'backendUrl-invisible':
+            return t('backup.restore.refused.backendUrlInvisible', { category });
+        case 'backendUrl-host':
+            return t('backup.restore.refused.backendUrlHost', { category });
+        case 'clientName-bidi':
+            return t('backup.restore.refused.clientNameBidi', { category, id: problem.clientId });
+        case 'revision':
+            return t('backup.restore.refused.revision', { category });
+        case 'too-large':
+            return t('backup.restore.refused.tooLarge', { category });
     }
 }
 
@@ -136,10 +153,16 @@ async function onPick(event: Event): Promise<void> {
             missingCategories: CATEGORY_NAMES.filter((name) => !stored.existing.includes(name)),
         };
         if (!alive) return;
+        const planned = planRestore(read.file, state);
+        // A value the store would refuse as new: refused here, before any write (the plan has none either).
+        if (planned.refusal) {
+            error.value = refusalText(planned.refusal);
+            return;
+        }
         context.value = ctx;
         current.value = state;
         file.value = read.file;
-        plan.value = planRestore(read.file, state);
+        plan.value = planned;
     } catch {
         if (alive) error.value = t('backup.restore.readFailed');
     } finally {
