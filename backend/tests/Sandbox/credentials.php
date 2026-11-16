@@ -3,7 +3,7 @@
 declare(strict_types=1);
 
 // The backend sandbox's configuration. It holds no values: everything comes from the environment the contract test
-// gives the PHP process (tests/contract/backend-sandbox.ts), so no secret is ever written to a file.
+// gives the PHP process (extension/tests/contract/backend-sandbox.ts), so no secret is ever written to a file.
 $env = static fn (string $name): string => (string) getenv($name);
 
 return [

@@ -18,7 +18,7 @@ const DIR_PREFIX = 'cps-backend-sandbox-';
 /** The folders of the sandboxes this process runs; the sweep for crashed runs leaves them alone. */
 const liveDirs = new Set<string>();
 
-/** The settings a sandbox's backend sees instead of the instance's (`sandbox/SandboxChurchTools.php`). */
+/** The settings a sandbox's backend sees instead of the instance's (`backend/tests/Sandbox/SandboxChurchTools.php`). */
 export interface SettingsVariant {
     requirePasswordForPasswordChange: boolean;
     allowCustomPassword: boolean;
@@ -57,7 +57,7 @@ export interface SeenRequest {
 /**
  * The real backend (this repository's `backend/`) on PHP's built-in server, like the backend's own
  * `BackendSandboxManager`: 127.0.0.1, a free port, several workers, a fresh cache and log folder per run. Its
- * configuration comes from the environment only (`sandbox/credentials.php` holds no values); the JWT secret is
+ * configuration comes from the environment only (`backend/tests/Sandbox/credentials.php` holds no values); the JWT secret is
  * random per run and known to the test, so it can produce an expired token.
  */
 export class BackendSandbox {
@@ -96,7 +96,7 @@ export class BackendSandbox {
             ? sandboxSetupEnv(path.join(this.dir, 'cache'), path.join(this.dir, 'config'))
             : sandboxChildEnv(this.env, this.options, path.join(this.dir, 'cache'), this.jwtSecret);
         // Output is discarded: the built-in server logs request lines, which must not end up in the test output.
-        this.process = spawn('php', ['-S', `127.0.0.1:${this.port}`, path.join(import.meta.dirname, 'sandbox/router.php')], {
+        this.process = spawn('php', ['-S', `127.0.0.1:${this.port}`, path.join(BACKEND_DIR, 'tests/Sandbox/router.php')], {
             env: childEnv,
             cwd: path.join(BACKEND_DIR, 'public'),
             stdio: 'ignore',
@@ -193,7 +193,6 @@ export function sandboxChildEnv(env: ContractEnv, options: ConfiguredSandboxOpti
     return {
         PATH: process.env.PATH,
         PHP_CLI_SERVER_WORKERS: '4',
-        CPS_SANDBOX_BACKEND_DIR: BACKEND_DIR,
         CPS_SANDBOX_CACHE_DIR: cacheDir,
         CPS_SANDBOX_CT_API_URL: env.apiUrl,
         CPS_SANDBOX_CT_API_TOKEN: env.apiToken,
@@ -210,14 +209,13 @@ export function sandboxSetupEnv(cacheDir: string, configDir: string): NodeJS.Pro
     return {
         PATH: process.env.PATH,
         PHP_CLI_SERVER_WORKERS: '4',
-        CPS_SANDBOX_BACKEND_DIR: BACKEND_DIR,
         CPS_SANDBOX_CACHE_DIR: cacheDir,
         CPS_SANDBOX_SETUP_MODE: '1',
         CPS_SANDBOX_CONFIG_DIR: configDir,
     };
 }
 
-/** The environment of `sandbox/SandboxChurchTools.php` for the options (nothing when there is no override). */
+/** The environment of `backend/tests/Sandbox/SandboxChurchTools.php` for the options (nothing when there is no override). */
 export function sandboxOverrideEnv(options: Pick<ConfiguredSandboxOptions, 'settings' | 'adminGroupId'>): Record<string, string> {
     const env: Record<string, string> = {};
     if (options.settings) {

@@ -299,7 +299,6 @@ describe('sandboxChildEnv', () => {
         expect(child).toEqual({
             PATH: process.env.PATH,
             PHP_CLI_SERVER_WORKERS: '4',
-            CPS_SANDBOX_BACKEND_DIR: expect.stringMatching(/backend$/),
             CPS_SANDBOX_CACHE_DIR: '/tmp/cps-unit-7f3a/cache',
             CPS_SANDBOX_CT_API_URL: env.apiUrl,
             CPS_SANDBOX_CT_API_TOKEN: TOKEN,
@@ -319,7 +318,6 @@ describe('sandboxSetupEnv', () => {
         expect(sandboxSetupEnv('/tmp/cps-unit-7f3a/cache', '/tmp/cps-unit-7f3a/config')).toEqual({
             PATH: process.env.PATH,
             PHP_CLI_SERVER_WORKERS: '4',
-            CPS_SANDBOX_BACKEND_DIR: expect.stringMatching(/backend$/),
             CPS_SANDBOX_CACHE_DIR: '/tmp/cps-unit-7f3a/cache',
             CPS_SANDBOX_SETUP_MODE: '1',
             CPS_SANDBOX_CONFIG_DIR: '/tmp/cps-unit-7f3a/config',

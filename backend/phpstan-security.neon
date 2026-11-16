@@ -20,6 +20,8 @@ parameters:
               # builds a temporary git repository to run bin/version.php in
               - tests/Unit/Deploy/VersionScriptTest.php
               - tests/Unit/Security/BannedCallsTest.php
+              # starts the contract sandbox router on PHP's built-in server (argument array, no shell)
+              - tests/Unit/Sandbox/RouterTest.php
         - function: ['putenv()', 'apache_setenv()', 'extract()']
           message: 'changes the environment or creates variables from data'
         - function: ['phpinfo()', 'highlight_file()', 'show_source()']

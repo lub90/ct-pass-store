@@ -82,7 +82,12 @@ final class ForwardingChurchToolsClientTest extends TestCase
             $result = $call(self::forwarder($inner));
 
             self::assertSame([$entry], $inner->calls, "$name: wrong inner call");
-            self::assertEquals($answer, $result, "$name: answer not passed on");
+            // Scalars and arrays strictly (types included); the value objects the fake builds fresh by equality.
+            if (is_object($answer) && !$answer instanceof \UnitEnum) {
+                self::assertEquals($answer, $result, "$name: answer not passed on");
+            } else {
+                self::assertSame($answer, $result, "$name: answer not passed on");
+            }
         }
     }
 }
