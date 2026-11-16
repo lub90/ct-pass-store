@@ -13,7 +13,7 @@ import { useServices } from '../../app/services';
 import Banner from '../../ui/Banner.vue';
 import Field from '../../ui/Field.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { precheck, type PrecheckOutcome } from '../provision/connect';
+import { precheck, type PrecheckOutcome } from '@/setup/provision/connect';
 
 const props = defineProps<{ appVersion: string }>();
 const emit = defineEmits<{ done: [url: string] }>();

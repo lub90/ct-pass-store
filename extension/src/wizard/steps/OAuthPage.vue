@@ -15,9 +15,9 @@ import { instanceBaseUrl } from '../../ct/client';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
-import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '../provision/oauth-client';
-import type { CreatedObject, SetupSession } from '../session';
+import { staleOAuthClient, type SetupFacts, type SetupMode } from '@/setup/plan';
+import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '@/setup/provision/oauth-client';
+import type { CreatedObject, SetupSession } from '@/setup/session';
 
 const props = defineProps<{ facts: SetupFacts; session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [result: { identifier: string; secret: string; stale?: string }] }>();

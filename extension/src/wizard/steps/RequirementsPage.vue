@@ -8,7 +8,7 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import Banner from '../../ui/Banner.vue';
-import type { OperatorStatus } from '../provision/operator';
+import type { OperatorStatus } from '@/setup/provision/operator';
 
 const props = defineProps<{ status: OperatorStatus; busy: boolean }>();
 const emit = defineEmits<{ recheck: [] }>();

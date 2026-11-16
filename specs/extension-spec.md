@@ -645,10 +645,12 @@ is not. This spec keeps only the interfaces:
 
 1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3).
 2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
-3. `src/setup/` and `src/migration/` each have their own entry view and use only `ct/`, `store/`, `model/` and the
-   provisioning code; `migration/` doesn't import from `setup/`'s views or flow, only from its provisioning modules.
-   `src/setup/` exists (part A); `src/migration/` comes with part B, until then `migration-needed` shows the waiting
-   text (5.2).
+3. `src/setup/` and `src/migration/` each have their own entry view. The setup pages both need (requirements, backend,
+   groups, service user, OAuth, connect, binding) are shared steps in `src/wizard/steps/`; they don't import
+   `src/setup/pages/` or `SetupView.vue`. `migration/` doesn't import from `setup/`'s pages or flow, only from
+   `src/setup/provision/` and `src/setup/{rights,check-rights,facts,plan,session,group-change}.ts` (guard test
+   `src/guards/import-boundary.test.ts`). `src/setup/` exists (part A); `src/migration/` comes with part B, until then
+   `migration-needed` shows the waiting text (5.2).
 4. Routes `/settings/backup` and `/settings/setup` are reserved; `/settings/setup` is the wizard (setup, or reconnect
    once set up), `/settings/backup` is the backup and restore page (part C, operators, every app state).
 5. Who may run them: operators (wizard spec 3.1, W3).

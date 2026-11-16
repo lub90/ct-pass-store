@@ -28,12 +28,12 @@ import Field from '../../ui/Field.vue';
 import PersonPicker, { type PersonOption } from '../../ui/PersonPicker.vue';
 import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { readBackGroups, type SetupContext } from '../facts';
-import type { SetupFacts } from '../plan';
-import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '../provision/groups';
-import { withRightsRetry } from '../provision/retry';
-import { CATEGORY_NAMES, changesFor, type CategoryName, type RightIds } from '../rights';
-import { findCreated, type CreatedObject, type SetupSession } from '../session';
+import { readBackGroups, type SetupContext } from '@/setup/facts';
+import type { SetupFacts } from '@/setup/plan';
+import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '@/setup/provision/groups';
+import { withRightsRetry } from '@/setup/provision/retry';
+import { CATEGORY_NAMES, changesFor, type CategoryName, type RightIds } from '@/setup/rights';
+import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
 
 type Role = 'users' | 'admins';
 const ROLES: readonly Role[] = ['users', 'admins'];

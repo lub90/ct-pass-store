@@ -287,7 +287,7 @@ existing `version-mismatch` state.
 
 1. Every text of sections 5–8 is an i18n key with `de` (informal „du“) and `en` (W13). The German quotes in this spec
    are examples; the plan lists the keys.
-2. The guard tests `no-bare-text` and the key parity check cover `src/setup/`, `src/migration/` and the backup page.
+2. The guard tests `no-bare-text` and the key parity check cover `src/setup/`, `src/wizard/`, `src/migration/` and the backup page.
 3. Guide texts in the wizard (FTP steps, the manual password step, ct-radius) come in both languages; the user guides
    (`extension/docs/setup.md`, `backend/docs/setup.md`, `extension/docs/user-guide.md`) stay in English.
 
@@ -297,8 +297,9 @@ existing `version-mismatch` state.
 | --- | --- |
 | `src/setup/rights.ts` | The rights table of section 3.2 as data; read by the setup, the check and the group change |
 | `src/setup/provision/` | Provisioning modules without UI: `categories`, `rights` (catalog, `bulk`), `groups`, `service-user` (create, password with fallback), `oauth-client`, `operator` (W3), `connect` (`GET`/`POST /v1/setup`, binding check) |
-| `src/setup/` | Setup and reconnect pages, `SetupView.vue` as entry |
-| `src/migration/` | Migration pages, `MigrationView.vue` as entry; imports `src/setup/provision/` and `rights.ts` only |
+| `src/wizard/steps/` | Steps shared by setup and migration: `RequirementsPage`, `BackendPage`, `GroupsPage`, `ServiceUserPage`, `OAuthPage`, `ConnectPage`, `BindingPage`; import no `src/setup/pages/` or `SetupView.vue` |
+| `src/setup/` | Setup and reconnect pages that only the setup uses (`CategoriesPage`, `KeyPage`, `DonePage`), `SetupView.vue` as entry |
+| `src/migration/` | Migration pages, `MigrationView.vue` as entry; imports from `src/setup/` only `provision/` and `rights`, `check-rights`, `facts`, `plan`, `session`, `group-change`, never `pages/` or `SetupView.vue` |
 | `src/backup/` | Backup format, reader per `formatVersion`, restore planner (pure) and writer; `BackupView.vue` |
 | `src/crypto/keypair.ts` | node-forge key generation and PKCS#8 encryption |
 | `src/backend/api.ts` | `getSetup()`, `postSetup()` |

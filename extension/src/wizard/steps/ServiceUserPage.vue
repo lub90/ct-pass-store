@@ -24,9 +24,9 @@ import Banner from '../../ui/Banner.vue';
 import Field from '../../ui/Field.vue';
 import SecretField from '../../ui/SecretField.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { categoryIds, type SetupContext } from '../facts';
-import type { SetupFacts } from '../plan';
-import { generateServicePassword } from '../provision/password';
+import { categoryIds, type SetupContext } from '@/setup/facts';
+import type { SetupFacts } from '@/setup/plan';
+import { generateServicePassword } from '@/setup/provision/password';
 import {
     describeServiceUser,
     ensureServiceUser,
@@ -39,9 +39,9 @@ import {
     setServicePassword,
     type ServiceUserForm,
     type StoredServiceUser,
-} from '../provision/service-user';
-import type { RightIds } from '../rights';
-import { findCreated, type CreatedObject, type SetupSession } from '../session';
+} from '@/setup/provision/service-user';
+import type { RightIds } from '@/setup/rights';
+import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
 
 /** The name `ensureServiceUser` gives the person, for the created-objects list. */
 const NAME = 'CtPassStore API';

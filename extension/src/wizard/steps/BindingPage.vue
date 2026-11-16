@@ -23,10 +23,10 @@ import { instanceBaseUrl } from '../../ct/client';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import type { SetupContext } from '../facts';
-import { bindingCheck } from '../provision/connect';
-import { deleteBackendOAuthClient, httpsOrigin } from '../provision/oauth-client';
-import type { SetupSession } from '../session';
+import type { SetupContext } from '@/setup/facts';
+import { bindingCheck } from '@/setup/provision/connect';
+import { deleteBackendOAuthClient, httpsOrigin } from '@/setup/provision/oauth-client';
+import type { SetupSession } from '@/setup/session';
 
 const props = defineProps<{ context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: []; restart: []; 'auth-configured': [] }>();

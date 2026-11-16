@@ -21,8 +21,8 @@ import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import type { SetupMode } from '../plan';
-import type { SetupSession } from '../session';
+import type { SetupMode } from '@/setup/plan';
+import type { SetupSession } from '@/setup/session';
 
 /** Wizard spec 5 rule 7: the policy of a new `settings` value. */
 const DEFAULTS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12 } as const;
