@@ -10,9 +10,6 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Changed
 
-- **For ct-radius's contract tests:** the sandbox router moved to `backend/tests/Sandbox/router.php`;
-  `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's location). The backend needs its dev packages
-  (`composer install` without `--no-dev`), because the sandbox classes are autoloaded via `autoload-dev`.
 - **Breaking for existing installations:** the service user needs the persons right (`churchdb` `view`, `view alldata` for
   every department, `view archive` and `view hidden persons`; see `docs/setup.md`). Without it `GET /v1/test` fails and
   every read of another person's entry fails with `500 misconfigured`, RADIUS logins included.
@@ -38,6 +35,10 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 - `credentials.php` needs `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` and `JWT_SECRET`; `LOG_LEVEL` is new.
 - PHP needs the extensions `mbstring` and `sodium`; `composer.json` requires them.
 - The ChurchTools client is an own small implementation instead of `churchtools/php-client`.
+- **For ct-radius's contract tests:** the sandbox router moved to `backend/tests/Sandbox/router.php`;
+  `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's location). The backend needs its dev packages
+  (`composer install` without `--no-dev`), because the sandbox classes are autoloaded via `autoload-dev`.
+  Start contract and install advice: `backend/docs/testing.md`.
 
 ### Added
 

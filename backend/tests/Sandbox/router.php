@@ -12,7 +12,8 @@ declare(strict_types=1);
 // clients of this sandbox (from the environment) replace the instance's values in what the backend reads, never in
 // ChurchTools. Everything else (credentials.php, a broken configuration, setup mode) is the kernel's own behaviour.
 //
-// The interface (variables, caller duties, test-instance-only rule) is in backend/docs/testing.md.
+// Only ever against a dedicated ChurchTools TEST instance; machine-client keys fresh per run, in memory, entries:read
+// only. Details: backend/docs/testing.md.
 $_SERVER['HTTPS'] = 'on';
 ini_set('display_errors', '0');
 

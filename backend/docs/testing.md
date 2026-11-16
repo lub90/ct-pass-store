@@ -170,7 +170,14 @@ passes in a ChurchTools client wrapped in `SandboxChurchTools`; the settings var
 of the sandbox replace the instance's values in what the backend reads, never in ChurchTools. Test code only: nothing
 in `src/` or `public/` knows it, and the release zip doesn't contain it. The sandbox classes are autoloaded through
 `autoload-dev`, so the backend needs its dev packages (`composer install` without `--no-dev`). The sandbox's own
-checks are `tests/Unit/Sandbox/` (run by `composer test`).
+checks are `tests/Unit/Sandbox/` (run by `composer test`). `tests/Sandbox/` is not the backend's own contract-test
+server (`tests/Contract/Helpers/BackendSandboxManager`); that one is separate.
+
+**Start contract:** run `php -S 127.0.0.1:<port> backend/tests/Sandbox/router.php` with `backend/public` as the working
+directory and the variables below in the environment. The router builds the app in `tests/Sandbox/SandboxApp.php`
+(the kernel's normal-mode app with the wrapped client). Ready: an unknown route answers `404`. Refused: the router
+answers `500` and writes the reason (the variable or rule at fault, never a value) to stderr. Setup mode answers
+`503` (extension-only). Poll an unknown route until it answers 404, and treat a 500 as a refused start.
 
 `backend/tests/Sandbox/credentials.php` holds no values; everything comes from the PHP process's environment. The
 variables, all read by the router and `credentials.php`:
@@ -185,6 +192,9 @@ are extension-only and not part of the interface.
 "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a change in
 the CHANGELOG." That CHANGELOG is `backend/CHANGELOG.md`.
 
+- **Install advice:** run `composer install` (with the dev packages; the sandbox is `autoload-dev`) in a step that has
+  no `CT_API_TOKEN` in its environment, or with `--no-plugins --no-scripts`, so a compromised dev package cannot read
+  the test instance's token.
 - **Test instance only:** run it only against a dedicated ChurchTools TEST instance, never production. Through the
   sandbox, a listed machine client reads every `passwordStore` entry of the instance.
 - **Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`:** generate the key pair fresh for every run and keep it in memory
