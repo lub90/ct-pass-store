@@ -640,8 +640,8 @@ plan. Section numbers refer to `backend-spec.md`.
 
 ## 12. Boundary to setup, migration, backup and restore
 
-**Specified in [`wizard-spec.md`](wizard-spec.md)**; its part A (setup and reconnect) is built, parts B (migration)
-and C (backup and restore) are not. This spec keeps only the interfaces:
+**Specified in [`wizard-spec.md`](wizard-spec.md)**; its parts A (setup and reconnect) and C (backup and restore) are built, part B (migration)
+is not. This spec keeps only the interfaces:
 
 1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3).
 2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
@@ -650,7 +650,7 @@ and C (backup and restore) are not. This spec keeps only the interfaces:
    `src/setup/` exists (part A); `src/migration/` comes with part B, until then `migration-needed` shows the waiting
    text (5.2).
 4. Routes `/settings/backup` and `/settings/setup` are reserved; `/settings/setup` is the wizard (setup, or reconnect
-   once set up), `/settings/backup` still shows „Diese Seite kommt mit dem Einrichtungsassistenten.“ until part C.
+   once set up), `/settings/backup` is the backup and restore page (part C, operators, every app state).
 5. Who may run them: operators (wizard spec 3.1, W3).
 6. The setup creates or assigns the role groups and grants their rights **exactly as section 16 and wizard spec 3.2
    say**. The provisioning code (grant, revoke, create group) is in `src/setup/provision/` and `src/setup/rights.ts`;

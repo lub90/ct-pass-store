@@ -1,6 +1,6 @@
 # CtPassStore – Setup, migration, backup and restore (wizard spec)
 
-> **Status 2026-11-15: part A (setup, reconnect) built; parts B and C not built.** Approved in brainstorming. This is the "wizard spec" that
+> **Status 2026-11-16: parts A (setup, reconnect) and C (backup and restore) built; part B not built.** Approved in brainstorming. This is the "wizard spec" that
 > [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) and [`backend-plan.md`](backend-plan.md) (5.1) refer
 > to. It is built in three parts, one after another, each with its own implementation plan: **A** setup (together
 > with backend item 4.6, [`backend-setup-implementation-plan.md`](backend-setup-implementation-plan.md)), **B**
@@ -145,7 +145,7 @@ starts; the OAuth secret and the service-user password exist only in memory.
 | 7 | OAuth-Client | `POST /api/oauthclients` with the name „CtPassStore <YYYY-MM-DD HH:MM>“ (local time of the operator’s browser; ChurchTools refuses a name that exists with 400, measured 2026-11-15, so on a 400 the name gets „ (2)“ … „ (9)“, then the step fails; a client is never looked up or deleted by name), confidential, redirect `https://<instance>/ccm/ctpassstore/auth/callback`; grant U3 for that client to the users group and the admins group (A1). | – |
 | 8 | Verbinden | Setup: write `settings` (policy defaults, `oauthClientId`, **no** `backendUrl`); `access` exists already (steps 5, 6). Reconnect writes nothing here (section 6). Then `POST /v1/setup` with `serviceLogin`, `servicePassword`, `oauthClientId`, `oauthClientSecret`. On 201: show the web-cron URL with `CLEANUP_TOKEN` once (W12), with a copy button and „Diese Adresse wird nur jetzt angezeigt.“ | `422`: list the failed tests, fix, retry with the same values. Network error: retry. Every `409` goes to the login of step 9 and is never trusted by itself; only that login decides whether the setup was ours. |
 | 9 | Bindungsprüfung | Compare `instanceUrl` and `oauthClientId` of the 201 answer with the wizard's values; then one OAuth login of the operator in a popup, expecting `admin: true`. | mismatch or failed login: „Jemand anderes hat dieses Backend eingerichtet. Lösche `config/credentials.php` auf dem Server und beginne mit Schritt 2.“ `backendUrl` is not written |
-| 10 | Fertig | Write `backendUrl` (E6: last). Show the self-check (`GET /v1/test`, if admin). The backup download comes with part C; until then a hint. Show the list of created objects. | – |
+| 10 | Fertig | Write `backendUrl` (E6: last). Show the self-check (`GET /v1/test`, if admin). The backup download is on `/settings/backup` (part C). Show the list of created objects. | – |
 
 **Rules**
 
@@ -257,6 +257,19 @@ Page `/settings/backup`, operators only.
 1. The writes aren't atomic. The order keeps references from dangling, and an interrupted restore can be run again
    from the file.
 2. The page tells the operator to restore outside the web-cron window; the backend can't report a running cleanup.
+
+**As built (part C, 2026-11-16), deviations from the text above:**
+
+1. Operators reach `/settings/backup` in **every** app state, including `setup-needed` (a reinstall), with a link from
+   the setup wizard's first page („Sicherung wiederherstellen“); the other routes keep their state rules.
+2. The restore's self-check (step 6) runs only with a backend login for the restored address; otherwise it runs after
+   the page reload (the page says so and points to „Backend & Status“). A changed address is never contacted before
+   the reload.
+3. An old-layout restore also deletes the existing `access` value(s) (the old layout has none), so the restored state
+   is the file's.
+4. An empty `access` category may be created by the restore's preparation (step 4) when the module lacks it.
+5. Open question for the maintainer: group rights are granted to the group IDs a restored `access` names without
+   showing the group names (threat model, part C rows).
 
 ### 8.3 Versions
 

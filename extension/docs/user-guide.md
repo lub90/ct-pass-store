@@ -83,13 +83,37 @@ Admins see every settings page; the operator (and anyone else with the ChurchToo
   `config/credentials.php` was deleted on the server, it sets a new password for the service user and creates a new
   OAuth client; key, categories, groups and data stay. When and how: see
   [`backend/docs/operations.md`](../../backend/docs/operations.md).
-- **Sicherung** (a backup download) comes with a later version.
+- **Sicherung** (operator only): downloads one file with everything CtPassStore stores in ChurchTools (settings,
+  access, the public key, the encrypted entries), and restores such a file. See [Backup and restore](#backup-and-restore).
 
 ![Passwortregeln](images/settings-rules-desktop.png)
 ![Zugriff](images/settings-access-desktop.png)
 
 Every settings page saves only on „Speichern“ and asks before you leave it with unsaved changes. If someone else
 changed the settings in the meantime, the page tells you instead of overwriting their change.
+
+### Backup and restore
+
+„Einstellungen“ → **Sicherung** is for the operator and also opens when the extension is not set up yet (the setup
+assistant's first page links to it).
+
+- **Sicherung herunterladen** saves `ctpassstore-backup-<instance>-<date>.json`. It holds the settings, the access
+  settings (groups, service user, machine clients), the public key and the encrypted entries, but **no secret**: no
+  password and no private key. It does hold person IDs and the machine-client configuration, so keep it in a safe
+  place. Download one after every change of the setup and regularly; the private key and its password belong in your
+  password manager, not in the backup.
+- **Sicherung zurückspielen** reads a file, checks all of it before anything is written, and shows per category what
+  exists now and what the file would write. Then you confirm: by typing the instance's name when anything exists, with
+  an own confirmation when the file's public key differs from the stored one (the entries written since the backup can
+  then no longer be read), and with the usual warning when the backend address changes. A progress bar follows;
+  the restore is throttled to stay under ChurchTools' request limit.
+- Restore outside the web-cron window of the backend; the backend can't report that a cleanup is running.
+- After a **reinstall** of the extension the module has new IDs and no rights: the restore grants the rights of the
+  groups and the service user again from the backup and runs the backend's self-test. Only if that fails (e.g. the
+  service user or the OAuth client is gone) it offers to reconnect the backend.
+- A backup of the **old CtPassStore** restores as is; the extension then asks for the data migration.
+- A restore is not atomic. If it is interrupted, run it again with the same file.
+- A backup from a **newer** version is refused: update the extension first.
 
 ### Who must be trusted with the backend address
 

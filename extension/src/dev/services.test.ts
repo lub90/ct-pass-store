@@ -135,6 +135,17 @@ describe('createDemoServices', () => {
         expect((await services.ct.categories(moduleId)).map((c) => c.name).sort()).toEqual(['access', 'encryptionSettings', 'passwordStore', 'settings']);
     });
 
+    it('backup: a running installation with Ada as the operator, its writes kept', async () => {
+        const storage = withScenario('backup');
+        const services = createDemoServices('de', env(storage));
+        expect((await services.ct.whoami()).id).toBe(DEMO_ADMIN_ID);
+        const moduleId = (await services.ct.moduleId(EXTENSION_KEY))!;
+        expect((await services.ct.categories(moduleId)).map((c) => c.name).sort()).toEqual(['access', 'encryptionSettings', 'passwordStore', 'settings']);
+        await services.ct.createValue(moduleId, DEMO_SETTINGS_CATEGORY, '{"x":1}');
+        const again = createDemoServices('de', env(storage));
+        expect((await again.ct.values(moduleId, DEMO_SETTINGS_CATEGORY)).length).toBe(2);
+    });
+
     it('setup-needed: the backend accepts the service password the wizard set; the foreign address binds to another ChurchTools', async () => {
         const services = createDemoServices('de', env(withScenario('setup-needed')));
         await services.ct.setPersonPassword(9006, 'DemoServicePassword1');

@@ -72,7 +72,11 @@ Comes with part B of the setup assistant (the migration). Until then, keep runni
 ## Backup of the server
 
 The data itself is not on the server: the stored passwords, the key, the settings and the groups are in ChurchTools.
-They are backed up in the extension („Sicherung“, coming with a later version).
+They are backed up in the extension: „Einstellungen“ → „Sicherung“ downloads one JSON file with the settings, the
+access settings, the public key and the encrypted entries (no password, no private key), and restores it, also after a
+reinstall of the extension (see the extension's [user guide](../../extension/docs/user-guide.md#backup-and-restore)).
+Download one regularly and keep it with the private key's own safe copy, apart from the server backup below. Restore
+outside the web-cron window: the backend can't report a running cleanup.
 
 On the server there is:
 

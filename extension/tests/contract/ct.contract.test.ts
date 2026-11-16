@@ -2,7 +2,9 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { CtApi } from '@/ct/api';
 import { defineCtContract, type CtContractSubject } from '@/ct/contract-cases';
 import type { DomainRight, PermissionChange } from '@/ct/types';
-import { loadOperator, readBackGroups } from '@/setup/facts';
+import { collectBackup } from '@/backup/collect';
+import { readBackup } from '@/backup/format';
+import { loadContext, loadOperator, readBackGroups } from '@/setup/facts';
 import { ensureCategories, grantOperator } from '@/setup/provision/categories';
 import { ensureGroup } from '@/setup/provision/groups';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin } from '@/setup/provision/oauth-client';
@@ -280,5 +282,53 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
         for (const groupId of made.groups) await expect(ct.groupDetails(groupId)).rejects.toMatchObject({ status: 404 });
         await expect(ct.personCmsUserId(made.person!)).rejects.toMatchObject({ status: 404 });
         expect(await ct.oauthClientNumericId(made.client!)).toBeNull();
+    });
+});
+
+/**
+ * The backup's read (wizard spec 8.1) on the test instance, which has the old layout. Read only on values: no value or
+ * category is created, changed or deleted. The one write is the operator's own read rights that `collectBackup` adds
+ * (`view custom category` all, `view custom data` on the categories; an add-only bulk save); the admin fixture's direct
+ * grants of both are snapshotted first and put back exactly (`replace` with the snapshot's IDs, `delete` when the right
+ * was absent), last-in first-out, also when the case fails.
+ */
+describe('the backup against the test instance (read only)', () => {
+    it('collectBackup reads the old layout into a file readBackup accepts, and the operator\'s rights are put back', { timeout: 300_000 }, async () => {
+        const admin = await adminSession(env);
+        const ct = ctApiFor(env, { jar: admin.jar });
+        const undo = new Cleanup();
+        try {
+            const me = await ct.whoami();
+            const catalog = await ct.permissionDefinitions();
+            const authIds = [
+                authIdOf({ module: 'ctpassstore', key: 'view custom category' }, catalog),
+                authIdOf({ module: 'ctpassstore', key: 'view custom data' }, catalog),
+            ];
+            const before = await ownGrants(ct, me.id, authIds);
+            const previous = new Map<number, DomainRight>((await ct.domainPermissions('person', me.id)).filter((r) => authIds.includes(r.authId)).map((r) => [r.authId, r]));
+            // Registered before the grant is written.
+            undo.add(`person ${me.id}: own view rights as before the backup read`, async () => {
+                await ct.applyPermissions(
+                    authIds.flatMap((authId): PermissionChange[] => {
+                        const was = previous.get(authId);
+                        if (!was) return [{ domainType: 'person', domainId: me.id, operation: 'delete', authId }];
+                        // A list right held without a selection can't be written back: left as it is.
+                        return was.dataId ? [{ domainType: 'person', domainId: me.id, operation: 'replace', authId, dataId: was.dataId }] : [];
+                    }),
+                );
+                await eventually(async () => expect(await ownGrants(ct, me.id, authIds)).toBe(before));
+            });
+
+            const context = await loadContext(ct);
+            const file = await collectBackup(ct, context, me.id, new Date(), env.root);
+            expect(file.layout).toBe('old');
+            const text = JSON.stringify(file);
+            const read = readBackup(text);
+            expect(read.ok).toBe(true);
+            // No secret travels in the file (it holds ciphertexts, the public key and person IDs).
+            expect(text).not.toMatch(/PRIVATE KEY/);
+        } finally {
+            await undo.runAll();
+        }
     });
 });

@@ -93,7 +93,7 @@ and carry on.
 | 10 | Fertig | Saves the backend address (the last write), shows the backend's self-test and the list of everything it created. |
 
 If you abandon the setup, the list „In ChurchTools angelegt“ names what was created, so you can remove it by hand.
-A backup download („Sicherung“) comes with a later version.
+The page „Einstellungen“ → „Sicherung“ downloads a backup and restores it (see `user-guide.md`, „Backup and restore“).
 
 After the setup, the settings start with these password rules: the ChurchTools password is asked for before a change,
 generated passwords only, length 12. Change them on „Einstellungen“ → „Passwortregeln“.

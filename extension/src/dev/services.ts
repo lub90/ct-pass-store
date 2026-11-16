@@ -43,7 +43,7 @@ import { createFakeBackend } from './fake-backend';
 import { createFakeChurchTools } from './fake-churchtools';
 import { tagDemo } from './marker';
 
-export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
+export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 const SCENARIO_LABELS: Record<DemoScenario, string> = {
@@ -51,6 +51,7 @@ const SCENARIO_LABELS: Record<DemoScenario, string> = {
     admin: 'Admin (Ada)',
     'setup-needed': 'Einrichtung fehlt',
     reconnect: 'Backend neu verbinden',
+    backup: 'Sicherung (Betreiber)',
     'no-access': 'Kein Zugriff',
     'churchtools-error': 'ChurchTools-Fehler',
     'version-mismatch': 'Versionen passen nicht',
@@ -199,18 +200,20 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
         ? Object.fromEntries(Object.entries(state.entries).map(([id, pwd]) => [Number(id), pwd]))
         : { ...DEMO_SEED.entries };
 
-    const permissions = scenario === 'reconnect' ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
+    /** `reconnect` and `backup`: a running installation with all four categories, Ada holds the operator rights. */
+    const installed = scenario === 'reconnect' || scenario === 'backup';
+    const permissions = installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
     const fakeCt = createFakeChurchTools({
         moduleKey: EXTENSION_KEY,
         moduleId: DEMO_MODULE_ID,
         currentPersonId: me,
         persons: DEMO_SEED.persons,
         groups: DEMO_SEED.groups,
-        categories: scenario === 'reconnect' ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
+        categories: installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
         values,
         permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
         viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
-        ...(setupScenario ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
+        ...(setupScenario || scenario === 'backup' ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
         ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
     });
     /**

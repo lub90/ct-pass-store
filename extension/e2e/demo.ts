@@ -5,7 +5,7 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-export type Scenario = 'user' | 'admin' | 'setup-needed' | 'reconnect' | 'no-access' | 'churchtools-error' | 'version-mismatch';
+export type Scenario = 'user' | 'admin' | 'setup-needed' | 'reconnect' | 'backup' | 'no-access' | 'churchtools-error' | 'version-mismatch';
 
 /** `localStorage` key of the demo state (`DEMO_STORAGE_KEY`). */
 const DEMO_STORAGE_KEY = 'cps-demo-state';

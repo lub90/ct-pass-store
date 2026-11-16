@@ -679,7 +679,7 @@ const en: Messages = {
             selfTestFailed: 'The self-test couldn’t run. You also find it under “Backend & status”.',
             ok: 'ok',
             fail: 'failed',
-            backup: 'Download a backup under “Settings” → “Backup” as soon as the extension offers it.',
+            backup: 'Download a backup under “Settings” → “Backup” now.',
             leftOver: 'The old OAuth client {id} couldn’t be deleted. Delete it in ChurchTools under Administration → OAuth clients.',
             reload: 'To the extension',
             cronMissed: 'The web-cron address with the token wasn’t shown here: the backend had already saved the connection, and its first answer got lost. If you need the clean-up by web cron, set CLEANUP_TOKEN by hand in config/credentials.php (backend/docs/setup.md, step 7).',

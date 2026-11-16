@@ -693,7 +693,7 @@ const de = {
             selfTestFailed: 'Der Selbsttest konnte nicht ausgeführt werden. Du findest ihn auch unter „Backend & Status“.',
             ok: 'ok',
             fail: 'fehlgeschlagen',
-            backup: 'Lade unter „Einstellungen“ → „Sicherung“ eine Sicherung herunter, sobald die Erweiterung sie anbietet.',
+            backup: 'Lade unter „Einstellungen“ → „Sicherung“ jetzt eine Sicherung herunter.',
             leftOver: 'Der alte OAuth-Client {id} konnte nicht gelöscht werden. Lösch ihn in ChurchTools unter Administration → OAuth-Clients.',
             reload: 'Zur Erweiterung',
             cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/setup.md, Schritt 7).',
