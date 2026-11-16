@@ -459,9 +459,14 @@ extension/src/
 
 ### 6.3 Detecting the old layout
 
-`isOldLayout()` (a pure function, used by the app state and by `migration/`) is true if any of these holds:
-- `settings` has a value without `schema` that contains `adminUsers` or `readAccessUsers`;
-- a category `setupCompleted` exists.
+`isOldLayout()` (a pure function in `src/model/layout.ts`, used by the app state, the backup's `layout` and the
+migration's facts, so all three agree) is true if any of these holds:
+- a category `setupCompleted` exists;
+- the newest `settings` value (highest value ID) is an object that holds `adminUsers` or `readAccessUsers`, **with or
+  without** a `schema` key (as built: a value with `schema: 2` that still carries one of the old person lists is old,
+  security review F4; it needs the backup and the conversion of migration step 9).
+
+A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` and neither old list.
 
 ## 7. Login and backend communication
 
@@ -640,17 +645,20 @@ plan. Section numbers refer to `backend-spec.md`.
 
 ## 12. Boundary to setup, migration, backup and restore
 
-**Specified in [`wizard-spec.md`](wizard-spec.md)**; its parts A (setup and reconnect) and C (backup and restore) are built, part B (migration)
-is not. This spec keeps only the interfaces:
+**Specified in [`wizard-spec.md`](wizard-spec.md)**; its parts A (setup and reconnect), B (migration) and C (backup and
+restore) are built. This spec keeps only the interfaces:
 
-1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3).
+1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3). In `migration-needed` the
+   operator gets the migration wizard (`MigrationView`) on every path; everyone else the waiting text. In `user` and
+   `admin` the operator also gets a warning banner on every page when layout-2 `settings` are stored but `access` is
+   missing or names no admins group (security review Q3a; one extra read, operators only).
 2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
 3. `src/setup/` and `src/migration/` each have their own entry view. The setup pages both need (requirements, backend,
    groups, service user, OAuth, connect, binding) are shared steps in `src/wizard/steps/`; they don't import
    `src/setup/pages/` or `SetupView.vue`. `migration/` doesn't import from `setup/`'s pages or flow, only from
    `src/setup/provision/` and `src/setup/{rights,check-rights,facts,plan,session,group-change}.ts` (guard test
-   `src/guards/import-boundary.test.ts`). `src/setup/` exists (part A); `src/migration/` comes with part B, until then
-   `migration-needed` shows the waiting text (5.2).
+   `src/guards/import-boundary.test.ts`). The key step (`KeyPage`) is a shared step in `src/wizard/steps/` too (the
+   migration's step 4 uses it when the key is missing and no passwords are stored).
 4. Routes `/settings/backup` and `/settings/setup` are reserved; `/settings/setup` is the wizard (setup, or reconnect
    once set up), `/settings/backup` is the backup and restore page (part C, operators, every app state).
 5. Who may run them: operators (wizard spec 3.1, W3).

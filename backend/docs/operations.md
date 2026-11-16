@@ -73,7 +73,9 @@ moment the old backend is replaced until ct-radius is updated and registered as 
 
 1. Update the extension in ChurchTools (upload the new ZIP under the key `ctpassstore`; the stored data stays). As
    operator (a super admin with „Ansehen“ and „Eigene Kategorien erstellen“ for CtPassStore) you now see the
-   „Datenumstellung“ assistant; everyone else sees „Die Erweiterung wird gerade eingerichtet“.
+   „Datenumstellung“ assistant; everyone else sees „Die Erweiterung wird gerade eingerichtet“. If the assistant isn't
+   offered right after the upload (e.g. you get the setup assistant, or the extension runs as if set up), **stop**:
+   check what the category `settings` holds and who may write it in ChurchTools; someone may have planted a value.
 2. Step 2 creates the backup of everything the old installation stores and offers it for download. Download it and
    tick the confirmation; the assistant continues only then. To undo the migration later, restore this file under
    „Einstellungen“ → „Sicherung“.
@@ -85,7 +87,9 @@ moment the old backend is replaced until ct-radius is updated and registered as 
    dropped and `passwordLength` is at least 12. The key and the stored passwords aren't touched. If the extension finds
    no key but stored passwords, the assistant stops: restore the backup.
 5. Step 10 saves the backend address and then deletes the old marker `setupCompleted`; only then is the migration
-   complete. If you reload before that, the assistant resumes where it stopped.
+   complete. If you reload before that, the assistant resumes where it stopped. After step 10 a reload doesn't bring
+   step 11 back (the extension is no longer in the migration state): then delete the old API user by hand in the
+   ChurchTools person administration.
 6. Step 11: delete the old API user (type its last name to confirm), or skip it and remove its rights by hand.
 7. Update ct-radius to the new version and register it as a machine client („Einstellungen“ → „Zugriff“).
 8. The new web-cron address with the **new** `CLEANUP_TOKEN` is shown once; change it at your web-cron service.

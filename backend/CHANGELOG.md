@@ -36,6 +36,10 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 - `credentials.php` needs `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` and `JWT_SECRET`; `LOG_LEVEL` is new.
 - PHP needs the extensions `mbstring` and `sodium`; `composer.json` requires them.
 - The ChurchTools client is an own small implementation instead of `churchtools/php-client`.
+- **The public key must use the exponent 65537** (RSA, at least 4096 bits). An installation whose key in
+  `encryptionSettings` has another exponent fails closed after the update: setting a password fails with
+  `500 misconfigured` until a new key pair is made. Every key made by the extension's setup assistant and by the old
+  setup uses 65537, so this affects only a key made by hand.
 
 ### Added
 

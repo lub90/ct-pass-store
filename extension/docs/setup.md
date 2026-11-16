@@ -112,6 +112,11 @@ instead of the setup assistant; everyone else sees „Die Erweiterung wird gerad
 same two rights as for the setup (see above). Plan a short WiFi outage: **ct-radius stops working** once the old backend
 is replaced, until ct-radius is updated and registered as a machine client.
 
+If the migration assistant isn't offered right after you uploaded the new version on an old installation (you get the
+setup assistant, or the extension runs as if it were set up), **stop**: check what the category `settings` holds and who
+may write it in ChurchTools. Someone may have planted a value there; as operator you also see a warning on every page
+when the settings have no access configuration.
+
 1. **Backup (step 2):** the assistant creates the backup of everything the old installation stores and you download
    it. „Weiter“ is enabled only after the download and the ticked confirmation. It undoes the migration if needed:
    restore it under „Einstellungen“ → „Sicherung“.
@@ -123,13 +128,14 @@ is replaced, until ct-radius is updated and registered as a machine client.
    with stored passwords the assistant stops: restore the backup.
 4. **Rights (step 7):** it lists the rights for CtPassStore from the old installation. Write rights and all rights on
    the key and the stored passwords are preselected for removal; view rights are listed, not selected. Your own
-   rights, the new service user's and the two groups' stay. Rights the assistant can't change, or that nobody holds
+   rights and the two groups' stay (the new service user is created later, in step 8). Rights the assistant can't change, or that nobody holds
    right now (e.g. a status nobody has), are not found: check them in ChurchTools. If ChurchTools refuses to list
    them, you can skip the step and remove the rights by hand.
 5. **Service user, OAuth client, connecting (steps 8 and 9):** as in the setup, always with a **new** service user. The
    old settings are converted in place; the minimum password length becomes 12, stored passwords stay valid.
 6. **Done (step 10):** the backend address is saved, then the old marker `setupCompleted` is deleted. Only now is the
-   migration complete; if you stop earlier, the assistant resumes where it stopped.
+   migration complete; if you stop earlier, the assistant resumes where it stopped. Once step 10 is done, a reload
+   doesn't bring step 11 back: delete the old API user by hand in the ChurchTools person administration then.
 7. **Old API user (step 11):** search for it, check name, login and ID, and type its last name to delete the person. The
    assistant refuses yourself, the new service user, group members, and anyone while the members can't be read. You
    can skip it and remove its rights by hand.

@@ -39,7 +39,9 @@ Tasks marked **[security-critical]** get, after Superpowers' own task review, a 
   "createdBySetup": <bool>}, "admins": {…}, "service": {…}}, "machineClients": [ … ]}`. The backend reads only
   `groups.admins.groupId` and `machineClients`; it ignores everything else.
 - `settings` may contain `schema`, `revision`, `oauthClientId` and `texts`; the backend ignores them. `adminUsers` and
-  `machineClients` in `settings` are ignored too (they belong to the old layout; the migration moves them).
+  `machineClients` in `settings` are ignored too (they belong to the old layout; the migration moves them). As built
+  (extension, 2026-11-16): a layout-2 `settings` value never carries `adminUsers` any more; one that does counts as the
+  old layout in the extension (extension spec 6.3) and is migrated again.
 - A missing or invalid `groups.admins.groupId` means **no admins** (fail closed). It never breaks logins of users.
 - Removing a person from the admin group takes effect when their token expires (15 minutes).
 - The token claim `admin` is a JSON boolean and required; a token without it is `401 invalid-token`.
@@ -103,7 +105,8 @@ Carry extension spec section 11 into the backend's documents before any code cha
   - **AG-07** (! · U) A token without `admin`, or with `admin` as `"true"`/`1` → `401 invalid-token`.
   - **AG-08** (N · A) `/v1/test` check "access": ok; fails for unreadable `access`, invalid `groupId`.
   - **AG-09** (N · U) `settings` with `schema`, `revision`, `oauthClientId`, `texts`, `adminUsers`, `machineClients`
-    parses as before; none of them changes `Settings`.
+    parses as before; none of them changes `Settings`. (Since the extension's part B, v2 settings never carry
+    `adminUsers`; the case stays as a robustness test of the parser.)
   - **AG-10** (! · C) Contract: with a user's OAuth token, `GET /api/persons/{id}/groups` lists the user's own active
     memberships (measures extension spec 14.3).
   - **AG-11** (N · C) Contract: an OAuth client with redirect URI `…/ccm/ctpassstore/auth/callback` is accepted, and

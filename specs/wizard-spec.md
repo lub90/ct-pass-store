@@ -233,6 +233,30 @@ by hand, and an old API user, often with administrative rights.
 - Demo: scenario `migration` (an old installation with an invalid machine client, a short `passwordLength`, a gone
   admin, two stored passwords and an old API user with write rights); browser test `e2e/migration.spec.ts` runs the
   migration end to end in German and English.
+- `settingsTampered` (security review F3): a terminal stop before the backup when `settings` is layout 2 while
+  `setupCompleted` exists but without what this wizard writes before step 9 (`access` with both groups and the service
+  user, and `oauthClientId`). Someone wrote the value outside the migration; the page points to the restore. When
+  `access` exists but the operator's rights on it aren't effective yet, the wizard shows a retry banner instead
+  (`unreadable`, N2): what can't be read is never taken as missing.
+- The rights step (7) is shown again on every resume: only the in-memory session marks it done, never a layout-2
+  `settings` (F3). Confirming with nothing ticked continues.
+- Step 9 writes `oauthClientId` with the conversion (one write, same value ID), so there is no moment with layout-2
+  `settings` without the client. Identical duplicate old `settings` values (same content, any key order) are converted
+  together: the newest is replaced, the others deleted afterwards (value first, deletions last; a resume deletes what
+  is left, I2). Differing duplicates stop the wizard before any write, like a value that can't be converted; both stops
+  link to the restore (M4).
+- Step 10 confirms a stored `backendUrl` that this session's binding check didn't pass for (same address **and**
+  client) in the backend-address dialog, with the host shown first; declining deletes nothing. Once step 10 is done,
+  a reload doesn't bring step 11 back (the state is no longer `migration-needed`): the done page says to delete the old
+  API user by hand then (M1).
+- A `settings` value of layout 2 that still carries `adminUsers` or `readAccessUsers` is old (extension spec 6.3):
+  the migration runs again on it, with the backup first.
+- Old-layout backups leave `access` out (the old layout has none; an old-layout restore deletes it), also when taken in
+  the middle of the migration. A backup of a half-migrated instance (step 9 done, marker still there) isn't offered:
+  the restore would refuse it; finish the migration or restore the backup of step 2.
+- The setup's backend step tells whoever updates an old installation to stop and check `settings` if the setup shows
+  instead of the migration (Q3b); operators get a warning banner in `user` and `admin` when layout-2 `settings` have no
+  access configuration (Q3a, extension spec 12).
 
 **Rules**
 
@@ -293,8 +317,16 @@ Page `/settings/backup`, operators only.
 3. An old-layout restore also deletes the existing `access` value(s) (the old layout has none), so the restored state
    is the file's.
 4. An empty `access` category may be created by the restore's preparation (step 4) when the module lacks it.
-5. Open question for the maintainer: group rights are granted to the group IDs a restored `access` names without
-   showing the group names (threat model, part C rows).
+5. Resolved (security review F1, task S2): the comparison shows what changes in `access` (groups and service user with
+   ID and name, machine clients added, removed or changed), and the restore starts only once those names are looked up
+   or known to be unknown (N1).
+6. Every collected backup is checked by the restore's own reader before it is offered (on „Sicherung“ and in migration
+   step 2, I3): a file the restore would refuse (a half-migrated instance, differing duplicates, a key that isn't RSA
+   4096 with exponent 65537, a value above the store's limit) is never handed out; the page names the reason.
+7. A layout-2 restore into an instance that still has `setupCompleted` deletes the whole category after `settings`
+   (I1), but only when the restored `settings` hold `backendUrl` (as migration step 10); otherwise the category stays,
+   the instance stays `migration-needed`, and the comparison says so. Identical duplicate values of `settings`,
+   `access` and `encryptionSettings` collapse into one (S1); differing ones are refused.
 
 ### 8.3 Versions
 
