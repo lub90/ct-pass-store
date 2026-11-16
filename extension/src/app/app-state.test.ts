@@ -262,9 +262,18 @@ describe('routeView: no page content before the state and the role allow it', ()
     it('the setup route opens for the operator in backend-error too (reconnect), not for others', () => {
         expect(routeView('backend-error', none, '/settings/setup', 'operator', true)).toBe('page');
         expect(routeView('backend-error', none, '/settings/setup', 'operator', false)).toBe('state');
-        expect(routeView('backend-error', none, '/settings/backup', 'operator', true)).toBe('state');
         // `setup-needed` draws the wizard itself (App.vue), whatever the path.
         expect(routeView('setup-needed', none, '/settings/setup', 'operator', true)).toBe('state');
+    });
+    it('the backup page opens for the operator in every app state (wizard spec 8.1 rule 2, 8.2 step 6), not for others', () => {
+        const states = ['no-access', 'migration-needed', 'update-needed', 'setup-needed', 'backend-error', 'version-mismatch', 'user', 'admin'] as const;
+        for (const state of states) {
+            expect(routeView(state, none, '/settings/backup', 'operator', true), state).toBe('page');
+            expect(routeView(state, editor, '/settings/backup', 'operator', false), state).toBe(state === 'user' || state === 'admin' || state === 'backend-error' ? 'missing-rights' : 'state');
+            // Only the backup page: the operator flag opens no other route in these states.
+            if (state !== 'user' && state !== 'admin') expect(routeView(state, none, '/manage', 'admin', true), state).toBe('state');
+        }
+        expect(routeView('loading', none, '/settings/backup', 'operator', true)).toBe('state');
     });
 
     it('`editor` routes are pages for admins and settings editors of either category', () => {

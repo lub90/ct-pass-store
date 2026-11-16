@@ -341,6 +341,38 @@ describe('„Sicherung“: restore', () => {
         expect(h.wrapper.find('main a[href$="/settings/setup"]').exists()).toBe(false);
     });
 
+    it('a real reinstall: no categories (setup-needed), the operator opens the page, restores and the rights come back', async () => {
+        const h = await start({ ...GROUPS, persons: PERSONS, path: '/settings/backup', operator: true, settings: null, access: null, categories: [] });
+        expect(h.wrapper.find('.cps-setup').exists()).toBe(false);
+        await restore(h.wrapper, v2File());
+        // Nothing names a backend now: setting the file's address goes through the warning dialog.
+        expect(dialog()?.textContent).toContain('Bisher: keine');
+        await answer('Adresse ändern');
+        expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
+        const ids = Object.fromEntries((await h.fakeCt.categories(7)).map((c) => [c.name, c.id]));
+        expect(await parsed(h.fakeCt, ids.access!)).toEqual([RESTORED_ACCESS]);
+        expect(await parsed(h.fakeCt, ids.passwordStore!)).toEqual([ENTRY, ENTRY]);
+        const viewData = (await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).find((r) => r.authId === 2055);
+        expect(viewData?.dataId).toEqual([ids.settings]);
+        expect((await h.fakeCt.domainPermissions('group_role', ADMINS_ROLE)).find((r) => r.authId === 2055)?.dataId?.sort()).toEqual([ids.settings, ids.access].sort());
+        expect((await h.fakeCt.domainPermissions('person', SERVICE_USER)).find((r) => r.authId === 2056)?.dataId).toEqual([ids.passwordStore]);
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte des Dienstnutzers ctpassstore-api vergeben.');
+        expect(h.selfTests).toEqual([undefined]);
+        // The app is still `setup-needed` in this tab: the page asks for a reload.
+        expect(button(h.wrapper, 'Seite neu laden')).toBeDefined();
+    });
+
+    it('a layout-2 restore reloads the app’s settings instead of asking for a page reload', async () => {
+        const h = await start(RESTORE_START);
+        await pickFile(h.wrapper, v2File());
+        await typeHost(h.wrapper, 'ct.example');
+        await h.wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        const before = h.storeReads.settings;
+        await click(h.wrapper, RESTORE.start);
+        expect(h.storeReads.settings).toBe(before + 1);
+        expect(button(h.wrapper, 'Seite neu laden')).toBeUndefined();
+    });
+
     it('grants nothing when the rights are still there (no reinstall)', async () => {
         const h = await start(RESTORE_START);
         await restore(h.wrapper, v2File());

@@ -13,7 +13,7 @@ export interface CategoryComparison {
     category: BackupCategory;
     /** Values stored now (0 if the category is missing). */
     current: number;
-    /** Values the file would write; `null`: the file has no such category, so it stays untouched. */
+    /** Values the restore writes (`0`: the category is emptied); `null`: no write step touches it, it stays untouched. */
     file: number | null;
 }
 
@@ -61,14 +61,6 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
     const inFile = (c: BackupCategory): unknown[] | undefined => file.categories[c];
     const now = (c: BackupCategory): unknown[] => current.categories[c] ?? [];
 
-    const comparison: CategoryComparison[] = [];
-    for (const category of ALL) {
-        const here = current.categories[category];
-        const there = inFile(category);
-        if (here === undefined && there === undefined) continue;
-        comparison.push({ category, current: here?.length ?? 0, file: there?.length ?? null });
-    }
-
     const pair = inFile('encryptionSettings') !== undefined || inFile('passwordStore') !== undefined;
     const writes: WriteStep[] = [];
     for (const category of ORDER[file.layout]) {
@@ -82,6 +74,16 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
 
     if (file.layout === 'old' && now('access').length > 0) {
         writes.push({ category: 'access', deleteCount: now('access').length, values: [] });
+    }
+
+    // What each category gets: the values of its write step (also an empty one: the pair rule, or a delete-only step),
+    // `null` only when no step touches it.
+    const comparison: CategoryComparison[] = [];
+    for (const category of ALL) {
+        const here = current.categories[category];
+        const step = writes.find((w) => w.category === category);
+        if (here === undefined && step === undefined) continue;
+        comparison.push({ category, current: here?.length ?? 0, file: step ? step.values.length : null });
     }
 
     let backendUrlChange: RestorePlan['backendUrlChange'] = null;

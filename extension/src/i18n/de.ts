@@ -503,6 +503,8 @@ const de = {
     setup: {
         intro: 'Der Assistent richtet CtPassStore in ChurchTools ein und verbindet das Backend. Jeder Schritt wird sofort in ChurchTools gespeichert.',
         stepOf: 'Schritt {n} von {total}: {name}',
+        // The first page after a reinstall: a backup restores everything instead (wizard spec 8.2 step 6).
+        restoreBackup: 'Sicherung wiederherstellen',
         steps: {
             requirements: 'Voraussetzungen',
             backend: 'Backend',

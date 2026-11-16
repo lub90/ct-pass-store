@@ -18,6 +18,7 @@ import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
+import { useAppState } from '../app/useAppState';
 import { instanceBaseUrl } from '../ct/client';
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
@@ -38,6 +39,7 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const { t } = useI18n();
 const services = useServices();
 const confirm = useConfirm();
+const app = useAppState();
 
 type Phase = 'pick' | 'reading' | 'planned' | 'writing' | 'done';
 const phase = ref<Phase>('pick');
@@ -144,11 +146,6 @@ const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.tri
 const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
 const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value);
 
-/**
- * What the restore writes into a category: the values of its write step (the pair rule of 8.2 step 5 empties
- * `encryptionSettings` or `passwordStore` when the file has only the other one), `null` when no step touches it.
- */
-const writesInto = (category: BackupCategory): number | null => plan.value?.writes.find((w) => w.category === category)?.values.length ?? null;
 const convertedFrom = (category: BackupCategory): number | null => plan.value?.converted.find((c) => c.category === category)?.fromSchema ?? null;
 
 function failureText(e: unknown): string {
@@ -191,6 +188,10 @@ async function run(): Promise<void> {
             },
             () => isOperator(ctx),
         );
+        if (!alive) return;
+        // A layout-2 restore: the pages follow the restored settings at once (the address and client of startup stay;
+        // a new address takes effect with the next page load, as on „Backend & Status“).
+        if (chosen.layout === 'v2') await app.reloadSettings();
         if (alive) phase.value = 'done';
     } catch (e) {
         if (!alive) return;
@@ -209,6 +210,12 @@ const restoredBackendUrl = computed<string | null>(() => {
     const settings = file.value?.categories.settings ?? current.value?.categories.settings;
     return bareUrl(field(settings?.[0], 'backendUrl'));
 });
+
+/**
+ * Only a page load follows what `reloadSettings` can't: an old-layout restore (now `migration-needed`), a changed
+ * backend address, or an app that wasn't running normally (e.g. `setup-needed` after a reinstall).
+ */
+const needsReload = computed(() => plan.value?.layout === 'old' || plan.value?.backendUrlChange != null || (app.state.value !== 'user' && app.state.value !== 'admin'));
 
 function reloadPage(): void {
     if (services.reloadPage) services.reloadPage();
@@ -268,7 +275,7 @@ function reloadPage(): void {
                         <td>{{ t(`backup.restore.categories.${row.category}`) }}</td>
                         <td>{{ row.current }}</td>
                         <td>
-                            {{ writesInto(row.category) === null ? t('backup.restore.unchanged') : writesInto(row.category) }}
+                            {{ row.file === null ? t('backup.restore.unchanged') : row.file }}
                             <span
                                 v-if="convertedFrom(row.category) !== null"
                                 class="cps-restore__converted"
@@ -370,8 +377,13 @@ function reloadPage(): void {
                 :context="context"
                 :recheck="() => isOperator(context!)"
             />
-            <p>{{ t('backup.restore.reloadHint') }}</p>
-            <div class="cps-form-actions">
+            <p v-if="needsReload">
+                {{ t('backup.restore.reloadHint') }}
+            </p>
+            <div
+                v-if="needsReload"
+                class="cps-form-actions"
+            >
                 <button
                     type="button"
                     class="cps-btn"

@@ -132,6 +132,22 @@ describe('the setup wizard: entry', () => {
         expect(h.wrapper.text()).not.toContain(TEXT.waiting);
     });
 
+    it('offers the operator „Sicherung wiederherstellen“ on its first page, which opens the backup page', async () => {
+        const h = await start(FRESH);
+        const link = h.wrapper.find('.cps-setup a[href$="/settings/backup"]');
+        expect(link.text()).toBe('Sicherung wiederherstellen');
+        await link.trigger('click');
+        await settle();
+        expect(h.router.currentRoute.value.path).toBe('/settings/backup');
+        expect(h.wrapper.find('.cps-setup').exists()).toBe(false);
+        expect(h.wrapper.find('main').text()).toContain('Sicherung zurückspielen');
+    });
+
+    it('the restore link in English', async () => {
+        const h = await start({ ...FRESH, language: 'en' });
+        expect(h.wrapper.find('.cps-setup a[href$="/settings/backup"]').text()).toBe('Restore a backup');
+    });
+
     it('everyone else keeps the waiting text', async () => {
         const h = await start({ ...FRESH, operator: false });
         expect(h.wrapper.text()).toContain(TEXT.waiting);

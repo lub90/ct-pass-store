@@ -218,6 +218,17 @@ onBeforeUnmount(() => {
             >
                 {{ t('setup.target') }} <strong><bdi>{{ targetHost }}</bdi></strong>
             </p>
+            <p
+                v-if="mode === 'setup' && step === 'backend' && facts.operator.operator"
+                class="cps-setup__restore"
+            >
+                <RouterLink
+                    to="/settings/backup"
+                    class="cps-link"
+                >
+                    {{ t('setup.restoreBackup') }}
+                </RouterLink>
+            </p>
             <Banner
                 v-if="mode === 'reconnect' && step === 'backend'"
                 kind="info"

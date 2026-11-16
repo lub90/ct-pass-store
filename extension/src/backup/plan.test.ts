@@ -191,8 +191,20 @@ describe('planRestore comparison', () => {
         expect(plan.comparison).toEqual([
             { category: 'settings', current: 1, file: 1 },
             { category: 'access', current: 2, file: null },
+            // Emptied by the pair rule (only both or neither): written with nothing.
+            { category: 'encryptionSettings', current: 0, file: 0 },
             { category: 'passwordStore', current: 0, file: 2 },
         ]);
+    });
+    it('a category the pair rule empties shows 0 from the file, not „unchanged“', () => {
+        const plan = planRestore(file({ passwordStore: [pw(1)] }), state({ encryptionSettings: [{ publicKey: 'k' }], passwordStore: [pw(2)] }));
+        expect(plan.comparison.find((c) => c.category === 'encryptionSettings')).toEqual({ category: 'encryptionSettings', current: 1, file: 0 });
+        const other = planRestore(file({ encryptionSettings: [{ publicKey: 'k' }] }), state({ passwordStore: [pw(2)] }));
+        expect(other.comparison.find((c) => c.category === 'passwordStore')).toEqual({ category: 'passwordStore', current: 1, file: 0 });
+    });
+    it('a category only deleted (setupCompleted into v2, access into the old layout) shows 0 from the file', () => {
+        expect(planRestore(file({ settings: [{}] }), state({ setupCompleted: [{}] })).comparison.find((c) => c.category === 'setupCompleted')).toEqual({ category: 'setupCompleted', current: 1, file: 0 });
+        expect(planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [{}] })).comparison.find((c) => c.category === 'access')).toEqual({ category: 'access', current: 1, file: 0 });
     });
     it('is empty when nothing is anywhere', () => {
         expect(planRestore(file({}), state()).comparison).toEqual([]);

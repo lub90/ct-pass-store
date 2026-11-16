@@ -489,6 +489,8 @@ const en: Messages = {
     setup: {
         intro: 'The assistant sets up CtPassStore in ChurchTools and connects the backend. Each step is saved in ChurchTools right away.',
         stepOf: 'Step {n} of {total}: {name}',
+        // The first page after a reinstall: a backup restores everything instead (wizard spec 8.2 step 6).
+        restoreBackup: 'Restore a backup',
         steps: {
             requirements: 'Requirements',
             backend: 'Backend',
