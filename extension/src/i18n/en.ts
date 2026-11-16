@@ -577,6 +577,7 @@ const en: Messages = {
             recheck: 'Check again',
         },
         backend: {
+            oldInstallation: 'Are you updating an old CtPassStore installation? Then the “data migration” should have appeared instead of the setup. Stop here and check what the category “settings” holds and who may change it in ChurchTools.',
             intro: 'Enter the address where you uploaded the backend. The assistant checks that it is ready for the setup; the address is saved only in the last step.',
             check: 'Check backend',
             checking: 'Checking the backend …',
@@ -826,6 +827,7 @@ const en: Messages = {
             working: 'Completing the migration …',
             finished: 'The migration is complete.',
             next: 'Next: the old API user',
+            oldUserByHand: 'If you reload the page before, this step doesn’t come back: then delete the old API user by hand in the ChurchTools person administration.',
             reloadHint: 'Reload the page to use the extension.',
             rightsSkipped: 'The rights for CtPassStore from the old installation were not cleaned up. In ChurchTools, remove by hand every write right and every right on “encryptionSettings” and “passwordStore” that doesn’t belong to the new installation.',
             oldUserSkipped: 'Remove the rights of the old API user in ChurchTools, or delete the person there.',

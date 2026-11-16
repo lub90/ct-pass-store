@@ -685,6 +685,8 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
         expect(await categoryNames(h)).not.toContain('setupCompleted');
         expect(main(h.wrapper)).toContain('Die Datenumstellung ist abgeschlossen.');
+        // M1: a reload doesn't come back to step 11 (the state is no longer migration-needed).
+        expect(main(h.wrapper)).toContain('Lädst du die Seite vorher neu, kommt dieser Schritt nicht wieder: Lösch den alten API-Nutzer dann von Hand in der Personenverwaltung von ChurchTools.');
         await click(h.wrapper, TEXT.toOldUser);
         expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
     });

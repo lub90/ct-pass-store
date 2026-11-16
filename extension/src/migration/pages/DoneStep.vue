@@ -150,6 +150,7 @@ async function finish(): Promise<void> {
         >
             <p>{{ t('setup.done.cronMissed') }}</p>
         </Banner>
+        <p>{{ t('migration.done.oldUserByHand') }}</p>
         <div class="cps-form-actions">
             <button
                 type="button"

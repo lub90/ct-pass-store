@@ -178,6 +178,13 @@ onBeforeUnmount(() => (alive = false));
                 <p>{{ t('setup.reconnect.intro') }}</p>
                 <p>{{ t('setup.reconnect.guide') }}</p>
             </Banner>
+            <!-- Security review Q3b: on an old installation a planted layout-2 value can bring the setup instead of the migration. -->
+            <p
+                v-if="mode === 'setup' && step === 'backend'"
+                class="cps-setup__old-installation"
+            >
+                {{ t('setup.backend.oldInstallation') }}
+            </p>
             <Banner
                 v-if="failed"
                 kind="error"

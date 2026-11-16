@@ -591,6 +591,7 @@ const de = {
             recheck: 'Erneut prüfen',
         },
         backend: {
+            oldInstallation: 'Aktualisierst du eine alte CtPassStore-Installation? Dann hätte statt der Einrichtung die „Datenumstellung“ erscheinen müssen. Hör hier auf und prüf, was in der Kategorie „settings“ steht und wer sie in ChurchTools ändern darf.',
             intro: 'Trag die Adresse ein, unter der du das Backend hochgeladen hast. Der Assistent prüft, ob es für die Einrichtung bereit ist; gespeichert wird die Adresse erst im letzten Schritt.',
             check: 'Backend prüfen',
             checking: 'Prüft das Backend …',
@@ -840,6 +841,7 @@ const de = {
             working: 'Schließt die Datenumstellung ab …',
             finished: 'Die Datenumstellung ist abgeschlossen.',
             next: 'Weiter zum alten API-Nutzer',
+            oldUserByHand: 'Lädst du die Seite vorher neu, kommt dieser Schritt nicht wieder: Lösch den alten API-Nutzer dann von Hand in der Personenverwaltung von ChurchTools.',
             reloadHint: 'Lade die Seite neu, um die Erweiterung zu verwenden.',
             rightsSkipped: 'Die Rechte für CtPassStore aus der alten Installation wurden nicht aufgeräumt. Entferne in ChurchTools von Hand alle Schreibrechte und alle Rechte auf „encryptionSettings“ und „passwordStore“, die nicht zur neuen Installation gehören.',
             oldUserSkipped: 'Entferne in ChurchTools die Rechte des alten API-Nutzers, oder lösch die Person dort.',
