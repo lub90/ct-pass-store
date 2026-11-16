@@ -204,3 +204,51 @@ creates a new person, W10; the groups step prefills admins from `adminCandidates
   IMPORTANT findings become tasks; repeat until APPROVED (3 rounds max, then ask the maintainer).
 - [ ] Superpowers' final whole-branch review over both parts; one fix wave and one scoped re-review.
 - [ ] `/security-review`; final report (verdicts, rounds, open MINOR findings, rulings).
+
+### Review point B, round 1: tasks from the security review (2026-11-16)
+
+The security-reviewer (standard mode, range 095252a..9c8707d) returned CHANGES_REQUIRED with F1–F3 (IMPORTANT) and
+F4–F9 (MINOR). Each IMPORTANT finding becomes a task; the security-relevant MINOR findings are folded into the task
+that touches the same code. F9 is a wording fix in the pending threat-model rows (controller).
+
+### Task S1: Restored values as the store would write them [security-critical]
+
+**Files:** `extension/src/backup/{format,plan,restore}.ts`, `extension/src/admin/backend-url-confirm.ts`,
+`extension/src/store/repository.ts` (shared function), `extension/src/model/old-layout.ts`,
+`backend/src/Infrastructure/Crypto/RsaPublicKey.php` (+ tests).
+
+- F2: one shared function "a `settings`/`access` value as the store would write it as a new value" (strip
+  `RETIRED_KEYS`; `newBackendUrlProblem` for a `backendUrl` that differs from the current one; the bidi rule for new
+  machine-client names; trailing slashes as `save`), used by `ExtensionStore.save` and by the restore; a file failing it
+  is refused before any write, naming the category. `confirmBackendUrlChange` also shows `connectedHost(next)`.
+- F7: a file with more than one value in `settings`, `access` or `encryptionSettings` is refused (`invalid`, category).
+- F8: restored `settings`/`access` get `revision = max(current, file) + 1`.
+- F6: `publicKey` exponent must be 65537, in `EncryptionSettingsSchema` and in `RsaPublicKey::fromPem`.
+- Tests: IDN/invisible-character address refused before any write; `adminUsers` in a v2 file not written; duplicate
+  `settings` refused; revision bumped; e=3 key refused (extension and backend).
+
+### Task S2: The restore confirmation shows what changes in `access` [security-critical]
+
+**Files:** `extension/src/backup/{RestorePanel,RestoreRights}.vue`, `plan.ts`, i18n.
+
+- F1: before the typed host, show for `access`: users and admins group (ID, name, active member count, „unbekannte
+  Gruppe“ on 404), machine clients added/removed (id, name, `createdBy`, key fingerprint, rendered in `<bdi>` as on
+  „Zugriff“), the service user (name, login), and the `publicKey` fingerprint (file vs current or „keiner“).
+- m17: a v2 file without `access` says that no group rights are checked.
+- Tests: a different admin group and a new client appear on the confirmation; the key fingerprints; m17 text.
+
+### Task S3: The migration doesn't trust a planted layout-2 value [security-critical]
+
+**Files:** `extension/src/migration/{plan,facts}.ts`, `pages/{DoneStep,BackupStep}.vue`, `extension/src/model/layout.ts`,
+`extension/src/backup/collect.ts`, tests.
+
+- F3: steps 2 and 7 are never inferred from `settingsIsV2` — the rights step is shown in every session that hasn't
+  recorded `session.rights` (read-only listing; confirming with nothing ticked continues); a layout-2 value without its
+  preconditions (`access` with `groups` and `serviceUser`, an `oauthClientId`) stops the migration („settings were
+  changed outside the migration“); on the step-10 resume path without `session.binding === 'ok'` the page shows the
+  stored address's host and requires the `confirmBackendUrlChange` dialog before deleting the marker.
+- F4: one shared layout predicate for startup (`isOldLayout`), `collectBackup` and the migration facts; differential test.
+- F5: `BackupStep` runs `readBackup(JSON.stringify(file))` before offering the download and refuses with the problem's
+  category; `collectBackup` detects the layout from the highest-ID `settings` value.
+- Tests: planner and page tests for a planted v2 value with and without `backendUrl`; the shared predicate; the
+  unreadable-backup refusal.
