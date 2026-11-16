@@ -24,7 +24,7 @@ import { contractEnv } from './setup';
  *   only, and both are removed in `afterAll`.
  * - Settings variants: every case runs once per entry of `VARIANTS`, each with its own sandboxes. The sandbox's
  *   backend reads `requirePasswordForPasswordChange` and `allowCustomPassword` from the variant instead of the
- *   instance's settings value (`sandbox/SandboxChurchTools.php`); the instance's settings are never written. Every
+ *   instance's settings value (`backend/tests/Sandbox/SandboxChurchTools.php`); the instance's settings are never written. Every
  *   other setting (`passwordLength`, …), the persons, groups, rights and entries are the instance's.
  * - "user": the normal test user, logged in through the real OAuth flow and `POST /v1/auth/token`, on a sandbox that
  *   reads `access` from the instance (it has none, so nobody is an admin).

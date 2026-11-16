@@ -302,7 +302,8 @@ final class Kernel
     /**
      * The app as `public/index.php` runs it: configuration from `credentials.php`, the real ChurchTools client and the
      * log file. A missing or broken `credentials.php` gives the misconfigured app instead (spec 3.1).
-     * The extension's `tests/contract/sandbox/router.php` mirrors this wiring; keep the two in step.
+     * The contract sandbox's router (`backend/tests/Sandbox/router.php`, test code) builds the normal-mode client the
+     * same way from the same `credentials.php` values; keep the two in step.
      *
      * @param ChurchToolsClient|null $churchTools replaces the real client of the normal app; only for tests
      * @return App<null>

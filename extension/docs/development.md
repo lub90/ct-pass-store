@@ -138,7 +138,7 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
 - **Backend** (`tests/contract/backend.contract.test.ts`): the backend runs locally on PHP's built-in server
   (`tests/contract/backend-sandbox.ts`, 127.0.0.1, a free port, a fresh cache and log folder per sandbox, deleted
   after); four sandboxes run side by side, one per settings variant and role.
-  Its configuration (`tests/contract/sandbox/credentials.php`) holds no values; everything comes from the PHP
+  Its configuration (`backend/tests/Sandbox/credentials.php`) holds no values; everything comes from the PHP
   process's environment, with a random `JWT_SECRET` per run. The deployed backend of the test instance is not used.
   - A temporary confidential OAuth client with the redirect URI `https://<instance>/ccm/ctpassstore/auth/callback`;
     its secret stays in memory. The normal test user gets „login to external system“ for this client only (`PUT`
@@ -146,17 +146,15 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     with the start).
   - **Settings variants:** every backend case runs in two variants, "primary password not required, custom
     passwords allowed" and "primary password required, custom passwords off", whatever the instance's settings are.
-    The instance's settings are never written: the sandbox's router (`tests/contract/sandbox/router.php`, test code
-    only, nothing in `backend/src` or `backend/public`) wires the backend as `Kernel::bootstrap()` does, but wraps its
-    ChurchTools client in `tests/contract/sandbox/SandboxChurchTools.php`. That wrapper replaces exactly
+    The instance's settings are never written: the sandbox's router (`backend/tests/Sandbox/router.php`, test code
+    only, nothing in `backend/src` or `backend/public`) starts the backend through `Kernel::bootstrap()` with its
+    ChurchTools client wrapped in `backend/tests/Sandbox/SandboxChurchTools.php`. That wrapper replaces exactly
     `requirePasswordForPasswordChange` and `allowCustomPassword` (from `CPS_SANDBOX_SETTINGS`, booleans only) in the
     settings value as the backend reads it; every other setting, the persons, groups, rights and entries come from
     the instance. It refuses any write to the settings (or access) it overrides, and a malformed override keeps the
-    sandbox from starting. Its own checks are `tests/contract/sandbox-overrides.unit.test.ts` (a fake inner client and
-    the router with a dummy configuration; no network, no credentials). They run in `npm test` wherever PHP and
-    `backend/vendor` exist, and are skipped where they don't (the extension's CI job); the backend's CI job
-    (`backend.yml`, after `composer install`) runs them and fails if any of them was skipped. `backend/src/Kernel.php`'s
-    `bootstrap()` notes that the router mirrors its wiring.
+    sandbox from starting. Its own checks are PHPUnit tests in `backend/tests/Unit/Sandbox/` (a fake inner client and
+    the router with a dummy configuration; no network, no credentials), run by `composer test` and so by
+    `backend.yml`.
   - "user" and "admin" are both the normal test user, logged in through the real OAuth flow and
     `POST /v1/auth/token`. The "user" sandbox reads `access` from the instance, which has none, so nobody is an
     admin. The "admin" sandbox's backend sees an `access` value (`CPS_SANDBOX_ADMIN_GROUP_ID`) naming a group the
@@ -171,22 +169,11 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     (then the `access` value has no `groups`). Anything but a list, or a value that can't be re-encoded, keeps the
     sandbox from starting (500). Writes to the made-up `access` category are refused. ct-radius uses the instance's
     `backendUrl` as `aud` in its machine-client tokens.
-  - **Interface for ct-radius:** `tests/contract/sandbox/router.php`, `credentials.php` and the variables they read
-    are used by ct-radius's contract tests: `CPS_SANDBOX_BACKEND_DIR`, `CPS_SANDBOX_CACHE_DIR`,
-    `CPS_SANDBOX_CT_API_URL`, `CPS_SANDBOX_CT_API_TOKEN`, `CPS_SANDBOX_CORS_ORIGIN`, `CPS_SANDBOX_OAUTH_CLIENT_ID`,
-    `CPS_SANDBOX_OAUTH_CLIENT_SECRET`, `CPS_SANDBOX_JWT_SECRET`, `CPS_SANDBOX_SETTINGS`,
-    `CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
-    "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a
-    change in the CHANGELOG." That CHANGELOG is `extension/CHANGELOG.md` (the repo also has `backend/CHANGELOG.md`).
-    `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part of it. **Only ever against
-    a dedicated ChurchTools TEST instance, never production:** through the sandbox, a listed machine client reads
-    every `passwordStore` entry of the instance. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key
-    pair fresh for every run and keep it in memory only (never a fixed or committed key), and list only the permission `entries:read`. Whoever holds a
-    listed private key and reaches the sandbox's loopback port can call `GET /v1/entries/{id}`, and the sandbox reads
-    `passwordStore` with the service user's `CT_API_TOKEN`, so that covers every stored entry of the shared test
-    instance. Also use a fresh `CPS_SANDBOX_CACHE_DIR` and `CPS_SANDBOX_JWT_SECRET` per run: the backend caches the
-    access value for 300 s in the cache dir (signed with the JWT secret), and logs go to `dirname(CACHE_DIR)/logs`;
-    a reused pair would show the previous run's machine-client list for up to 5 minutes.
+  - **Interface for ct-radius:** the router, `credentials.php` and the variables they read are used by ct-radius's
+    contract tests. The list, the caller duties (fresh key pair, `entries:read` only, fresh cache dir and JWT secret
+    per run) and the rule to run it only against a dedicated TEST instance are in
+    [`backend/docs/testing.md`](../../backend/docs/testing.md#contract-sandbox-interface-for-ct-radius). Changes to
+    them are noted in `backend/CHANGELOG.md`.
   - **Rate limits:** ChurchTools limits `POST /login`, and with a required primary password every backend write is
     one (the backend checks the password that way). The run reuses one session of the normal test user for all
     authorization codes; a `429` on a fixture login is waited out (`Retry-After`, at most 90 s, twice at most), and
@@ -349,8 +336,8 @@ ask the maintainer first) and a test account; never a production instance.
 
 `.github/workflows/extension.yml` runs on every push and pull request with read-only permissions, on Node 24 LTS:
 `npm ci`, lint, typecheck, unit and app tests, `npm run build` (with `check-dist`) and `npm audit --audit-level=high`.
-The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` also runs
-`tests/contract/sandbox-overrides.unit.test.ts` (it needs PHP and `backend/vendor`) and fails unless all of its tests ran.
+The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the
+backend's tests, including the sandbox's PHPUnit tests in `backend/tests/Unit/Sandbox/`.
 
 All four workflows (`extension.yml`, `extension-release.yml`, `backend.yml`, `backend-release.yml`) pin every action by
 its full commit SHA, with the release tag in a trailing comment (`uses: actions/checkout@<40-hex> # v7.0.1`): a moved or

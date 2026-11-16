@@ -162,6 +162,42 @@ The run never changes the settings in ChurchTools. The fixture admin needs no en
 itself, with `admin: true` (the admin role is a claim of the backend token, from the admin group). The sandbox's own
 settings cache gets a copy of the instance's real settings.
 
+## Contract sandbox (interface for ct-radius)
+
+The extension's and ct-radius's contract tests start the backend locally on PHP's built-in server, through
+`backend/tests/Sandbox/router.php`. It starts the backend through `Kernel::bootstrap()` as `public/index.php` does and
+passes in a ChurchTools client wrapped in `SandboxChurchTools`; the settings variant, admin group and machine clients
+of the sandbox replace the instance's values in what the backend reads, never in ChurchTools. Test code only: nothing
+in `src/` or `public/` knows it, and the release zip doesn't contain it. The sandbox classes are autoloaded through
+`autoload-dev`, so the backend needs its dev packages (`composer install` without `--no-dev`). The sandbox's own
+checks are `tests/Unit/Sandbox/` (run by `composer test`).
+
+`backend/tests/Sandbox/credentials.php` holds no values; everything comes from the PHP process's environment. The
+variables, all read by the router and `credentials.php`:
+
+`CPS_SANDBOX_CACHE_DIR`, `CPS_SANDBOX_CT_API_URL`, `CPS_SANDBOX_CT_API_TOKEN`, `CPS_SANDBOX_CORS_ORIGIN`,
+`CPS_SANDBOX_OAUTH_CLIENT_ID`, `CPS_SANDBOX_OAUTH_CLIENT_SECRET`, `CPS_SANDBOX_JWT_SECRET`, `CPS_SANDBOX_SETTINGS`,
+`CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
+
+The backend's directory is derived from the router's location. `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR`
+are extension-only and not part of the interface.
+
+"ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a change in
+the CHANGELOG." That CHANGELOG is `backend/CHANGELOG.md`.
+
+- **Test instance only:** run it only against a dedicated ChurchTools TEST instance, never production. Through the
+  sandbox, a listed machine client reads every `passwordStore` entry of the instance.
+- **Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`:** generate the key pair fresh for every run and keep it in memory
+  only (never a fixed or committed key), because whoever holds a listed private key and reaches the sandbox's
+  loopback port can call `GET /v1/entries/{id}`, and the sandbox reads `passwordStore` with the service user's
+  `CT_API_TOKEN`, so that covers every stored entry of the shared test instance. List only the permission
+  `entries:read`.
+- Use a fresh `CPS_SANDBOX_CACHE_DIR` and `CPS_SANDBOX_JWT_SECRET` per run: the backend caches the access value for
+  300 s in the cache dir (signed with the JWT secret), and logs go to `dirname(CACHE_DIR)/logs`; a reused pair would
+  show the previous run's machine-client list for up to 5 minutes.
+- **Refusals:** an empty or invalid `CPS_SANDBOX_CT_API_TOKEN` makes the router answer 500 itself (message on stderr,
+  never the value) before the kernel starts. A malformed override is refused before the kernel's configuration check.
+
 ## Manual OAuth check before each release
 
 The OAuth flow can't be automated. Check it by hand against the test instance:
