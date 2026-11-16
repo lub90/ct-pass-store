@@ -20,7 +20,7 @@ describe('Über (spec 4.9)', () => {
     it('a normal user sees what the extension does and both versions', async () => {
         const { wrapper } = await start({ path: '/about', admin: false, appVersion: '0.1.2', backendVersion: '0.1.5' });
         expect(wrapper.find('h1').text()).toBe('Über');
-        expect(wrapper.find('.cps-page-head').text()).toContain('CtPassStore gibt jeder Person ein eigenes Zweitpasswort');
+        expect(wrapper.find('.ceu-page-head').text()).toContain('CtPassStore gibt jeder Person ein eigenes Zweitpasswort');
         expect(wrapper.find('.cps-about__versions').text()).toContain('Erweiterung: Version 0.1.2');
         expect(wrapper.find('.cps-about__versions').text()).toContain('Backend: Version 0.1.5');
     });

@@ -12,10 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
 import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
-import Banner from '@/ui/Banner.vue';
-import PersonPicker, { type PersonOption } from '@/ui/PersonPicker.vue';
-import StatusLine from '@/ui/StatusLine.vue';
-import { useConfirm } from '@/ui/useConfirm';
+import { Banner, PersonPicker, type PersonOption, StatusLine, useConfirm } from 'ct-extension-utils';
 import { oldUserRefusal, type OldUserRefusal } from '../old-user';
 import type { MigrationFacts } from '../plan';
 
@@ -153,11 +150,11 @@ async function remove(): Promise<void> {
         >
             <p>{{ error }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 v-if="candidate && candidate.refusal === null"
                 type="button"
-                class="cps-btn cps-btn--danger"
+                class="ceu-btn ceu-btn--danger"
                 :disabled="running"
                 @click="remove"
             >
@@ -165,7 +162,7 @@ async function remove(): Promise<void> {
             </button>
             <button
                 type="button"
-                class="cps-btn"
+                class="ceu-btn"
                 :disabled="running"
                 @click="emit('done', 'skipped')"
             >
@@ -179,7 +176,7 @@ async function remove(): Promise<void> {
 .cps-migration__old-user {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-migration__old-user p {
     margin: 0;
@@ -187,7 +184,7 @@ async function remove(): Promise<void> {
 .cps-migration__person {
     display: grid;
     grid-template-columns: max-content 1fr;
-    gap: var(--cps-space-1) var(--cps-space-3);
+    gap: var(--ceu-space-1) var(--ceu-space-3);
     margin: 0;
 }
 .cps-migration__person dd {

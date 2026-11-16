@@ -12,8 +12,7 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
 import { CtForbiddenError } from 'ct-utils';
-import Banner from '@/ui/Banner.vue';
-import StatusLine from '@/ui/StatusLine.vue';
+import { Banner, StatusLine } from 'ct-extension-utils';
 import { machineClientsOf } from '../convert';
 import type { MigrationFacts } from '../plan';
 
@@ -101,10 +100,10 @@ async function run(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="run"
         >
@@ -116,11 +115,11 @@ async function run(): Promise<void> {
 <style scoped>
 .cps-migration__subhead {
     margin: 0;
-    font-size: var(--cps-size-sm);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size-sm);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-migration__clients {
     margin: 0;
-    padding-left: var(--cps-space-5);
+    padding-left: var(--ceu-space-5);
 }
 </style>

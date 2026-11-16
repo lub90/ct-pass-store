@@ -13,9 +13,7 @@ import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { normalizeBackendUrl } from '../../admin/backend-url';
 import { useServices } from '../../app/services';
-import Banner from '../../ui/Banner.vue';
-import Field from '../../ui/Field.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, Field, StatusLine } from 'ct-extension-utils';
 import { precheck, type PrecheckOutcome } from '@/setup/provision/connect';
 import type { WizardMode } from '../mode';
 
@@ -126,10 +124,10 @@ async function check(): Promise<void> {
     >
         <p>{{ t('setup.failed') }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="!checked.ok || running"
             @click="check"
         >
@@ -145,6 +143,6 @@ async function check(): Promise<void> {
 }
 .cps-setup__failed {
     margin: 0;
-    padding-left: var(--cps-space-5);
+    padding-left: var(--ceu-space-5);
 }
 </style>

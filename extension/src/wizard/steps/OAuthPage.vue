@@ -12,8 +12,7 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { CtForbiddenError, CtHttpError, instanceBaseUrl } from 'ct-utils';
-import Banner from '../../ui/Banner.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, StatusLine } from 'ct-extension-utils';
 import { staleOAuthClient, type SetupFacts } from '@/setup/plan';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { CreatedObject, SetupSession } from '@/setup/session';
@@ -94,10 +93,10 @@ async function run(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="run"
         >

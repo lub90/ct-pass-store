@@ -17,8 +17,7 @@ import { useSettingsForm } from '../../admin/useSettingsForm';
 import { DEFAULT_TEXTS, isBlankText } from '../../i18n/custom-texts';
 import { SUPPORTED, type Language } from '../../i18n/language';
 import { BIDI_CONTROLS, type SettingsV2 } from '../../model/schemas';
-import Field from '../../ui/Field.vue';
-import { useConfirm } from '../../ui/useConfirm';
+import { Field, useConfirm } from 'ct-extension-utils';
 import SettingsFormPage from './SettingsFormPage.vue';
 
 type Part = 'title' | 'intro';
@@ -168,7 +167,7 @@ const valid = computed(() => SUPPORTED.every((lang) => PARTS.every((part) => fie
 .cps-texts__lang {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
+    gap: var(--ceu-space-4);
 }
 .cps-texts__lang h2 {
     margin: 0;
@@ -179,10 +178,10 @@ const valid = computed(() => SUPPORTED.every((lang) => PARTS.every((part) => fie
 }
 .cps-texts__meta {
     display: flex;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
     justify-content: space-between;
-    font-size: var(--cps-size-sm);
-    color: var(--cps-text-muted);
+    font-size: var(--ceu-size-sm);
+    color: var(--ceu-text-muted);
 }
 .cps-texts__default {
     margin: 0;

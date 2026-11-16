@@ -2,7 +2,7 @@
  * „Passwörter verwalten“ (spec 4.3) without the page: the search over the users group's members and the address
  * parameter. The members are loaded once per page visit; every search runs over that list, without a request.
  */
-import type { PersonOption } from '@/ui';
+import type { PersonOption } from 'ct-extension-utils';
 
 /** Lower case without accents or umlaut dots: „Müller“ → „muller“, „Ångström“ → „angstrom“. */
 function fold(text: string): string {

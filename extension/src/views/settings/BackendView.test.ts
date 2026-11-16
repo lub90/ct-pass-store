@@ -51,12 +51,12 @@ const NEW = 'https://neu.example';
 
 const input = (w: VueWrapper) => w.find<HTMLInputElement>('#cps-backend-url');
 const disabled = (w: VueWrapper, text: string) => button(w, text)!.element.disabled;
-const fieldError = (w: VueWrapper) => w.find('.cps-field__error');
+const fieldError = (w: VueWrapper) => w.find('.ceu-field__error');
 const warning = (w: VueWrapper) => w.find('.cps-backend__warning');
 const checks = (w: VueWrapper) =>
     w.findAll('.cps-backend__check').map((li) => ({
-        dot: li.find('.cps-pill').classes().find((c) => c.startsWith('cps-pill--')),
-        label: li.find('.cps-pill').text(),
+        dot: li.find('.ceu-pill').classes().find((c) => c.startsWith('ceu-pill--')),
+        label: li.find('.ceu-pill').text(),
         name: li.find('.cps-backend__check-name').text(),
         message: li.find('.cps-backend__check-message').text(),
     }));
@@ -83,7 +83,7 @@ describe('Backend & Status: rights', () => {
         await router.push('/settings/backend');
         await settle();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
         expect(input(wrapper).exists()).toBe(false);
         expect(storeReads.settings).toBe(before);
         expect(selfTests).toEqual([]);
@@ -147,7 +147,7 @@ describe('Backend & Status: the address (spec 4.8, E15)', () => {
         expect(text).toContain('ChurchTools-Passwort');
         expect(text).toContain('Zweitpasswort');
         expect(text).toContain('Maschinen-Clients');
-        expect(warning(wrapper).classes()).toContain('cps-banner--warning');
+        expect(warning(wrapper).classes()).toContain('ceu-banner--warning');
         // The stored address with a trailing slash is the same address: no warning, nothing to save.
         await type(wrapper, `${BACKEND}/`);
         expect(warning(wrapper).exists()).toBe(false);
@@ -162,7 +162,7 @@ describe('Backend & Status: the address (spec 4.8, E15)', () => {
         expect(d.textContent).toContain(TEXT.confirmTitle);
         expect(d.textContent).toContain(BACKEND);
         expect(d.textContent).toContain(NEW);
-        expect(d.querySelector('.cps-btn--danger')?.textContent?.trim()).toBe(TEXT.confirm);
+        expect(d.querySelector('.ceu-btn--danger')?.textContent?.trim()).toBe(TEXT.confirm);
         await answer(TEXT.cancel);
         expect(writes).toEqual([]);
         expect(input(wrapper).element.value).toBe(`${NEW}/`);
@@ -233,8 +233,8 @@ describe('Backend & Status: the address (spec 4.8, E15)', () => {
         expect(wrapper.find('.cps-backend__tested bdi').text()).toBe(BACKEND);
         await type(wrapper, NEW);
         await click(wrapper, TEXT.save);
-        expect(dialog()!.querySelector('bdi.cps-confirm__subject-name')?.textContent).toBe(NEW);
-        expect(dialog()!.querySelector('bdi.cps-confirm__subject-detail')?.textContent).toContain(BACKEND);
+        expect(dialog()!.querySelector('bdi.ceu-confirm__subject-name')?.textContent).toBe(NEW);
+        expect(dialog()!.querySelector('bdi.ceu-confirm__subject-detail')?.textContent).toContain(BACKEND);
     });
 
     it.each([
@@ -282,9 +282,9 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
         const { wrapper, selfTests } = await start({ path: '/settings/backend', selfTest: result(TESTS) });
         expect(selfTests).toEqual([false]);
         expect(checks(wrapper)).toEqual([
-            { dot: 'cps-pill--ok', label: 'OK', name: 'settings', message: 'All settings can be read.' },
-            { dot: 'cps-pill--error', label: 'Fehler', name: 'cache', message: '<b>The cache folder is not writable.</b>' },
-            { dot: 'cps-pill--ok', label: 'OK', name: 'access', message: 'The admin group is set.' },
+            { dot: 'ceu-pill--ok', label: 'OK', name: 'settings', message: 'All settings can be read.' },
+            { dot: 'ceu-pill--error', label: 'Fehler', name: 'cache', message: '<b>The cache folder is not writable.</b>' },
+            { dot: 'ceu-pill--ok', label: 'OK', name: 'access', message: 'The admin group is set.' },
         ]);
         expect(wrapper.find('.cps-backend__selftest b').exists()).toBe(false);
         expect(wrapper.find('.cps-backend__passed').text()).toBe('2 von 3 Prüfungen bestanden.');
@@ -361,8 +361,8 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
         await router.push('/settings');
         await settle();
         expect(selfTests).toEqual([false]);
-        const card = wrapper.findAll('main .cps-linkcard').find((c) => c.find('.cps-linkcard__title').text() === TEXT.title)!;
-        expect(card.find('.cps-pill').text()).toBe('⚠ 1 Problem');
+        const card = wrapper.findAll('main .ceu-linkcard').find((c) => c.find('.ceu-linkcard__title').text() === TEXT.title)!;
+        expect(card.find('.ceu-pill').text()).toBe('⚠ 1 Problem');
     });
 
     it('a write run leaves the overview’s pill with the read-only result and asks nothing more', async () => {
@@ -375,8 +375,8 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
         await router.push('/settings');
         await settle();
         expect(selfTests).toEqual([false, true]);
-        const card = wrapper.findAll('main .cps-linkcard').find((c) => c.find('.cps-linkcard__title').text() === TEXT.title)!;
-        expect(card.find('.cps-pill').text()).toBe('✓');
+        const card = wrapper.findAll('main .ceu-linkcard').find((c) => c.find('.ceu-linkcard__title').text() === TEXT.title)!;
+        expect(card.find('.ceu-pill').text()).toBe('✓');
     });
 
     it('token-expired on a click: renewed once and retried once, then the result shows', async () => {
@@ -505,7 +505,7 @@ describe('Backend & Status: point A', () => {
         await settle();
         await type(wrapper, NEW);
         await click(wrapper, TEXT.save);
-        const detail = dialog()!.querySelector('.cps-confirm__subject-detail')!.textContent!;
+        const detail = dialog()!.querySelector('.ceu-confirm__subject-detail')!.textContent!;
         expect(detail).toContain(ODD);
         expect(detail).toContain('pw.example.evil.com');
     });

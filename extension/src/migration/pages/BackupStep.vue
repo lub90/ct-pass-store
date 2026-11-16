@@ -14,8 +14,7 @@ import { useServices } from '@/app/services';
 import { collectBackup, downloadBackup } from '@/backup/collect';
 import { backupFailureText } from '@/backup/failure-text';
 import type { SetupContext } from '@/setup/facts';
-import Banner from '@/ui/Banner.vue';
-import StatusLine from '@/ui/StatusLine.vue';
+import { Banner, StatusLine } from 'ct-extension-utils';
 
 const props = defineProps<{ context: SetupContext; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ downloaded: []; done: [] }>();
@@ -71,10 +70,10 @@ function next(): void {
     <p v-if="downloaded">
         {{ t('migration.backup.downloaded') }}
     </p>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn"
+            class="ceu-btn"
             :disabled="running"
             @click="create"
         >
@@ -89,10 +88,10 @@ function next(): void {
         >
         {{ t('migration.backup.confirm') }}
     </label>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="!downloaded || !confirmed"
             @click="next"
         >
@@ -105,7 +104,7 @@ function next(): void {
 .cps-migration__backup-confirm {
     display: flex;
     align-items: flex-start;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 /* Fingers: the label is the checkbox's target (44 px, also when its text wraps to two lines). */
 @media (pointer: coarse) {

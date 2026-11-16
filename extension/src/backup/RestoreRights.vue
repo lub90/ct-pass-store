@@ -20,10 +20,7 @@ import type { AccessV2 } from '../model/schemas';
 import type { SetupContext } from '../setup/facts';
 import { GroupWithoutRolesError } from '../setup/provision/groups';
 import { describeServiceUser, grantServiceUser, ServiceUserRightsNotEffectiveError, type StoredServiceUser } from '../setup/provision/service-user';
-import Banner from '../ui/Banner.vue';
-import Pill from '../ui/Pill.vue';
-import StatusLine from '../ui/StatusLine.vue';
-import { useConfirm } from '../ui/useConfirm';
+import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { grantGroup, GroupRightsNotEffectiveError, groupsMissingRights, readBackGroupRights, restoreRightIds, serviceUserMissingRights } from './reinstall';
 
 const props = defineProps<{
@@ -231,7 +228,7 @@ onMounted(run);
         <p v-if="reconnect">
             <RouterLink
                 to="/settings/setup"
-                class="cps-link"
+                class="ceu-link"
             >
                 {{ t('backup.rights.reconnect') }}
             </RouterLink>
@@ -243,7 +240,7 @@ onMounted(run);
 .cps-restore-rights {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-restore-rights h3,
 .cps-restore-rights p,

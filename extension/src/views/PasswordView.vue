@@ -15,10 +15,7 @@ import { BackendProblem, problemMessageKey, problemParams } from '../backend/pro
 import { pageTexts } from '../i18n/custom-texts';
 import PasswordFlow from '../password/PasswordFlow.vue';
 import { usePasswordEntry } from '../password/usePasswordEntry';
-import Banner from '../ui/Banner.vue';
-import PageHeader from '../ui/PageHeader.vue';
-import Pill from '../ui/Pill.vue';
-import StatusLine from '../ui/StatusLine.vue';
+import { Banner, PageHeader, Pill, StatusLine } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const services = useServices();
@@ -100,10 +97,10 @@ function done(outcome: 'cancelled' | 'saved' | 'generated'): void {
                 <summary>{{ t('state.details') }}</summary>
                 <p>{{ loadProblem.detail }}</p>
             </details>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="entry.reload()"
                 >
                     {{ t('password.retry') }}
@@ -137,10 +134,10 @@ function done(outcome: 'cancelled' | 'saved' | 'generated'): void {
                     <p>{{ openProblem.detail }}</p>
                 </details>
             </div>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--primary"
+                    class="ceu-btn ceu-btn--primary"
                     @click="open"
                 >
                     {{ entry.status.value === 'set' ? t('password.setNew') : t('password.setFirst') }}
@@ -160,18 +157,18 @@ function done(outcome: 'cancelled' | 'saved' | 'generated'): void {
 .cps-password {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-4);
+    margin-top: var(--ceu-space-5);
 }
 .cps-password p {
     margin: 0;
 }
 .cps-password__hint {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-password__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 </style>

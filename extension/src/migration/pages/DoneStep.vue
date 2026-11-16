@@ -21,10 +21,7 @@ import type { SelfTestResult } from '@/backend/api';
 import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import { deleteSetupCompleted } from '@/setup/provision/categories';
-import Banner from '@/ui/Banner.vue';
-import Pill from '@/ui/Pill.vue';
-import StatusLine from '@/ui/StatusLine.vue';
-import { useConfirm } from '@/ui/useConfirm';
+import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { boundHere, storedHostToConfirm } from '../bound';
 import type { MigrationSession } from '../session';
 
@@ -151,10 +148,10 @@ async function finish(): Promise<void> {
             <p>{{ t('setup.done.cronMissed') }}</p>
         </Banner>
         <p>{{ t('migration.done.oldUserByHand') }}</p>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="emit('next')"
             >
                 {{ t('migration.done.next') }}
@@ -186,10 +183,10 @@ async function finish(): Promise<void> {
         >
             <p>{{ error }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="running"
                 @click="finish"
             >
@@ -201,7 +198,7 @@ async function finish(): Promise<void> {
 
 <style scoped>
 .cps-migration__selftest p {
-    margin: 0 0 var(--cps-space-2);
+    margin: 0 0 var(--ceu-space-2);
 }
 .cps-migration__selftest ul {
     margin: 0;
@@ -211,6 +208,6 @@ async function finish(): Promise<void> {
 .cps-migration__selftest li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 </style>

@@ -10,7 +10,7 @@ const { t } = useI18n();
     <p>
         <RouterLink
             to="/"
-            class="cps-link"
+            class="ceu-link"
         >
             {{ t('notFound.back') }}
         </RouterLink>

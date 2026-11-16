@@ -37,12 +37,7 @@ import { checkRights, loadRightsInput, type RightsFinding } from '../../setup/ch
 import { categoryIds } from '../../setup/facts';
 import type { RightIds } from '../../setup/rights';
 import type { ClientEntry, Read } from '../../store/repository';
-import Banner from '../../ui/Banner.vue';
-import PageHeader from '../../ui/PageHeader.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
-import { useConfirm } from '../../ui/useConfirm';
-import { isolate } from '../../ui/text';
+import { Banner, PageHeader, Pill, StatusLine, useConfirm, isolate } from 'ct-extension-utils';
 import DuplicatesChooser from './DuplicatesChooser.vue';
 import GroupChangePanel from './GroupChangePanel.vue';
 
@@ -337,7 +332,7 @@ async function remove(row: Row): Promise<void> {
     <p class="cps-access__back">
         <RouterLink
             to="/settings"
-            class="cps-link"
+            class="ceu-link"
         >
             {{ t('settings.back') }}
         </RouterLink>
@@ -370,10 +365,10 @@ async function remove(row: Row): Promise<void> {
                 <p>{{ t('duplicates.done', { id: keptId }) }}</p>
                 <template v-if="needsPageLoad">
                     <p>{{ t('duplicates.reloadNote') }}</p>
-                    <div class="cps-form-actions">
+                    <div class="ceu-form-actions">
                         <button
                             type="button"
-                            class="cps-btn cps-btn--primary"
+                            class="ceu-btn ceu-btn--primary"
                             @click="reloadPage()"
                         >
                             {{ t('duplicates.reloadPage') }}
@@ -386,10 +381,10 @@ async function remove(row: Row): Promise<void> {
                     kind="error"
                     :text="message(loadError)"
                 />
-                <div class="cps-form-actions">
+                <div class="ceu-form-actions">
                     <button
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         @click="load()"
                     >
                         {{ t('password.retry') }}
@@ -468,7 +463,7 @@ async function remove(row: Row): Promise<void> {
                     {{ t('settings.conflict') }}
                     <button
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         @click="reload()"
                     >
                         {{ t('settings.reload') }}
@@ -560,7 +555,7 @@ async function remove(row: Row): Promise<void> {
                         >
                             <button
                                 type="button"
-                                class="cps-btn cps-btn--ghost"
+                                class="ceu-btn ceu-btn--ghost"
                                 :disabled="changing !== null"
                                 @click="startChange(role)"
                             >
@@ -623,14 +618,14 @@ async function remove(row: Row): Promise<void> {
                                 <RouterLink
                                     v-if="value && canEdit"
                                     :to="`/settings/access/clients/${row.entry.client!.id}`"
-                                    class="cps-btn cps-btn--ghost"
+                                    class="ceu-btn ceu-btn--ghost"
                                 >
                                     {{ t('access.edit') }}
                                 </RouterLink>
                                 <button
                                     v-if="revision !== null && canEdit"
                                     type="button"
-                                    class="cps-btn cps-btn--danger"
+                                    class="ceu-btn ceu-btn--danger"
                                     :disabled="busy"
                                     @click="remove(row)"
                                 >
@@ -644,11 +639,11 @@ async function remove(row: Row): Promise<void> {
                     </p>
                     <div
                         v-if="value && canEdit"
-                        class="cps-form-actions"
+                        class="ceu-form-actions"
                     >
                         <button
                             type="button"
-                            class="cps-btn cps-btn--create"
+                            class="ceu-btn ceu-btn--create"
                             @click="router.push('/settings/access/clients/new')"
                         >
                             {{ t('access.add') }}
@@ -714,7 +709,7 @@ async function remove(row: Row): Promise<void> {
                             >
                                 <button
                                     type="button"
-                                    class="cps-btn cps-btn--danger"
+                                    class="ceu-btn ceu-btn--danger"
                                     :disabled="busy"
                                     @click="remove(row)"
                                 >
@@ -731,14 +726,14 @@ async function remove(row: Row): Promise<void> {
 
 <style scoped>
 .cps-access__back {
-    margin: 0 0 var(--cps-space-3);
-    font-size: var(--cps-size-sm);
+    margin: 0 0 var(--ceu-space-3);
+    font-size: var(--ceu-size-sm);
 }
 .cps-access {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-4);
+    margin-top: var(--ceu-space-5);
 }
 .cps-access p {
     margin: 0;
@@ -751,80 +746,80 @@ async function remove(row: Row): Promise<void> {
 .cps-access__section {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-access__heading {
     margin: 0;
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-access__group,
 .cps-access__client {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-1);
-    padding: var(--cps-space-3) var(--cps-space-4);
-    border: 1px solid var(--cps-divider);
-    border-radius: var(--cps-radius);
-    background: var(--cps-panel);
+    gap: var(--ceu-space-1);
+    padding: var(--ceu-space-3) var(--ceu-space-4);
+    border: 1px solid var(--ceu-divider);
+    border-radius: var(--ceu-radius);
+    background: var(--ceu-panel);
     overflow-wrap: anywhere;
 }
 .cps-access__clients {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-access__role {
-    font-weight: var(--cps-weight-strong);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-access__group-error {
-    color: var(--cps-danger);
+    color: var(--ceu-danger);
 }
 .cps-access__status {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: var(--cps-space-1);
+    gap: var(--ceu-space-1);
 }
 .cps-access__findings {
-    font-size: var(--cps-size-sm);
+    font-size: var(--ceu-size-sm);
 }
 .cps-access__group-actions,
 .cps-access__client-actions {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-access__client-name {
-    font-weight: var(--cps-weight-strong);
-    margin-right: var(--cps-space-2);
+    font-weight: var(--ceu-weight-strong);
+    margin-right: var(--ceu-space-2);
 }
 .cps-access__client-id {
     font-family: monospace;
-    font-size: var(--cps-size-sm);
-    color: var(--cps-text-muted);
+    font-size: var(--ceu-size-sm);
+    color: var(--ceu-text-muted);
 }
 .cps-access__muted {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-access__fingerprints code {
-    margin-left: var(--cps-space-1);
+    margin-left: var(--ceu-space-1);
     font-family: monospace;
 }
 .cps-access__reasons {
-    font-size: var(--cps-size-sm);
+    font-size: var(--ceu-size-sm);
 }
 .cps-access__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 .cps-access__error button {
-    margin-left: var(--cps-space-2);
+    margin-left: var(--ceu-space-2);
 }
 .cps-access__done {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
 }
 @media (min-width: 48rem) {
     .cps-access__client {

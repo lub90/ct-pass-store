@@ -5,7 +5,7 @@
  */
 import { useI18n } from 'vue-i18n';
 import { useSession } from '../app/useSession';
-import Banner from '../ui/Banner.vue';
+import { Banner } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const session = useSession();
@@ -25,7 +25,7 @@ function renew(): void {
             <span>{{ t('session.expired') }}</span>
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="renew"
             >
                 {{ t('session.renew') }}
@@ -39,7 +39,7 @@ function renew(): void {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cps-space-2) var(--cps-space-3);
+    gap: var(--ceu-space-2) var(--ceu-space-3);
     margin: 0;
 }
 </style>

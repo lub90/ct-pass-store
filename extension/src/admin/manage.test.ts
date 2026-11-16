@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PersonOption } from '@/ui';
+import type { PersonOption } from 'ct-extension-utils';
 import { parsePersonId, searchUsers } from './manage';
 
 const MEMBERS: PersonOption[] = [

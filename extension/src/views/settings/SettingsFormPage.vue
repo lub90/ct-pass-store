@@ -11,10 +11,8 @@ import { settingsErrorText, type SettingsForm } from '../../admin/useSettingsFor
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
 import { bareUrl } from '../../model/schemas';
-import Banner from '../../ui/Banner.vue';
-import type { IconName } from '../../ui/Icon.vue';
-import PageHeader from '../../ui/PageHeader.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
+import type { IconName } from 'ct-extension-utils';
 import DuplicatesChooser from './DuplicatesChooser.vue';
 
 const props = defineProps<{
@@ -94,7 +92,7 @@ function reloadPage(): void {
     <p class="cps-settings-form__back">
         <RouterLink
             to="/settings"
-            class="cps-link"
+            class="ceu-link"
         >
             {{ t('settings.back') }}
         </RouterLink>
@@ -113,10 +111,10 @@ function reloadPage(): void {
             <p>{{ t('duplicates.done', { id: keptId }) }}</p>
             <template v-if="needsPageLoad">
                 <p>{{ t('duplicates.reloadNote') }}</p>
-                <div class="cps-form-actions">
+                <div class="ceu-form-actions">
                     <button
                         type="button"
-                        class="cps-btn cps-btn--primary"
+                        class="ceu-btn ceu-btn--primary"
                         @click="reloadPage()"
                     >
                         {{ t('duplicates.reloadPage') }}
@@ -140,10 +138,10 @@ function reloadPage(): void {
                 kind="error"
                 :text="loadErrorText ?? ''"
             />
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="form.load()"
                 >
                     {{ t('password.retry') }}
@@ -229,7 +227,7 @@ function reloadPage(): void {
                     {{ t('settings.conflict') }}
                     <button
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         @click="form.load()"
                     >
                         {{ t('settings.reload') }}
@@ -242,17 +240,17 @@ function reloadPage(): void {
                 >
                     {{ saveErrorText }}
                 </p>
-                <div class="cps-form-actions">
+                <div class="ceu-form-actions">
                     <button
                         type="submit"
-                        class="cps-btn cps-btn--primary"
+                        class="ceu-btn ceu-btn--primary"
                         :disabled="!form.dirty.value || !valid || form.saving.value"
                     >
                         {{ t('common.save') }}
                     </button>
                     <button
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         :disabled="!form.dirty.value || form.saving.value"
                         @click="form.discard()"
                     >
@@ -275,39 +273,39 @@ function reloadPage(): void {
 
 <style scoped>
 .cps-settings-form__back {
-    margin: 0 0 var(--cps-space-3);
-    font-size: var(--cps-size-sm);
+    margin: 0 0 var(--ceu-space-3);
+    font-size: var(--ceu-size-sm);
 }
 .cps-settings-form {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-4);
+    margin-top: var(--ceu-space-5);
 }
 .cps-settings-form p {
     margin: 0;
 }
 .cps-settings-form ul {
-    margin: var(--cps-space-1) 0;
-    padding-left: var(--cps-space-5);
+    margin: var(--ceu-space-1) 0;
+    padding-left: var(--ceu-space-5);
     overflow-wrap: anywhere;
 }
 .cps-settings-form__form {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-5);
+    gap: var(--ceu-space-5);
 }
 .cps-settings-form__conflict,
 .cps-settings-form__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 .cps-settings-form__conflict button {
-    margin-left: var(--cps-space-2);
+    margin-left: var(--ceu-space-2);
 }
 .cps-settings-form__saved,
 .cps-settings-form__saving {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
     align-self: center;
 }
 </style>

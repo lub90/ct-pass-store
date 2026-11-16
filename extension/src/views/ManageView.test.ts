@@ -22,7 +22,7 @@ import { createAppI18n } from '../i18n';
 import type { SettingsV2 } from '../model/schemas';
 import { createAppRouter } from '../router';
 import { ExtensionStore } from '../store/repository';
-import { answerConfirm, pendingConfirm } from '../ui/useConfirm';
+import { answerConfirm, pendingConfirm } from 'ct-extension-utils';
 import ManageView from './ManageView.vue';
 
 const ORIGIN = 'https://ct.example';
@@ -308,17 +308,17 @@ async function search(w: VueWrapper, query: string) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
 }
-const options = (w: VueWrapper) => w.findAll('[role="option"]').map((o) => o.find('.cps-picker__name').text());
+const options = (w: VueWrapper) => w.findAll('[role="option"]').map((o) => o.find('.ceu-picker__name').text());
 async function pick(w: VueWrapper, query: string, name: string) {
     await search(w, query);
-    const option = w.findAll('[role="option"]').find((o) => o.find('.cps-picker__name').text() === name);
+    const option = w.findAll('[role="option"]').find((o) => o.find('.ceu-picker__name').text() === name);
     if (!option) throw new Error(`No option „${name}“ in: ${options(w).join(', ')}`);
     await option.trigger('click');
     await settle();
 }
 
-const dialog = () => document.querySelector<HTMLElement>('.cps-confirm__dialog');
-const dialogText = () => dialog()?.querySelector('.cps-confirm__text')?.textContent?.trim();
+const dialog = () => document.querySelector<HTMLElement>('.ceu-confirm__dialog');
+const dialogText = () => dialog()?.querySelector('.ceu-confirm__text')?.textContent?.trim();
 const dialogInput = () => dialog()?.querySelector<HTMLInputElement>('input');
 async function answer(label: string) {
     const b = [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((x) => x.textContent?.trim() === label);
@@ -340,14 +340,14 @@ function deferred(): { promise: Promise<void>; resolve: () => void } {
     return { promise, resolve };
 }
 const SESSION_BANNER = 'Deine Sitzung ist abgelaufen.';
-const pill = (w: VueWrapper) => card(w).find('.cps-pill');
+const pill = (w: VueWrapper) => card(w).find('.ceu-pill');
 
 describe('page head and search (spec 4.3)', () => {
     it('shows the header and an empty state', async () => {
         const { wrapper } = await start();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
         expect(wrapper.text()).toContain(TEXT.intro);
-        expect(wrapper.find('main .cps-status--empty').text()).toBe(TEXT.pick);
+        expect(wrapper.find('main .ceu-status--empty').text()).toBe(TEXT.pick);
         expect(wrapper.find('input[role="combobox"]').exists()).toBe(true);
     });
 
@@ -426,7 +426,7 @@ describe('page head and search (spec 4.3)', () => {
         await settle();
         expect(router.currentRoute.value.path).toBe('/manage');
         expect(card(wrapper).exists()).toBe(false);
-        expect(wrapper.find('main .cps-status--empty').text()).toBe(TEXT.pick);
+        expect(wrapper.find('main .ceu-status--empty').text()).toBe(TEXT.pick);
     });
 
     it('selecting replaces the address instead of adding a history entry', async () => {
@@ -493,7 +493,7 @@ describe('a person from the address only', () => {
 describe('rights', () => {
     it('without „view group“ on the users group: a banner naming the right, no picker, no entry read', async () => {
         const { wrapper, calls } = await start({ viewGroups: [], meInUsers: false, path: `/manage/${MUELLER}` });
-        const banner = wrapper.find('main .cps-banner--warning');
+        const banner = wrapper.find('main .ceu-banner--warning');
         expect(banner.text()).toBe(TEXT.missingGroupRight);
         expect(wrapper.find('input[role="combobox"]').exists()).toBe(false);
         expect(calls.get).toEqual([]);
@@ -501,21 +501,21 @@ describe('rights', () => {
 
     it('without „view custom data“ on access: a banner naming that right', async () => {
         const { wrapper, counts } = await start({ perms: { 'view custom data': [SETTINGS_ID] } });
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('„view custom data“');
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('„access“');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('„view custom data“');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('„access“');
         expect(counts.members).toBe(0);
     });
 
     it('without a readable access value: says the users group is unknown, names the category right', async () => {
         const { wrapper, counts } = await start({ access: null });
-        const text = wrapper.find('main .cps-banner--warning').text();
+        const text = wrapper.find('main .ceu-banner--warning').text();
         expect(text).toContain('„view custom category“');
         expect(counts.members).toBe(0);
     });
 
     it('an invalid access value: points to „Zugriff“', async () => {
         const { wrapper, counts } = await start({ access: { schema: 2, revision: 1, groups: {} } });
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('„Zugriff“');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('„Zugriff“');
         expect(counts.members).toBe(0);
     });
 
@@ -580,7 +580,7 @@ describe('the page checks its own right, on top of the frame', () => {
 
     it.each<AppState>(['user', 'backend-error', 'loading'])('in state %s: a banner, no ChurchTools or backend request', async (state) => {
         const { wrapper, counts, calls } = await mountAlone(state);
-        expect(wrapper.find('.cps-banner--warning').text()).toBe('Diese Seite ist nur für Admins.');
+        expect(wrapper.find('.ceu-banner--warning').text()).toBe('Diese Seite ist nur für Admins.');
         expect(counts.members).toBe(0);
         expect(counts.accessReads).toBe(0);
         expect(calls.get).toEqual([]);
@@ -623,7 +623,7 @@ describe('the page checks its own right, on top of the frame', () => {
         expect(calls.get).toEqual([MUELLER]);
         stateRef.value = 'user';
         await settle();
-        expect(wrapper.find('.cps-banner--warning').text()).toBe('Diese Seite ist nur für Admins.');
+        expect(wrapper.find('.ceu-banner--warning').text()).toBe('Diese Seite ist nur für Admins.');
         const router = wrapper.vm.$router;
         await router.push(`/manage/${MULDE}`);
         await settle();
@@ -927,7 +927,7 @@ describe('„Löschen“', () => {
         const { wrapper, calls, fakeBackend } = await start({ path: `/manage/${MUELLER}`, entries: { [MUELLER]: VALID } });
         await click(wrapper, TEXT.delete);
         expect(dialogText()).toBe(TEXT.deleteText('Jürgen Müller'));
-        expect(dialog()!.querySelector('.cps-btn--danger')?.textContent?.trim()).toBe(TEXT.delete);
+        expect(dialog()!.querySelector('.ceu-btn--danger')?.textContent?.trim()).toBe(TEXT.delete);
         expect(document.activeElement?.textContent?.trim()).toBe(TEXT.cancel);
         expect(dialogInput()).toBeFalsy();
         await answer(TEXT.cancel);
@@ -1120,7 +1120,7 @@ describe('„Löschen“', () => {
         await answer(TEXT.delete);
         const error = wrapper.find('.cps-manage__error');
         expect(error.text()).toContain(TEXT.personNotFound);
-        const actions = card(wrapper).find('.cps-form-actions').element;
+        const actions = card(wrapper).find('.ceu-form-actions').element;
         expect(error.element.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });
@@ -1150,7 +1150,7 @@ describe('ChurchTools names are plain text', () => {
         const { wrapper } = await start({ entries: { [BIDI]: VALID } });
         await search(wrapper, 'rafa');
         const option = wrapper.findAll('[role="option"]').find((o) => o.text().includes('Rafa'))!;
-        expect(option.find('bdi.cps-picker__name').text()).toBe(name);
+        expect(option.find('bdi.ceu-picker__name').text()).toBe(name);
         await option.trigger('click');
         await settle();
         expect(card(wrapper).find('bdi.cps-manage__name').text()).toBe(name);
@@ -1182,7 +1182,7 @@ describe('ChurchTools names are plain text', () => {
         const { wrapper } = await start({ twins: true, entries: { [TWIN_B]: VALID } });
         await search(wrapper, 'anna mü');
         const options = wrapper.findAll('[role="option"]');
-        expect(options.map((o) => o.find('.cps-picker__detail').text())).toEqual([`ID ${TWIN_A}`, `ID ${TWIN_B}`]);
+        expect(options.map((o) => o.find('.ceu-picker__detail').text())).toEqual([`ID ${TWIN_A}`, `ID ${TWIN_B}`]);
         await options[1]!.trigger('click');
         await settle();
         expect(card(wrapper).find('.cps-manage__name').text()).toBe('Anna Müller');
@@ -1192,15 +1192,15 @@ describe('ChurchTools names are plain text', () => {
         expect(card(wrapper).find('.cps-manage__ident').element.textContent).toBe(`Anna Müller, ID ${TWIN_B}`);
 
         await click(wrapper, TEXT.delete);
-        expect(dialog()!.querySelector('.cps-confirm__subject-name')!.textContent).toBe('Anna Müller');
-        expect(dialog()!.querySelector('.cps-confirm__subject-detail')!.textContent).toBe(`ID ${TWIN_B}`);
+        expect(dialog()!.querySelector('.ceu-confirm__subject-name')!.textContent).toBe('Anna Müller');
+        expect(dialog()!.querySelector('.ceu-confirm__subject-detail')!.textContent).toBe(`ID ${TWIN_B}`);
         expect(dialogText()).toBe(TEXT.deleteText('Anna Müller'));
         await answer(TEXT.cancel);
 
         await click(wrapper, TEXT.newPassword);
         await click(wrapper, TEXT.generate);
-        expect(dialog()!.querySelector('.cps-confirm__subject-name')!.textContent).toBe('Anna Müller');
-        expect(dialog()!.querySelector('.cps-confirm__subject-detail')!.textContent).toBe(`ID ${TWIN_B}`);
+        expect(dialog()!.querySelector('.ceu-confirm__subject-name')!.textContent).toBe('Anna Müller');
+        expect(dialog()!.querySelector('.ceu-confirm__subject-detail')!.textContent).toBe(`ID ${TWIN_B}`);
         expect(dialogText()).toBe(TEXT.replaceText('Anna Müller'));
     });
 
@@ -1213,9 +1213,9 @@ describe('ChurchTools names are plain text', () => {
         const { wrapper } = await start({ twins: true });
         await search(wrapper, String(TWIN_B));
         expect(options(wrapper)).toEqual(['Anna Müller']);
-        expect(wrapper.find('[role="option"] .cps-picker__detail').text()).toBe(`ID ${TWIN_B}`);
+        expect(wrapper.find('[role="option"] .ceu-picker__detail').text()).toBe(`ID ${TWIN_B}`);
         await search(wrapper, `anna ${TWIN_A}`);
-        expect(wrapper.findAll('[role="option"] .cps-picker__detail').map((d) => d.text())).toEqual([`ID ${TWIN_A}`]);
+        expect(wrapper.findAll('[role="option"] .ceu-picker__detail').map((d) => d.text())).toEqual([`ID ${TWIN_A}`]);
     });
 });
 

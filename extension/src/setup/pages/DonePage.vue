@@ -14,9 +14,7 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import type { SelfTestResult } from '../../backend/api';
 import { CtForbiddenError, CtHttpError } from 'ct-utils';
-import Banner from '../../ui/Banner.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, Pill, StatusLine } from 'ct-extension-utils';
 import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
 import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
@@ -137,10 +135,10 @@ function reload(): void {
             <p>{{ t('setup.done.cronMissed') }}</p>
         </Banner>
         <p>{{ t('setup.done.backup') }}</p>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="reload"
             >
                 {{ t('setup.done.reload') }}
@@ -160,10 +158,10 @@ function reload(): void {
         >
             <p>{{ error }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="running"
                 @click="finish"
             >
@@ -175,7 +173,7 @@ function reload(): void {
 
 <style scoped>
 .cps-setup__selftest p {
-    margin: 0 0 var(--cps-space-2);
+    margin: 0 0 var(--ceu-space-2);
 }
 .cps-setup__selftest ul {
     margin: 0;
@@ -185,6 +183,6 @@ function reload(): void {
 .cps-setup__selftest li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 </style>

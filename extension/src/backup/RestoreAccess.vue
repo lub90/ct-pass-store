@@ -16,7 +16,7 @@ import { cut } from '../admin/machine-clients';
 import { useServices } from '../app/services';
 import type { AccessChange, ShownClient } from './plan';
 import { throttle } from './throttle';
-import Pill from '../ui/Pill.vue';
+import { Pill } from 'ct-extension-utils';
 
 const props = defineProps<{ change: AccessChange }>();
 /** Every lookup has answered (a name, or „unbekannt“ after any error); right away when there is none (N1). */
@@ -239,7 +239,7 @@ const lists = [
 .cps-restore__access {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-restore__access h4,
 .cps-restore__access p,
@@ -252,17 +252,17 @@ const lists = [
 }
 .cps-restore__compare th,
 .cps-restore__compare td {
-    padding: var(--cps-space-1) var(--cps-space-2);
+    padding: var(--ceu-space-1) var(--ceu-space-2);
     text-align: start;
-    border-bottom: 1px solid var(--cps-divider);
+    border-bottom: 1px solid var(--ceu-divider);
 }
 .cps-restore__differs td {
     font-weight: 600;
 }
 .cps-restore__client-id {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
 }
 .cps-restore__access code {
-    margin-inline-start: var(--cps-space-1);
+    margin-inline-start: var(--ceu-space-1);
 }
 </style>

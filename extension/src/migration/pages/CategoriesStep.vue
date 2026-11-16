@@ -13,9 +13,7 @@ import type { SetupContext } from '@/setup/facts';
 import { ensureCategories, ensureSetupCompletedMarker, grantOperator, OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
 import { CATEGORY_NAMES } from '@/setup/rights';
 import type { CreatedObject } from '@/setup/session';
-import Banner from '@/ui/Banner.vue';
-import Pill from '@/ui/Pill.vue';
-import StatusLine from '@/ui/StatusLine.vue';
+import { Banner, Pill, StatusLine } from 'ct-extension-utils';
 import type { MigrationFacts } from '../plan';
 
 const props = defineProps<{ facts: MigrationFacts; context: SetupContext; recheck: () => Promise<boolean> }>();
@@ -76,10 +74,10 @@ async function run(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="run"
         >
@@ -92,7 +90,7 @@ async function run(): Promise<void> {
 .cps-migration__categories {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -100,6 +98,6 @@ async function run(): Promise<void> {
 .cps-migration__categories li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 </style>

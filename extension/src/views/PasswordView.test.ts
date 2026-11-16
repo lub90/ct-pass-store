@@ -20,7 +20,7 @@ import { BackendUnreachable } from '../backend/problems';
 import { createAppI18n } from '../i18n';
 import { createAppRouter } from '../router';
 import { ExtensionStore } from '../store/repository';
-import { answerConfirm } from '../ui/useConfirm';
+import { answerConfirm } from 'ct-extension-utils';
 import PasswordView from './PasswordView.vue';
 
 const ORIGIN = 'https://ct.example';
@@ -285,7 +285,7 @@ describe('state 1, overview', () => {
 
     it('with an entry: „Passwort ist gesetzt“, why it is not shown, the button and the hint', async () => {
         const { wrapper } = await start({ entries: { [ME]: VALID } });
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
         expect(wrapper.text()).toContain(TEXT.cantShow);
         expect(button(wrapper, TEXT.newPassword)).toBeDefined();
         expect(wrapper.text()).toContain(TEXT.replaceHint);
@@ -293,7 +293,7 @@ describe('state 1, overview', () => {
 
     it('without an entry: „Noch kein Passwort“, „Passwort festlegen“, no hint', async () => {
         const { wrapper } = await start();
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
         expect(button(wrapper, TEXT.setPassword)).toBeDefined();
         expect(button(wrapper, TEXT.newPassword)).toBeUndefined();
         expect(wrapper.text()).not.toContain(TEXT.replaceHint);
@@ -303,15 +303,15 @@ describe('state 1, overview', () => {
     it('has no delete button for one‘s own password (E9)', async () => {
         const { wrapper } = await start({ entries: { [ME]: VALID } });
         expect(wrapper.findAll('button').map((b) => b.text())).not.toContain('Löschen');
-        expect(wrapper.find('.cps-btn--danger').exists()).toBe(false);
+        expect(wrapper.find('.ceu-btn--danger').exists()).toBe(false);
     });
 
     it('asks only for the logged-in person, never a person from the address', async () => {
         const { wrapper, calls } = await start({ person: 7, entries: { 7: VALID, 1: VALID }, path: '/?personId=1' });
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
         expect(calls.get).toBe(1);
         const other = await start({ person: 7, entries: { 1: VALID } });
-        expect(other.wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+        expect(other.wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
     });
 
     it('any other answer is an error, never „Noch kein Passwort“ (spec 4.2)', async () => {
@@ -327,7 +327,7 @@ describe('state 1, overview', () => {
     it('a status error can be retried', async () => {
         const { wrapper } = await startFailingGet('upstream-unavailable', 503);
         await click(wrapper, 'Erneut versuchen');
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
     });
 
     it('the technical detail is only for admins, as plain text', async () => {
@@ -366,7 +366,7 @@ describe('the button’s target', () => {
         const stored = fakeBackend.entries.get(ME)!;
         expect(stored).toMatch(/^.{16}$/);
         expect(resultInput(wrapper).element.value).toBe(stored);
-        expect(wrapper.find('.cps-flow__result .cps-pill').text()).toBe(TEXT.saved);
+        expect(wrapper.find('.cps-flow__result .ceu-pill').text()).toBe(TEXT.saved);
         expect(wrapper.find('input[type="radio"]').exists()).toBe(false);
     });
 
@@ -387,8 +387,8 @@ describe('state 2, set a new one', () => {
     it('offers „Zufällig erzeugen“ (default, with its help) and „Selbst wählen“', async () => {
         const { wrapper } = await start({ allowCustom: true });
         await click(wrapper, TEXT.setPassword);
-        const cards = wrapper.findAll('.cps-choice');
-        expect(cards.map((c) => c.find('.cps-choice__label').text())).toEqual([TEXT.generate, TEXT.custom]);
+        const cards = wrapper.findAll('.ceu-choice');
+        expect(cards.map((c) => c.find('.ceu-choice__label').text())).toEqual([TEXT.generate, TEXT.custom]);
         expect(cards[0]!.text()).toContain(TEXT.generateHelp);
         expect((wrapper.find('input[type="radio"][value="generate"]').element as HTMLInputElement).checked).toBe(true);
         expect(customInput(wrapper).exists()).toBe(false);
@@ -538,14 +538,14 @@ describe('state 3, result', () => {
         await click(wrapper, TEXT.setPassword);
         await click(wrapper, TEXT.submitGenerate);
         const result = wrapper.find('.cps-flow__result');
-        expect(result.find('.cps-pill').text()).toBe(TEXT.saved);
+        expect(result.find('.ceu-pill').text()).toBe(TEXT.saved);
         const input = resultInput(wrapper);
         expect(input.element.value).toBe(fakeBackend.entries.get(ME));
         expect(input.attributes('type')).toBe('text');
         expect(input.attributes('readonly')).toBeDefined();
-        expect(input.classes()).toContain('cps-secret__input--mono');
-        expect(result.find('.cps-secret__box button[aria-label="Kopieren"]').exists()).toBe(true);
-        expect(result.find('.cps-banner--warning').text()).toBe(TEXT.onlyNow);
+        expect(input.classes()).toContain('ceu-secret__input--mono');
+        expect(result.find('.ceu-secret__box button[aria-label="Kopieren"]').exists()).toBe(true);
+        expect(result.find('.ceu-banner--warning').text()).toBe(TEXT.onlyNow);
         expect(button(wrapper, TEXT.done)).toBeDefined();
         expect(button(wrapper, TEXT.submitGenerate)).toBeUndefined();
     });
@@ -557,7 +557,7 @@ describe('state 3, result', () => {
         const password = fakeBackend.entries.get(ME)!;
         await click(wrapper, TEXT.done);
         expect(everything(wrapper)).not.toContain(password);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
         expect(wrapper.text()).toContain(TEXT.replaceHint);
     });
 
@@ -572,7 +572,7 @@ describe('state 3, result', () => {
         await router.push('/');
         await settle();
         expect(everything(wrapper)).not.toContain(password);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
     });
 
     it('the plaintext never reaches storage or the address', async () => {
@@ -594,7 +594,7 @@ describe('state 3, result', () => {
         await click(wrapper, TEXT.submitCustom);
         expect(fakeBackend.entries.get(ME)).toBe(VALID);
         expect(wrapper.find('[role="status"].cps-password__saved').text()).toBe(TEXT.saved);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
         expect(everything(wrapper)).not.toContain(VALID);
         expect(customInput(wrapper).exists()).toBe(false);
     });
@@ -687,7 +687,7 @@ describe('problems (spec 8.2)', () => {
         expect(button(wrapper, TEXT.submitGenerate)!.attributes('disabled')).toBeUndefined();
         // The status was reloaded behind the form: after „Abbrechen“ it says what the backend has now.
         await click(wrapper, TEXT.cancel);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
     });
 
     it('an answer off the contract after saving a chosen password is also an unknown outcome', async () => {
@@ -759,23 +759,23 @@ describe('a slow request (review of Task 12)', () => {
         await router.push('/');
         await settle();
         if (!releaseFirst) {
-            expect(wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+            expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
             release();
             await settle();
         }
         expect(fakeBackend.entries.has(ME)).toBe(true);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
         expect(everything(wrapper)).not.toContain(fakeBackend.entries.get(ME)!);
     });
 
     it('leaving the flow reads the status again', async () => {
         const { wrapper, fakeBackend } = await start();
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
         await click(wrapper, TEXT.setPassword);
         // Meanwhile an admin set one (another tab, another person).
         await fakeBackend.putEntry(ME, { secondaryPwd: VALID });
         await click(wrapper, TEXT.cancel);
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
     });
 });
 
@@ -820,7 +820,7 @@ describe('session (spec 7.2)', () => {
         await click(wrapper, TEXT.submitCustom);
         expect(open).toHaveBeenCalled();
         expect(calls.put).toBe(0);
-        const banner = wrapper.find('.cps-banner--warning');
+        const banner = wrapper.find('.ceu-banner--warning');
         expect(banner.text()).toContain(TEXT.sessionExpired);
         expect(button(wrapper, TEXT.renew)).toBeDefined();
         expect(customInput(wrapper).element.value).toBe(VALID);
@@ -916,7 +916,7 @@ describe('the page checks its own rights', () => {
         await settle();
         expect(backend).not.toHaveBeenCalled();
         expect(getEntry).not.toHaveBeenCalled();
-        expect(wrapper.find('.cps-banner--warning').text()).toBe('Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.');
+        expect(wrapper.find('.ceu-banner--warning').text()).toBe('Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.');
         expect(wrapper.find('button').exists()).toBe(false);
     });
 
@@ -924,7 +924,7 @@ describe('the page checks its own rights', () => {
         const { wrapper, getEntry } = mountAlone('user', null);
         await settle();
         expect(getEntry).not.toHaveBeenCalled();
-        expect(wrapper.find('.cps-banner--warning').exists()).toBe(true);
+        expect(wrapper.find('.ceu-banner--warning').exists()).toBe(true);
     });
 
     it('without settings it loads nothing and names the missing access', async () => {
@@ -932,14 +932,14 @@ describe('the page checks its own rights', () => {
         await settle();
         expect(backend).not.toHaveBeenCalled();
         expect(getEntry).not.toHaveBeenCalled();
-        expect(wrapper.find('.cps-banner--warning').exists()).toBe(true);
+        expect(wrapper.find('.ceu-banner--warning').exists()).toBe(true);
     });
 
     it.each(['user', 'admin'] as const)('as %s it loads the person’s own status', async (state) => {
         const { wrapper, getEntry } = mountAlone(state, 5);
         await settle();
         expect(getEntry).toHaveBeenCalledWith(5);
-        expect(wrapper.find('.cps-banner--warning').exists()).toBe(false);
+        expect(wrapper.find('.ceu-banner--warning').exists()).toBe(false);
     });
 });
 
@@ -1081,12 +1081,12 @@ describe('point-A review: failures before and after sending (I3, I5)', () => {
         await settle();
         await router.push('/');
         await settle();
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.none);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.none);
         // The held PUT reaches the backend now, which stores and then times out.
         fakeBackend.breakNext('unreachable', { afterWrite: true });
         release();
         await settle();
-        expect(wrapper.find('.cps-pill').text()).toBe(TEXT.isSet);
+        expect(wrapper.find('.ceu-pill').text()).toBe(TEXT.isSet);
     });
 
     it('state 1 near expiry with the popup blocked: the banner, no error, the form stays closed, nothing requested', async () => {

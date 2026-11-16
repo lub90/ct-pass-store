@@ -107,7 +107,7 @@ async function pick(w: VueWrapper, role: 'users' | 'admins', query: string, name
     await w.find(`.cps-setup__group--${role} input[role="combobox"]`).setValue(query);
     await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
-    const option = w.find(`.cps-setup__group--${role}`).findAll('[role="option"]').find((o) => o.find('.cps-picker__name').text() === name);
+    const option = w.find(`.cps-setup__group--${role}`).findAll('[role="option"]').find((o) => o.find('.ceu-picker__name').text() === name);
     if (!option) throw new Error(`No option „${name}“`);
     await option.trigger('click');
     await settle();
@@ -1413,7 +1413,7 @@ describe('reconnect', () => {
     const MOVED_URL = 'https://pw-moved.example';
     const MANAGE = 'Passwörter verwalten';
     /** The sidebar's entries: what the app state shows (admin: „Passwörter verwalten“). */
-    const nav = (h: Harness): string => h.wrapper.find('.cps-frame__nav').text();
+    const nav = (h: Harness): string => h.wrapper.find('.ceu-frame__nav').text();
 
     async function reconnectToBinding(h: Harness, url: string): Promise<void> {
         await typeUrl(h.wrapper, url);
@@ -1544,7 +1544,7 @@ describe('reconnect', () => {
         expect(h.auth.token()).toBeNull();
         // The app's own state stays (admin of the configured backend), not `version-mismatch` from the wizard's login.
         expect(nav(h)).toContain(MANAGE);
-        expect(h.wrapper.find('.cps-frame__content').text()).toContain('Einstellungen');
+        expect(h.wrapper.find('.ceu-frame__content').text()).toContain('Einstellungen');
     });
 
     it('leaving the wizard before step 10 gives the app its own login configuration back', async () => {

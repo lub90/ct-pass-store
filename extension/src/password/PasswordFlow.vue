@@ -20,13 +20,7 @@ import { useAppState } from '../app/useAppState';
 import { useSession } from '../app/useSession';
 import { PopupBlocked, PopupClosed } from '../backend/auth';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse, problemMessageKey, problemParams } from '../backend/problems';
-import Banner from '../ui/Banner.vue';
-import ChoiceCard from '../ui/ChoiceCard.vue';
-import Pill from '../ui/Pill.vue';
-import SecretField from '../ui/SecretField.vue';
-import StatusLine from '../ui/StatusLine.vue';
-import { useConfirm } from '../ui/useConfirm';
-import { isolate } from '../ui/text';
+import { Banner, ChoiceCard, Pill, SecretField, StatusLine, useConfirm, isolate } from 'ct-extension-utils';
 import { canSubmit, nextAfterOverview, type FlowSettings, type FlowState } from './flow';
 import { MAX_LENGTH, SYMBOLS, checkPassword, type Rule } from './rules';
 import { usePasswordEntry } from './usePasswordEntry';
@@ -318,10 +312,10 @@ onBeforeUnmount(() => {
         <Banner kind="warning">
             <p>{{ t('password.onlyNow') }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="finish"
             >
                 {{ t('password.done') }}
@@ -430,10 +424,10 @@ onBeforeUnmount(() => {
             </details>
         </div>
 
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="submit"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="!check.ok || busy"
                 :aria-describedby="check.reason ? 'cps-flow-hint' : undefined"
             >
@@ -441,7 +435,7 @@ onBeforeUnmount(() => {
             </button>
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 :disabled="busy"
                 @click="cancel"
             >
@@ -460,7 +454,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .cps-flow-for {
-    margin-bottom: var(--cps-space-4);
+    margin-bottom: var(--ceu-space-4);
 }
 .cps-flow-for p {
     margin: 0;
@@ -468,7 +462,7 @@ onBeforeUnmount(() => {
 .cps-flow {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
+    gap: var(--ceu-space-4);
 }
 .cps-flow p {
     margin: 0;
@@ -476,29 +470,29 @@ onBeforeUnmount(() => {
 .cps-flow__choice {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     margin: 0;
     padding: 0;
     border: 0;
 }
 .cps-flow__choice legend {
-    margin-bottom: var(--cps-space-2);
-    font-weight: var(--cps-weight-strong);
+    margin-bottom: var(--ceu-space-2);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-rules {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-1);
-    margin: calc(-1 * var(--cps-space-2)) 0 0;
+    gap: var(--ceu-space-1);
+    margin: calc(-1 * var(--ceu-space-2)) 0 0;
     padding: 0;
     list-style: none;
-    font-size: var(--cps-size-sm);
+    font-size: var(--ceu-size-sm);
 }
 .cps-rules li {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 var(--cps-space-2);
-    color: var(--cps-text-muted);
+    gap: 0 var(--ceu-space-2);
+    color: var(--ceu-text-muted);
 }
 /* The text wraps beside its mark, never below it (a phone breaks the long symbol rule). */
 .cps-rules__text {
@@ -506,20 +500,20 @@ onBeforeUnmount(() => {
     min-width: 0;
 }
 .cps-rules__item--ok {
-    color: var(--cps-text);
+    color: var(--ceu-text);
 }
 .cps-rules__item--failed {
-    color: var(--cps-text);
+    color: var(--ceu-text);
 }
 .cps-rules__item--ok .cps-rules__mark {
-    color: var(--cps-success);
+    color: var(--ceu-success);
 }
 .cps-rules__item--failed .cps-rules__mark {
-    color: var(--cps-danger);
+    color: var(--ceu-danger);
 }
 .cps-rules__named {
     flex-basis: 100%;
-    padding-left: var(--cps-space-4);
+    padding-left: var(--ceu-space-4);
 }
 .cps-rules__state {
     /* For screen readers: the mark is only drawn. */
@@ -531,11 +525,11 @@ onBeforeUnmount(() => {
     white-space: nowrap;
 }
 .cps-flow__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 .cps-flow__hint {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 </style>

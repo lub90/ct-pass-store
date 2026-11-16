@@ -12,7 +12,7 @@ import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from 'ct-
 import { CategoryMissingError, ConflictError, InvalidValueError, ValueTooLargeError } from '../model/errors';
 import { retryMinutes } from '../backend/problems';
 import { VALUE_LIMIT, type Read } from '../store/repository';
-import type { ConfirmOptions, ConfirmResult } from '../ui/useConfirm';
+import type { ConfirmOptions, ConfirmResult } from 'ct-extension-utils';
 
 export type InvalidRead<T> = Extract<Read<T>, { state: 'invalid' }>;
 export type DuplicatesRead<T> = Extract<Read<T>, { state: 'duplicates' }>;

@@ -30,11 +30,7 @@ import { markBackupRestored } from '../migration/handoff';
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';
-import Banner from '../ui/Banner.vue';
-import Field from '../ui/Field.vue';
-import Pill from '../ui/Pill.vue';
-import StatusLine from '../ui/StatusLine.vue';
-import { useConfirm } from '../ui/useConfirm';
+import { Banner, Field, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { readStoredTexts } from './collect';
 import { MAX_TEXT_LENGTH, readBackup, type BackupCategory, type BackupProblem, type ParsedBackup } from './format';
 import { planRestore, type CurrentState, type KeyShown, type RestorePlan, type RestoreRefusal } from './plan';
@@ -440,11 +436,11 @@ function reloadPage(): void {
         </Banner>
         <div
             v-if="plan && phase !== 'done'"
-            class="cps-form-actions"
+            class="ceu-form-actions"
         >
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="!ready"
                 @click="run"
             >
@@ -462,11 +458,11 @@ function reloadPage(): void {
                 <p>{{ t('backup.restore.migration') }}</p>
                 <div
                     v-if="migrationNow"
-                    class="cps-form-actions"
+                    class="ceu-form-actions"
                 >
                     <button
                         type="button"
-                        class="cps-btn cps-btn--primary"
+                        class="ceu-btn ceu-btn--primary"
                         @click="startMigration"
                     >
                         {{ t('backup.restore.startMigration') }}
@@ -485,11 +481,11 @@ function reloadPage(): void {
             </p>
             <div
                 v-if="needsReload && !migrationNow"
-                class="cps-form-actions"
+                class="ceu-form-actions"
             >
                 <button
                     type="button"
-                    class="cps-btn"
+                    class="ceu-btn"
                     @click="reloadPage"
                 >
                     {{ t('backup.restore.reload') }}
@@ -503,7 +499,7 @@ function reloadPage(): void {
 .cps-restore {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-restore h2,
 .cps-restore h3,
@@ -516,21 +512,21 @@ function reloadPage(): void {
 }
 .cps-restore__compare th,
 .cps-restore__compare td {
-    padding: var(--cps-space-1) var(--cps-space-2);
+    padding: var(--ceu-space-1) var(--ceu-space-2);
     text-align: start;
-    border-bottom: 1px solid var(--cps-divider);
+    border-bottom: 1px solid var(--ceu-divider);
 }
 .cps-restore__converted {
     display: block;
-    font-size: var(--cps-size-sm);
-    color: var(--cps-text-muted);
+    font-size: var(--ceu-size-sm);
+    color: var(--ceu-text-muted);
 }
 .cps-restore__key,
 .cps-restore__key-fingerprints,
 .cps-restore__host {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-restore__progress {
     width: 100%;

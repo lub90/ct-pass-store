@@ -22,6 +22,7 @@
     "dependencies": {
         "@churchtools/churchtools-client": "^1.7.3",
         "@mdi/js": "^7.4.47",
+        "ct-extension-utils": "github:lub90/ct-extension-utils#v0.1.0",
         "ct-utils": "github:lub90/ct-utils#v0.1.0",
         "node-forge": "1.4.0",
         "valibot": "^1.5.0",

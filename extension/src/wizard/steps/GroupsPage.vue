@@ -25,12 +25,7 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import type { AccessV2 } from '../../model/schemas';
-import Banner from '../../ui/Banner.vue';
-import ChoiceCard from '../../ui/ChoiceCard.vue';
-import Field from '../../ui/Field.vue';
-import PersonPicker, { type PersonOption } from '../../ui/PersonPicker.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, ChoiceCard, Field, PersonPicker, type PersonOption, Pill, StatusLine } from 'ct-extension-utils';
 import { readBackGroups, type SetupContext } from '@/setup/facts';
 import type { SetupFacts } from '@/setup/plan';
 import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '@/setup/provision/groups';
@@ -363,7 +358,7 @@ async function run(): Promise<void> {
                 <bdi>{{ person.name }}</bdi>
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="removeMember(role, person.id)"
                 >
                     {{ t('setup.groups.remove', { name: person.name }) }}
@@ -407,10 +402,10 @@ async function run(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running || !valid"
             @click="run"
         >
@@ -423,7 +418,7 @@ async function run(): Promise<void> {
 .cps-setup__group {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-setup__group h3,
 .cps-setup__group h4,
@@ -431,17 +426,17 @@ async function run(): Promise<void> {
     margin: 0;
 }
 .cps-setup__group h3 {
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__group h4 {
-    font-size: var(--cps-size-sm);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size-sm);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__choices {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-setup__members {
     margin: 0;
@@ -451,9 +446,9 @@ async function run(): Promise<void> {
 .cps-setup__members li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-setup__muted {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
 }
 </style>

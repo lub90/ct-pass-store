@@ -12,9 +12,7 @@ import { useAppState } from '../../app/useAppState';
 import { settingsRepair } from '../../admin/settings-repair';
 import { useSettingsForm } from '../../admin/useSettingsForm';
 import { PASSWORD_LENGTH, type SettingsV2 } from '../../model/schemas';
-import Field from '../../ui/Field.vue';
-import Toggle from '../../ui/Toggle.vue';
-import { useConfirm } from '../../ui/useConfirm';
+import { Field, Toggle, useConfirm } from 'ct-extension-utils';
 import SettingsFormPage from './SettingsFormPage.vue';
 
 const { min: MIN_LENGTH, max: MAX_LENGTH } = PASSWORD_LENGTH;

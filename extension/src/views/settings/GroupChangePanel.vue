@@ -32,14 +32,7 @@ import {
     type PlanItem,
     type RemainingSteps,
 } from '../../setup/group-change';
-import Banner from '../../ui/Banner.vue';
-import ChoiceCard from '../../ui/ChoiceCard.vue';
-import Field from '../../ui/Field.vue';
-import PersonPicker, { type PersonOption } from '../../ui/PersonPicker.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
-import { isolate } from '../../ui/text';
-import { useConfirm } from '../../ui/useConfirm';
+import { Banner, ChoiceCard, Field, PersonPicker, type PersonOption, Pill, StatusLine, isolate, useConfirm } from 'ct-extension-utils';
 
 /** ChurchTools data, so German in both languages (global constraints). */
 const DEFAULT_NAMES: Record<GroupRole, string> = { users: 'CtPassStore Nutzer', admins: 'CtPassStore Admins' };
@@ -300,11 +293,11 @@ async function finishLeft(): Promise<void> {
         <h3>{{ t('access.change.title', { role: t(`access.roles.${role}`) }) }}</h3>
         <div
             v-if="remaining"
-            class="cps-form-actions"
+            class="ceu-form-actions"
         >
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="running"
                 @click="finishLeft()"
             >
@@ -312,7 +305,7 @@ async function finishLeft(): Promise<void> {
             </button>
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 :disabled="running"
                 @click="emit('cancel', true)"
             >
@@ -365,7 +358,7 @@ async function finishLeft(): Promise<void> {
                         <bdi>{{ person.name }}</bdi>
                         <button
                             type="button"
-                            class="cps-btn cps-btn--ghost"
+                            class="ceu-btn ceu-btn--ghost"
                             @click="removeMember(person.id)"
                         >
                             {{ t('access.change.removeMember', { name: person.name }) }}
@@ -416,10 +409,10 @@ async function finishLeft(): Promise<void> {
                 </p>
             </template>
 
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     :disabled="!valid || running"
                     @click="showPlan()"
                 >
@@ -427,7 +420,7 @@ async function finishLeft(): Promise<void> {
                 </button>
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     :disabled="running"
                     @click="emit('cancel', false)"
                 >
@@ -497,10 +490,10 @@ async function finishLeft(): Promise<void> {
                     {{ t('access.change.loseAccess', { n: plan.lose }, plan.lose) }}
                 </p>
             </Banner>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--danger"
+                    class="ceu-btn ceu-btn--danger"
                     :disabled="running"
                     @click="run()"
                 >
@@ -527,10 +520,10 @@ async function finishLeft(): Promise<void> {
 .cps-groupchange {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
-    margin-top: var(--cps-space-2);
-    padding-top: var(--cps-space-3);
-    border-top: 1px solid var(--cps-divider);
+    gap: var(--ceu-space-2);
+    margin-top: var(--ceu-space-2);
+    padding-top: var(--ceu-space-3);
+    border-top: 1px solid var(--ceu-divider);
 }
 .cps-groupchange h3,
 .cps-groupchange h4,
@@ -538,17 +531,17 @@ async function finishLeft(): Promise<void> {
     margin: 0;
 }
 .cps-groupchange h3 {
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-groupchange h4 {
-    font-size: var(--cps-size-sm);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size-sm);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-groupchange__choices {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-groupchange__members {
     margin: 0;
@@ -558,28 +551,28 @@ async function finishLeft(): Promise<void> {
 .cps-groupchange__members li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-groupchange__plan {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-groupchange__plan ul {
     margin: 0;
-    padding-left: var(--cps-space-4);
+    padding-left: var(--ceu-space-4);
 }
 .cps-groupchange__delete {
     display: flex;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     align-items: flex-start;
 }
 .cps-groupchange__muted {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-groupchange__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 </style>

@@ -197,6 +197,11 @@ describe('vite.config', () => {
         expect(pluginNames(resolved)).toContain('cps-real-mode-guard');
     });
 
+    it('keeps ct-extension-utils out of dependency pre-bundling (one useConfirm state, so confirm dialogs show)', () => {
+        const resolved = appConfig({ mode: 'development', command: 'serve' }, envDir()) as { optimizeDeps?: { exclude?: string[] } };
+        expect(resolved.optimizeDeps?.exclude).toContain('ct-extension-utils');
+    });
+
     it('the dev server in mode real fails without CT_* values', () => {
         expect(() => resolve({ mode: 'real', command: 'serve', isPreview: false }, envDir())).toThrow(/CT_BASE_URL/);
     });

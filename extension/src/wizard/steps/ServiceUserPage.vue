@@ -22,10 +22,7 @@ import { useI18n } from 'vue-i18n';
 import { personPageUrl } from '../../admin/machine-clients';
 import { useServices } from '../../app/services';
 import { CtForbiddenError, instanceBaseUrl } from 'ct-utils';
-import Banner from '../../ui/Banner.vue';
-import Field from '../../ui/Field.vue';
-import SecretField from '../../ui/SecretField.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, Field, SecretField, StatusLine } from 'ct-extension-utils';
 import { categoryIds, type SetupContext } from '@/setup/facts';
 import type { SetupFacts } from '@/setup/plan';
 import { generateServicePassword } from '@/setup/provision/password';
@@ -228,10 +225,10 @@ function confirmManual(): void {
         kind="error"
     >
         <p>{{ t('setup.failed') }}</p>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="load"
             >
                 {{ t('setup.retry') }}
@@ -243,10 +240,10 @@ function confirmManual(): void {
         kind="error"
     >
         <p>{{ t('setup.failed') }}</p>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="loadStored(existing?.personId)"
             >
                 {{ t('setup.retry') }}
@@ -406,10 +403,10 @@ function confirmManual(): void {
                 rel="noopener noreferrer"
             >{{ t('setup.serviceUser.openPerson') }}</a>
         </p>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="confirmManual"
             >
                 {{ t('setup.serviceUser.manualDone') }}
@@ -429,11 +426,11 @@ function confirmManual(): void {
     </Banner>
     <div
         v-if="form && !manual && !noDepartment && !noCampus"
-        class="cps-form-actions"
+        class="ceu-form-actions"
     >
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running || !ready"
             @click="run"
         >

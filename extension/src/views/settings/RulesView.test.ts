@@ -44,7 +44,7 @@ const TEXT = {
 };
 
 const toggle = (w: VueWrapper, label: string) => {
-    const found = w.findAll('.cps-toggle').find((t) => t.find('.cps-toggle__label').text() === label);
+    const found = w.findAll('.ceu-toggle').find((t) => t.find('.ceu-toggle__label').text() === label);
     if (!found) throw new Error(`No toggle „${label}“`);
     return found.find<HTMLButtonElement>('button[role="switch"]');
 };
@@ -130,7 +130,7 @@ describe('Passwortregeln (spec 4.5)', () => {
     it.each(['11', '65', '', '12.5', 'abc', '0x10', ' 1e1', '1e1'])('the length field rejects %j: error at the field, Save disabled, nothing written', async (value) => {
         const { wrapper, writes } = await start({ path: '/settings/rules' });
         await setLength(wrapper, value);
-        const error = wrapper.find('.cps-field__error');
+        const error = wrapper.find('.ceu-field__error');
         expect(error.text()).toBe(TEXT.lengthError);
         expect(length(wrapper).attributes('aria-invalid')).toBe('true');
         expect(length(wrapper).attributes('aria-describedby')).toContain(error.attributes('id'));
@@ -146,7 +146,7 @@ describe('Passwortregeln (spec 4.5)', () => {
     ])('the length field accepts %s', async (value, n) => {
         const { wrapper, stored } = await start({ path: '/settings/rules' });
         await setLength(wrapper, value);
-        expect(wrapper.find('.cps-field__error').exists()).toBe(false);
+        expect(wrapper.find('.ceu-field__error').exists()).toBe(false);
         await click(wrapper, TEXT.save);
         expect(await stored()).toMatchObject({ passwordLength: n });
     });
@@ -357,7 +357,7 @@ describe('rights (spec 8.1)', () => {
         await router.push('/settings/rules');
         await settle();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
         expect(wrapper.find('#cps-rules-length').exists()).toBe(false);
         expect(button(wrapper, TEXT.save)).toBeUndefined();
         expect(reads.settings).toBe(before);

@@ -16,9 +16,7 @@ import { settingsErrorText } from '../../admin/useSettingsForm';
 import { useServices } from '../../app/services';
 import { ConflictError } from '../../model/errors';
 import type { StoredValue } from '../../store/repository';
-import Banner from '../../ui/Banner.vue';
-import { useConfirm } from '../../ui/useConfirm';
-import { isolate } from '../../ui/text';
+import { Banner, useConfirm, isolate } from 'ct-extension-utils';
 
 const props = defineProps<{
     category: 'settings' | 'access';
@@ -129,7 +127,7 @@ async function keep(valueId: number): Promise<void> {
             {{ t('duplicates.conflict') }}
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="emit('reload')"
             >
                 {{ t('settings.reload') }}
@@ -236,11 +234,11 @@ async function keep(valueId: number): Promise<void> {
                 >
                     {{ t('duplicates.onlyNewest', { category }) }}
                 </p>
-                <div class="cps-form-actions">
+                <div class="ceu-form-actions">
                     <button
                         v-if="value.keepable"
                         type="button"
-                        class="cps-btn cps-btn--danger"
+                        class="ceu-btn ceu-btn--danger"
                         :disabled="busy"
                         @click="keep(value.valueId)"
                     >
@@ -260,7 +258,7 @@ async function keep(valueId: number): Promise<void> {
 .cps-duplicates {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
+    gap: var(--ceu-space-4);
 }
 .cps-duplicates p {
     margin: 0;
@@ -273,66 +271,66 @@ async function keep(valueId: number): Promise<void> {
 .cps-duplicates__values {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-duplicates__value {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
-    padding: var(--cps-space-3) var(--cps-space-4);
-    border: 1px solid var(--cps-divider);
-    border-radius: var(--cps-radius);
-    background: var(--cps-panel);
+    gap: var(--ceu-space-2);
+    padding: var(--ceu-space-3) var(--ceu-space-4);
+    border: 1px solid var(--ceu-divider);
+    border-radius: var(--ceu-radius);
+    background: var(--ceu-panel);
     overflow-wrap: anywhere;
 }
 .cps-duplicates__heading {
     margin: 0;
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-duplicates__fields {
     display: grid;
-    gap: var(--cps-space-1);
+    gap: var(--ceu-space-1);
     margin: 0;
 }
 .cps-duplicates__field {
     display: flex;
     flex-wrap: wrap;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-duplicates__field dt {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
     min-width: 12rem;
 }
 .cps-duplicates__field dd {
     margin: 0;
 }
 .cps-duplicates__newest {
-    font-weight: var(--cps-weight-strong);
-    color: var(--cps-danger);
+    font-weight: var(--ceu-weight-strong);
+    color: var(--ceu-danger);
 }
 .cps-duplicates__only-newest {
-    color: var(--cps-danger);
+    color: var(--ceu-danger);
 }
 .cps-duplicates__flag {
-    color: var(--cps-danger);
+    color: var(--ceu-danger);
 }
 .cps-duplicates__muted {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-duplicates__client-name {
-    font-weight: var(--cps-weight-strong);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-duplicates__client code {
-    margin-left: var(--cps-space-1);
+    margin-left: var(--ceu-space-1);
     font-family: monospace;
 }
 .cps-duplicates__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 .cps-duplicates__error button {
-    margin-left: var(--cps-space-2);
+    margin-left: var(--ceu-space-2);
 }
 </style>

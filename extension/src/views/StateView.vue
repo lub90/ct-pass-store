@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 import { failureMessage, isSettingsEditor } from '../app/app-state';
 import { useAppState } from '../app/useAppState';
 import { SCHEMA_VERSION } from '../model/schemas';
-import Banner from '../ui/Banner.vue';
+import { Banner } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const app = useAppState();
@@ -42,7 +42,7 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
         >
             <RouterLink
                 to="/settings/backend"
-                class="cps-link"
+                class="ceu-link"
             >
                 {{ t('state.toBackend') }}
             </RouterLink>
@@ -53,7 +53,7 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
         >
             <RouterLink
                 to="/settings"
-                class="cps-link"
+                class="ceu-link"
             >
                 {{ t('state.toSettings') }}
             </RouterLink>
@@ -61,7 +61,7 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
         <p v-if="message.loginAction">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="app.loginAgain()"
             >
                 {{ t('state.loginAgain') }}

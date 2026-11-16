@@ -130,7 +130,7 @@ test('the dialog covers the whole page and sits above everything; the app has on
         ];
         return points.map(([x, y]) => {
             const el = document.elementFromPoint(x!, y!);
-            return !!el?.closest('.cps-confirm');
+            return !!el?.closest('.ceu-confirm');
         });
     });
     expect(hits).toEqual([true, true, true, true]);

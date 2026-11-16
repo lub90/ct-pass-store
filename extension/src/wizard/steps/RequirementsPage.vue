@@ -7,7 +7,7 @@
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import Banner from '../../ui/Banner.vue';
+import { Banner } from 'ct-extension-utils';
 import type { OperatorStatus } from '@/setup/provision/operator';
 
 const props = defineProps<{ status: OperatorStatus; busy: boolean }>();
@@ -47,10 +47,10 @@ const superAdminUnknown = computed(() => props.status.missing.includes('create c
             {{ t('setup.requirements.superAdminUnknown') }}
         </p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="busy"
             @click="emit('recheck')"
         >
@@ -62,10 +62,10 @@ const superAdminUnknown = computed(() => props.status.missing.includes('create c
 <style scoped>
 .cps-setup__missing {
     margin: 0;
-    padding-left: var(--cps-space-5);
+    padding-left: var(--ceu-space-5);
 }
 .cps-setup__path {
     display: block;
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
 }
 </style>

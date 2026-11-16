@@ -13,13 +13,10 @@ import { APP_STATE_KEY, createAppState } from './app/useAppState';
 import { SESSION_KEY, createSession } from './app/useSession';
 import { AUTH_KEY, CALLBACK_WINDOW_KEY, callbackWindow } from './backend/auth';
 import { APP_VERSION } from './config';
-import Banner from './ui/Banner.vue';
+import { Banner, ConfirmDialog, PageFrame, StatusLine } from 'ct-extension-utils';
 import MigrationView from './migration/MigrationView.vue';
 import SetupView from './setup/SetupView.vue';
-import ConfirmDialog from './ui/ConfirmDialog.vue';
-import type { IconName } from './ui/Icon.vue';
-import PageFrame from './ui/PageFrame.vue';
-import StatusLine from './ui/StatusLine.vue';
+import type { IconName } from 'ct-extension-utils';
 import StateView from './views/StateView.vue';
 import SessionBanner from './views/SessionBanner.vue';
 import WaitingView from './views/WaitingView.vue';
@@ -101,14 +98,14 @@ function navigate(to: string): void {
                 <p>
                     <RouterLink
                         to="/settings/backup"
-                        class="cps-link"
+                        class="ceu-link"
                     >
                         {{ t('pages.backup') }}
                     </RouterLink>
                     ·
                     <RouterLink
                         :to="SETUP_PATH"
-                        class="cps-link"
+                        class="ceu-link"
                     >
                         {{ t('pages.setup') }}
                     </RouterLink>
@@ -129,7 +126,7 @@ function navigate(to: string): void {
             <p class="cps-app__back">
                 <RouterLink
                     to="/"
-                    class="cps-link"
+                    class="ceu-link"
                 >
                     {{ t('notFound.back') }}
                 </RouterLink>
@@ -145,7 +142,7 @@ function navigate(to: string): void {
         >
             <RouterLink
                 :to="footerLink.to"
-                class="cps-link"
+                class="ceu-link"
             >
                 {{ footerLink.label }}
             </RouterLink>
@@ -153,7 +150,7 @@ function navigate(to: string): void {
     </PageFrame>
     <!-- On body, above ChurchTools' top bar whatever stacking contexts the host page creates around the app. -->
     <Teleport to="body">
-        <div class="cps cps-app__dialogs">
+        <div class="ceu cps-app__dialogs">
             <ConfirmDialog />
         </div>
     </Teleport>
@@ -162,17 +159,17 @@ function navigate(to: string): void {
 <style scoped>
 .cps-app__session,
 .cps-app__access-warning {
-    margin-bottom: var(--cps-space-4);
+    margin-bottom: var(--ceu-space-4);
 }
 
 .cps-app__back {
-    margin-top: var(--cps-space-3);
+    margin-top: var(--ceu-space-3);
 }
 
 .cps-app__footer {
-    margin-top: var(--cps-space-5);
-    padding-top: var(--cps-space-3);
-    border-top: 1px solid var(--cps-divider);
-    font-size: var(--cps-size-sm);
+    margin-top: var(--ceu-space-5);
+    padding-top: var(--ceu-space-3);
+    border-top: 1px solid var(--ceu-divider);
+    font-size: var(--ceu-size-sm);
 }
 </style>

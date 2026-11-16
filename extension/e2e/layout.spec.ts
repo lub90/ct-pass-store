@@ -54,7 +54,7 @@ function targetHeights(page: Page): Promise<Target[]> {
             return own.trim() !== '';
         };
         const controls = [
-            ...document.querySelectorAll('.cps button, .cps input:not([type=hidden]), .cps select, .cps textarea, .cps a[href]'),
+            ...document.querySelectorAll('.ceu button, .ceu input:not([type=hidden]), .ceu select, .ceu textarea, .ceu a[href]'),
         ].filter((el) => !el.closest('aside[aria-label="Demo-Modus"]') && !(el.tagName === 'A' && inRunningText(el)));
         return controls
             .map((el) => {
@@ -77,7 +77,7 @@ async function expectTouchTargets(page: Page, where: string): Promise<void> {
 /** Text fields, selects and text areas use 16 px (no iOS zoom on tap). */
 async function expectInputFont(page: Page, where: string): Promise<void> {
     const sizes = await page.evaluate(() =>
-        [...document.querySelectorAll('.cps input:not([type=hidden], [type=radio], [type=checkbox]), .cps select, .cps textarea')]
+        [...document.querySelectorAll('.ceu input:not([type=hidden], [type=radio], [type=checkbox]), .ceu select, .ceu textarea')]
             .filter((el) => !el.closest('aside[aria-label="Demo-Modus"]') && el.getBoundingClientRect().height > 0)
             .map((el) => ({ what: `${el.tagName.toLowerCase()} ${el.id || el.getAttribute('aria-label') || ''}`, size: getComputedStyle(el).fontSize })),
     );
@@ -88,11 +88,11 @@ async function expectInputFont(page: Page, where: string): Promise<void> {
 /** Phone (spec 9.3): the buttons of a form's action row stretch to the row's full width. */
 async function expectFullWidthFormButtons(page: Page, where: string): Promise<void> {
     const rows = await page.evaluate(() =>
-        [...document.querySelectorAll('.cps .cps-form-actions')]
+        [...document.querySelectorAll('.ceu .ceu-form-actions')]
             .filter((row) => row.getBoundingClientRect().height > 0)
             .flatMap((row) => {
                 const width = row.getBoundingClientRect().width;
-                return [...row.querySelectorAll(':scope > button.cps-btn')].map((b) => ({
+                return [...row.querySelectorAll(':scope > button.ceu-btn')].map((b) => ({
                     what: (b.textContent ?? '').trim(),
                     width: b.getBoundingClientRect().width,
                     row: width,

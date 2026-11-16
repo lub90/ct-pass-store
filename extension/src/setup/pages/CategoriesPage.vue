@@ -8,9 +8,7 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { CtForbiddenError } from 'ct-utils';
-import Banner from '../../ui/Banner.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, Pill, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '../facts';
 import type { SetupFacts } from '../plan';
 import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from '../provision/categories';
@@ -71,10 +69,10 @@ async function run(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="run"
         >
@@ -87,7 +85,7 @@ async function run(): Promise<void> {
 .cps-setup__categories {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -95,6 +93,6 @@ async function run(): Promise<void> {
 .cps-setup__categories li {
     display: flex;
     align-items: center;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 </style>

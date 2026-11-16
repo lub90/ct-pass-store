@@ -22,9 +22,7 @@ import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
 import { CLIENT_ID_PATTERN, PERMISSION_READ_ENTRIES, phpTrim } from '../../model/machine-clients';
 import { BIDI_CONTROLS, type AccessV2, type MachineClient } from '../../model/schemas';
-import Field from '../../ui/Field.vue';
-import Toggle from '../../ui/Toggle.vue';
-import { useConfirm } from '../../ui/useConfirm';
+import { Field, Toggle, useConfirm } from 'ct-extension-utils';
 import SettingsFormPage from './SettingsFormPage.vue';
 
 const { t } = useI18n();
@@ -257,7 +255,7 @@ const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.no
                     <button
                         v-if="current.publicKeys.length > 1"
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         :aria-label="t('access.client.removeKey', { n: i + 1 })"
                         @click="removeKey(i)"
                     >
@@ -267,7 +265,7 @@ const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.no
                 <div>
                     <button
                         type="button"
-                        class="cps-btn cps-btn--ghost"
+                        class="ceu-btn ceu-btn--ghost"
                         @click="addKey()"
                     >
                         {{ t('access.client.addKey') }}
@@ -287,7 +285,7 @@ const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.no
 .cps-client__keys {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
     margin: 0;
     padding: 0;
     border: 0;
@@ -295,18 +293,18 @@ const unrepairable = computed(() => ({ text: app.operator.value ? t('settings.no
 }
 .cps-client__legend {
     padding: 0;
-    font-weight: var(--cps-weight-strong);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-client__help {
     margin: 0;
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-client__key {
     display: flex;
     flex-wrap: wrap;
     align-items: flex-end;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-client__key > :first-child {
     flex: 1 1 20rem;

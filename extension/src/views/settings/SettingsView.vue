@@ -15,10 +15,8 @@ import { useI18n } from 'vue-i18n';
 import { isSettingsEditor, SETUP_PATH } from '../../app/app-state';
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
-import Banner from '../../ui/Banner.vue';
-import type { IconName } from '../../ui/Icon.vue';
-import LinkCard from '../../ui/LinkCard.vue';
-import PageHeader from '../../ui/PageHeader.vue';
+import { Banner, LinkCard, PageHeader } from 'ct-extension-utils';
+import type { IconName } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const services = useServices();
@@ -181,8 +179,8 @@ const cards = computed<Card[]>(() => [
 .cps-settings {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-3);
+    margin-top: var(--ceu-space-5);
 }
 .cps-settings p {
     margin: 0;

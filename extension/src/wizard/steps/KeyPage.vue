@@ -12,9 +12,7 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { CtForbiddenError } from 'ct-utils';
 import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey, type GeneratedKeyPair } from '../../crypto/keypair';
-import Banner from '../../ui/Banner.vue';
-import SecretField from '../../ui/SecretField.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, SecretField, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '@/setup/facts';
 
 const props = defineProps<{ context: SetupContext; recheck: () => Promise<boolean> }>();
@@ -105,17 +103,17 @@ async function write(): Promise<void> {
         :text="t('setup.key.generating')"
     />
     <template v-if="pair">
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="download(PUBLIC_FILE, pair.publicKeyPem)"
             >
                 {{ t('setup.key.downloadPublic') }}
             </button>
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="download(PRIVATE_FILE, pair.encryptedPrivateKeyPem)"
             >
                 {{ t('setup.key.downloadPrivate') }}
@@ -155,11 +153,11 @@ async function write(): Promise<void> {
     >
         <p>{{ t('setup.key.keptOther') }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             v-if="keptOther"
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             @click="emit('done')"
         >
             {{ t('setup.next') }}
@@ -167,7 +165,7 @@ async function write(): Promise<void> {
         <button
             v-else-if="!pair"
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="generating"
             @click="generate"
         >
@@ -176,7 +174,7 @@ async function write(): Promise<void> {
         <button
             v-else
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="!stored || writing"
             @click="write"
         >
@@ -189,6 +187,6 @@ async function write(): Promise<void> {
 .cps-setup__confirm {
     display: flex;
     align-items: flex-start;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 </style>

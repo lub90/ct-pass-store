@@ -45,7 +45,7 @@ const errorOf = (w: VueWrapper, id: string) => {
         .split(' ')
         .filter(Boolean)
         .map((x) => w.find(`#${x}`))
-        .filter((x) => x.exists() && x.classes().includes('cps-field__error'))
+        .filter((x) => x.exists() && x.classes().includes('ceu-field__error'))
         .map((x) => x.text())
         .join(' ');
 };
@@ -55,7 +55,7 @@ async function type(w: VueWrapper, id: string, value: string) {
 }
 const saveDisabled = (w: VueWrapper) => button(w, TEXT.save)!.element.disabled;
 const permissionToggle = (w: VueWrapper) => {
-    const t = w.findAll('.cps-toggle').find((x) => x.find('.cps-toggle__label').text() === TEXT.permission);
+    const t = w.findAll('.ceu-toggle').find((x) => x.find('.ceu-toggle__label').text() === TEXT.permission);
     if (!t) throw new Error('no permission toggle');
     return t.find<HTMLButtonElement>('button[role="switch"]');
 };
@@ -66,7 +66,7 @@ describe('client form (spec 4.7)', () => {
         const before = storeReads.access;
         await router.push('/settings/access/clients/new');
         await settle();
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
         expect(storeReads.access).toBe(before);
         expect(input(wrapper, 'cps-client-name').exists()).toBe(false);
     });
@@ -320,7 +320,7 @@ describe('client form (spec 4.7)', () => {
         await type(wrapper, 'cps-client-name', 'B neu');
         void router.push('/settings/access/clients/aaa');
         await settle();
-        expect(dialog()?.querySelector('.cps-confirm__title')?.textContent).toBe(TEXT.leaveTitle);
+        expect(dialog()?.querySelector('.ceu-confirm__title')?.textContent).toBe(TEXT.leaveTitle);
         await answer(TEXT.discard);
         expect(router.currentRoute.value.path).toBe('/settings/access/clients/aaa');
         expect(input(wrapper, 'cps-client-name').element.value).toBe('A');

@@ -20,7 +20,7 @@ import { createFakeChurchTools, type FakeCtSeed, type FakeGroup } from 'ct-utils
 import { createAppI18n, type Language } from '../../i18n';
 import { createAppRouter } from '../../router';
 import { ExtensionStore } from '../../store/repository';
-import { answerConfirm } from '../../ui/useConfirm';
+import { answerConfirm } from 'ct-extension-utils';
 
 export const ORIGIN = 'https://ct.example';
 export const BACKEND = 'https://pw.example';
@@ -398,7 +398,7 @@ export async function click(w: VueWrapper, text: string): Promise<void> {
     await settle();
 }
 
-export const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('.cps-confirm__dialog');
+export const dialog = (): HTMLElement | null => document.querySelector<HTMLElement>('.ceu-confirm__dialog');
 
 export async function answer(label: string): Promise<void> {
     const b = [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((x) => x.textContent?.trim() === label);

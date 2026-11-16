@@ -7,7 +7,7 @@
 import { onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import StatusLine from '../ui/StatusLine.vue';
+import { StatusLine } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const router = useRouter();

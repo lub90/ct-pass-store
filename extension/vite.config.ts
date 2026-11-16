@@ -96,6 +96,9 @@ export function appConfig({ mode, command, isPreview }: ConfigEnv, envDir: strin
         plugins: [productionBuildsOnly(), vue(), thirdPartyLicenses(), versionFile(version), ...(proxy ? [realModeGuard()] : [])],
         define: { __APP_VERSION__: JSON.stringify(version) },
         resolve: { alias: { '@': path.join(root, 'src') } },
+        // ct-extension-utils ships source; pre-bundled, the dev server would hold two copies of the useConfirm state
+        // (the entry's and ConfirmDialog's), and no confirm dialog would show (its README asks for this).
+        optimizeDeps: { exclude: ['ct-extension-utils'] },
         server: { proxy },
         build: {
             modulePreload: { polyfill: false },

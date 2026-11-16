@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ConfirmOptions } from '../ui/useConfirm';
+import type { ConfirmOptions } from 'ct-extension-utils';
 import { confirmBackendUrlChange } from './backend-url-confirm';
 
 const t = (key: string, params: Record<string, unknown> = {}) => `${key}${JSON.stringify(params)}`;

@@ -80,7 +80,7 @@ describe('„Sicherung“', () => {
         await fakeCt.createValue(7, STORE_ID, 'not json {');
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
-        expect(wrapper.find('main .cps-banner--error').text()).toContain('„passwordStore“');
+        expect(wrapper.find('main .ceu-banner--error').text()).toContain('„passwordStore“');
         expect(button(wrapper, 'Sicherung herunterladen')?.attributes('disabled')).toBeUndefined();
     });
 
@@ -88,7 +88,7 @@ describe('„Sicherung“', () => {
         const { wrapper } = await start({ ...FULL, publicKey: 'NOT-A-KEY' });
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
-        expect(wrapper.find('main .cps-banner--error').text()).toBe('Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „encryptionSettings“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.');
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe('Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „encryptionSettings“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.');
         expect(wrapper.find('main').text()).not.toContain('Die Sicherung wurde heruntergeladen.');
     });
 
@@ -101,7 +101,7 @@ describe('„Sicherung“', () => {
         });
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
-        expect(wrapper.find('main .cps-banner--error').text()).toBe(HALF_MIGRATED);
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe(HALF_MIGRATED);
     });
 
     it('differing duplicates in settings name the category and ask to resolve them (I3)', async () => {
@@ -109,18 +109,18 @@ describe('„Sicherung“', () => {
         await fakeCt.createValue(7, SETTINGS_ID, JSON.stringify({ ...SETTINGS, passwordLength: 20 }));
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
-        expect(wrapper.find('main .cps-banner--error').text()).toContain('„settings“ enthält mehrere unterschiedliche Werte');
+        expect(wrapper.find('main .ceu-banner--error').text()).toContain('„settings“ enthält mehrere unterschiedliche Werte');
     });
 
     it('a plain user gets the banner', async () => {
         const { wrapper } = await start({ path: '/settings/backup', admin: false });
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(NEEDS_OPERATOR);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(NEEDS_OPERATOR);
         expect(button(wrapper, 'Sicherung herunterladen')).toBeUndefined();
     });
 
     it('an admin who is not the operator gets the banner', async () => {
         const { wrapper } = await start({ path: '/settings/backup', operator: false });
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(NEEDS_OPERATOR);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(NEEDS_OPERATOR);
         expect(button(wrapper, 'Sicherung herunterladen')).toBeUndefined();
     });
 });
@@ -216,7 +216,7 @@ describe('„Sicherung“: restore', () => {
         const { wrapper, writes } = await start(RESTORE_START);
         const read = await pickFile(wrapper, v2File(), 20 * 1024 * 1024 + 1);
         expect(read).not.toHaveBeenCalled();
-        expect(wrapper.find('main .cps-banner--error').text()).toContain('20 MB');
+        expect(wrapper.find('main .ceu-banner--error').text()).toContain('20 MB');
         expect(restoreButton(wrapper)).toBeUndefined();
         expect(writes).toEqual([]);
     });
@@ -230,7 +230,7 @@ describe('„Sicherung“: restore', () => {
     it('shows the first problem of an invalid file and writes nothing', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
         await pickFile(wrapper, backupOf({ passwordStore: [ENTRY, { personId: 0, secondaryPwd: 'QUJDRA==' }] }));
-        const error = wrapper.find('main .cps-banner--error').text();
+        const error = wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('„passwordStore“');
         expect(error).toContain('Wert 2');
         expect(error).toContain('Es wurde nichts geschrieben.');
@@ -241,9 +241,9 @@ describe('„Sicherung“: restore', () => {
     it('refuses a backup of a newer version with the spec text', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
         await pickFile(wrapper, backupOf({}, { formatVersion: 2 }));
-        expect(wrapper.find('main .cps-banner--error').text()).toBe(RESTORE.newer);
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe(RESTORE.newer);
         await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, schema: 3 }] }));
-        expect(wrapper.find('main .cps-banner--error').text()).toBe(RESTORE.newer);
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe(RESTORE.newer);
         expect(writes).toEqual([]);
     });
 
@@ -275,8 +275,8 @@ describe('„Sicherung“: restore', () => {
     it('warns about a backup of another instance with both hosts; the typed host is this instance’s', async () => {
         const { wrapper } = await start(RESTORE_START);
         await pickFile(wrapper, { ...v2File(), instance: 'andere.church.tools' });
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('andere.church.tools');
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('ct.example');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('andere.church.tools');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('ct.example');
         expect(wrapper.find('main .cps-restore__host').text()).toContain('ct.example');
         await typeHost(wrapper, 'andere.church.tools');
         await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
@@ -340,7 +340,7 @@ describe('„Sicherung“: restore', () => {
         const { wrapper, writes, fakeCt } = await start(RESTORE_START);
         const deletes = vi.spyOn(fakeCt, 'deleteValue');
         await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://p\u0430ypal.example' }], passwordStore: [ENTRY] }));
-        const error = wrapper.find('main .cps-banner--error').text();
+        const error = wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('„settings“');
         expect(error).toContain('wie der Browser ihn verwendet');
         expect(error).toContain('Es wurde nichts geschrieben.');
@@ -354,7 +354,7 @@ describe('„Sicherung“: restore', () => {
     it('refuses an address with invisible characters before any write', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
         await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://pw\u200B.example' }] }));
-        expect(wrapper.find('main .cps-banner--error').text()).toContain('unsichtbare Zeichen');
+        expect(wrapper.find('main .ceu-banner--error').text()).toContain('unsichtbare Zeichen');
         expect(restoreSpy).not.toHaveBeenCalled();
         expect(writes).toEqual([]);
     });
@@ -363,7 +363,7 @@ describe('„Sicherung“: restore', () => {
         const { wrapper, writes } = await start(RESTORE_START);
         const evil = { id: 'report', name: 'evil\u202Eexe.', publicKeys: ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'], permissions: ['entries:read'], createdAt: '2026-11-01' };
         await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, machineClients: [evil] }] }));
-        const error = wrapper.find('main .cps-banner--error').text();
+        const error = wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('„report“');
         expect(error).toContain('„access“');
         expect(restoreSpy).not.toHaveBeenCalled();
@@ -373,7 +373,7 @@ describe('„Sicherung“: restore', () => {
     it('refuses a file with two differing settings values, asking to resolve the duplicates first (F7)', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
         await pickFile(wrapper, backupOf({ settings: [SETTINGS, { ...SETTINGS, passwordLength: 20 }] }));
-        const error = wrapper.find('main .cps-banner--error').text();
+        const error = wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('„settings“');
         expect(error).toContain('Löse zuerst die Duplikate in ChurchTools auf');
         expect(error).toContain('Es wurde nichts geschrieben.');
@@ -407,7 +407,7 @@ describe('„Sicherung“: restore', () => {
         await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
         fakeCt.setPermissions({ ...RESTORE_START.permissions, 'create custom category': false });
         await click(wrapper, RESTORE.start);
-        expect(wrapper.find('main .cps-banner--error').text()).toBe(NEEDS_OPERATOR);
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe(NEEDS_OPERATOR);
         expect(writes).toEqual([]);
     });
 
@@ -526,7 +526,7 @@ describe('„Sicherung“: restore', () => {
         const h = await start({ ...RESTORE_START, persons: [{ ...PERSONS[0]!, statusId: 1 }], statusSecurityLevels: { 1: 3 } });
         await restore(h.wrapper, v2File());
         expect(await h.fakeCt.domainPermissions('person', SERVICE_USER)).toEqual([]);
-        expect(h.wrapper.find('main .cps-restore-rights .cps-banner--error').text()).toContain('security level person');
+        expect(h.wrapper.find('main .cps-restore-rights .ceu-banner--error').text()).toContain('security level person');
         expect(h.wrapper.find('main a[href$="/settings/setup"]').text()).toBe(RESTORE.reconnect);
     });
 
@@ -585,7 +585,7 @@ describe('„Sicherung“: restore', () => {
         const h = await start({ ...RESTORE_START, failDelete: true });
         await h.fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
         await restore(h.wrapper, v2File());
-        const error = h.wrapper.find('main .cps-banner--error').text();
+        const error = h.wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('„encryptionSettings“');
         expect(error).toContain('0 Werte');
         expect(error).toContain(RESTORE.again);
@@ -596,7 +596,7 @@ describe('„Sicherung“: restore', () => {
         restoreSpy.mockRejectedValueOnce(new RestoreError(-1, 'encryptionSettings', 0, 'prepare'));
         const h = await start(RESTORE_START);
         await restore(h.wrapper, v2File());
-        const error = h.wrapper.find('main .cps-banner--error').text();
+        const error = h.wrapper.find('main .ceu-banner--error').text();
         expect(error).toContain('Es wurde noch kein Wert geschrieben.');
         expect(error).not.toContain('encryptionSettings');
         expect(error).toContain(RESTORE.again);
@@ -662,7 +662,7 @@ describe('„Sicherung“: restore shows what changes in access (F1)', () => {
         expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('ID 40');
         expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('unbekannte Gruppe');
         expect(accessRow(wrapper, 'admins').find('.cps-restore__file').text()).toContain('CtPassStore Admins');
-        expect(wrapper.find('main .cps-banner--error').exists()).toBe(false);
+        expect(wrapper.find('main .ceu-banner--error').exists()).toBe(false);
         await typeHost(wrapper, 'ct.example');
         await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
         await settle();

@@ -5,7 +5,7 @@ import { SERVICES_KEY, type Services } from '../../app/services';
 import { createAppI18n } from '../../i18n';
 import { CtHttpError, MemoryKv } from 'ct-utils';
 import { ExtensionStore, type StoredValue } from '../../store/repository';
-import { answerConfirm, pendingConfirm } from '../../ui/useConfirm';
+import { answerConfirm, pendingConfirm } from 'ct-extension-utils';
 import DuplicatesChooser from './DuplicatesChooser.vue';
 
 /** Every mounted chooser, unmounted after each test even when an assertion failed. */

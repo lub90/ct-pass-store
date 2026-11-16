@@ -9,6 +9,8 @@ export default defineConfig({
     resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
     test: {
         environment: 'jsdom',
+        // ct-extension-utils ships .vue/.ts source: Vitest has to transform it, not load it as an external (its README).
+        server: { deps: { inline: ['ct-extension-utils'] } },
         include: ['src/**/*.test.ts', 'scripts/**/*.test.{js,ts}', 'tests/contract/**/*.unit.test.ts'],
         // A broken `include` must fail, not pass silently (vitest.contract.config.ts sets the same).
         passWithNoTests: false,

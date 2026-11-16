@@ -9,9 +9,7 @@ import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../app/services';
 import { loadContext, loadOperator } from '../setup/facts';
-import Banner from '../ui/Banner.vue';
-import PageHeader from '../ui/PageHeader.vue';
-import StatusLine from '../ui/StatusLine.vue';
+import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
 import { collectBackup, downloadBackup } from './collect';
 import { backupFailureText } from './failure-text';
 import RestorePanel from './RestorePanel.vue';
@@ -75,10 +73,10 @@ async function take(): Promise<void> {
         >
             <p>{{ t('backup.done') }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn"
+                class="ceu-btn"
                 :disabled="busy"
                 @click="take"
             >
@@ -93,7 +91,7 @@ async function take(): Promise<void> {
 .cps-backup {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-backup p {
     margin: 0;

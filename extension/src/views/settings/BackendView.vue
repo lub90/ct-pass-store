@@ -27,11 +27,7 @@ import type { SelfTestResult } from '../../backend/api';
 import { PopupBlocked, PopupClosed } from '../../backend/auth';
 import { BackendProblem, problemMessageKey, problemParams } from '../../backend/problems';
 import { bareUrl, connectedHost, type SettingsV2 } from '../../model/schemas';
-import Banner from '../../ui/Banner.vue';
-import Field from '../../ui/Field.vue';
-import Pill from '../../ui/Pill.vue';
-import StatusLine from '../../ui/StatusLine.vue';
-import { useConfirm } from '../../ui/useConfirm';
+import { Banner, Field, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import SettingsFormPage from './SettingsFormPage.vue';
 
 const { t } = useI18n();
@@ -232,10 +228,10 @@ watch(
             class="cps-backend__reload"
         >
             <p>{{ t('backend.reloadNote') }}</p>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="reloadPage"
                 >
                     {{ t('backend.reload') }}
@@ -312,10 +308,10 @@ watch(
                     </li>
                 </ul>
             </template>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     :disabled="running"
                     @click="runSelfTest(false, true)"
                 >
@@ -325,10 +321,10 @@ watch(
             <p class="cps-backend__write-help cps-backend__muted">
                 {{ t('backend.writeHelp') }}
             </p>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     :disabled="running"
                     @click="runSelfTest(true, true)"
                 >
@@ -345,7 +341,7 @@ watch(
     max-width: 32rem;
 }
 .cps-backend__reload {
-    margin-top: var(--cps-space-4);
+    margin-top: var(--ceu-space-4);
 }
 .cps-backend__reload p {
     margin: 0;
@@ -353,25 +349,25 @@ watch(
 .cps-backend__selftest {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-3);
-    margin-top: var(--cps-space-6);
+    gap: var(--ceu-space-3);
+    margin-top: var(--ceu-space-6);
 }
 .cps-backend__selftest h2 {
     margin: 0;
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-backend__selftest p {
     margin: 0;
 }
 .cps-backend__muted {
-    color: var(--cps-text-muted);
+    color: var(--ceu-text-muted);
     overflow-wrap: anywhere;
 }
 .cps-backend__checks {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -379,7 +375,7 @@ watch(
 .cps-backend__check {
     display: flex;
     align-items: flex-start;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-backend__check-text {
     display: flex;
@@ -388,10 +384,10 @@ watch(
     overflow-wrap: anywhere;
 }
 .cps-backend__check-name {
-    font-weight: var(--cps-weight-strong);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-backend__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 </style>

@@ -245,7 +245,7 @@ async function pickPerson(w: VueWrapper, query: string, name: string): Promise<v
     await w.find('.cps-migration__old-user input[role="combobox"]').setValue(query);
     await new Promise((resolve) => setTimeout(resolve, 300));
     await settle();
-    const option = w.find('.cps-migration__old-user').findAll('[role="option"]').find((o) => o.find('.cps-picker__name').text() === name);
+    const option = w.find('.cps-migration__old-user').findAll('[role="option"]').find((o) => o.find('.ceu-picker__name').text() === name);
     if (!option) throw new Error(`No option „${name}“ in ${w.find('.cps-migration__old-user').text()}`);
     await option.trigger('click');
     await settle();
@@ -591,7 +591,7 @@ describe('page 7: rights cleanup', () => {
         }
         await settle();
         expect(heading(h.wrapper)).toBe('Schritt 7 von 11: Rechte aufräumen');
-        expect(h.wrapper.find('main .cps-banner--error').text()).toContain('wurden nicht entfernt. Versuch es noch einmal.');
+        expect(h.wrapper.find('main .ceu-banner--error').text()).toContain('wurden nicht entfernt. Versuch es noch einmal.');
     });
 
     it('cancelling the dialog removes nothing; there is no skip; confirming with nothing selected continues without a bulk', async () => {

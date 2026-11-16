@@ -22,13 +22,7 @@ import { BackendProblem, problemMessageKey, problemParams, retryMinutes } from '
 import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from 'ct-utils';
 import PasswordFlow from '../password/PasswordFlow.vue';
 import { usePasswordEntry } from '../password/usePasswordEntry';
-import Banner from '../ui/Banner.vue';
-import PageHeader from '../ui/PageHeader.vue';
-import PersonPicker, { type PersonOption } from '../ui/PersonPicker.vue';
-import Pill from '../ui/Pill.vue';
-import StatusLine from '../ui/StatusLine.vue';
-import { useConfirm, type ConfirmOptions } from '../ui/useConfirm';
-import { isolate } from '../ui/text';
+import { Banner, PageHeader, PersonPicker, type PersonOption, Pill, StatusLine, useConfirm, type ConfirmOptions, isolate } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const services = useServices();
@@ -305,10 +299,10 @@ function initials(name: string): string {
                 kind="error"
                 :text="loadError"
             />
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="loadMembers"
                 >
                     {{ t('password.retry') }}
@@ -380,10 +374,10 @@ function initials(name: string): string {
                         <summary>{{ t('state.details') }}</summary>
                         <p>{{ loadProblem.detail }}</p>
                     </details>
-                    <div class="cps-form-actions">
+                    <div class="ceu-form-actions">
                         <button
                             type="button"
-                            class="cps-btn cps-btn--ghost"
+                            class="ceu-btn ceu-btn--ghost"
                             @click="entry.reload()"
                         >
                             {{ t('password.retry') }}
@@ -409,10 +403,10 @@ function initials(name: string): string {
                             <p>{{ shownError.detail }}</p>
                         </details>
                     </div>
-                    <div class="cps-form-actions">
+                    <div class="ceu-form-actions">
                         <button
                             type="button"
-                            class="cps-btn cps-btn--primary"
+                            class="ceu-btn ceu-btn--primary"
                             :disabled="busy || pending"
                             @click="openFlow"
                         >
@@ -422,7 +416,7 @@ function initials(name: string): string {
                         <button
                             v-if="!isSelf && entry.status.value === 'set'"
                             type="button"
-                            class="cps-btn cps-btn--danger"
+                            class="ceu-btn ceu-btn--danger"
                             :disabled="busy || pending"
                             @click="remove"
                         >
@@ -445,8 +439,8 @@ function initials(name: string): string {
 .cps-manage {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-4);
+    margin-top: var(--ceu-space-5);
 }
 .cps-manage p {
     margin: 0;
@@ -454,15 +448,15 @@ function initials(name: string): string {
 .cps-manage__person {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    padding-top: var(--cps-space-4);
-    border-top: 1px solid var(--cps-divider);
+    gap: var(--ceu-space-4);
+    padding-top: var(--ceu-space-4);
+    border-top: 1px solid var(--ceu-divider);
 }
 .cps-manage__who {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--cps-space-3);
+    gap: var(--ceu-space-3);
 }
 .cps-manage__avatar {
     display: inline-flex;
@@ -471,9 +465,9 @@ function initials(name: string): string {
     width: 2.5rem;
     height: 2.5rem;
     border-radius: 50%;
-    background: var(--cps-accent-pale);
-    color: var(--cps-text);
-    font-weight: var(--cps-weight-strong);
+    background: var(--ceu-accent-pale);
+    color: var(--ceu-text);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-manage__ident {
     display: flex;
@@ -481,9 +475,9 @@ function initials(name: string): string {
     min-width: 0;
 }
 .cps-manage__id {
-    font-size: var(--cps-size-sm);
+    font-size: var(--ceu-size-sm);
     font-style: italic;
-    color: var(--cps-text-meta);
+    color: var(--ceu-text-meta);
 }
 .cps-manage__sep {
     position: absolute;
@@ -494,15 +488,15 @@ function initials(name: string): string {
     white-space: nowrap;
 }
 .cps-manage__name {
-    font-weight: var(--cps-weight-strong);
+    font-weight: var(--ceu-weight-strong);
     overflow-wrap: anywhere;
 }
 .cps-manage__hint {
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
 }
 .cps-manage__error {
-    padding-left: var(--cps-space-2);
-    border-left: 3px solid var(--cps-danger);
+    padding-left: var(--ceu-space-2);
+    border-left: 3px solid var(--ceu-danger);
 }
 </style>

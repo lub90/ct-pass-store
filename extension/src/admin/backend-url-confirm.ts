@@ -1,5 +1,5 @@
 import { connectedHost } from '../model/schemas';
-import type { ConfirmOptions, ConfirmResult } from '../ui/useConfirm';
+import type { ConfirmOptions, ConfirmResult } from 'ct-extension-utils';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
 

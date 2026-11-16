@@ -20,8 +20,7 @@ import { useServices } from '../../app/services';
 import { PopupBlocked, PopupClosed } from '../../backend/auth';
 import { BackendProblem, BackendUnreachable } from '../../backend/problems';
 import { CtForbiddenError, CtHttpError, instanceBaseUrl } from 'ct-utils';
-import Banner from '../../ui/Banner.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '@/setup/facts';
 import { bindingCheck } from '@/setup/provision/connect';
 import { deleteBackendOAuthClient, httpsOrigin } from '@/setup/provision/oauth-client';
@@ -128,11 +127,11 @@ async function restart(): Promise<void> {
     >
         <p>{{ error }}</p>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             v-if="someoneElse"
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="restart"
         >
@@ -141,7 +140,7 @@ async function restart(): Promise<void> {
         <button
             v-else
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running"
             @click="login"
         >

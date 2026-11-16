@@ -19,7 +19,7 @@ describe('operator warning: settings without access (Q3a)', () => {
     it('access missing: the operator sees the error banner with the links to „Sicherung“ and „Einrichtung“', async () => {
         const { wrapper } = await start({ path: '/', operator: true, access: null });
         expect(banner(wrapper).text()).toContain(WARNING);
-        expect(banner(wrapper).classes()).toContain('cps-banner--error');
+        expect(banner(wrapper).classes()).toContain('ceu-banner--error');
         expect(banner(wrapper).find('a[href="/settings/backup"]').exists()).toBe(true);
         expect(banner(wrapper).find('a[href="/settings/setup"]').exists()).toBe(true);
     });

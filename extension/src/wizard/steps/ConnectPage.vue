@@ -21,9 +21,7 @@ import { backendBase, type SetupDone } from '../../backend/api';
 import { BackendProblem, BackendUnreachable } from '../../backend/problems';
 import { CtForbiddenError } from 'ct-utils';
 import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
-import Banner from '../../ui/Banner.vue';
-import SecretField from '../../ui/SecretField.vue';
-import StatusLine from '../../ui/StatusLine.vue';
+import { Banner, SecretField, StatusLine } from 'ct-extension-utils';
 import type { SetupSession } from '@/setup/session';
 import type { WizardMode } from '../mode';
 
@@ -149,10 +147,10 @@ function next(): void {
                 <p>{{ t('setup.connect.cronOnce') }}</p>
             </Banner>
         </section>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 @click="next"
             >
                 {{ t('setup.next') }}
@@ -185,10 +183,10 @@ function next(): void {
         >
             <p>{{ error }}</p>
         </Banner>
-        <div class="cps-form-actions">
+        <div class="ceu-form-actions">
             <button
                 type="button"
-                class="cps-btn cps-btn--primary"
+                class="ceu-btn ceu-btn--primary"
                 :disabled="running"
                 @click="connect"
             >
@@ -202,18 +200,18 @@ function next(): void {
 .cps-setup__cron {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 .cps-setup__cron h3,
 .cps-setup__cron p {
     margin: 0;
 }
 .cps-setup__cron h3 {
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__failed {
     margin: 0;
-    padding-left: var(--cps-space-5);
+    padding-left: var(--ceu-space-5);
 }
 </style>

@@ -72,7 +72,7 @@ describe('Zugriff (spec 4.7)', () => {
         const before = storeReads.access;
         await router.push('/settings/access');
         await settle();
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
         expect(storeReads.access).toBe(before);
         expect(wrapper.find('[data-role]').exists()).toBe(false);
         expect(button(wrapper, TEXT.add)).toBeUndefined();
@@ -177,7 +177,7 @@ describe('Zugriff (spec 4.7)', () => {
         const { wrapper, router } = await open({ path: '/settings/access' });
         expect(wrapper.find('.cps-access__clients-empty').text()).toBe(TEXT.empty);
         const add = button(wrapper, TEXT.add)!;
-        expect(add.classes()).toContain('cps-btn--create');
+        expect(add.classes()).toContain('ceu-btn--create');
         await click(wrapper, TEXT.add);
         expect(router.currentRoute.value.path).toBe('/settings/access/clients/new');
     });
@@ -187,12 +187,12 @@ describe('Zugriff (spec 4.7)', () => {
         rowButton(row(wrapper, 'wlan-radius'), TEXT.remove)!.element.click();
         await settle();
         const d = dialog()!;
-        expect(d.querySelector('.cps-confirm__title')?.textContent).toBe(TEXT.removeTitle);
+        expect(d.querySelector('.ceu-confirm__title')?.textContent).toBe(TEXT.removeTitle);
         // The name isolated (U+2068 … U+2069), so bidi characters in it can't reorder the dialog.
-        expect(d.querySelector('.cps-confirm__subject-name')?.textContent).toBe('\u2068WLAN RADIUS\u2069');
-        expect(d.querySelector('.cps-confirm__subject-detail')?.textContent).toBe('wlan-radius');
-        expect(d.querySelector('.cps-confirm__text')?.textContent).toContain(TEXT.within5);
-        expect(d.querySelector('[data-confirm]')?.classList.contains('cps-btn--danger')).toBe(true);
+        expect(d.querySelector('.ceu-confirm__subject-name')?.textContent).toBe('\u2068WLAN RADIUS\u2069');
+        expect(d.querySelector('.ceu-confirm__subject-detail')?.textContent).toBe('wlan-radius');
+        expect(d.querySelector('.ceu-confirm__text')?.textContent).toContain(TEXT.within5);
+        expect(d.querySelector('[data-confirm]')?.classList.contains('ceu-btn--danger')).toBe(true);
         await answer(TEXT.cancel);
         expect(writes).toEqual([]);
         expect(row(wrapper, 'wlan-radius').exists()).toBe(true);
@@ -294,9 +294,9 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
         const d = dialog()!;
-        expect(d.querySelector('.cps-confirm__title')?.textContent).toBe(TEXT.brokenRemoveTitle);
-        expect(d.querySelector('.cps-confirm__text')?.textContent).toContain(TEXT.within5);
-        expect(d.querySelector('[data-confirm]')?.classList.contains('cps-btn--danger')).toBe(true);
+        expect(d.querySelector('.ceu-confirm__title')?.textContent).toBe(TEXT.brokenRemoveTitle);
+        expect(d.querySelector('.ceu-confirm__text')?.textContent).toContain(TEXT.within5);
+        expect(d.querySelector('[data-confirm]')?.classList.contains('ceu-btn--danger')).toBe(true);
         await answer(TEXT.remove);
         const stored = await storedAccess();
         expect(stored.machineClients).toEqual([client('good', 'Gut', [key(1)]), 'text']);
@@ -407,13 +407,13 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
         const { wrapper } = await open({ path: '/settings/access', access: access(['text', { ...noNameEntry, id: long }]) });
         rowButton(broken(wrapper)[1]!, TEXT.remove)!.element.click();
         await settle();
-        expect(dialog()!.querySelector('.cps-confirm__subject-name')?.textContent).toBe('Eintrag 2');
-        expect(dialog()!.querySelector('.cps-confirm__subject-detail')?.textContent).toBe(`\u2068${'y'.repeat(40)}…\u2069`);
+        expect(dialog()!.querySelector('.ceu-confirm__subject-name')?.textContent).toBe('Eintrag 2');
+        expect(dialog()!.querySelector('.ceu-confirm__subject-detail')?.textContent).toBe(`\u2068${'y'.repeat(40)}…\u2069`);
         await answer(TEXT.cancel);
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
-        expect(dialog()!.querySelector('.cps-confirm__subject-name')?.textContent).toBe('Eintrag 1');
-        expect(dialog()!.querySelector('.cps-confirm__subject-detail')).toBeNull();
+        expect(dialog()!.querySelector('.ceu-confirm__subject-name')?.textContent).toBe('Eintrag 1');
+        expect(dialog()!.querySelector('.ceu-confirm__subject-detail')).toBeNull();
         await answer(TEXT.cancel);
     });
 
@@ -437,7 +437,7 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
         const { wrapper } = await open({ path: '/settings/access', access: access([client('dup', 'Echt', [key(1)]), client('dup', 'Planted', [key(2)])]) });
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
-        const text = dialog()!.querySelector('.cps-confirm__text')?.textContent ?? '';
+        const text = dialog()!.querySelector('.ceu-confirm__text')?.textContent ?? '';
         expect(text).toContain(TEXT.dupHint);
         expect(text).toContain(`Danach schaltet das Backend frei: „\u2068Planted\u2069“ (ID \u2068dup\u2069, darf lesen, Schlüssel ${fp(2)}).`);
         await answer(TEXT.cancel);
@@ -447,13 +447,13 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
         const { wrapper } = await open({ path: '/settings/access', access: access([client('aaa', 'A', [key(1)]), client('bbb', 'B', [key(1)]), client('ccc', 'C', [key(3)])]) });
         rowButton(broken(wrapper)[1]!, TEXT.remove)!.element.click();
         await settle();
-        let text = dialog()!.querySelector('.cps-confirm__text')?.textContent ?? '';
+        let text = dialog()!.querySelector('.ceu-confirm__text')?.textContent ?? '';
         expect(text).toContain('„\u2068A\u2069“ (ID \u2068aaa\u2069');
         expect(text).not.toContain(TEXT.dupHint);
         await answer(TEXT.cancel);
         rowButton(row(wrapper, 'ccc'), TEXT.remove)!.element.click();
         await settle();
-        text = dialog()!.querySelector('.cps-confirm__text')?.textContent ?? '';
+        text = dialog()!.querySelector('.ceu-confirm__text')?.textContent ?? '';
         expect(text).not.toContain('Danach schaltet');
         await answer(TEXT.cancel);
     });
@@ -466,9 +466,9 @@ describe('Zugriff: page states and outcomes (I6, I7)', () => {
         vi.spyOn(store, 'readAccess').mockRejectedValueOnce(new CtHttpError(500)).mockImplementation(real);
         await router.push('/settings/access');
         await settle();
-        expect(wrapper.find('.cps-status--error').text()).toBe('ChurchTools antwortet gerade nicht. Versuch es gleich noch einmal.');
+        expect(wrapper.find('.ceu-status--error').text()).toBe('ChurchTools antwortet gerade nicht. Versuch es gleich noch einmal.');
         await click(wrapper, TEXT.retry);
-        expect(wrapper.find('.cps-status--error').exists()).toBe(false);
+        expect(wrapper.find('.ceu-status--error').exists()).toBe(false);
         expect(group(wrapper, 'users').exists()).toBe(true);
     });
 
@@ -477,7 +477,7 @@ describe('Zugriff: page states and outcomes (I6, I7)', () => {
         vi.spyOn(store, 'readAccess').mockRejectedValue(new CtForbiddenError('x', 'view custom data'));
         await router.push('/settings/access');
         await settle();
-        expect(wrapper.find('.cps-status--error').text()).toBe('Dir fehlt in ChurchTools das Recht „view custom data“ auf die Kategorie „access“.');
+        expect(wrapper.find('.ceu-status--error').text()).toBe('Dir fehlt in ChurchTools das Recht „view custom data“ auf die Kategorie „access“.');
     });
 
     it.each([
@@ -488,7 +488,7 @@ describe('Zugriff: page states and outcomes (I6, I7)', () => {
         vi.spyOn(store, 'readAccess').mockResolvedValue(result as never);
         await router.push('/settings/access');
         await settle();
-        expect(wrapper.find('.cps-status--empty').text()).toBe(text);
+        expect(wrapper.find('.ceu-status--empty').text()).toBe(text);
         expect(wrapper.find('[data-role]').exists()).toBe(false);
     });
 
@@ -630,7 +630,7 @@ describe('Zugriff: guards and details (minors)', () => {
 
     it('no status dot on the groups for a person who isn’t the operator (the check reads rights only operators may read)', async () => {
         const { wrapper } = await open({ path: '/settings/access' });
-        for (const role of ['users', 'admins'] as const) expect(group(wrapper, role).find('.cps-pill').exists()).toBe(false);
+        for (const role of ['users', 'admins'] as const) expect(group(wrapper, role).find('.ceu-pill').exists()).toBe(false);
     });
 });
 
@@ -654,7 +654,7 @@ describe('Zugriff: round 2', () => {
         expect(broken(wrapper)[1]!.text()).not.toContain(TEXT.canRead);
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
-        expect(dialog()!.querySelector('.cps-confirm__text')?.textContent).toContain(`„\u2068Stern\u2069“ (ID \u2068dup\u2069, darf nichts, Schlüssel ${fp(2)})`);
+        expect(dialog()!.querySelector('.ceu-confirm__text')?.textContent).toContain(`„\u2068Stern\u2069“ (ID \u2068dup\u2069, darf nichts, Schlüssel ${fp(2)})`);
         await answer(TEXT.cancel);
     });
 
@@ -664,7 +664,7 @@ describe('Zugriff: round 2', () => {
         const { wrapper } = await open({ path: '/settings/access', access: access([client(longId, 'Echt', [key(1)]), client(longId, longName, [key(2)])]) });
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
-        const text = dialog()!.querySelector('.cps-confirm__text')?.textContent ?? '';
+        const text = dialog()!.querySelector('.ceu-confirm__text')?.textContent ?? '';
         expect(text).toContain(`„\u2068${'N'.repeat(40)}…\u2069“ (ID \u2068${longId}\u2069`);
         await answer(TEXT.cancel);
     });
@@ -705,7 +705,7 @@ describe('Zugriff: round 2', () => {
 describe('Zugriff for admins without edit rights (wizard spec 3.1: read-only)', () => {
     it('shows the groups and clients, but no action', async () => {
         const { wrapper } = await open({ path: '/settings/access', admin: true, edit: ['settings'], access: access([client('wlan-radius', 'WLAN RADIUS', [key(1)])]) });
-        expect(wrapper.find('main .cps-banner--warning').text()).not.toContain(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).not.toContain(TEXT.missingRight);
         expect(group(wrapper, 'users').find('.cps-access__group-name').text()).toBe('CtPassStore Nutzer');
         expect(row(wrapper, 'wlan-radius').find('.cps-access__client-name').text()).toBe('WLAN RADIUS');
         for (const text of [TEXT.remove, TEXT.add, TEXT.change]) expect(button(wrapper, text)).toBeUndefined();
@@ -763,11 +763,11 @@ async function chooseExisting(w: VueWrapper, id: number): Promise<void> {
 describe('Zugriff: rights status dots (16.4)', () => {
     it('ok for the users; the admins show rule 6 as a warning, with the finding listed', async () => {
         const { wrapper } = await operatorPage();
-        expect(status(wrapper, 'users').find('.cps-pill').classes()).toContain('cps-pill--ok');
-        expect(status(wrapper, 'users').find('.cps-pill').text()).toBe('Rechte in Ordnung');
+        expect(status(wrapper, 'users').find('.ceu-pill').classes()).toContain('ceu-pill--ok');
+        expect(status(wrapper, 'users').find('.ceu-pill').text()).toBe('Rechte in Ordnung');
         const admins = status(wrapper, 'admins');
-        expect(admins.find('.cps-pill').classes()).toContain('cps-pill--warning');
-        expect(admins.find('.cps-pill').text()).toBe('1 Hinweis');
+        expect(admins.find('.ceu-pill').classes()).toContain('ceu-pill--warning');
+        expect(admins.find('.ceu-pill').text()).toBe('1 Hinweis');
         expect(admins.find('.cps-access__findings').text()).toContain('Ob eine Rolle der Admin-Gruppe (z. B. Leitung) Mitglieder hinzufügen darf');
     });
 
@@ -777,8 +777,8 @@ describe('Zugriff: rights status dots (16.4)', () => {
             await h.fakeCt.applyPermissions([{ domainType: 'group_role', domainId: 400, operation: 'delete', authId: ids.catalog.get('ctpassstore:view')! }]);
         });
         const users = status(wrapper, 'users');
-        expect(users.find('.cps-pill').classes()).toContain('cps-pill--error');
-        expect(users.find('.cps-pill').text()).toBe('1 Problem');
+        expect(users.find('.ceu-pill').classes()).toContain('ceu-pill--error');
+        expect(users.find('.ceu-pill').text()).toBe('1 Problem');
         expect(users.find('.cps-access__findings').text()).toContain('Es fehlt das Recht „ctpassstore:view“.');
     });
 
@@ -786,8 +786,8 @@ describe('Zugriff: rights status dots (16.4)', () => {
         const { wrapper } = await operatorPage({}, async (h) => {
             vi.spyOn(h.ct, 'permissionDefinitions').mockRejectedValue(new CtHttpError(500));
         });
-        expect(status(wrapper, 'users').find('.cps-pill').text()).toBe('Nicht geprüft');
-        expect(status(wrapper, 'users').find('.cps-pill').classes()).toContain('cps-pill--neutral');
+        expect(status(wrapper, 'users').find('.ceu-pill').text()).toBe('Nicht geprüft');
+        expect(status(wrapper, 'users').find('.ceu-pill').classes()).toContain('ceu-pill--neutral');
     });
 });
 
@@ -898,7 +898,7 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         expect(panel(h.wrapper).find('.cps-groupchange__warning').text()).toContain('Du bist kein Mitglied dieser Gruppe.');
         await click(h.wrapper, 'Gruppe jetzt ändern');
         const d = dialog()!;
-        expect(d.querySelector('.cps-confirm__text')?.textContent).toContain('verlierst du damit deine Admin-Rechte');
+        expect(d.querySelector('.ceu-confirm__text')?.textContent).toContain('verlierst du damit deine Admin-Rechte');
         expect(d.querySelector<HTMLButtonElement>('[data-confirm]')!.disabled).toBe(true);
         await answer('Abbrechen');
         expect(apply).not.toHaveBeenCalled();

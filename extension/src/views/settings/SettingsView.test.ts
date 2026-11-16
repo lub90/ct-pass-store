@@ -25,15 +25,15 @@ const CARDS = {
 
 const missing = (category: string) => `Dir fehlt in ChurchTools das Recht „edit custom data“ auf die Kategorie „${category}“.`;
 
-const cards = (w: VueWrapper) => w.findAll('main .cps-linkcard');
-const titles = (w: VueWrapper) => cards(w).map((c) => c.find('.cps-linkcard__title').text());
+const cards = (w: VueWrapper) => w.findAll('main .ceu-linkcard');
+const titles = (w: VueWrapper) => cards(w).map((c) => c.find('.ceu-linkcard__title').text());
 const card = (w: VueWrapper, title: string) => {
-    const found = cards(w).find((c) => c.find('.cps-linkcard__title').text() === title);
+    const found = cards(w).find((c) => c.find('.ceu-linkcard__title').text() === title);
     if (!found) throw new Error(`No card „${title}“ in: ${titles(w).join(', ')}`);
     return found;
 };
 const pill = (w: VueWrapper, title: string) => {
-    const p = card(w, title).find('.cps-pill');
+    const p = card(w, title).find('.ceu-pill');
     return p.exists() ? p.text() : null;
 };
 
@@ -58,7 +58,7 @@ describe('settings overview (spec 4.4)', () => {
         expect(titles(wrapper)).toEqual(Object.values(CARDS).map(([title]) => title));
         for (const [title, text, to] of Object.values(CARDS)) {
             const c = card(wrapper, title);
-            expect(c.find('.cps-linkcard__text').text()).toBe(text);
+            expect(c.find('.ceu-linkcard__text').text()).toBe(text);
             expect(c.element.tagName).toBe('A');
             expect(c.attributes('href')).toBe(to);
         }
@@ -68,9 +68,9 @@ describe('settings overview (spec 4.4)', () => {
         const { wrapper } = await start({ path: '/settings', operator: true });
         expect(titles(wrapper)).toEqual([...Object.values(CARDS).map(([title]) => title), 'Einrichtung', 'Sicherung']);
         expect(card(wrapper, 'Sicherung').attributes('href')).toBe('/settings/backup');
-        expect(card(wrapper, 'Sicherung').find('.cps-linkcard__text').text()).toBe('Alle gespeicherten Daten als Datei herunterladen');
+        expect(card(wrapper, 'Sicherung').find('.ceu-linkcard__text').text()).toBe('Alle gespeicherten Daten als Datei herunterladen');
         const c = card(wrapper, 'Einrichtung');
-        expect(c.find('.cps-linkcard__text').text()).toBe('Einrichten oder das Backend neu verbinden');
+        expect(c.find('.ceu-linkcard__text').text()).toBe('Einrichten oder das Backend neu verbinden');
         expect(c.attributes('href')).toBe('/settings/setup');
     });
 
@@ -90,7 +90,7 @@ describe('settings overview (spec 4.4)', () => {
             const c = card(wrapper, title);
             expect(c.element.tagName).toBe('DIV');
             expect(c.attributes('aria-disabled')).toBe('true');
-            expect(c.find('.cps-linkcard__reason').text()).toBe(missing('settings'));
+            expect(c.find('.ceu-linkcard__reason').text()).toBe(missing('settings'));
             expect(c.find('a').exists()).toBe(false);
         }
         // Admins reach „Zugriff“ (they read `access`, spec 16.2 A2).
@@ -101,14 +101,14 @@ describe('settings overview (spec 4.4)', () => {
         const { wrapper } = await start({ path: '/settings', admin: false, edit: ['settings'] });
         const access = card(wrapper, CARDS.access[0]);
         expect(access.element.tagName).toBe('DIV');
-        expect(access.find('.cps-linkcard__reason').text()).toBe(missing('access'));
+        expect(access.find('.ceu-linkcard__reason').text()).toBe(missing('access'));
         for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) expect(card(wrapper, title).element.tagName).toBe('A');
     });
 
     it('a settings editor of access only (no admin) gets Regeln, Texte and Backend disabled', async () => {
         const { wrapper } = await start({ path: '/settings', admin: false, edit: ['access'] });
         expect(card(wrapper, CARDS.access[0]).element.tagName).toBe('A');
-        for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) expect(card(wrapper, title).find('.cps-linkcard__reason').text()).toBe(missing('settings'));
+        for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) expect(card(wrapper, title).find('.ceu-linkcard__reason').text()).toBe(missing('settings'));
     });
 });
 
@@ -118,13 +118,13 @@ describe('Backend & Status pill (GET /v1/test)', () => {
         expect(selfTests).toHaveLength(1);
         expect(selfTests[0]).toBeFalsy();
         expect(pill(wrapper, CARDS.backend[0])).toBe('✓');
-        expect(card(wrapper, CARDS.backend[0]).find('.cps-pill--ok').exists()).toBe(true);
+        expect(card(wrapper, CARDS.backend[0]).find('.ceu-pill--ok').exists()).toBe(true);
     });
 
     it('shows „⚠ 2 Probleme“ for two failed checks, and „⚠ 1 Problem“ for one; never the messages', async () => {
         const two = await start({ path: '/settings', selfTest: failing(2) });
         expect(pill(two.wrapper, CARDS.backend[0])).toBe('⚠ 2 Probleme');
-        expect(card(two.wrapper, CARDS.backend[0]).find('.cps-pill--warning').exists()).toBe(true);
+        expect(card(two.wrapper, CARDS.backend[0]).find('.ceu-pill--warning').exists()).toBe(true);
         expect(two.wrapper.text()).not.toContain('broken');
         cleanup();
         const one = await start({ path: '/settings', selfTest: failing(1) });
@@ -238,14 +238,14 @@ describe('self-test cache key', () => {
         const { wrapper, asked, selfTestCache } = await mountOverview({ baseUrl: 'https://other.example', at: 1_000_000, failed: 0 });
         expect(asked).toEqual([BACKEND]);
         expect(selfTestCache.value).toEqual({ baseUrl: BACKEND, at: 1_000_000, failed: 2 });
-        expect(wrapper.find('.cps-pill').text()).toBe('⚠ 2 Probleme');
+        expect(wrapper.find('.ceu-pill').text()).toBe('⚠ 2 Probleme');
         wrapper.unmount();
     });
 
     it('a fresh entry for the configured address is used as is', async () => {
         const { wrapper, asked } = await mountOverview({ baseUrl: BACKEND, at: 1_000_000, failed: 0 });
         expect(asked).toEqual([]);
-        expect(wrapper.find('.cps-pill').text()).toBe('✓');
+        expect(wrapper.find('.ceu-pill').text()).toBe('✓');
         wrapper.unmount();
     });
 });
@@ -273,12 +273,12 @@ describe('the page checks its own rights, on top of the frame (spec 4.1)', () =>
         return { wrapper, readAccess, backend };
     }
     const BANNER = 'Diese Seite ist nur für Admins und für Personen, die die Einstellungen ändern dürfen.';
-    const titlesOf = (w: VueWrapper) => w.findAll('.cps-linkcard').map((c) => c.find('.cps-linkcard__title').text());
+    const titlesOf = (w: VueWrapper) => w.findAll('.ceu-linkcard').map((c) => c.find('.ceu-linkcard__title').text());
 
     it.each(['user', 'backend-error', 'no-access'] as const)('mounted alone in %s, without settings rights: the banner, no card, nothing read or asked', async (state) => {
         const { wrapper, readAccess, backend } = await mountAlone(state, { settings: false, access: false });
-        expect(wrapper.find('.cps-banner--warning').text()).toBe(BANNER);
-        expect(wrapper.findAll('.cps-linkcard')).toHaveLength(0);
+        expect(wrapper.find('.ceu-banner--warning').text()).toBe(BANNER);
+        expect(wrapper.findAll('.ceu-linkcard')).toHaveLength(0);
         expect(readAccess).not.toHaveBeenCalled();
         expect(backend).not.toHaveBeenCalled();
         wrapper.unmount();

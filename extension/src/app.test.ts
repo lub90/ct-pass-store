@@ -20,7 +20,7 @@ import { createFakeChurchTools } from 'ct-utils/testing';
 import { createAppI18n } from './i18n';
 import { createAppRouter } from './router';
 import { ExtensionStore } from './store/repository';
-import { answerConfirm, useConfirm } from './ui/useConfirm';
+import { answerConfirm, useConfirm } from 'ct-extension-utils';
 
 const ORIGIN = 'https://ct.example';
 const BACKEND = 'https://pw.example';
@@ -234,14 +234,14 @@ const TEXT = {
 
 const navLinks = (w: VueWrapper) => w.findAll('nav a').map((a) => [a.text(), a.attributes('href')]);
 /** A placeholder, or a real page (each draws its own header; state views and the missing-rights banner don't). */
-const showsPage = (w: VueWrapper) => w.text().includes(TEXT.page) || w.find('main .cps-page-head').exists();
+const showsPage = (w: VueWrapper) => w.text().includes(TEXT.page) || w.find('main .ceu-page-head').exists();
 /** „Mein Passwort“ (Task 12) is a real page now, no placeholder. */
 const showsPasswordPage = (w: VueWrapper) => w.find('h1').exists() && w.find('h1').text() === TEXT.passwordTitle;
 
 describe('frame by role (E3)', () => {
     it('a normal user gets the card without navigation and a footer link to /about', async () => {
         const { wrapper } = await start({ token: { admin: false } });
-        expect(wrapper.find('.cps-frame--card').exists()).toBe(true);
+        expect(wrapper.find('.ceu-frame--card').exists()).toBe(true);
         expect(wrapper.find('nav').exists()).toBe(false);
         expect(wrapper.find('select').exists()).toBe(false);
         expect(wrapper.find('h1').text()).toBe(TEXT.passwordTitle);
@@ -258,7 +258,7 @@ describe('frame by role (E3)', () => {
 
     it('an admin gets the sidebar with the four entries and no footer', async () => {
         const { wrapper } = await start({ token: { admin: true } });
-        expect(wrapper.find('.cps-frame--sidebar').exists()).toBe(true);
+        expect(wrapper.find('.ceu-frame--sidebar').exists()).toBe(true);
         expect(navLinks(wrapper)).toEqual([
             ['Mein Passwort', '/'],
             ['Passwörter verwalten', '/manage'],
@@ -331,7 +331,7 @@ describe('routes (spec 4.1)', () => {
         async (path) => {
             const { wrapper } = await start({ token: { admin: false }, path });
             expect(showsPage(wrapper)).toBe(false);
-            const banner = wrapper.find('main .cps-banner--warning');
+            const banner = wrapper.find('main .ceu-banner--warning');
             expect(banner.exists()).toBe(true);
             expect(banner.text()).toMatch(/^Diese Seite ist nur für Admins/);
             expect(wrapper.find('main a[href="/"]').exists()).toBe(true);
@@ -347,7 +347,7 @@ describe('routes (spec 4.1)', () => {
         ['/settings', TEXT.needsEditor],
     ])('the banner on %s names the missing right', async (path, text) => {
         const { wrapper } = await start({ token: { admin: false }, path });
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(text);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(text);
     });
 
     it.each(['/settings', '/settings/rules', '/settings/texts', '/settings/access', '/settings/access/clients/x', '/settings/backend'])(
@@ -361,7 +361,7 @@ describe('routes (spec 4.1)', () => {
     it.each(['/manage', '/manage/5'])('a settings editor who is no admin does not get %s', async (path) => {
         const { wrapper } = await start({ token: { admin: false }, perms: EDITOR, path });
         expect(showsPage(wrapper)).toBe(false);
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsAdmin);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.needsAdmin);
     });
 
     // W3: only the operator (super admin with `view` and `create custom category`) gets setup and backup.
@@ -375,7 +375,7 @@ describe('routes (spec 4.1)', () => {
         ] satisfies [string, Options][])('%s gets the banner, not the page', async (_who, o) => {
             const { wrapper } = await start({ ...o, path });
             expect(showsPage(wrapper)).toBe(false);
-            expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsOperator);
+            expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.needsOperator);
         });
     });
 
@@ -599,7 +599,7 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
     ])('when %s, nobody counts as settings editor: card, no link, no settings page in backend-error', async (_name, appCt) => {
         const { wrapper, router } = await startWithStorage(seedLogin('/settings/backend'), { path: '/auth/callback?code=good-code&state=state-1', login: unreachable, appCt });
         expect(wrapper.text()).toContain(TEXT.unavailable);
-        expect(wrapper.find('.cps-frame--card').exists()).toBe(true);
+        expect(wrapper.find('.ceu-frame--card').exists()).toBe(true);
         expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
         await router.push('/settings/backend');
         await settle();
@@ -626,7 +626,7 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         await settle();
         expect(wrapper.find('h1').exists()).toBe(false);
         expect(showsPage(wrapper)).toBe(false);
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.needsOperator);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.needsOperator);
     });
 
     /** The start of the missing-rights banner of every settings page. */
@@ -658,8 +658,8 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         const save = wrapper.findAll('button').find((b) => b.text() === 'Speichern')!;
         save.element.click();
         await settle();
-        const dialog = document.querySelector<HTMLElement>('.cps-confirm__dialog')!;
-        expect(dialog.querySelector('.cps-confirm__title')?.textContent?.trim()).toBe('Backend-Adresse ändern?');
+        const dialog = document.querySelector<HTMLElement>('.ceu-confirm__dialog')!;
+        expect(dialog.querySelector('.ceu-confirm__title')?.textContent?.trim()).toBe('Backend-Adresse ändern?');
         [...dialog.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.trim() === 'Adresse ändern')!.click();
         await settle();
         expect(storedSettings(fakeCt)).toEqual([{ ...SETTINGS, backendUrl: 'https://pw-new.example', revision: 2 }]);
@@ -850,7 +850,7 @@ describe('app states as shown (spec 3.2)', () => {
         const { wrapper } = await start({ perms: EDITOR, ct: (ct) => ({ ...ct, values: () => Promise.reject(new Error('network')) }) });
         expect(wrapper.text()).toContain('ChurchTools antwortet gerade nicht. Versuch es gleich noch einmal.');
         expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
-        expect(wrapper.find('.cps-frame--card').exists()).toBe(true);
+        expect(wrapper.find('.ceu-frame--card').exists()).toBe(true);
     });
 
     it('a ChurchTools failure is backend-error naming ChurchTools, not „not set up“', async () => {
@@ -879,7 +879,7 @@ describe('app states as shown (spec 3.2)', () => {
         expect(wrapper.text()).not.toContain('Deine Sitzung ist abgelaufen.');
         session!.needsRenewal.value = true;
         await settle();
-        expect(wrapper.find('main .cps-banner--warning').text()).toContain('Deine Sitzung ist abgelaufen.');
+        expect(wrapper.find('main .ceu-banner--warning').text()).toContain('Deine Sitzung ist abgelaufen.');
         expect(wrapper.findAll('button').some((b) => b.text() === 'Sitzung erneuern')).toBe(true);
     });
 
@@ -944,7 +944,7 @@ describe('app states as shown (spec 3.2)', () => {
 
     it('row 4a: settings editors are told which category holds several values, with a link to „Einstellungen“', async () => {
         const { wrapper, calls, backendCalls } = await start({ extra: [{ category: 'settings', value: planted }, { category: 'access', value: ACCESS }], perms: EDITOR, token: { admin: true } });
-        expect(wrapper.find('main .cps-banner').text()).toBe(TEXT.duplicates);
+        expect(wrapper.find('main .ceu-banner').text()).toBe(TEXT.duplicates);
         expect(wrapper.find('main a[href="/settings"]').text()).toBe('Zu den Einstellungen');
         expect(wrapper.find('main a[href="/settings/backend"]').exists()).toBe(false);
         expect(navLinks(wrapper)).toEqual([
@@ -963,7 +963,7 @@ describe('app states as shown (spec 3.2)', () => {
         ['access, newer value at the lower id', { access: { ...ACCESS, schema: 3 }, extra: [{ category: 'access' as const, value: ACCESS }] }, 'access'],
     ])('row 4a, not row 4, when one of several values has a newer schema (%s): editors get the values to choose from (S4)', async (_n, o, category) => {
         const { wrapper, calls } = await start({ ...o, perms: EDITOR, token: { admin: true } });
-        expect(wrapper.find('main .cps-banner').text()).toBe(TEXT.duplicates.replace('settings, access', category));
+        expect(wrapper.find('main .ceu-banner').text()).toBe(TEXT.duplicates.replace('settings, access', category));
         expect(wrapper.text()).not.toContain(TEXT.update);
         expect(calls).toEqual([]);
     });
@@ -1125,7 +1125,7 @@ describe('reloadSettings (Task 12 point A)', () => {
 });
 
 describe('the one ConfirmDialog', () => {
-    it('is mounted once, on body inside a .cps wrapper, outside the app root', async () => {
+    it('is mounted once, on body inside a .ceu wrapper, outside the app root', async () => {
         const { wrapper } = await start({ token: { admin: true } });
         void useConfirm()({ title: 'T', text: 'X', confirmLabel: 'OK', cancelLabel: 'Nein' });
         await settle();
@@ -1133,7 +1133,7 @@ describe('the one ConfirmDialog', () => {
         expect(dialogs).toHaveLength(1);
         const host = dialogs[0]!.closest('.cps-app__dialogs')!;
         expect(host).not.toBeNull();
-        expect(host.classList.contains('cps')).toBe(true);
+        expect(host.classList.contains('ceu')).toBe(true);
         expect(host.parentElement).toBe(document.body);
         expect(wrapper.element.contains(dialogs[0]!)).toBe(false);
     });

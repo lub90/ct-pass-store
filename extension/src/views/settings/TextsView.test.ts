@@ -71,7 +71,7 @@ describe('Texte (spec 4.6)', () => {
         expect(block(wrapper, 'de', 'title').find('.cps-texts__count').text()).toBe('5/60');
         await type(wrapper, 'en', 'intro', 'x'.repeat(300));
         expect(block(wrapper, 'en', 'intro').find('.cps-texts__count').text()).toBe('300/300');
-        expect(block(wrapper, 'en', 'intro').find('.cps-field__error').exists()).toBe(false);
+        expect(block(wrapper, 'en', 'intro').find('.ceu-field__error').exists()).toBe(false);
     });
 
     it.each([
@@ -80,7 +80,7 @@ describe('Texte (spec 4.6)', () => {
     ] as const)('a %s over its limit (%i): error at the field, Save disabled, nothing written', async (part, n, message) => {
         const { wrapper, writes } = await start({ path: '/settings/texts' });
         await type(wrapper, 'de', part, 'x'.repeat(n));
-        const error = block(wrapper, 'de', part).find('.cps-field__error');
+        const error = block(wrapper, 'de', part).find('.ceu-field__error');
         expect(error.text()).toBe(message);
         expect(field(wrapper, 'de', part).attributes('aria-invalid')).toBe('true');
         expect(field(wrapper, 'de', part).attributes('aria-describedby')).toContain(error.attributes('id'));
@@ -166,7 +166,7 @@ describe('Texte (spec 4.6)', () => {
     ])('a text with a bidi control (%s) is refused at the field, Save disabled, nothing written', async (_n, value) => {
         const { wrapper, writes } = await start({ path: '/settings/texts' });
         await type(wrapper, 'de', 'intro', value);
-        expect(block(wrapper, 'de', 'intro').find('.cps-field__error').text()).toBe(TEXT.bidi);
+        expect(block(wrapper, 'de', 'intro').find('.ceu-field__error').text()).toBe(TEXT.bidi);
         expect(disabled(wrapper, TEXT.save)).toBe(true);
         button(wrapper, TEXT.save)!.element.click();
         await settle();
@@ -200,7 +200,7 @@ describe('Texte: rights and stored problems', () => {
         const before = storeReads.settings;
         await router.push('/settings/texts');
         await settle();
-        expect(wrapper.find('main .cps-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
         expect(field(wrapper, 'de', 'title').exists()).toBe(false);
         expect(storeReads.settings).toBe(before);
     });

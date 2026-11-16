@@ -15,9 +15,7 @@ import { useServices } from '@/app/services';
 import { CtForbiddenError } from 'ct-utils';
 import { categoryIds, type SetupContext } from '@/setup/facts';
 import { NotOperatorError } from '@/setup/group-change';
-import { useConfirm } from '@/ui/useConfirm';
-import Banner from '@/ui/Banner.vue';
-import StatusLine from '@/ui/StatusLine.vue';
+import { useConfirm, Banner, StatusLine } from 'ct-extension-utils';
 import type { MigrationFacts } from '../plan';
 import { applyCleanup, cleanupCandidates, CleanupNotEffectiveError, HoldersForbiddenError, type CleanupCandidates, type CleanupItem } from '../rights-cleanup';
 
@@ -169,22 +167,22 @@ async function remove(): Promise<void> {
         <p>{{ error }}</p>
         <div
             v-if="!listing"
-            class="cps-form-actions"
+            class="ceu-form-actions"
         >
             <button
                 type="button"
-                class="cps-btn cps-btn--ghost"
+                class="ceu-btn ceu-btn--ghost"
                 @click="load"
             >
                 {{ t('setup.retry') }}
             </button>
         </div>
     </Banner>
-    <div class="cps-form-actions">
+    <div class="ceu-form-actions">
         <button
             v-if="forbidden"
             type="button"
-            class="cps-btn"
+            class="ceu-btn"
             @click="emit('done', 'skipped')"
         >
             {{ t('migration.rights.skip') }}
@@ -192,7 +190,7 @@ async function remove(): Promise<void> {
         <button
             v-else-if="listing && listing.items.length === 0 && !loading"
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             @click="emit('done', 'cleaned')"
         >
             {{ t('setup.next') }}
@@ -200,7 +198,7 @@ async function remove(): Promise<void> {
         <button
             v-else-if="listing"
             type="button"
-            class="cps-btn cps-btn--primary"
+            class="ceu-btn ceu-btn--primary"
             :disabled="running || loading"
             @click="remove"
         >
@@ -213,7 +211,7 @@ async function remove(): Promise<void> {
 .cps-migration__rights {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
     margin: 0;
     padding: 0;
     list-style: none;
@@ -221,6 +219,6 @@ async function remove(): Promise<void> {
 .cps-migration__right label {
     display: flex;
     align-items: flex-start;
-    gap: var(--cps-space-2);
+    gap: var(--ceu-space-2);
 }
 </style>

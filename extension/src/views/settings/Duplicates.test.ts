@@ -78,7 +78,7 @@ describe('duplicate settings at startup', () => {
         expect(dialog()?.textContent).toContain('OAuth-Client-ID dieses Werts: \u2068oauth-client-1\u2069.');
         expect(dialog()?.textContent).not.toContain('Passwortlänge');
         expect(document.activeElement?.textContent?.trim()).toBe(TEXT.cancel);
-        expect(dialog()?.querySelector('.cps-btn--danger')?.textContent?.trim()).toBe(TEXT.confirm);
+        expect(dialog()?.querySelector('.ceu-btn--danger')?.textContent?.trim()).toBe(TEXT.confirm);
         // Busy while asking: no second question (C12).
         expect(keepButton(wrapper, 301)!.attributes('disabled')).toBeDefined();
         expect(writes).toEqual([]);

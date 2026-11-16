@@ -8,7 +8,7 @@ import { useI18n } from 'vue-i18n';
 import { guideUrl, licenseUrl, releaseUrl } from '../app/links';
 import { useAppState } from '../app/useAppState';
 import { BASE_PATH } from '../config';
-import PageHeader from '../ui/PageHeader.vue';
+import { PageHeader } from 'ct-extension-utils';
 
 const { t } = useI18n();
 const app = useAppState();
@@ -36,7 +36,7 @@ const THIRD_PARTY = `${BASE_PATH}THIRD-PARTY-LICENSES.txt`;
         <ul class="cps-about__links">
             <li>
                 <a
-                    class="cps-link"
+                    class="ceu-link"
                     :href="guideUrl(version)"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -44,7 +44,7 @@ const THIRD_PARTY = `${BASE_PATH}THIRD-PARTY-LICENSES.txt`;
             </li>
             <li>
                 <a
-                    class="cps-link"
+                    class="ceu-link"
                     :href="releaseUrl(version)"
                     target="_blank"
                     rel="noopener noreferrer"
@@ -53,14 +53,14 @@ const THIRD_PARTY = `${BASE_PATH}THIRD-PARTY-LICENSES.txt`;
         </ul>
         <p class="cps-about__legal">
             <a
-                class="cps-link"
+                class="ceu-link"
                 :href="licenseUrl(version)"
                 target="_blank"
                 rel="noopener noreferrer"
             >{{ t('about.copyright') }}</a>
             <br>
             <a
-                class="cps-link"
+                class="ceu-link"
                 :href="THIRD_PARTY"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -73,8 +73,8 @@ const THIRD_PARTY = `${BASE_PATH}THIRD-PARTY-LICENSES.txt`;
 .cps-about {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
-    margin-top: var(--cps-space-5);
+    gap: var(--ceu-space-4);
+    margin-top: var(--ceu-space-5);
 }
 .cps-about ul {
     margin: 0;
@@ -82,13 +82,13 @@ const THIRD_PARTY = `${BASE_PATH}THIRD-PARTY-LICENSES.txt`;
     list-style: none;
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-1);
+    gap: var(--ceu-space-1);
     overflow-wrap: anywhere;
 }
 .cps-about__legal {
     margin: 0;
-    color: var(--cps-text-muted);
-    font-size: var(--cps-size-sm);
+    color: var(--ceu-text-muted);
+    font-size: var(--ceu-size-sm);
     line-height: 1.8;
 }
 </style>

@@ -12,9 +12,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
-import Banner from '../ui/Banner.vue';
-import PageHeader from '../ui/PageHeader.vue';
-import StatusLine from '../ui/StatusLine.vue';
+import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
 import { loadContext, loadFacts, loadOperator, type SetupContext } from './facts';
 import BackendPage from '@/wizard/steps/BackendPage.vue';
 import BindingPage from '@/wizard/steps/BindingPage.vue';
@@ -140,10 +138,10 @@ onBeforeUnmount(() => (alive = false));
             kind="error"
         >
             <p>{{ t('setup.loadFailed') }}</p>
-            <div class="cps-form-actions">
+            <div class="ceu-form-actions">
                 <button
                     type="button"
-                    class="cps-btn cps-btn--ghost"
+                    class="ceu-btn ceu-btn--ghost"
                     @click="refresh"
                 >
                     {{ t('setup.retry') }}
@@ -166,7 +164,7 @@ onBeforeUnmount(() => (alive = false));
             >
                 <RouterLink
                     to="/settings/backup"
-                    class="cps-link"
+                    class="ceu-link"
                 >
                     {{ t('setup.restoreBackup') }}
                 </RouterLink>
@@ -291,31 +289,31 @@ onBeforeUnmount(() => (alive = false));
 .cps-setup {
     display: flex;
     flex-direction: column;
-    gap: var(--cps-space-4);
+    gap: var(--ceu-space-4);
 }
 .cps-setup__step {
     margin: 0;
-    font-size: var(--cps-size);
-    font-weight: var(--cps-weight-strong);
+    font-size: var(--ceu-size);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__target {
     margin: 0;
-    padding: var(--cps-space-2) var(--cps-space-3);
-    border-left: 3px solid var(--cps-divider);
+    padding: var(--ceu-space-2) var(--ceu-space-3);
+    border-left: 3px solid var(--ceu-divider);
 }
 .cps-setup__created {
-    margin-top: var(--cps-space-4);
-    padding-top: var(--cps-space-3);
-    border-top: 1px solid var(--cps-divider);
-    font-size: var(--cps-size-sm);
+    margin-top: var(--ceu-space-4);
+    padding-top: var(--ceu-space-3);
+    border-top: 1px solid var(--ceu-divider);
+    font-size: var(--ceu-size-sm);
 }
 .cps-setup__created h3 {
-    margin: 0 0 var(--cps-space-2);
-    font-size: var(--cps-size-sm);
-    font-weight: var(--cps-weight-strong);
+    margin: 0 0 var(--ceu-space-2);
+    font-size: var(--ceu-size-sm);
+    font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__created p,
 .cps-setup__created ul {
-    margin: 0 0 var(--cps-space-2);
+    margin: 0 0 var(--ceu-space-2);
 }
 </style>

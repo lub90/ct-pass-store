@@ -143,9 +143,16 @@ test.describe('renewal popup', () => {
         // Plenty of time left: only the backend's 401 token-expired (after the confirm) asks for the renewal.
         await installHarness(page, 60 * 60_000);
         await page.evaluate(async () => {
-            // The same module instance as the app's: its ConfirmDialog draws the question.
+            // The same module instance as the app's: its ConfirmDialog draws the question. The dev server serves
+            // ct-extension-utils from source (optimizeDeps.exclude in vite.config.ts) under a URL with a version query,
+            // so take the exact URL the page loaded.
             const src = '/ccm/ctpassstore/src/';
-            const { useConfirm } = await import(/* @vite-ignore */ `${src}ui/useConfirm.ts`);
+            const confirmUrl = performance
+                .getEntriesByType('resource')
+                .map((entry) => entry.name)
+                .find((name) => name.includes('/node_modules/ct-extension-utils/src/useConfirm.ts'));
+            if (!confirmUrl) throw new Error('the page has not loaded useConfirm from ct-extension-utils');
+            const { useConfirm } = await import(/* @vite-ignore */ confirmUrl);
             const { BackendProblem } = await import(/* @vite-ignore */ `${src}backend/problems.ts`);
             const e2e = (window as unknown as E2eWindow).e2e;
             let sends = 0;
