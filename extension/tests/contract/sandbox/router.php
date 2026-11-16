@@ -52,8 +52,6 @@ if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
     exit;
 }
 
-require_once __DIR__ . '/SandboxChurchTools.php';
-
 $credentials = __DIR__ . '/credentials.php';
 try {
     $config = CtPassStore\Config\BackendConfig::fromArray(require $credentials, $credentials, $cache);
@@ -62,7 +60,7 @@ try {
     exit;
 }
 try {
-    $churchTools = CtPassStore\ContractSandbox\SandboxChurchTools::wrap(
+    $churchTools = CtPassStore\Tests\Sandbox\SandboxChurchTools::wrap(
         new CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient($config->apiUrl, CtPassStore\Infrastructure\ChurchTools\Credential::loginToken($config->apiToken)),
         getenv(),
     );
