@@ -308,7 +308,7 @@ describe('„Sicherung“: restore', () => {
     it('refuses an address with an IDN host before any write, naming the category (F2)', async () => {
         const { wrapper, writes, fakeCt } = await start(RESTORE_START);
         const deletes = vi.spyOn(fakeCt, 'deleteValue');
-        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://pаypal.example' }], passwordStore: [ENTRY] }));
+        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://p\u0430ypal.example' }], passwordStore: [ENTRY] }));
         const error = wrapper.find('main .cps-banner--error').text();
         expect(error).toContain('„settings“');
         expect(error).toContain('wie der Browser ihn verwendet');
@@ -339,14 +339,27 @@ describe('„Sicherung“: restore', () => {
         expect(writes).toEqual([]);
     });
 
-    it('refuses a file with two settings values (F7)', async () => {
+    it('refuses a file with two differing settings values, asking to resolve the duplicates first (F7)', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
-        await pickFile(wrapper, backupOf({ settings: [SETTINGS, SETTINGS] }));
+        await pickFile(wrapper, backupOf({ settings: [SETTINGS, { ...SETTINGS, passwordLength: 20 }] }));
         const error = wrapper.find('main .cps-banner--error').text();
         expect(error).toContain('„settings“');
+        expect(error).toContain('Löse zuerst die Duplikate in ChurchTools auf');
         expect(error).toContain('Es wurde nichts geschrieben.');
         expect(restoreButton(wrapper)).toBeUndefined();
+        expect(restoreSpy).not.toHaveBeenCalled();
         expect(writes).toEqual([]);
+    });
+
+    it('restores identical duplicates as one value: the collapsed one is planned and written', async () => {
+        const { wrapper, fakeCt } = await start(RESTORE_START);
+        await restore(wrapper, backupOf({ settings: [SETTINGS, SETTINGS], access: [RESTORED_ACCESS, RESTORED_ACCESS] }));
+        const plan = planSpy.mock.results.at(-1)!.value as ReturnType<typeof planRestore>;
+        expect(plan.writes.find((w) => w.category === 'settings')?.values).toEqual([{ ...SETTINGS, revision: SETTINGS.revision + 1 }]);
+        expect(plan.writes.find((w) => w.category === 'access')?.values).toEqual([{ ...RESTORED_ACCESS, revision: ACCESS.revision + 1 }]);
+        expect(wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
+        expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, revision: SETTINGS.revision + 1 }]);
+        expect(await parsed(fakeCt, ACCESS_ID)).toEqual([{ ...RESTORED_ACCESS, revision: ACCESS.revision + 1 }]);
     });
 
     it('does not write the retired v1 keys of a v2 file (adminUsers)', async () => {

@@ -38,6 +38,8 @@ export type BackupProblem = {
     kind: 'not-json' | 'not-a-backup' | 'newer-format' | 'newer-schema' | 'invalid';
     category?: BackupCategory;
     index?: number;
+    /** `invalid` because the category holds differing values where one is expected (resolve the duplicates first). */
+    duplicates?: true;
 };
 export type ReadResult = { ok: true; file: ParsedBackup } | { ok: false; problem: BackupProblem };
 
@@ -85,8 +87,35 @@ const OLD_SCHEMAS: Partial<Record<BackupCategory, v.GenericSchema>> = {
     setupCompleted: SetupCompletedSchema,
 };
 
-/** Categories that hold one value: a file with more is refused (the restore would show and grant only one of them). */
-const SINGLE: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings'];
+/**
+ * Categories that hold one value. Identical duplicates (the spec keeps duplicates; real instances have harmless ones)
+ * collapse into one; differing ones are refused (the restore would show and grant only one of them).
+ */
+export const SINGLE: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings'];
+
+/** JSON with object keys sorted at every level (array order kept): equal for values with the same content. */
+function canonicalJson(value: unknown): string {
+    if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`;
+    if (typeof value === 'object' && value !== null) {
+        const record = value as Record<string, unknown>;
+        const keys = Object.keys(record)
+            .filter((k) => record[k] !== undefined)
+            .sort();
+        return `{${keys.map((k) => `${JSON.stringify(k)}:${canonicalJson(record[k])}`).join(',')}}`;
+    }
+    return JSON.stringify(value) ?? 'null';
+}
+
+/** The values with identical ones (same content, any key order) collapsed into the first of them, in order. */
+export function collapseIdentical(values: readonly unknown[]): unknown[] {
+    const seen = new Set<string>();
+    return values.filter((value) => {
+        const key = canonicalJson(value);
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return true;
+    });
+}
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const own = (o: Record<string, unknown>, key: string): unknown => (Object.hasOwn(o, key) ? o[key] : undefined);
@@ -97,7 +126,7 @@ const invalid = (category?: BackupCategory, index?: number): ReadResult => ({
 
 /**
  * Checks the whole file; nothing is returned as usable unless every value passed its schema and `settings`, `access`
- * and `encryptionSettings` hold at most one value each.
+ * and `encryptionSettings` hold at most one distinct value each (identical duplicates are returned as one).
  */
 export function readBackup(text: string): ReadResult {
     if (text.length > MAX_TEXT_LENGTH) return invalid();
@@ -143,8 +172,11 @@ export function readBackup(text: string): ReadResult {
             if (!result.success) return invalid(category, index);
             validated.push(result.output);
         }
-        if (SINGLE.includes(category) && validated.length > 1) return invalid(category);
-        out[category] = validated;
+        if (SINGLE.includes(category)) {
+            const distinct = collapseIdentical(validated);
+            if (distinct.length > 1) return { ok: false, problem: { kind: 'invalid', category, duplicates: true } };
+            out[category] = distinct;
+        } else out[category] = validated;
     }
     return { ok: true, file: { format: FORMAT, formatVersion: 1, layout, createdAt, instance, extensionVersion, categories: out } };
 }

@@ -91,12 +91,33 @@ describe('readBackup problems', () => {
         expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: 'x' }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings', index: 0 });
         expect(problem(parse(base({ categories: { passwordStore: [null] } })))).toEqual({ kind: 'invalid', category: 'passwordStore', index: 0 });
     });
-    it('refuses more than one value in settings, access or encryptionSettings, naming the category (F7)', () => {
-        expect(problem(parse(base({ categories: { settings: [settings, settings] } })))).toEqual({ kind: 'invalid', category: 'settings' });
-        expect(problem(parse(base({ categories: { access: [access, { ...access, revision: 2 }] } })))).toEqual({ kind: 'invalid', category: 'access' });
-        expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings' });
-        expect(problem(parse(base({ layout: 'old', categories: { settings: [oldSettings, oldSettings] } })))).toEqual({ kind: 'invalid', category: 'settings' });
-        expect(problem(parse(base({ layout: 'old', categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } })))).toEqual({ kind: 'invalid', category: 'encryptionSettings' });
+    it('collapses identical duplicates in settings, access and encryptionSettings into one value (v2)', () => {
+        // Same content, other key order: still identical.
+        const reordered = Object.fromEntries(Object.entries(settings).reverse());
+        const accessReordered = { machineClients: [], groups: { admins: g, users: g }, revision: 1, schema: 2 };
+        const r = parse(base({ categories: { settings: [settings, reordered, settings], access: [access, accessReordered], encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } }));
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.file.categories.settings).toEqual([settings]);
+        expect(r.file.categories.access).toEqual([access]);
+        expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
+    });
+    it('collapses identical duplicates in the old layout', () => {
+        const reordered = Object.fromEntries(Object.entries(oldSettings).reverse());
+        const r = parse(base({ layout: 'old', categories: { settings: [oldSettings, reordered], encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } }));
+        expect(r.ok).toBe(true);
+        if (!r.ok) return;
+        expect(r.file.categories.settings).toEqual([oldSettings]);
+        expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
+    });
+    it('refuses differing duplicates in settings, access or encryptionSettings, naming the category (F7)', () => {
+        const dup = (category: string) => ({ kind: 'invalid', category, duplicates: true });
+        expect(problem(parse(base({ categories: { settings: [settings, settings, { ...settings, passwordLength: 17 }] } })))).toEqual(dup('settings'));
+        expect(problem(parse(base({ categories: { access: [access, { ...access, revision: 2 }] } })))).toEqual(dup('access'));
+        expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem, extra: 1 }] } })))).toEqual(dup('encryptionSettings'));
+        expect(problem(parse(base({ layout: 'old', categories: { settings: [oldSettings, { ...oldSettings, adminUsers: [9] }] } })))).toEqual(dup('settings'));
+        // Arrays keep their order: a reordered list is a different value.
+        expect(problem(parse(base({ layout: 'old', categories: { settings: [{ ...oldSettings, adminUsers: [1, 2] }, { ...oldSettings, adminUsers: [2, 1] }] } })))).toEqual(dup('settings'));
     });
     it('allows duplicates in passwordStore and setupCompleted, and an empty category', () => {
         expect(parse(base({ categories: { passwordStore: [pwd, pwd, pwd], settings: [], access: [], encryptionSettings: [] } })).ok).toBe(true);

@@ -1,7 +1,7 @@
 import { bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
 import { asNewValue, type NewValueProblem } from '@/store/new-value';
 import { VALUE_LIMIT } from '@/store/repository';
-import type { BackupCategory, BackupLayout, ParsedBackup } from './format';
+import { collapseIdentical, SINGLE, type BackupCategory, type BackupLayout, type ParsedBackup } from './format';
 
 /** What the instance holds now: the parsed values per category, and the categories that don't exist (yet). */
 export interface CurrentState {
@@ -104,13 +104,16 @@ function asRestored(category: 'settings' | 'access', values: unknown[], current:
 
 export function planRestore(file: ParsedBackup, current: CurrentState): RestorePlan {
     const now = (c: BackupCategory): unknown[] => current.categories[c] ?? [];
+    // What is stored now, identical duplicates as one value (as `readBackup` does for the file): what the new-value
+    // rules compare with and `backendUrlChange.from` reads. Deletions still count every current value.
+    const stored = (c: BackupCategory): unknown[] => (SINGLE.includes(c) ? collapseIdentical(now(c)) : now(c));
     let refusal: RestoreRefusal | null = null;
     const restored: Partial<Record<BackupCategory, unknown[]>> = { ...file.categories };
     if (file.layout === 'v2') {
         for (const category of ['settings', 'access'] as const) {
             const values = file.categories[category];
             if (values === undefined || refusal !== null) continue;
-            const result = asRestored(category, values, now(category));
+            const result = asRestored(category, values, stored(category));
             if ('refusal' in result) refusal = result.refusal;
             else restored[category] = result.values;
         }
@@ -145,7 +148,7 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
     let backendUrlChange: RestorePlan['backendUrlChange'] = null;
     const fileSettings = inFile('settings');
     if (fileSettings !== undefined) {
-        const from = bareUrl(field(now('settings')[0], 'backendUrl'));
+        const from = bareUrl(field(stored('settings')[0], 'backendUrl'));
         const to = bareUrl(field(fileSettings[0], 'backendUrl'));
         if (from !== to) backendUrlChange = { from, to };
     }

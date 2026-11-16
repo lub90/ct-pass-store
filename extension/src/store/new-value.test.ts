@@ -18,8 +18,8 @@ describe('asNewValue settings', () => {
     });
 
     it.each([
-        ['an invisible character', 'https://pw​.example', 'backendUrl-invisible'],
-        ['an IDN host', 'https://pаypal.example', 'backendUrl-host'],
+        ['an invisible character', 'https://pw\u200B.example', 'backendUrl-invisible'],
+        ['an IDN host', 'https://p\u0430ypal.example', 'backendUrl-host'],
         ['a percent escape in the host', 'https://pw%2Eexample', 'backendUrl-host'],
         ['a host the browser rewrites', 'https://0x7f000001', 'backendUrl-host'],
     ])('refuses a new backendUrl with %s', (_n, backendUrl, key) => {
@@ -28,9 +28,9 @@ describe('asNewValue settings', () => {
     });
 
     it('keeps the stored backendUrl as it is, compared without trailing slashes', () => {
-        const stored = 'https://pаypal.example/';
-        const r = asNewValue('settings', { ...settings, backendUrl: 'https://pаypal.example//' }, { backendUrl: stored });
-        expect(r).toEqual({ ok: true, value: { ...settings, backendUrl: 'https://pаypal.example' } });
+        const stored = 'https://p\u0430ypal.example/';
+        const r = asNewValue('settings', { ...settings, backendUrl: 'https://p\u0430ypal.example//' }, { backendUrl: stored });
+        expect(r).toEqual({ ok: true, value: { ...settings, backendUrl: 'https://p\u0430ypal.example' } });
     });
 
     it('accepts a value without backendUrl', () => {
@@ -40,17 +40,17 @@ describe('asNewValue settings', () => {
 
 describe('asNewValue access', () => {
     it('refuses a new client name with bidi controls', () => {
-        expect(asNewValue('access', access([client('abc', 'evil‮exe.')]), null)).toEqual({ ok: false, problem: { key: 'clientName-bidi', clientId: 'abc' } });
+        expect(asNewValue('access', access([client('abc', 'evil\u202Eexe.')]), null)).toEqual({ ok: false, problem: { key: 'clientName-bidi', clientId: 'abc' } });
     });
 
     it('refuses a changed name with bidi controls, also when another client had that name', () => {
-        const stored = access([client('abc', 'old'), client('xyz', 'x‮y')]);
-        expect(asNewValue('access', access([client('abc', 'x‮y')]), stored)).toEqual({ ok: false, problem: { key: 'clientName-bidi', clientId: 'abc' } });
+        const stored = access([client('abc', 'old'), client('xyz', 'x\u202Ey')]);
+        expect(asNewValue('access', access([client('abc', 'x\u202Ey')]), stored)).toEqual({ ok: false, problem: { key: 'clientName-bidi', clientId: 'abc' } });
     });
 
     it('keeps a stored name with bidi controls as it is (compared trimmed, like the read)', () => {
-        const stored = access([client('abc', ' x‮y ')]);
-        const next = access([client('abc', 'x‮y')]);
+        const stored = access([client('abc', ' x\u202Ey ')]);
+        const next = access([client('abc', 'x\u202Ey')]);
         expect(asNewValue('access', next, stored)).toEqual({ ok: true, value: next });
     });
 

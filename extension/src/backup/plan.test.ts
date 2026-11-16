@@ -219,7 +219,7 @@ describe('planRestore: settings and access as the store would write them (F2, F8
     const valuesOf = (plan: ReturnType<typeof planRestore>, category: BackupCategory) => plan.writes.find((w) => w.category === category)?.values;
 
     it.each([
-        ['an IDN host', 'https://pаypal.example', 'backendUrl-host'],
+        ['an IDN host', 'https://p\u0430ypal.example', 'backendUrl-host'],
         ['an invisible character', 'https://pw.exam\u00ADple', 'backendUrl-invisible'],
         ['a host the browser rewrites', 'https://0x7f000001', 'backendUrl-host'],
     ])('refuses a new backendUrl with %s and plans no write at all', (_n, backendUrl, key) => {
@@ -229,15 +229,31 @@ describe('planRestore: settings and access as the store would write them (F2, F8
     });
 
     it('keeps the current backendUrl as it is, compared without trailing slashes', () => {
-        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: 'https://pаypal.example/' }] }), state({ settings: [{ ...settings, backendUrl: 'https://pаypal.example' }] }));
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: 'https://p\u0430ypal.example/' }] }), state({ settings: [{ ...settings, backendUrl: 'https://p\u0430ypal.example' }] }));
         expect(plan.refusal).toBeNull();
-        expect(valuesOf(plan, 'settings')).toEqual([{ ...settings, backendUrl: 'https://pаypal.example', revision: 4 }]);
+        expect(valuesOf(plan, 'settings')).toEqual([{ ...settings, backendUrl: 'https://p\u0430ypal.example', revision: 4 }]);
     });
 
-    it('with duplicate current values no address counts as the current one', () => {
-        const odd = 'https://pаypal.example';
-        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: odd }] }), state({ settings: [{ ...settings, backendUrl: odd }, { ...settings, backendUrl: odd }] }));
+    it('with differing duplicate current values no address counts as the current one', () => {
+        const odd = 'https://p\u0430ypal.example';
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: odd }] }), state({ settings: [{ ...settings, backendUrl: odd }, { ...settings, backendUrl: odd, revision: 9 }] }));
         expect(plan.refusal).toEqual({ category: 'settings', problem: { key: 'backendUrl-host' } });
+    });
+
+    it('identical duplicate current values count as one stored value; all of them are still deleted', () => {
+        const odd = 'https://p\u0430ypal.example';
+        const current = { ...settings, backendUrl: odd };
+        const reordered = Object.fromEntries(Object.entries(current).reverse());
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: odd }] }), state({ settings: [current, reordered] }));
+        expect(plan.refusal).toBeNull();
+        expect(plan.backendUrlChange).toBeNull();
+        expect(plan.writes).toEqual([{ category: 'settings', deleteCount: 2, values: [{ ...current, revision: 4 }] }]);
+    });
+
+    it('backendUrlChange.from reads the collapsed current value', () => {
+        const a = { ...settings, backendUrl: 'https://a.example' };
+        const plan = planRestore(file({ settings: [{ ...settings, backendUrl: 'https://b.example' }] }), state({ settings: [a, Object.fromEntries(Object.entries(a).reverse())] }));
+        expect(plan.backendUrlChange).toEqual({ from: 'https://a.example', to: 'https://b.example' });
     });
 
     it('strips the retired v1 keys from a v2 settings value', () => {

@@ -81,6 +81,7 @@ function problemText(problem: BackupProblem): string {
             return t('backup.restore.newer');
         case 'invalid':
             if (problem.category === undefined) return t('backup.restore.invalid');
+            if (problem.duplicates) return t('backup.restore.invalidDuplicates', { category: problem.category });
             if (problem.index === undefined) return t('backup.restore.invalidCategory', { category: problem.category });
             return t('backup.restore.invalidValue', { category: problem.category, n: problem.index + 1 });
     }

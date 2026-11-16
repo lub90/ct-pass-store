@@ -16,8 +16,8 @@ describe('confirmBackendUrlChange', () => {
     });
 
     it('also names the host the browser really connects to for the new address', async () => {
-        expect((await subjectOf('https://pаypal.example', 'https://pw.example'))?.name).toBe(
-            `backend.confirmNewHost${JSON.stringify({ next: 'https://pаypal.example', host: 'xn--pypal-4ve.example' })}`,
+        expect((await subjectOf('https://p\u0430ypal.example', 'https://pw.example'))?.name).toBe(
+            `backend.confirmNewHost${JSON.stringify({ next: 'https://p\u0430ypal.example', host: 'xn--pypal-4ve.example' })}`,
         );
     });
 

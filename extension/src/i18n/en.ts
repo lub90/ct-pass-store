@@ -435,6 +435,7 @@ const en: Messages = {
             invalid: 'The file is invalid: its header doesn’t match the format. Nothing was written.',
             invalidCategory: 'The file is invalid: the category “{category}” doesn’t match the format. Nothing was written.',
             invalidValue: 'The file is invalid: value {n} of the category “{category}” doesn’t match the format. Nothing was written.',
+            invalidDuplicates: 'The file is not restored: the category “{category}” holds several differing values. Resolve the duplicates in ChurchTools first and create a new backup. Nothing was written.',
             readFailed: 'The current state in ChurchTools could not be read. Nothing was written. Try again.',
             refused: {
                 backendUrlInvisible: 'The file is not restored: the backend address in “{category}” contains invisible characters. Nothing was written.',

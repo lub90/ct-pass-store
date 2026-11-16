@@ -448,6 +448,7 @@ const de = {
             invalid: 'Die Datei ist ungültig: Ihre Kopfdaten passen nicht zum Format. Es wurde nichts geschrieben.',
             invalidCategory: 'Die Datei ist ungültig: Die Kategorie „{category}“ passt nicht zum Format. Es wurde nichts geschrieben.',
             invalidValue: 'Die Datei ist ungültig: Wert {n} der Kategorie „{category}“ passt nicht zum Format. Es wurde nichts geschrieben.',
+            invalidDuplicates: 'Die Datei wird nicht zurückgespielt: Die Kategorie „{category}“ enthält mehrere unterschiedliche Werte. Löse zuerst die Duplikate in ChurchTools auf und erstelle eine neue Sicherung. Es wurde nichts geschrieben.',
             readFailed: 'Der Stand in ChurchTools konnte nicht gelesen werden. Es wurde nichts geschrieben. Versuche es erneut.',
             refused: {
                 backendUrlInvisible: 'Die Datei wird nicht zurückgespielt: Die Backend-Adresse in „{category}“ enthält unsichtbare Zeichen. Es wurde nichts geschrieben.',
