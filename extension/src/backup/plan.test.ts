@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import forge from 'node-forge';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { rsaKeyFingerprint } from '@/crypto/fingerprint';
 import type { BackupCategory, ParsedBackup } from './format';
 import { VALUE_LIMIT } from '@/store/repository';
 import { planRestore, type CurrentState } from './plan';
@@ -302,5 +304,128 @@ describe('planRestore: settings and access as the store would write them (F2, F8
         expect(plan.refusal).toBeNull();
         expect(valuesOf(plan, 'settings')).toEqual([old]);
         expect(valuesOf(plan, 'passwordStore')).toEqual([pw(1)]);
+    });
+});
+
+describe('planRestore accessChange (F1): what the restore changes in access', () => {
+    const keyOf = (n: number) => Buffer.alloc(32, n).toString('base64url');
+    const KEY_A = keyOf(1);
+    const KEY_B = keyOf(2);
+    const KEY_C = keyOf(3);
+    const client = (id: string, key: string, over: Record<string, unknown> = {}) => ({ id, name: `Client ${id}`, publicKeys: [key], permissions: ['entries:read'], createdAt: '2026-11-01', ...over });
+    const access = (over: Record<string, unknown> = {}) => ({
+        schema: 2,
+        revision: 3,
+        groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } },
+        serviceUser: { personId: 2900, createdBySetup: true },
+        machineClients: [] as unknown[],
+        ...over,
+    });
+
+    it('names the groups and the service user of the file and now, marking what differs', () => {
+        const fileAccess = access({ groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 666, createdBySetup: false } }, serviceUser: { personId: 777, createdBySetup: false } });
+        const plan = planRestore(file({ access: [fileAccess] }), state({ access: [access()] }));
+        expect(plan.accessChange).toMatchObject({
+            noCurrent: false,
+            groups: [
+                { role: 'users', file: 40, current: 40, differs: false },
+                { role: 'admins', file: 666, current: 41, differs: true },
+            ],
+            serviceUser: { file: 777, current: 2900, differs: true },
+        });
+        expect(plan.accessMissing).toBe(false);
+    });
+
+    it('lists machine clients added, removed and changed by id, and counts the unchanged ones', () => {
+        const now = access({ machineClients: [client('same', KEY_A), client('gone', KEY_B, { createdBy: 12 }), client('swap', KEY_C)] });
+        const fromFile = access({ machineClients: [client('same', KEY_A), client('new', keyOf(4), { createdBy: 13, permissions: [] }), client('swap', keyOf(5))] });
+        const change = planRestore(file({ access: [fromFile] }), state({ access: [now] })).accessChange!;
+        expect(change.clients.unchanged).toBe(1);
+        expect(change.clients.added).toEqual([{ id: 'new', name: 'Client new', createdBy: 13, canRead: false, fingerprints: [expect.any(String)] }]);
+        expect(change.clients.removed).toEqual([{ id: 'gone', name: 'Client gone', createdBy: 12, canRead: true, fingerprints: [expect.any(String)] }]);
+        expect(change.clients.changed.map((c) => c.id)).toEqual(['swap']);
+        // The file's version of a changed client: its new key.
+        expect(change.clients.changed[0]!.fingerprints).not.toEqual(change.clients.removed[0]!.fingerprints);
+        expect(change.clients.added[0]!.fingerprints[0]).toHaveLength(16);
+    });
+
+    it('after a reinstall (no access now) everything in the file is new', () => {
+        const fromFile = access({ machineClients: [client('one', KEY_A)] });
+        for (const current of [state(), state({ access: [] })]) {
+            const change = planRestore(file({ access: [fromFile] }), current).accessChange!;
+            expect(change.noCurrent).toBe(true);
+            expect(change.groups).toEqual([
+                { role: 'users', file: 40, current: null, differs: true },
+                { role: 'admins', file: 41, current: null, differs: true },
+            ]);
+            expect(change.serviceUser).toEqual({ file: 2900, current: null, differs: true });
+            expect(change.clients.added.map((c) => c.id)).toEqual(['one']);
+            expect(change.clients.unchanged).toBe(0);
+        }
+    });
+
+    it('several different current values count as no current value: everything is shown as new', () => {
+        const change = planRestore(file({ access: [access()] }), state({ access: [access(), access({ revision: 9 })] })).accessChange!;
+        expect(change.noCurrent).toBe(true);
+        expect(change.groups.every((g) => g.differs)).toBe(true);
+    });
+
+    it('reads a current value that is invalid leniently, and does not break on one that is not an object', () => {
+        const odd = { groups: { users: { groupId: 'x' } }, machineClients: [{ id: 5 }, client('ok', KEY_A)] };
+        const change = planRestore(file({ access: [access({ machineClients: [client('ok', KEY_A)] })] }), state({ access: [odd] })).accessChange!;
+        expect(change.groups[0]).toEqual({ role: 'users', file: 40, current: null, differs: true });
+        expect(change.serviceUser.current).toBeNull();
+        expect(change.clients).toMatchObject({ added: [], removed: [], changed: [], unchanged: 1 });
+        expect(planRestore(file({ access: [access()] }), state({ access: ['not json'] })).accessChange!.noCurrent).toBe(true);
+    });
+
+    it('is null for a file without access; a v2 one says so (m17), an old-layout one does not', () => {
+        const v2 = planRestore(file({ settings: [{}] }), state({ access: [access()] }));
+        expect(v2.accessChange).toBeNull();
+        expect(v2.accessMissing).toBe(true);
+        const old = planRestore(file({ settings: [{}] }, { layout: 'old' }), state());
+        expect(old.accessChange).toBeNull();
+        expect(old.accessMissing).toBe(false);
+    });
+
+    it('is null for a refused file', () => {
+        const plan = planRestore(file({ access: [access({ machineClients: [client('x', KEY_A, { name: 'a‮b' })] })] }), state());
+        expect(plan.refusal).not.toBeNull();
+        expect(plan.accessChange).toBeNull();
+    });
+});
+
+describe('planRestore keyFingerprints (F1)', () => {
+    let pemA: string;
+    let pemB: string;
+    beforeAll(() => {
+        pemA = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 }).publicKey);
+        pemB = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 }).publicKey);
+    }, 60_000);
+
+    it('shows the file’s and the current key fingerprint when the restore writes encryptionSettings', () => {
+        const plan = planRestore(file({ encryptionSettings: [{ publicKey: pemA }] }), state({ encryptionSettings: [{ publicKey: pemB }] }));
+        expect(plan.keyFingerprints).toEqual({ file: { state: 'ok', fingerprint: rsaKeyFingerprint(pemA) }, current: { state: 'ok', fingerprint: rsaKeyFingerprint(pemB) }, differs: true });
+    });
+
+    it('the same key does not differ', () => {
+        const plan = planRestore(file({ encryptionSettings: [{ publicKey: pemA }] }), state({ encryptionSettings: [{ publicKey: `${pemA}\n` }] }));
+        expect(plan.keyFingerprints?.differs).toBe(false);
+    });
+
+    it('no key now (after a reinstall) is „none“, in any layout', () => {
+        for (const layout of ['v2', 'old'] as const) {
+            const plan = planRestore(file({ encryptionSettings: [{ publicKey: pemA }] }, { layout }), state());
+            expect(plan.keyFingerprints).toEqual({ file: { state: 'ok', fingerprint: rsaKeyFingerprint(pemA) }, current: { state: 'none' }, differs: true });
+        }
+    });
+
+    it('a file that empties encryptionSettings (pair rule) shows „none“ from the file; an unreadable key is „invalid“', () => {
+        const plan = planRestore(file({ passwordStore: [pw(1)] }), state({ encryptionSettings: [{ publicKey: 'PEM' }] }));
+        expect(plan.keyFingerprints).toEqual({ file: { state: 'none' }, current: { state: 'invalid' }, differs: true });
+    });
+
+    it('is null when the restore leaves encryptionSettings alone', () => {
+        expect(planRestore(file({ settings: [{}] }), state({ encryptionSettings: [{ publicKey: pemA }] })).keyFingerprints).toBeNull();
     });
 });

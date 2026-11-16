@@ -5,7 +5,9 @@
  *    invalid stops here, before any write, naming the first problem; so does a `settings` or `access` value the store
  *    would refuse as a new value over the current one (`planRestore`'s `refusal`);
  * 2. the comparison per category (now / from the file, or unchanged; „umgewandelt von Version n“), and a warning
- *    naming both hosts when the file is of another instance;
+ *    naming both hosts when the file is of another instance; for a layout-2 file with `access` what changes there
+ *    (groups, service user, machine clients by name: `RestoreAccess`, security review F1), for one without it that no
+ *    group rights are checked (m17); and the key fingerprints of the file and now when the restore writes the key;
  * 3. the confirmations: the typed host of this instance when anything exists, its own confirmation when the public key
  *    differs (naming the entries that become unreadable), and the warning dialog of „Backend & Status“ when
  *    `backendUrl` changes;
@@ -30,11 +32,13 @@ import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';
 import Banner from '../ui/Banner.vue';
 import Field from '../ui/Field.vue';
+import Pill from '../ui/Pill.vue';
 import StatusLine from '../ui/StatusLine.vue';
 import { useConfirm } from '../ui/useConfirm';
 import { readStoredTexts } from './collect';
 import { MAX_TEXT_LENGTH, readBackup, type BackupCategory, type BackupProblem, type ParsedBackup } from './format';
-import { planRestore, type CurrentState, type RestorePlan, type RestoreRefusal } from './plan';
+import { planRestore, type CurrentState, type KeyShown, type RestorePlan, type RestoreRefusal } from './plan';
+import RestoreAccess from './RestoreAccess.vue';
 import { executeRestore, RestoreError } from './restore';
 import RestoreRights from './RestoreRights.vue';
 
@@ -174,6 +178,8 @@ async function onPick(event: Event): Promise<void> {
 const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.trim().toLowerCase() === plan.value.currentInstance);
 const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
 const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value);
+
+const keyText = (key: KeyShown): string => (key.state === 'ok' ? key.fingerprint : t(key.state === 'none' ? 'backup.restore.keyNone' : 'backup.restore.keyInvalid'));
 
 const convertedFrom = (category: BackupCategory): number | null => plan.value?.converted.find((c) => c.category === category)?.fromSchema ?? null;
 
@@ -321,6 +327,34 @@ function reloadPage(): void {
                     </tr>
                 </tbody>
             </table>
+            <RestoreAccess
+                v-if="plan.accessChange"
+                :change="plan.accessChange"
+            />
+            <p
+                v-if="plan.accessMissing"
+                class="cps-restore__no-access"
+            >
+                {{ t('backup.restore.noAccess') }}
+            </p>
+            <div
+                v-if="plan.keyFingerprints"
+                class="cps-restore__key-fingerprints"
+            >
+                <p>
+                    {{ t('backup.restore.keyTitle') }}
+                    <Pill
+                        v-if="plan.keyFingerprints.differs"
+                        kind="warning"
+                    >
+                        {{ t('backup.restore.differs') }}
+                    </Pill>
+                </p>
+                <p>
+                    {{ t('backup.restore.now') }}: <code class="cps-restore__now">{{ keyText(plan.keyFingerprints.current) }}</code>
+                    · {{ t('backup.restore.fromFile') }}: <code class="cps-restore__file">{{ keyText(plan.keyFingerprints.file) }}</code>
+                </p>
+            </div>
             <Banner
                 v-if="plan.otherInstance"
                 kind="warning"
@@ -472,6 +506,7 @@ function reloadPage(): void {
     color: var(--cps-text-muted);
 }
 .cps-restore__key,
+.cps-restore__key-fingerprints,
 .cps-restore__host {
     display: flex;
     flex-direction: column;

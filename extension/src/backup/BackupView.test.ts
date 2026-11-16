@@ -5,6 +5,8 @@ import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
+import { keyFingerprint } from '../admin/machine-clients';
+import { rsaKeyFingerprint } from '../crypto/fingerprint';
 import { planRestore } from './plan';
 import { executeRestore, RestoreError } from './restore';
 
@@ -569,5 +571,145 @@ describe('„Sicherung“: restore', () => {
         expect(error).toContain('Es wurde noch kein Wert geschrieben.');
         expect(error).not.toContain('encryptionSettings');
         expect(error).toContain(RESTORE.again);
+    });
+});
+
+// --- The confirmation shows what changes in access and the key (security review F1, m17) ------------------------------
+
+describe('„Sicherung“: restore shows what changes in access (F1)', () => {
+    const keyOf = (n: number) => Buffer.alloc(32, n).toString('base64url');
+    const client = (id: string, n: number, over: Record<string, unknown> = {}) => ({ id, name: `Client ${id}`, publicKeys: [keyOf(n)], permissions: ['entries:read'], createdAt: '2026-11-01', ...over });
+    const accessRow = (wrapper: VueWrapper, part: string) => wrapper.find(`main .cps-restore__access [data-part="${part}"]`);
+    const ATTACKER = { id: 66, name: 'Fremde Admins', memberIds: [1, 5, 6] };
+    const START = { ...RESTORE_START, groups: [...GROUPS.groups, ATTACKER], viewGroupIds: [40] };
+
+    it('shows a different admins group with its id, name and active member count, marked as a change, before the typed host', async () => {
+        const { wrapper } = await start(START);
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, groups: { ...RESTORED_ACCESS.groups, admins: { groupId: 66, createdBySetup: false } } }] }));
+        const admins = accessRow(wrapper, 'admins');
+        expect(admins.find('.cps-restore__now').text()).toContain('ID 41');
+        expect(admins.find('.cps-restore__now').text()).toContain('CtPassStore Admins');
+        expect(admins.find('.cps-restore__now').text()).toContain('1 Mitglied');
+        expect(admins.find('.cps-restore__file').text()).toContain('ID 66');
+        expect(admins.find('.cps-restore__file').text()).toContain('Fremde Admins');
+        expect(admins.find('.cps-restore__file').text()).toContain('3 Mitglieder');
+        expect(admins.find('.cps-restore__file bdi').text()).toBe('Fremde Admins');
+        expect(admins.text()).toContain('ändert sich');
+        expect(accessRow(wrapper, 'users').text()).not.toContain('ändert sich');
+        // Shown before the typed host: the section comes first in the page.
+        const html = wrapper.find('main').html();
+        expect(html.indexOf('cps-restore__access')).toBeLessThan(html.indexOf('cps-restore__host'));
+    });
+
+    it('a group the operator may not read shows „unbekannte Gruppe“ and the page still works', async () => {
+        const { wrapper } = await start({ ...START, viewGroupIds: [] });
+        await pickFile(wrapper, v2File());
+        expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('ID 40');
+        expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('unbekannte Gruppe');
+        expect(accessRow(wrapper, 'admins').find('.cps-restore__file').text()).toContain('CtPassStore Admins');
+        expect(wrapper.find('main .cps-banner--error').exists()).toBe(false);
+        await typeHost(wrapper, 'ct.example');
+        await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        await settle();
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeUndefined();
+    });
+
+    it('a group ChurchTools does not know shows „unbekannte Gruppe“', async () => {
+        const { wrapper } = await start(START);
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, groups: { ...RESTORED_ACCESS.groups, users: { groupId: 999, createdBySetup: true } } }] }));
+        expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('ID 999');
+        expect(accessRow(wrapper, 'users').find('.cps-restore__file').text()).toContain('unbekannte Gruppe');
+    });
+
+    it('a new machine client appears with its id, name, creator and key fingerprint', async () => {
+        const { wrapper } = await start({ ...START, persons: [...PERSONS, { id: 5, firstName: 'Eve', lastName: 'Evil' }] });
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, machineClients: [client('radius-evil', 7, { name: 'RADIUS', createdBy: 5 })] }] }));
+        const added = wrapper.findAll('main .cps-restore__clients-added li');
+        expect(added).toHaveLength(1);
+        expect(added[0]!.find('bdi').text()).toBe('RADIUS');
+        expect(added[0]!.text()).toContain('radius-evil');
+        expect(added[0]!.text()).toContain('darf lesen');
+        expect(added[0]!.text()).toContain('Eve Evil');
+        expect(added[0]!.find('code').text()).toBe(keyFingerprint(Buffer.alloc(32, 7)));
+    });
+
+    it('a removed machine client appears too; unchanged ones are counted', async () => {
+        const now = { ...RESTORED_ACCESS, machineClients: [client('keep', 1), client('old', 2)] };
+        const { wrapper } = await start({ ...START, access: now });
+        await pickFile(wrapper, backupOf({ access: [{ ...now, machineClients: [client('keep', 1)] }] }));
+        const removed = wrapper.findAll('main .cps-restore__clients-removed li');
+        expect(removed).toHaveLength(1);
+        expect(removed[0]!.text()).toContain('old');
+        expect(removed[0]!.find('code').text()).toBe(keyFingerprint(Buffer.alloc(32, 2)));
+        expect(wrapper.find('main .cps-restore__clients-added').exists()).toBe(false);
+        expect(wrapper.find('main .cps-restore__clients-unchanged').text()).toContain('1 Maschinen-Client bleibt unverändert');
+    });
+
+    it('a client with the same id and another key is shown as changed, with the key from the file', async () => {
+        const now = { ...RESTORED_ACCESS, machineClients: [client('radius', 1)] };
+        const { wrapper } = await start({ ...START, access: now });
+        await pickFile(wrapper, backupOf({ access: [{ ...now, machineClients: [client('radius', 9)] }] }));
+        const changed = wrapper.findAll('main .cps-restore__clients-changed li');
+        expect(changed).toHaveLength(1);
+        expect(changed[0]!.find('code').text()).toBe(keyFingerprint(Buffer.alloc(32, 9)));
+    });
+
+    it('a changed service user shows name and login of both', async () => {
+        const persons = [...PERSONS, { id: 2901, firstName: 'Eve', lastName: 'Evil', cmsUserId: 'eve' }];
+        const { wrapper } = await start({ ...START, persons, access: RESTORED_ACCESS });
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, serviceUser: { personId: 2901, createdBySetup: false } }] }));
+        const row = accessRow(wrapper, 'serviceUser');
+        expect(row.find('.cps-restore__now').text()).toContain('CtPassStore API');
+        expect(row.find('.cps-restore__now').text()).toContain('ctpassstore-api');
+        expect(row.find('.cps-restore__file').text()).toContain('Eve Evil');
+        expect(row.find('.cps-restore__file').text()).toContain('eve');
+        expect(row.find('.cps-restore__file').text()).toContain('ID 2901');
+        expect(row.text()).toContain('ändert sich');
+    });
+
+    it('a service user ChurchTools does not know shows „unbekannte Person“', async () => {
+        const { wrapper } = await start(START);
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, serviceUser: { personId: 3333, createdBySetup: false } }] }));
+        expect(accessRow(wrapper, 'serviceUser').find('.cps-restore__file').text()).toContain('unbekannte Person');
+        expect(accessRow(wrapper, 'serviceUser').find('.cps-restore__file').text()).toContain('ID 3333');
+    });
+
+    it('after a reinstall (no access now) everything in the file is shown as new', async () => {
+        const { wrapper } = await start({ ...START, access: null });
+        await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, machineClients: [client('radius', 1)] }] }));
+        expect(wrapper.find('main .cps-restore__access').text()).toContain('Jetzt ist kein Zugriff gespeichert');
+        expect(accessRow(wrapper, 'admins').find('.cps-restore__now').text()).toBe('keine');
+        expect(accessRow(wrapper, 'admins').text()).toContain('ändert sich');
+        expect(accessRow(wrapper, 'serviceUser').find('.cps-restore__now').text()).toBe('keiner');
+        expect(wrapper.findAll('main .cps-restore__clients-added li')).toHaveLength(1);
+    });
+
+    it('a v2 file without access says that no group rights are checked or granted (m17)', async () => {
+        const { wrapper } = await start(START);
+        await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
+        expect(wrapper.find('main .cps-restore__no-access').text()).toBe('Die Datei enthält keinen Zugriff (access): Beim Zurückspielen werden keine Gruppenrechte geprüft oder vergeben.');
+        expect(wrapper.find('main .cps-restore__access').exists()).toBe(false);
+    });
+
+    it('shows the key fingerprints of the file and now', async () => {
+        const other = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 1024, e: 0x10001 }).publicKey);
+        const { wrapper } = await start({ ...START, publicKey: other });
+        await pickFile(wrapper, v2File());
+        const key = wrapper.find('main .cps-restore__key-fingerprints');
+        expect(key.find('.cps-restore__now').text()).toBe(rsaKeyFingerprint(other));
+        expect(key.find('.cps-restore__file').text()).toBe(rsaKeyFingerprint(pem));
+        expect(key.text()).toContain('ändert sich');
+    });
+
+    it('no key now is „keiner“; the same key is not marked as a change', async () => {
+        const { wrapper } = await start({ ...START, categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'], publicKey: undefined });
+        await pickFile(wrapper, v2File());
+        const key = wrapper.find('main .cps-restore__key-fingerprints');
+        expect(key.find('.cps-restore__now').text()).toBe('keiner');
+        expect(key.find('.cps-restore__file').text()).toBe(rsaKeyFingerprint(pem));
+        cleanup();
+        const same = await start({ ...START, publicKey: pem });
+        await pickFile(same.wrapper, v2File());
+        expect(same.wrapper.find('main .cps-restore__key-fingerprints').text()).not.toContain('ändert sich');
     });
 });

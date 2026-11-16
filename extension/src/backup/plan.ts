@@ -1,3 +1,5 @@
+import { describeEntry } from '@/admin/machine-clients';
+import { rsaKeyFingerprint } from '@/crypto/fingerprint';
 import { bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
 import { asNewValue, type NewValueProblem } from '@/store/new-value';
 import { VALUE_LIMIT } from '@/store/repository';
@@ -36,6 +38,34 @@ export interface RestoreRefusal {
     problem: NewValueProblem | { key: 'revision' } | { key: 'too-large' };
 }
 
+/** A machine client as the confirmation shows it (unchecked data: shown as plain text, isolated). */
+export interface ShownClient {
+    id: string;
+    /** Cut to 60 characters (`describeEntry`). */
+    name?: string;
+    /** A ChurchTools person ID. */
+    createdBy?: number;
+    canRead: boolean;
+    /** One per stored key: its fingerprint, or `null` if it isn't a valid key. */
+    fingerprints: (string | null)[];
+}
+
+/**
+ * What a layout-2 restore changes in `access` (F1): the groups that get the module's rights, the service user, and the
+ * machine clients the backend enables, each from the file against the current value. `current: null`: not there now.
+ */
+export interface AccessChange {
+    /** No single current value (missing, after a reinstall, or several different ones): everything is new. */
+    noCurrent: boolean;
+    groups: { role: 'users' | 'admins'; file: number | null; current: number | null; differs: boolean }[];
+    serviceUser: { file: number | null; current: number | null; differs: boolean };
+    /** By id: in the file only, now only, in both but not the same (the file's version shown); the rest counted. */
+    clients: { added: ShownClient[]; removed: ShownClient[]; changed: ShownClient[]; unchanged: number };
+}
+
+/** A public key as shown: its fingerprint (`rsaKeyFingerprint`), none, or one that isn't a valid key. */
+export type KeyShown = { state: 'none' } | { state: 'invalid' } | { state: 'ok'; fingerprint: string };
+
 export interface RestorePlan {
     /** Not `null`: the file is refused, `writes` is empty. */
     refusal: RestoreRefusal | null;
@@ -51,6 +81,12 @@ export interface RestorePlan {
     converted: { category: BackupCategory; fromSchema: number }[];
     writes: WriteStep[];
     layout: BackupLayout;
+    /** A layout-2 file with `access` (not refused): what changes there; else `null`. */
+    accessChange: AccessChange | null;
+    /** A layout-2 file without `access`: no group rights are checked or granted after the restore (m17). */
+    accessMissing: boolean;
+    /** The restore writes `encryptionSettings` (any layout): the key fingerprints of the file and now. */
+    keyFingerprints: { file: KeyShown; current: KeyShown; differs: boolean } | null;
 }
 
 const ALL: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
@@ -100,6 +136,59 @@ function asRestored(category: 'settings' | 'access', values: unknown[], current:
         out.push(restored);
     }
     return { values: out };
+}
+
+const positiveId = (x: unknown): number | null => (typeof x === 'number' && Number.isSafeInteger(x) && x > 0 ? x : null);
+
+/** Groups, service user and clients of an `access` value, read leniently (a current value may be invalid). */
+function accessParts(value: unknown) {
+    const groups = field(value, 'groups');
+    const clients = field(value, 'machineClients');
+    const byId = new Map<string, { shown: ShownClient; same: string }>();
+    for (const raw of Array.isArray(clients) ? (clients as unknown[]) : []) {
+        const id = field(raw, 'id');
+        if (typeof id !== 'string' || byId.has(id)) continue;
+        const keys = field(raw, 'publicKeys');
+        const permissions = field(raw, 'permissions');
+        const sorted = (x: unknown): unknown => (Array.isArray(x) ? [...(x as unknown[])].map(String).sort() : x);
+        // What decides who reads with it: the name shown, the keys and the permissions.
+        const same = JSON.stringify([field(raw, 'name'), sorted(keys), sorted(permissions)]);
+        const { name, createdBy, canRead, fingerprints } = describeEntry(raw);
+        byId.set(id, { shown: { id, ...(name === undefined ? {} : { name }), ...(createdBy === undefined ? {} : { createdBy }), canRead, fingerprints }, same });
+    }
+    return {
+        group: (role: 'users' | 'admins'): number | null => positiveId(field(field(groups, role), 'groupId')),
+        serviceUser: positiveId(field(field(value, 'serviceUser'), 'personId')),
+        clients: byId,
+    };
+}
+
+function accessChangeOf(written: unknown, current: unknown[]): AccessChange {
+    const noCurrent = current.length !== 1 || !isRecord(current[0]);
+    const file = accessParts(written);
+    const now = accessParts(noCurrent ? undefined : current[0]);
+    const pairOf = (f: number | null, c: number | null) => ({ file: f, current: c, differs: f !== c });
+    const clients: AccessChange['clients'] = { added: [], removed: [], changed: [], unchanged: 0 };
+    for (const [id, entry] of file.clients) {
+        const there = now.clients.get(id);
+        if (there === undefined) clients.added.push(entry.shown);
+        else if (there.same !== entry.same) clients.changed.push(entry.shown);
+        else clients.unchanged++;
+    }
+    for (const [id, entry] of now.clients) if (!file.clients.has(id)) clients.removed.push(entry.shown);
+    return {
+        noCurrent,
+        groups: (['users', 'admins'] as const).map((role) => ({ role, ...pairOf(file.group(role), now.group(role)) })),
+        serviceUser: pairOf(file.serviceUser, now.serviceUser),
+        clients,
+    };
+}
+
+function keyShown(value: unknown): KeyShown {
+    if (value === undefined) return { state: 'none' };
+    const key = field(value, 'publicKey');
+    const fingerprint = typeof key === 'string' ? rsaKeyFingerprint(key) : null;
+    return fingerprint === null ? { state: 'invalid' } : { state: 'ok', fingerprint };
 }
 
 export function planRestore(file: ParsedBackup, current: CurrentState): RestorePlan {
@@ -172,6 +261,18 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         }
     }
 
+    const accessStep = writes.find((w) => w.category === 'access');
+    const accessChange = refusal === null && file.layout === 'v2' && accessStep !== undefined && accessStep.values.length > 0 ? accessChangeOf(accessStep.values[0], stored('access')) : null;
+
+    let keyFingerprints: RestorePlan['keyFingerprints'] = null;
+    const keyStep = writes.find((w) => w.category === 'encryptionSettings');
+    if (keyStep !== undefined) {
+        const fromFile = keyShown(keyStep.values[0]);
+        const now = keyShown(stored('encryptionSettings')[0]);
+        const differs = fromFile.state !== now.state || (fromFile.state === 'ok' && now.state === 'ok' && fromFile.fingerprint !== now.fingerprint);
+        keyFingerprints = { file: fromFile, current: now, differs };
+    }
+
     const fileInstance = hostnameOf(file.instance);
     const currentInstance = hostnameOf(current.instance);
     return {
@@ -187,5 +288,8 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         writes: refusal === null ? writes : [],
         layout: file.layout,
         refusal,
+        accessChange,
+        accessMissing: file.layout === 'v2' && file.categories.access === undefined,
+        keyFingerprints,
     };
 }

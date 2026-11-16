@@ -75,7 +75,9 @@ test('a restore brings a changed value back', async ({ page }) => {
     await page.getByRole('button', { name: t.save, exact: true }).click();
     await expect(page.getByText('✓ Gespeichert')).toBeVisible();
 
+    // A page load brings the demo switch back; on a phone it would cover the longer comparison's button.
     await page.goto('settings/backup');
+    await hideDemoSwitch(page);
     await page.getByLabel(t.file).setInputFiles({ name: 'sicherung.json', mimeType: 'application/json', buffer: Buffer.from(text) });
     await expect(page.getByRole('heading', { name: 'Was sich ändert' })).toBeVisible();
     const host = (await page.getByText(/^Tippe zur Bestätigung den Namen dieser Instanz: /).textContent())!.split(': ')[1]!;
