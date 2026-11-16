@@ -651,7 +651,7 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 - **Proposed 2026-11-15 (Task 24): a contract run makes a bounded number of deliberately failed ChurchTools logins
   for the normal test user** (3 per run since f0ab667, never resent), on the test instance only; ChurchTools' lockout
   policy for it is unknown.
-- **Proposed 2026-11-15 (feature/sandbox-machine-clients): a machine client in ct-radius's contract run can read
+- **Accepted 2026-11-16 (confirmed by the maintainer; proposed 2026-11-15, feature/sandbox-machine-clients): a machine client in ct-radius's contract run can read
   every `passwordStore` entry of the shared test instance through the sandbox**, as a real `entries:read` client
   could; the instance holds only test data; by caller duty
   (`extension/docs/development.md`, `router.php` header) the key is generated per run and kept only in memory,

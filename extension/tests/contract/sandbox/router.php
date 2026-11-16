@@ -19,12 +19,14 @@ declare(strict_types=1);
 // change in the CHANGELOG."
 // That CHANGELOG is extension/CHANGELOG.md (the repo also has backend/CHANGELOG.md).
 // CPS_SANDBOX_SETUP_MODE and CPS_SANDBOX_CONFIG_DIR are extension-only and not part of it.
+// Only ever point CPS_SANDBOX_CT_API_URL and CPS_SANDBOX_CT_API_TOKEN at a dedicated ChurchTools TEST instance, never
+// at a production instance: through the sandbox, a listed machine client reads every passwordStore entry there.
 // Caller duties for CPS_SANDBOX_MACHINE_CLIENTS: generate the key pair fresh for every run and keep it in memory only
 // (never a fixed or committed key), and list only the permission entries:read. Whoever holds a listed private key
 // and reaches the sandbox's loopback port can call GET /v1/entries/{id}, and the sandbox reads passwordStore with
 // the service user's CT_API_TOKEN, so that covers every stored entry of the shared test instance.
-// Also use a fresh CPS_SANDBOX_CACHE_DIR and JWT_SECRET per run: the backend caches the access value for 300 s in the
-// cache dir (signed with JWT_SECRET), and logs go to dirname(CACHE_DIR)/logs; a reused pair would show the previous
+// Also use a fresh CPS_SANDBOX_CACHE_DIR and CPS_SANDBOX_JWT_SECRET per run: the backend caches the access value for
+// 300 s in the cache dir (signed with the JWT secret), and logs go to dirname(CACHE_DIR)/logs; a reused pair would show the previous
 // run's machine-client list for up to 5 minutes.
 $_SERVER['HTTPS'] = 'on';
 ini_set('display_errors', '0');

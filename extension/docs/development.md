@@ -178,8 +178,10 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     `CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
     "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a
     change in the CHANGELOG." That CHANGELOG is `extension/CHANGELOG.md` (the repo also has `backend/CHANGELOG.md`).
-    `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part of it. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key pair fresh for every run and keep it in
-    memory only (never a fixed or committed key), and list only the permission `entries:read`. Whoever holds a
+    `CPS_SANDBOX_SETUP_MODE` and `CPS_SANDBOX_CONFIG_DIR` are extension-only and not part of it. **Only ever against
+    a dedicated ChurchTools TEST instance, never production:** through the sandbox, a listed machine client reads
+    every `passwordStore` entry of the instance. Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`: generate the key
+    pair fresh for every run and keep it in memory only (never a fixed or committed key), and list only the permission `entries:read`. Whoever holds a
     listed private key and reaches the sandbox's loopback port can call `GET /v1/entries/{id}`, and the sandbox reads
     `passwordStore` with the service user's `CT_API_TOKEN`, so that covers every stored entry of the shared test
     instance. Also use a fresh `CPS_SANDBOX_CACHE_DIR` and `CPS_SANDBOX_JWT_SECRET` per run: the backend caches the
