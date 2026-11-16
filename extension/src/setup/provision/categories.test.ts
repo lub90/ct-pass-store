@@ -297,6 +297,30 @@ describe('grantCategoryRights', () => {
         expect(held['delete custom data']).toContain(15);
     });
 
+    it('a grant of -1 (all categories) the operator already holds counts: read back from the own grants, not the ID list (I4)', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const authId = (await ct.permissionDefinitions()).get('ctpassstore:delete custom data')!;
+        await ct.applyPermissions([{ domainType: 'person', domainId: OPERATOR, operation: 'save', authId, dataId: [-1] }]);
+        // ChurchTools answers 204 but the save adds nothing new: only the -1 grant can prove the right. The effective
+        // ID list (`globalPermissions`) drops -1 (api.ts keeps positive IDs only), so it can't.
+        vi.spyOn(ct, 'applyPermissions').mockResolvedValue(undefined);
+        const global = ct.globalPermissions.bind(ct);
+        vi.spyOn(ct, 'globalPermissions').mockImplementation(async () => ({ ...(await global()), 'delete custom data': [] }));
+        const settled = grantCategoryRights(ct, OPERATOR, [15], ['delete custom data']).catch((e: unknown) => e);
+        await vi.runAllTimersAsync();
+        expect(await settled).toBeUndefined();
+    });
+
+    it('the super admin origin alone proves nothing (it gives none of the module’s rights)', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        vi.spyOn(ct, 'applyPermissions').mockResolvedValue(undefined);
+        const origins = vi.spyOn(ct, 'permissionOrigins');
+        const settled = grantCategoryRights(ct, OPERATOR, [15], ['view custom data']).catch((e: unknown) => e);
+        await vi.runAllTimersAsync();
+        expect(await settled).toMatchObject({ name: 'OperatorRightsNotEffectiveError', missing: ['view custom data'] });
+        expect(origins).toHaveBeenCalledWith(OPERATOR);
+    });
+
     it('fails with OperatorRightsNotEffectiveError naming the right when it does not become effective', async () => {
         const ct = instance([{ id: 15, name: 'setupCompleted' }]);
         vi.spyOn(ct, 'applyPermissions').mockResolvedValue(undefined);
@@ -307,23 +331,31 @@ describe('grantCategoryRights', () => {
 });
 
 describe('ensureSetupCompletedMarker', () => {
+    // Step 4 calls it after the four categories exist (`ensureCategories` before it).
+    const FOUR = [
+        { id: 11, name: 'settings' },
+        { id: 12, name: 'access' },
+        { id: 13, name: 'encryptionSettings' },
+        { id: 14, name: 'passwordStore' },
+    ];
     const markerValues = async (ct: CtApi) => {
         const id = (await ct.categories(MODULE)).find((c) => c.name === 'setupCompleted')?.id;
         return id === undefined ? null : ct.values(MODULE, id);
     };
 
-    it('creates the category when missing and writes {"setupCompleted": true} once', async () => {
-        const ct = instance();
+    it('creates the category when missing, through ensureCategories (the one creation path, M3), and writes {"setupCompleted": true} once', async () => {
+        const ct = instance(FOUR);
+        const create = vi.spyOn(ct, 'createCategory');
         await ensureSetupCompletedMarker(ct, MODULE);
         const values = await markerValues(ct);
         expect(values).toHaveLength(1);
         expect(JSON.parse(values![0]!.value)).toEqual({ setupCompleted: true });
         // No other category was created.
-        expect((await ct.categories(MODULE)).map((c) => c.name)).toEqual(['setupCompleted']);
+        expect(create.mock.calls.map(([, c]) => c)).toEqual([{ name: 'setupCompleted', shorty: 'setC' }]);
     });
 
     it('does nothing twice: an existing category with a value gets neither a category nor a second value', async () => {
-        const ct = instance();
+        const ct = instance(FOUR);
         await ensureSetupCompletedMarker(ct, MODULE);
         const create = vi.spyOn(ct, 'createCategory');
         const write = vi.spyOn(ct, 'createValue');
@@ -334,7 +366,7 @@ describe('ensureSetupCompletedMarker', () => {
     });
 
     it('writes the value into an existing but empty category, without creating the category again', async () => {
-        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const ct = instance([...FOUR, { id: 15, name: 'setupCompleted' }]);
         const create = vi.spyOn(ct, 'createCategory');
         await ensureSetupCompletedMarker(ct, MODULE);
         expect(create).not.toHaveBeenCalled();
@@ -355,8 +387,8 @@ describe('deleteSetupCompleted', () => {
             order.push('apply');
             return realApply(changes);
         });
-        const realGlobal = ct.globalPermissions.bind(ct);
-        vi.spyOn(ct, 'globalPermissions').mockImplementation(async () => (order.push('read'), realGlobal()));
+        const realOrigins = ct.permissionOrigins.bind(ct);
+        vi.spyOn(ct, 'permissionOrigins').mockImplementation(async (id) => (order.push('read'), realOrigins(id)));
         const realDelete = ct.deleteCategory.bind(ct);
         vi.spyOn(ct, 'deleteCategory').mockImplementation(async (...a) => (order.push('delete'), realDelete(...a)));
         await deleteSetupCompleted(ct, context, OPERATOR);

@@ -114,18 +114,20 @@ export type CategoryRightKey = Exclude<keyof Permissions, 'view' | 'create custo
 
 /**
  * Grants the operator `rights` on the categories `categoryIds` (a person right with those IDs), one bulk `save` that
- * only adds (never revokes), then reads the effective rights back (`globalPermissions`): ChurchTools answers 204 for
- * what it ignores and caches rights for a few seconds. Repeated with `withRightsRetry`'s waits; if a right is still
- * missing, `OperatorRightsNotEffectiveError` naming the rights, never a secret.
+ * only adds (never revokes), then reads the operator's own grants back (`permissionOrigins`, as `grantOperator`; a
+ * grant of `-1`, all categories, covers every ID, which the effective ID list doesn't show, I4): ChurchTools answers
+ * 204 for what it ignores and caches rights for a few seconds. Repeated with `withRightsRetry`'s waits; if a right is
+ * still missing, `OperatorRightsNotEffectiveError` naming the rights, never a secret.
  */
 export async function grantCategoryRights(ct: CtApi, operatorId: number, categoryIds: number[], rights: readonly CategoryRightKey[]): Promise<void> {
     if (categoryIds.length === 0 || rights.length === 0) return;
     const catalog = await ct.permissionDefinitions();
-    await ct.applyPermissions(rights.map((key) => ({ domainType: 'person' as const, domainId: operatorId, operation: 'save' as const, authId: authIdOf({ module: EXTENSION_KEY, key }, catalog), dataId: categoryIds })));
+    const authId = (key: CategoryRightKey): number => authIdOf({ module: EXTENSION_KEY, key }, catalog);
+    await ct.applyPermissions(rights.map((key) => ({ domainType: 'person' as const, domainId: operatorId, operation: 'save' as const, authId: authId(key), dataId: categoryIds })));
     await withRightsRetry(
         async () => {
-            const held = await ct.globalPermissions();
-            const missing = rights.filter((key) => !categoryIds.every((id) => held[key].includes(id)));
+            const origins = await ct.permissionOrigins(operatorId);
+            const missing = rights.filter((key) => !holdsOwn(origins.find((o) => o.authId === authId(key)), categoryIds));
             if (missing.length > 0) throw new OperatorRightsNotEffectiveError([...missing]);
         },
         undefined,
@@ -137,19 +139,14 @@ const MARKER_RIGHTS = ['view custom data', 'create custom data'] as const;
 
 /**
  * Migration step 4 (wizard spec 7): makes sure the old layout's marker `{"setupCompleted": true}` exists, so a migration
- * interrupted before step 10 is still seen as old (spec 6.3). Creates the category `setupCompleted` only if the
- * operator's list (after the see-all grant) lacks it, and writes the value only if the category has none: never a second
- * value, never one of the four categories. Needs `create custom category` for the category; the 403 is the caller's.
+ * interrupted before step 10 is still seen as old (spec 6.3). The category comes from `ensureCategories` with its
+ * `setupCompleted` option (the one creation path, M3: created only if the list after the see-all grant lacks it, also
+ * right before the create), and the value is written only if the category has none: never a second value. Needs
+ * `create custom category` for a missing category; the 403 is the caller's.
  */
 export async function ensureSetupCompletedMarker(ct: CtApi, moduleId: number): Promise<void> {
-    await seeAllCategories(ct);
-    let id = (await ct.categories(moduleId)).find((c) => c.name === 'setupCompleted')?.id;
-    if (id === undefined) {
-        // Again right before the create: a second tab or an interrupted run may have made it meanwhile.
-        id = (await ct.categories(moduleId)).find((c) => c.name === 'setupCompleted')?.id;
-    }
-    if (id === undefined) id = (await ct.createCategory(moduleId, { name: 'setupCompleted', shorty: SHORTIES.setupCompleted })).id;
-    const categoryId = id;
+    const { setupCompletedId: categoryId } = await ensureCategories(ct, moduleId, { setupCompleted: true });
+    if (categoryId === undefined) throw new Error('The category setupCompleted was not ensured');
     await grantCategoryRights(ct, (await ct.whoami()).id, [categoryId], MARKER_RIGHTS);
     const existing = await withRightsRetry(() => ct.values(moduleId, categoryId));
     if (existing.length === 0) await withRightsRetry(() => ct.createValue(moduleId, categoryId, JSON.stringify({ setupCompleted: true })));
