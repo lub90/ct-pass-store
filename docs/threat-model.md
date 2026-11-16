@@ -934,6 +934,50 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
   by the operator. The cheap mitigation is done (E19, 2026-11-15): steps 8–10 show the typed host (`URL.host`, IDN as
   `xn--`) before step 8 sends anything there.
 
+## Shared libraries (`ct-utils`, `ct-extension-utils`)
+
+Design: [`specs/shared-libraries-design.md`](../specs/shared-libraries-design.md). **New 2026-11-16, drafted during
+brainstorming; designed, not built.** The extension's ChurchTools layer, KV store, fake and design system move into
+`lub90/ct-utils` and `lub90/ct-extension-utils`, consumed by Git tag. ct-radius's extension and Node server will use
+them too. The scenarios of "Extension (frontend): ChurchTools layer and KV store" still apply to the moved code; this
+section covers what the move adds.
+
+### Assets
+
+- Everything the moved code protects today: the user's ChurchTools session, `settings`/`access` integrity, the
+  wizard's privileged calls (OAuth clients, `setPersonPassword`, persons, groups, permissions).
+- ct-radius's ChurchTools **login token** (Node server), now passed into `ct-utils`' client.
+- The integrity of the code that ends up in ct-pass-store's release bundle and in ct-radius.
+- The guarantee that the fake and demo code never reach a production bundle.
+
+### Attackers
+
+| Attacker | Can do |
+| --- | --- |
+| Someone with push access to a library repository (stolen GitHub credentials, a compromised maintainer machine) | Move or re-create a tag, push code that the next update or a fresh install pulls into both projects |
+| Malicious or compromised npm dependency of a library | Runs at install (`prepare` builds `ct-utils`) and in both consumers |
+| A careless change made for ct-radius | Changes behavior ct-pass-store's security checks rely on (e.g. drops `assertId`, `X-OnlyAuthenticated`, CSRF) |
+
+### Scenarios and mitigations
+
+| Scenario | Mitigation |
+| --- | --- |
+| **New 2026-11-16.** A tag is moved or re-created to point at hostile code, and the next `npm ci` pulls it | `package-lock.json` records the resolved commit, so `npm ci` installs that commit or fails; tags are never moved (design 6). An update is a reviewed lockfile diff. |
+| **New 2026-11-16.** A ct-radius-driven change weakens a security property of the moved code (id checks, `X-OnlyAuthenticated`, CSRF, fail-closed reads, the KV contract) | The tests that pin these properties move with the code and run in the library's CI; ct-pass-store still runs the contract cases against the real instance and its own suite on every update; design 6 makes a behavior change for existing inputs breaking, so it needs a breaking version bump and a CHANGELOG entry. |
+| **New 2026-11-16.** The fake ChurchTools from `ct-utils/testing` ends up in ct-pass-store's production bundle | `.` never imports `./testing`; the fake carries a marker; `check-dist.js` fails on it as on `DEMO_MARKER` (design 7.3). |
+| **New 2026-11-16.** ct-radius's login token leaks through the library (logs, error messages, returned objects) | The library never logs, stores or returns the token; error objects carry status and problem details, not request headers (to be pinned by a test). |
+| **New 2026-11-16.** In Node, a missing `baseUrl` falls back to some default and sends the login token elsewhere | A missing `baseUrl` outside a browser is an error (design 7.2). |
+| **New 2026-11-16.** The `prepare` build runs a compromised dev dependency on install, including in ct-pass-store's release pipeline | Same trust as other dependencies of the release build (accepted risk #43); the libraries keep few dependencies; `npm audit --audit-level=high` in their CI. |
+| **New 2026-11-16.** Private terms (instance names, people) leak into the public library repositories | The libraries run the same private-terms check as ct-pass-store (design 7.4). |
+
+### Accepted risks
+
+- **Proposed 2026-11-16 (#65): whoever can push to a library repository can get code into both projects at their next
+  update.** Mitigated by commit pinning and reviewing lockfile diffs; the same holds for ct-pass-store's own repository.
+- **Proposed 2026-11-16 (#66): the wizard's privileged calls are shared with ct-radius.** A change made for ct-radius
+  can reach the setup wizard's OAuth-client and password calls; covered by the moved tests and the non-breaking rule,
+  not by a separate review in the library repository.
+
 ## Proposed accepted risks awaiting the maintainer (index, updated 2026-11-15, after point B round 3 and the merged review)
 
 Every risk marked **Proposed** above, in one place (this is the only index; section lists above are the details).
@@ -1012,3 +1056,5 @@ a8b95a3):** #11 is withdrawn.
 | 62 | Setup, migration, backup (part A as built) | **Approved 2026-11-16.** An OAuth client created in step 7 is orphaned by a reload or closed tab before `settings` (setup) or step 10 (reconnect) names it |
 | 63 | Setup, migration, backup (part A as built) | **Approved 2026-11-16.** A tab closed on the „someone else“ page leaves the new OAuth client and a service-user password the stranger received until the next step 6 |
 | 64 | Setup, migration, backup (point B security review, 2026-11-15) | **Approved 2026-11-16.** A hostile server at the address the operator types in the wizard passes the binding check and becomes `backendUrl` (operator-held E15 trust) |
+| 65 | Shared libraries | Whoever can push to a library repository reaches both projects at their next update |
+| 66 | Shared libraries | The wizard's privileged calls are shared with ct-radius |

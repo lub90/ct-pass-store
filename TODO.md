@@ -161,6 +161,13 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
   - Write real READMEs and add `.gitignore` files.
   - Rewrite `ExtensionData` in ct-utils to follow the boilerplate's [`kv-store.ts`](https://github.com/churchtools/extension-boilerplate/blob/main/src/utils/kv-store.ts), as already noted in its README.
 
+- [ ] **Define the boundary between `ct-utils` and `ct-extension-utils`**
+  Decide what separates the two libraries (e.g. framework-free ChurchTools and KV code usable in the browser and in Node vs. Vue components and styles for extensions) and check whether the split planned in [`specs/shared-libraries-design.md`](specs/shared-libraries-design.md) is right. Write the rule down in both READMEs, so that new code has one obvious home and neither library depends on the other.
+
+- [ ] **Clean up the subtrees once the libraries are consumed by Git tag**
+  - ct-pass-store: remove the leftover `ct-utils` and `ct-extension-utils` git remotes (the subtree directories are already gone).
+  - ct-radius: replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged dependencies, then remove the copies and their remotes (part of the ct-radius rework).
+
 - [ ] **Consider publishing the shared libraries as packages**
   Copying them in (as git subtrees) works for a single developer. If other extensions will reuse `ct-utils` and `ct-extension-utils`, publish them as versioned npm packages (private or GitHub-hosted is fine) instead.
 
