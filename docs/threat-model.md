@@ -972,9 +972,9 @@ section covers what the move adds.
 
 ### Accepted risks
 
-- **Proposed 2026-11-16 (#65): whoever can push to a library repository can get code into both projects at their next
+- **Accepted 2026-11-16 (#65, approved by the maintainer): whoever can push to a library repository can get code into both projects at their next
   update.** Mitigated by commit pinning and reviewing lockfile diffs; the same holds for ct-pass-store's own repository.
-- **Proposed 2026-11-16 (#66): the wizard's privileged calls are shared with ct-radius.** A change made for ct-radius
+- **Accepted 2026-11-16 (#66, approved by the maintainer): the wizard's privileged calls are shared with ct-radius.** A change made for ct-radius
   can reach the setup wizard's OAuth-client and password calls; covered by the moved tests and the non-breaking rule,
   not by a separate review in the library repository.
 
@@ -1056,5 +1056,5 @@ a8b95a3):** #11 is withdrawn.
 | 62 | Setup, migration, backup (part A as built) | **Approved 2026-11-16.** An OAuth client created in step 7 is orphaned by a reload or closed tab before `settings` (setup) or step 10 (reconnect) names it |
 | 63 | Setup, migration, backup (part A as built) | **Approved 2026-11-16.** A tab closed on the „someone else“ page leaves the new OAuth client and a service-user password the stranger received until the next step 6 |
 | 64 | Setup, migration, backup (point B security review, 2026-11-15) | **Approved 2026-11-16.** A hostile server at the address the operator types in the wizard passes the binding check and becomes `backendUrl` (operator-held E15 trust) |
-| 65 | Shared libraries | Whoever can push to a library repository reaches both projects at their next update |
-| 66 | Shared libraries | The wizard's privileged calls are shared with ct-radius |
+| 65 | Shared libraries | **Approved 2026-11-16.** Whoever can push to a library repository reaches both projects at their next update |
+| 66 | Shared libraries | **Approved 2026-11-16.** The wizard's privileged calls are shared with ct-radius |

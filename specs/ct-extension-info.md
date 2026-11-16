@@ -463,8 +463,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     A group-role grant is reported as `{type: 'groupRole', groupId, groupRoleId, groupTypeRoleId, inherited,
     value: [<categoryId>], revokedByGroupRoleId: null}`; the same origin shows in the person's own origins list.
 - **The service user: creating it, its rights and its password** (measured 2026-11-15 on the test instance for the
-  wizard's service-user step; the shared contract cases `create and delete a person`, `setPersonPassword answers
-  status` and `S1–S4 on a new person` in `extension/src/setup/ct-contract-cases.ts` (`defineAppCtContract`) run against it):
+  wizard's service-user step; the shared contract cases `create and delete a person` and `setPersonPassword answers
+  status` in `ct-utils/testing` (`defineCtContract`) and `S1–S4 on a new person` in
+  `extension/src/setup/ct-contract-cases.ts` (`defineAppCtContract`) run against it):
   - **`security level person` in the origins is a plain number:** `GET /permissions/origins/global/persons/{id}`
     answered `effectiveValue: 1` (not `[1]`) for a new person with status 0, both from the `status` origin alone and
     with an extra `person` grant of level 1 (`origins: [{type: 'status', statusId: 0, value: 1}, {type: 'person',

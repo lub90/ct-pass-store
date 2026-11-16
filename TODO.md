@@ -157,12 +157,19 @@ Open issues and planned improvements, roughly ordered by severity.
 The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were removed from the extension in its rework (extension spec 5.2). Since 2026-11-16 (`feature/shared-libraries`, extension spec E2) the extension uses both libraries by Git tag (`#v0.1.0`) instead; its former `src/ui/` is `ct-extension-utils`, its former `src/ct/` and KV store are `ct-utils`.
 
 - [ ] **Clean up the subtree leftovers (ct-pass-store, ct-radius)**
-  - ct-pass-store: the subtree directories are gone (2026-11-16). Open: remove the git remotes `ct-utils` and `ct-extension-utils` (`git remote remove …`) after asking the maintainer.
+  - [x] ct-pass-store: the subtree directories and the git remotes `ct-utils` and `ct-extension-utils` are gone (2026-11-16).
   - ct-radius: replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their remotes.
 
 - [x] **Bring the shared libraries out of prototype state** (done 2026-11-16, v0.1.0: real READMEs and `.gitignore` files; the `ExtensionData` rewrite is resolved by the new KV store, design section 1)
 
 - [x] **Define the boundary between `ct-utils` and `ct-extension-utils`** (done 2026-11-16: the "Boundary" section in both READMEs; design: [`specs/shared-libraries-design.md`](specs/shared-libraries-design.md))
+
+- [ ] **Shared libraries v0.1.1 (final review of feature/shared-libraries, deferred by the maintainer 2026-11-16)**
+  - ct-utils: comments still point to ct-pass-store specs and name ct-radius (`src/api.ts`, `src/client.ts`, `src/types.ts`, the W24 test title in `src/testing/ct-contract.ts`); state the facts inline.
+  - ct-utils: `ct-utils/fake` should also export the types `FakeControls`, `FakePerson`, `FakeGroup` (as `./testing` does).
+  - ct-utils README: in Node a process stays alive until the client's abort timer runs out (default 15 s; churchtools-client never clears it).
+  - ct-extension-utils: `files` ships the `*.test.ts` files; add `"!src/**/*.test.ts"`.
+  - Smaller items from the task reviews (empty `baseUrl`/`loginToken` not rejected, guard regex details): see the branch's review notes.
 
 - [ ] **Consider publishing the shared libraries to a package registry**
   The libraries are consumed as Git-tag dependencies (`github:lub90/<lib>#vX.Y.Z`), which is enough for our own projects. A registry is only worth it if other people's extensions use them.
