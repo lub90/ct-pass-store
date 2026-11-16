@@ -6,6 +6,9 @@ namespace CtPassStore\Tests\Unit\Infrastructure\Crypto;
 
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Infrastructure\Crypto\RsaPublicKey;
+use phpseclib3\Crypt\PublicKeyLoader;
+use phpseclib3\Crypt\RSA;
+use phpseclib3\Math\BigInteger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -41,6 +44,46 @@ final class RsaPublicKeyTest extends TestCase
         yield 'Ed25519' => [self::key('invalid/ed25519.pub.pem'), 'must be an RSA key'];
         yield 'RSA 2048' => [self::key('invalid/rsa2048.pub.pem'), 'has 2048 bits; at least 4096 are required'];
         yield 'garbage' => ["-----BEGIN PUBLIC KEY-----\nnot base64\n-----END PUBLIC KEY-----", 'can\'t be read'];
+    }
+
+    /**
+     * publicKey1's modulus with another public exponent, as a PEM public key.
+     */
+    private static function withExponent(int $e): string
+    {
+        $key = PublicKeyLoader::loadPublicKey(self::key('publicKey1.pem'));
+        self::assertInstanceOf(RSA\PublicKey::class, $key);
+        /** @var array{n: BigInteger, e: BigInteger} $raw */
+        $raw = $key->toString('Raw');
+        $other = PublicKeyLoader::loadPublicKey(['n' => $raw['n'], 'e' => new BigInteger($e)]);
+        self::assertInstanceOf(RSA\PublicKey::class, $other);
+
+        return $other->toString('PKCS8');
+    }
+
+    public function testTheExponent65537IsAccepted(): void
+    {
+        self::assertSame(4096, RsaPublicKey::fromPem(self::withExponent(65537))->key->getLength());
+    }
+
+    /**
+     * @return iterable<string, array{int}>
+     */
+    public static function otherExponents(): iterable
+    {
+        // e = 1 leaves the plaintext readable; small exponents weaken RSA; any other one is not what the extension makes.
+        yield 'e=1' => [1];
+        yield 'e=3' => [3];
+        yield 'e=17' => [17];
+        yield 'e=65539' => [65539];
+    }
+
+    #[DataProvider('otherExponents')]
+    public function testAnyOtherExponentIsRejected(int $e): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('must have the public exponent 65537');
+        RsaPublicKey::fromPem(self::withExponent($e));
     }
 
     #[DataProvider('rejectedPems')]

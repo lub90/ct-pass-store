@@ -7,14 +7,17 @@ namespace CtPassStore\Infrastructure\Crypto;
 use CtPassStore\Application\Exception\ConfigurationException;
 use phpseclib3\Crypt\PublicKeyLoader;
 use phpseclib3\Crypt\RSA;
+use phpseclib3\Math\BigInteger;
 
 /**
  * The extension's public key: a PEM public key (not a certificate or a private key) of type RSA with at least
- * 4096 bits (spec 5.2).
+ * 4096 bits (spec 5.2) and the public exponent 65537 (what the extension generates; e = 1 would leave every
+ * ciphertext readable, small exponents weaken RSA).
  */
 final class RsaPublicKey
 {
     public const MIN_BITS = 4096;
+    public const EXPONENT = 65537;
 
     private function __construct(public readonly RSA\PublicKey $key) {}
 
@@ -38,6 +41,12 @@ final class RsaPublicKey
         }
         if ($key->getLength() < self::MIN_BITS) {
             throw new ConfigurationException(sprintf('The publicKey in the encryption settings has %d bits; at least %d are required.', $key->getLength(), self::MIN_BITS));
+        }
+
+        /** @var array{e: BigInteger, n: BigInteger} $raw */
+        $raw = $key->toString('Raw');
+        if (!$raw['e']->equals(new BigInteger(self::EXPONENT))) {
+            throw new ConfigurationException(sprintf('The publicKey in the encryption settings must have the public exponent %d.', self::EXPONENT));
         }
 
         return new self($key);
