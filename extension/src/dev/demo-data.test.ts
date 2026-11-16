@@ -1,7 +1,7 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
 import { AccessSchema, SettingsSchema } from '@/model/schemas';
-import { DEMO_SEED, DEMO_STRINGS } from './demo-data';
+import { DEMO_OLD_PUBLIC_KEY, DEMO_SEED, DEMO_STRINGS } from './demo-data';
 
 /** Every text of the seed a reader could recognise, which `check-dist` must therefore find in a build. */
 function seedTexts(): string[] {
@@ -24,6 +24,12 @@ describe('demo data', () => {
         for (const text of seedTexts()) {
             expect(DEMO_STRINGS.some((s) => text.includes(s)), text).toBe(true);
         }
+    });
+
+    it('lists a distinctive fragment of the migration scenario’s real public key (m69), not the PEM frame', () => {
+        const fragments = DEMO_STRINGS.filter((s) => DEMO_OLD_PUBLIC_KEY.includes(s));
+        expect(fragments.length).toBeGreaterThan(0);
+        for (const s of fragments) expect(s).not.toMatch(/BEGIN|END|PUBLIC KEY|^MII/);
     });
 
     it('has DEMO_STRINGS distinctive enough not to match ordinary app text', () => {

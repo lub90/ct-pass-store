@@ -185,6 +185,8 @@ export const DEMO_STRINGS: string[] = [
     DEMO_STORAGE_KEY,
     'AQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyA',
     'DEMO-KEIN-SCHLUESSEL',
+    // DEMO_OLD_PUBLIC_KEY (m69): a piece of the key itself, not of the PEM frame every key shares.
+    'yTz0HhZaSycBo2vUxB7z',
     'Altschnittstelle',
     'ctpassstore-alt',
     'Defekter Client',
