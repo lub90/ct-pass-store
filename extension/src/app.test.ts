@@ -324,9 +324,10 @@ describe('routes (spec 4.1)', () => {
         expect(wrapper.find('h1').text()).toBe(title);
     });
 
-    it.each(['/settings/backup'])('%s says for whom it is: it comes with the setup assistant', async (path) => {
-        const { wrapper } = await start({ token: { admin: true }, perms: OPERATOR, superAdmin: true, path });
-        expect(wrapper.find('main .cps-status--empty').text()).toBe(TEXT.page);
+    it('/settings/backup is the backup page for the operator', async () => {
+        const { wrapper } = await start({ token: { admin: true }, perms: OPERATOR, superAdmin: true, path: '/settings/backup' });
+        expect(wrapper.find('h1').text()).toBe('Sicherung');
+        expect(wrapper.find('main').text()).toContain('Bewahre die Datei an einem sicheren Ort auf.');
     });
 
     it.each(['/manage', '/manage/5', '/settings', '/settings/rules', '/settings/texts', '/settings/access', '/settings/access/clients/new', '/settings/access/clients/x', '/settings/backend'])(

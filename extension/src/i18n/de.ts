@@ -97,6 +97,7 @@ const de = {
             access: 'Admin-Gruppe und Maschinen-Clients',
             backend: 'Adresse und Selbsttest',
             setup: 'Einrichten oder das Backend neu verbinden',
+            backup: 'Alle gespeicherten Daten als Datei herunterladen',
         },
         clients: 'Keine Clients | {n} Client | {n} Clients',
         selfTestOk: '✓',
@@ -421,7 +422,17 @@ const de = {
         backend: 'Backend & Status',
         backup: 'Sicherung',
         setup: 'Einrichtung',
-        comingSoon: 'Diese Seite kommt mit dem Einrichtungsassistenten.',
+    },
+    // The backup page (wizard spec 8.1).
+    backup: {
+        intro: 'Die Sicherung ist eine Datei mit allem, was CtPassStore in ChurchTools speichert: Einstellungen, Zugriff, öffentlicher Schlüssel und die verschlüsselten Einträge.',
+        safePlace: 'Bewahre die Datei an einem sicheren Ort auf. Sie enthält die verschlüsselten Einträge und den öffentlichen Schlüssel, aber keine Geheimnisse: weder Passwörter noch den privaten Schlüssel.',
+        take: 'Sicherung herunterladen',
+        taking: 'Die Sicherung wird erstellt …',
+        done: 'Die Sicherung wurde heruntergeladen.',
+        invalidValue: 'Die Sicherung wurde abgebrochen: Ein gespeicherter Wert der Kategorie „{category}“ ist kein gültiges JSON. Es wurde nichts verändert.',
+        rightsNotEffective: 'ChurchTools hat dir das Lesen der Kategorien noch nicht freigegeben. Warte einen Moment und versuche es erneut.',
+        failed: 'Die Sicherung konnte nicht erstellt werden. Versuche es erneut.',
     },
     // The setup wizard (wizard spec 5).
     setup: {

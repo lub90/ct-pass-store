@@ -64,16 +64,17 @@ describe('settings overview (spec 4.4)', () => {
         }
     });
 
-    it('shows „Einrichtung“ to the operator, after the four cards, leading to the setup; „Sicherung“ not yet (part C)', async () => {
+    it('shows „Einrichtung“ and „Sicherung“ to the operator, after the four cards, leading to the setup and the backup', async () => {
         const { wrapper } = await start({ path: '/settings', operator: true });
-        expect(titles(wrapper)).toEqual([...Object.values(CARDS).map(([title]) => title), 'Einrichtung']);
+        expect(titles(wrapper)).toEqual([...Object.values(CARDS).map(([title]) => title), 'Einrichtung', 'Sicherung']);
+        expect(card(wrapper, 'Sicherung').attributes('href')).toBe('/settings/backup');
+        expect(card(wrapper, 'Sicherung').find('.cps-linkcard__text').text()).toBe('Alle gespeicherten Daten als Datei herunterladen');
         const c = card(wrapper, 'Einrichtung');
         expect(c.find('.cps-linkcard__text').text()).toBe('Einrichten oder das Backend neu verbinden');
         expect(c.attributes('href')).toBe('/settings/setup');
-        expect(titles(wrapper)).not.toContain('Sicherung');
     });
 
-    it('hides „Einrichtung“ for an admin who is not the operator', async () => {
+    it('hides „Einrichtung“ and „Sicherung“ for an admin who is not the operator', async () => {
         const { wrapper } = await start({ path: '/settings', operator: false });
         expect(titles(wrapper)).toEqual([CARDS.rules[0], CARDS.texts[0], CARDS.access[0], CARDS.backend[0]]);
     });
@@ -81,7 +82,6 @@ describe('settings overview (spec 4.4)', () => {
     it('shows „Einrichtung“ to an operator who is no admin (wizard spec 3.1.3)', async () => {
         const { wrapper } = await start({ path: '/settings', admin: false, operator: true });
         expect(titles(wrapper)).toContain('Einrichtung');
-        expect(titles(wrapper)).not.toContain('Sicherung');
     });
 
     it('an admin without the rights on settings sees Regeln, Texte and Backend disabled, naming the right', async () => {

@@ -2,7 +2,7 @@
 /**
  * The settings overview (spec 4.4): one card per settings page. A card the person can't use is shown disabled with
  * the missing ChurchTools right. „Einrichtung“ is shown to operators only (wizard spec 3.1.3), whether or not they are
- * admins; „Sicherung“ gets its card with part C (its page is a placeholder until then). Admins reach „Zugriff“
+ * admins; „Sicherung“ likewise. Admins reach „Zugriff“
  * read-only (wizard spec 3.1). Display only: ChurchTools and the backend decide every request.
  *
  * Two pills, each read only when the person may read it: the number of machine clients (`access`, for admins and
@@ -124,7 +124,12 @@ const cards = computed<Card[]>(() => [
         disabledReason: canSettings.value ? undefined : missing('settings'),
     },
     // Operators only, not shown disabled to anyone else (wizard spec 3.1.3).
-    ...(app.operator.value ? [{ to: SETUP_PATH, icon: 'wrench' as const, title: t('pages.setup'), text: t('settings.cards.setup') }] : []),
+    ...(app.operator.value
+        ? [
+              { to: SETUP_PATH, icon: 'wrench' as const, title: t('pages.setup'), text: t('settings.cards.setup') },
+              { to: '/settings/backup', icon: 'download' as const, title: t('pages.backup'), text: t('settings.cards.backup') },
+          ]
+        : []),
 ]);
 </script>
 

@@ -9,6 +9,7 @@ export {
     mdiClose as close,
     mdiCogOutline as settings,
     mdiContentCopy as copy,
+    mdiDownloadOutline as download,
     mdiEyeOffOutline as eyeOff,
     mdiEyeOutline as eye,
     mdiInformationOutline as info,

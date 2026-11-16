@@ -22,7 +22,7 @@ function holdsOwn(entry: OriginEntry | undefined, wanted: number[]): boolean {
  * `view custom category` with `-1` (all, current and future), one bulk call, read back from the operator's own grants. Without it a resume would
  * create hidden categories a second time.
  */
-async function seeAllCategories(ct: CtApi): Promise<void> {
+export async function seeAllCategories(ct: CtApi): Promise<void> {
     const operatorId = (await ct.whoami()).id;
     const authId = authIdOf({ module: EXTENSION_KEY, key: 'view custom category' }, await ct.permissionDefinitions());
     await ct.applyPermissions([{ domainType: 'person', domainId: operatorId, operation: 'save', authId, dataId: [-1] }]);
