@@ -747,6 +747,7 @@ const en: Messages = {
         target: 'The migration connects to the backend at',
         keyLost: 'Without the key the stored passwords can’t be used. Restore the backup.',
         settingsProblem: 'The old settings can’t be converted: {reason} Nothing was changed. Correct the value in ChurchTools or restore a backup of the old installation.',
+        settingsTampered: 'The settings were changed outside the migration: they are already in the new format, but without the groups, the service user and the OAuth client the wizard creates first. The migration doesn’t continue like this; nothing was changed. Restore the backup of the old installation and check who may change the settings in ChurchTools.',
         settingsReasons: {
             notAnObject: 'The value is no JSON object.',
             passwordLength: 'The password length is below 8.',
@@ -760,6 +761,8 @@ const en: Messages = {
             creating: 'Creating the backup …',
             downloaded: 'The backup was downloaded.',
             confirm: 'I downloaded the backup and stored it in a safe place.',
+            unreadable: 'The backup isn’t offered: restoring it would be refused because the category “{category}” doesn’t match the format. Nothing was changed. Check the value in ChurchTools.',
+            unreadableFile: 'The backup isn’t offered: restoring it would be refused. Nothing was changed.',
         },
         backend: {
             guide: 'First delete all files of the old backend on the server (via FTP), including config/credentials.php. Then upload the new version and continue here right away.',
@@ -821,6 +824,8 @@ const en: Messages = {
             reloadHint: 'Reload the page to use the extension.',
             rightsSkipped: 'The rights for CtPassStore from the old installation were not cleaned up. In ChurchTools, remove by hand every write right and every right on “encryptionSettings” and “passwordStore” that doesn’t belong to the new installation.',
             oldUserSkipped: 'Remove the rights of the old API user in ChurchTools, or delete the person there.',
+            storedAddress: 'The backend address is already stored but wasn’t checked in this session. Finish the migration only if this is your backend:',
+            declined: 'Cancelled: the marker “setupCompleted” stays; nothing was deleted.',
         },
         oldUser: {
             intro: 'The old installation logged in with its own API user, often with wide rights. You no longer need it: search for it to delete it.',

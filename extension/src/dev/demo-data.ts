@@ -32,6 +32,25 @@ export const DEMO_FOREIGN_BACKEND_URL = 'https://fremdes-backend.demo.invalid';
 export const DEMO_FOREIGN_CT_ORIGIN = 'https://andere-gemeinde.demo.invalid';
 /** A placeholder, not a key: the reconnect scenario only needs `encryptionSettings` to hold a value. */
 export const DEMO_PUBLIC_KEY = '-----BEGIN PUBLIC KEY-----\nDEMO-KEIN-SCHLUESSEL\n-----END PUBLIC KEY-----\n';
+/**
+ * Only in the `migration` scenario: a real RSA-4096 public key (exponent 65537), so the migration's backup passes the
+ * restore's own check (wizard spec 8.2 step 1). Generated for the demo; its private key was never kept.
+ */
+export const DEMO_OLD_PUBLIC_KEY =
+    '-----BEGIN PUBLIC KEY-----\n' +
+    'MIICIjANBgkqhkiG9w0BAQEFAAOCAg8AMIICCgKCAgEAyTz0HhZaSycBo2vUxB7z\n' +
+    'eMxpVUL6gZxoyupGIQ8SedCqdg7JYP4bAKFVgAVe93NOQ/rTIkma9w/TfPahko3H\n' +
+    'KRXSYlSXXMR8pXyO52AE0ILhwre0iobTf5ZoByk6FEbVKe+1ku9KmNlXhxXKPiXJ\n' +
+    'H6RRxPIl/9mMLK0v6LKVksKIh9DaCGimOPqgIWihWA9Bf1V9kV+3Oih2V2lJEKJS\n' +
+    'TsT01jSEFf+RtzObxggtrUTE6vrqByUZ2Wb8OjLzqpZ5UZdp+KUJ4gkdXHXBK75h\n' +
+    'keZ7/eTmwyHDgs0NyNkFTDhBqrPTs0KPQg2O7df1gs5/e1Hlel8YimBvOehwZ9q9\n' +
+    'hrGJBjZ4kumJziQcHH2TomTL+vNmJBvtKtdpbajzkmDf8CKqTD9IOCK6nhCR1eRv\n' +
+    'tI8owGOePtcPicdo2yvXdo08j+VBlixhJ4FZmLWihJpTVwfEj5YZ7+uEDyzd33Z7\n' +
+    'GejLFPvNQcAwEYkTBKCj2svefU0iaik4NKS3Lv7iR/M3S9okmp5lGBvHMhJA1he+\n' +
+    'JmcMPJ404evF4SSWYhVM9u2jo5r5mdz0oiRBnWG8kYe8Xl0vBWMTgN8+XiiML+lS\n' +
+    'AaCd+LIUqcUFXNmspT6Q2HY+sq033t6XTf7nTUYZ/JWJgEcuogbRkEVy12SewylG\n' +
+    'GR1sClgfiXyAnjVgexzBzFECAwEAAQ==\n' +
+    '-----END PUBLIC KEY-----\n';
 /** The ChurchTools password every demo person „has“ (the fake backend asks for it before a change). */
 export const DEMO_CT_PASSWORD = 'demo-passwort';
 /** Where the demo keeps its state (`localStorage`, development only). */
@@ -174,7 +193,7 @@ export const DEMO_STRINGS: string[] = [
 
 /**
  * The `migration` scenario (wizard spec 7): an old installation. Old `settings` (layout 1: admins, read access list,
- * machine clients, one of them invalid, a short password length), the `setupCompleted` marker, the key placeholder and
+ * machine clients, one of them invalid, a short password length), the `setupCompleted` marker, a real public key and
  * two stored passwords; the old API user (an invented person) holds write rights on the stored data.
  */
 // Literals only, no member access on DEMO_SEED: the production build must drop this module whole (check-dist).

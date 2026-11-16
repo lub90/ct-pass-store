@@ -8,6 +8,8 @@
  *
  * - An old `settings` value that can't be converted stops the wizard before any write (Review Focus 1).
  * - Step 4 with no key while `passwordStore` has entries stops it too (`keyLost`).
+ * - A layout-2 `settings` value the wizard didn't write (no groups, service user or client while the marker exists)
+ *   stops it before the backup (`settingsTampered`, security review F3), pointing to the restore.
  * - Step 9 replaces the old `settings` value in place (same value ID, layout 2, no `backendUrl`), then as the setup.
  * - Step 10 writes `backendUrl`, then deletes `setupCompleted`; step 11 deletes the old API user or is skipped.
  */
@@ -32,7 +34,8 @@ import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { CtHttpError } from '@/ct/errors';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
-import { isLayout2Settings, loadMigrationFacts, parsedValue } from './facts';
+import { isLayout2Settings } from '@/model/layout';
+import { loadMigrationFacts, parsedValue } from './facts';
 import { takeBackupRestored } from './handoff';
 import BackupStep from './pages/BackupStep.vue';
 import CategoriesStep from './pages/CategoriesStep.vue';
@@ -55,6 +58,7 @@ const NUMBERS: Record<MigrationStep, number> = {
     categories: 4,
     key: 4,
     keyLost: 4,
+    settingsTampered: 2,
     groups: 5,
     clients: 6,
     rights: 7,
@@ -169,11 +173,15 @@ async function recheck(): Promise<boolean> {
 
 /**
  * Step 9 (spec 7): the old `settings` value is replaced in place by layout 2 without `backendUrl` (`replaceOldSettings`,
- * same value ID). Read fresh right before: a value that is layout 2 already (a resume, another tab) stays as it is.
+ * same value ID), with the new client's `oauthClientId` in the same write: a layout-2 value without it while the marker
+ * exists counts as changed outside the migration (F3), so there is no moment in between. Read fresh right before: a
+ * value that is layout 2 already (a resume, another tab) stays as it is.
  */
 async function convertInPlace(): Promise<void> {
     const ctx = context.value;
+    const oauthClientId = session.oauth?.identifier;
     if (!ctx) throw new Error('no context');
+    if (!oauthClientId) throw new Error('no OAuth client');
     const { ct, store } = services;
     const category = (await ct.categories(ctx.moduleId)).find((c) => c.name === 'settings');
     if (!category) return;
@@ -183,7 +191,7 @@ async function convertInPlace(): Promise<void> {
     if (isLayout2Settings(old)) return;
     const result = convertSettings(old);
     if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
-    await store.replaceOldSettings(newest.id, result.settings);
+    await store.replaceOldSettings(newest.id, { ...result.settings, oauthClientId });
 }
 
 function noteCreated(object: CreatedObject): void {
@@ -272,6 +280,20 @@ onBeforeUnmount(() => (alive = false));
             kind="error"
         >
             <p>{{ settingsProblem }}</p>
+        </Banner>
+        <Banner
+            v-else-if="step === 'settingsTampered'"
+            kind="error"
+        >
+            <p>{{ t('migration.settingsTampered') }}</p>
+            <p>
+                <RouterLink
+                    to="/settings/backup"
+                    class="cps-link"
+                >
+                    {{ t('setup.restoreBackup') }}
+                </RouterLink>
+            </p>
         </Banner>
         <template v-else-if="facts && context && step">
             <h2 class="cps-setup__step">
@@ -435,6 +457,7 @@ onBeforeUnmount(() => (alive = false));
                 :session="session"
                 :context="context"
                 :recheck="recheck"
+                :stored-backend-url="facts.settings?.backendUrl"
                 :written="written"
                 @finished="doneFinished"
                 @next="toOldUser"

@@ -39,6 +39,8 @@ export interface StoredTexts {
     /** The categories of the module that exist (of those a backup holds). */
     existing: BackupCategory[];
     texts: Partial<Record<BackupCategory, string[]>>;
+    /** The `settings` value with the highest value ID (the one the store, startup and the migration read). */
+    newestSettings?: string;
 }
 
 /**
@@ -49,22 +51,29 @@ export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: n
     const categories = await makeReadable(ct, moduleId, operatorId);
     const texts: Partial<Record<BackupCategory, string[]>> = {};
     const existing: BackupCategory[] = [];
+    let newestSettings: string | undefined;
     for (const name of BACKUP_CATEGORIES) {
         const category = categories.find((c) => c.name === name);
         if (!category) continue;
         existing.push(name);
-        texts[name] = (await withRightsRetry(() => ct.values(moduleId, category.id))).map((entry) => entry.value);
+        const values = await withRightsRetry(() => ct.values(moduleId, category.id));
+        texts[name] = values.map((entry) => entry.value);
+        if (name === 'settings') newestSettings = values.reduce<(typeof values)[number] | undefined>((a, b) => (a === undefined || b.id > a.id ? b : a), undefined)?.value;
     }
-    return { existing, texts };
+    return { existing, texts, ...(newestSettings !== undefined && { newestSettings }) };
 }
 
 /**
  * Reads every category of the module (wizard spec 8.1) into a backup file. Reading only: the one grant adds rights to
  * the operator and never revokes any. Values are parsed from their stored JSON, duplicates kept in order, ChurchTools
  * IDs left out; a value that isn't JSON stops the backup (`BackupValueError`). `instance` is the ChurchTools host or URL.
+ *
+ * The layout is decided by `isOldLayout` on the highest-ID `settings` value, as at startup and in the migration (F4,
+ * F5). An old-layout file leaves `access` out: the old layout has none (the restore's schemas refuse it, and an
+ * old-layout restore deletes it), so a backup taken in the middle of the migration stays restorable.
  */
 export async function collectBackup(ct: CtApi, context: SetupContext, operatorId: number, now: Date, instance: string = instanceBaseUrl()): Promise<BackupFile> {
-    const { existing, texts } = await readStoredTexts(ct, context.moduleId, operatorId);
+    const { existing, texts, newestSettings } = await readStoredTexts(ct, context.moduleId, operatorId);
     const content: Partial<Record<BackupCategory, unknown[]>> = {};
     for (const name of existing) {
         content[name] = (texts[name] ?? []).map((text) => {
@@ -75,7 +84,10 @@ export async function collectBackup(ct: CtApi, context: SetupContext, operatorId
             }
         });
     }
-    const layout = isOldLayout(content.settings?.[0], existing) ? 'old' : 'v2';
+    // Every value parsed above, so the newest one is JSON.
+    const newest: unknown = newestSettings === undefined ? undefined : JSON.parse(newestSettings);
+    const layout = isOldLayout(newest, existing) ? 'old' : 'v2';
+    if (layout === 'old') delete content.access;
     return buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
 }
 

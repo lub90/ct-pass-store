@@ -39,7 +39,10 @@ describe('ExtensionStore.readStartup().oldLayout (spec 6.3)', () => {
         expect(await setup().store.readStartup().then((s) => s.oldLayout)).toBe(false);
         expect(await new ExtensionStore(new MemoryKv()).readStartup().then((s) => s.oldLayout)).toBe(false);
         expect(await new ExtensionStore(new MemoryKv({ settings: ['{nope'] })).readStartup().then((s) => s.oldLayout)).toBe(false);
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ ...settings, adminUsers: [1] })] })).readStartup().then((s) => s.oldLayout)).toBe(false);
+    });
+    it('is true for a schema-2 value that still holds the old person lists (F4: the migration converts it, so startup offers it)', async () => {
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ ...settings, adminUsers: [1] })] })).readStartup().then((s) => s.oldLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ adminUsers: [1], schema: 'x' })] })).readStartup().then((s) => s.oldLayout)).toBe(true);
     });
 });
 

@@ -7,8 +7,10 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { CtForbiddenError } from '../ct/errors';
+import { DEMO_OLD_PUBLIC_KEY } from '../dev/demo-data';
 import type { Permissions } from '../ct/types';
 import {
+    ACCESS_ID,
     answer,
     button,
     cleanup,
@@ -75,7 +77,8 @@ const OLD: HarnessOptions = {
     settings: OLD_SETTINGS,
     access: null,
     categories: ['settings', 'encryptionSettings', 'passwordStore', 'setupCompleted'],
-    publicKey: 'OLD-PUBLIC-KEY',
+    // A real RSA-4096 key: the backup of step 2 must pass the restore's own check (F5).
+    publicKey: DEMO_OLD_PUBLIC_KEY,
     values: [
         { categoryId: STORE_ID, value: ENTRY },
         { categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } },
@@ -179,12 +182,17 @@ async function passClients(w: VueWrapper): Promise<void> {
     await click(w, TEXT.moveClients);
 }
 
-async function passRights(w: VueWrapper): Promise<void> {
-    await passClients(w);
-    // Nothing listed: „Weiter“; otherwise the preselection is removed after confirming.
+/** Page 7 as it is: nothing listed, „Weiter“; otherwise the preselection is removed after confirming. */
+async function passRightsPage(w: VueWrapper): Promise<void> {
+    expect(heading(w)).toBe('Schritt 7 von 11: Rechte aufräumen');
     if (button(w, TEXT.next)) return click(w, TEXT.next);
     await click(w, TEXT.removeRights);
     await answer('Entfernen');
+}
+
+async function passRights(w: VueWrapper): Promise<void> {
+    await passClients(w);
+    await passRightsPage(w);
 }
 
 async function passServiceUser(w: VueWrapper): Promise<void> {
@@ -285,6 +293,103 @@ describe('an old settings value with an extra `schema` key (Review Focus 1)', ()
     });
 });
 
+describe('F3: a layout-2 settings value planted while setupCompleted exists', () => {
+    const EVIL = 'https://evil.example';
+    const PLANTED_V2 = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'x' };
+    const TAMPERED = 'Die Einstellungen (settings) wurden außerhalb der Datenumstellung geändert';
+
+    it.each([
+        ['without backendUrl', PLANTED_V2],
+        ['with backendUrl', { ...PLANTED_V2, backendUrl: EVIL }],
+    ])('%s and without the groups, the service user and the client of this wizard: stops before the backup, points to the restore, writes nothing', async (_, settings) => {
+        const h = await start({ ...OLD, settings });
+        const grants = vi.spyOn(h.ct, 'applyPermissions');
+        expect(main(h.wrapper)).toContain(TAMPERED);
+        expect(main(h.wrapper)).toContain('Stelle die Sicherung der alten Installation wieder her');
+        expect(h.wrapper.find('.cps-migration a[href="/settings/backup"]').exists()).toBe(true);
+        for (const label of [TEXT.createBackup, TEXT.next, TEXT.finish, TEXT.check]) expect(button(h.wrapper, label)).toBeUndefined();
+        expect(h.writes).toEqual([]);
+        expect(grants).not.toHaveBeenCalled();
+        expect(await categoryNames(h)).toContain('setupCompleted');
+    });
+
+    it('in English too', async () => {
+        const h = await start({ ...OLD, settings: PLANTED_V2, language: 'en' });
+        expect(main(h.wrapper)).toContain('The settings were changed outside the migration');
+    });
+
+    it('with what the wizard wrote before step 9 but a backendUrl this session never checked: rights again, then the done page shows the host and deletes the marker only after the confirmation', async () => {
+        const h = await start(OLD);
+        await passConnect(h.wrapper);
+        // Someone with write rights on settings plants an address after step 9; the operator reloads.
+        const [stored] = await h.fakeCt.values(7, SETTINGS_ID);
+        const value = JSON.parse(stored!.value) as Record<string, unknown>;
+        await h.fakeCt.updateValue(7, SETTINGS_ID, stored!.id, JSON.stringify({ ...value, backendUrl: EVIL, revision: (value.revision as number) + 1 }));
+        const w = await h.remount();
+        await passRightsPage(w);
+        expect(heading(w)).toBe('Schritt 10 von 11: Fertig');
+        expect(main(w)).toContain('Die Backend-Adresse ist schon gespeichert, wurde aber nicht in dieser Sitzung geprüft.');
+        expect(w.find('.cps-migration__stored-host').text()).toBe('evil.example');
+
+        const remove = vi.spyOn(h.ct, 'deleteCategory');
+        await click(w, TEXT.finish);
+        expect(dialog()?.textContent).toContain(EVIL);
+        await answer('Abbrechen');
+        expect(remove).not.toHaveBeenCalled();
+        expect(await categoryNames(h)).toContain('setupCompleted');
+        expect(main(w)).toContain('Abgebrochen: Die Markierung „setupCompleted“ bleibt, es wurde nichts gelöscht.');
+        expect(main(w)).not.toContain('Die Datenumstellung ist abgeschlossen.');
+
+        await click(w, TEXT.finish);
+        await answer('Adresse ändern');
+        expect(remove).toHaveBeenCalledOnce();
+        expect(await categoryNames(h)).not.toContain('setupCompleted');
+    });
+
+    it('a value planted while this tab runs stops at the next reading of ChurchTools, even with the backup taken', async () => {
+        const h = await start(OLD);
+        await passBackend(h.wrapper);
+        // Someone else with a hand-granted write right on settings.
+        const planter = h.fakeCt.as(GONE, { ...OLD_PERMISSIONS, 'edit custom data': [SETTINGS_ID] });
+        await planter.updateValue(7, SETTINGS_ID, SETTINGS_VALUE_ID, JSON.stringify({ ...PLANTED_V2, backendUrl: EVIL }));
+        await click(h.wrapper, TEXT.prepareCategories);
+        expect(main(h.wrapper)).toContain(TAMPERED);
+        expect(button(h.wrapper, TEXT.groupsSubmit)).toBeUndefined();
+        expect(button(h.wrapper, TEXT.finish)).toBeUndefined();
+    });
+});
+
+describe('F5: the migration backup must be restorable', () => {
+    it('a backup the restore would refuse is not offered: the category is named, no download, no checkbox', async () => {
+        const h = await start({ ...OLD, publicKey: 'NOT-A-KEY' });
+        await click(h.wrapper, TEXT.createBackup);
+        expect(main(h.wrapper)).toContain('Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „encryptionSettings“ nicht zum Format passt.');
+        expect(blobs).toEqual([]);
+        expect(h.wrapper.find('.cps-migration__backup-confirm input[type="checkbox"]').attributes('disabled')).toBeDefined();
+        expect(button(h.wrapper, TEXT.next)?.attributes('disabled')).toBeDefined();
+        expect(main(h.wrapper)).not.toContain('Die Sicherung wurde heruntergeladen.');
+    });
+
+    it('in English too', async () => {
+        const h = await start({ ...OLD, publicKey: 'NOT-A-KEY', language: 'en' });
+        await click(h.wrapper, 'Create and download the backup');
+        expect(main(h.wrapper)).toContain('The backup isn’t offered: restoring it would be refused because the category “encryptionSettings” doesn’t match the format.');
+        expect(blobs).toEqual([]);
+    });
+
+    it('a resume after step 4 (access exists) still gets a restorable old-layout backup', async () => {
+        const h = await start(OLD);
+        await passCategories(h.wrapper);
+        const w = await h.remount();
+        await click(w, TEXT.createBackup);
+        expect(blobs).toHaveLength(2);
+        const file = JSON.parse(await blobs[1]!.text()) as { layout: string; categories: Record<string, unknown[]> };
+        expect(file.layout).toBe('old');
+        expect(file.categories).not.toHaveProperty('access');
+        expect((await h.fakeCt.categories(7)).some((c) => c.id === ACCESS_ID || c.name === 'access')).toBe(true);
+    });
+});
+
 describe('page 2: backup', () => {
     it('creates the old-layout backup, offers it for download, and continues only after the download and the ticked box', async () => {
         const h = await start(OLD);
@@ -296,7 +401,7 @@ describe('page 2: backup', () => {
         expect(blobs).toHaveLength(1);
         const file = JSON.parse(await blobs[0]!.text()) as { layout: string; categories: Record<string, unknown[]> };
         expect(file.layout).toBe('old');
-        expect(file.categories).toMatchObject({ settings: [OLD_SETTINGS], encryptionSettings: [{ publicKey: 'OLD-PUBLIC-KEY' }], passwordStore: [ENTRY], setupCompleted: [{ setupCompleted: true }] });
+        expect(file.categories).toMatchObject({ settings: [OLD_SETTINGS], encryptionSettings: [{ publicKey: DEMO_OLD_PUBLIC_KEY }], passwordStore: [ENTRY], setupCompleted: [{ setupCompleted: true }] });
         // Downloaded, not yet confirmed.
         expect(button(h.wrapper, TEXT.next)?.attributes('disabled')).toBeDefined();
         await confirm().setValue(true);
@@ -350,7 +455,7 @@ describe('page 4: categories', () => {
         await click(h.wrapper, TEXT.prepareCategories);
         expect(heading(h.wrapper)).toBe('Schritt 5 von 11: Gruppen');
         expect(await categoryNames(h)).toEqual(['access', 'encryptionSettings', 'passwordStore', 'settings', 'setupCompleted']);
-        expect((await h.fakeCt.values(7, ENCRYPTION_ID)).map((v) => v.value)).toEqual([JSON.stringify({ publicKey: 'OLD-PUBLIC-KEY' })]);
+        expect((await h.fakeCt.values(7, ENCRYPTION_ID)).map((v) => v.value)).toEqual([JSON.stringify({ publicKey: DEMO_OLD_PUBLIC_KEY })]);
         expect((await h.fakeCt.values(7, SETUP_COMPLETED_ID)).map((v) => v.value)).toEqual([JSON.stringify({ setupCompleted: true })]);
     });
 
@@ -507,11 +612,15 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         await click(h.wrapper, TEXT.oauthCreate);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 11: Verbinden');
         expect(main(h.wrapper)).toContain('Die Mindestlänge für Passwörter steigt auf 12; gespeicherte Passwörter bleiben gültig.');
+        const settingsWrites = () => h.writes.filter((w) => w.categoryId === SETTINGS_ID).length;
+        const before = settingsWrites();
         await click(h.wrapper, TEXT.connect);
-        // Same value ID, layout 2, the old fields gone, no backendUrl yet.
+        // Same value ID, layout 2, the old fields gone, no backendUrl yet; the new client in the same write (F3: a
+        // layout-2 value without it while the marker exists would stop a resume as changed outside the migration).
         const values = await settingsValues(h);
         expect(values.map((v) => v.id)).toEqual([SETTINGS_VALUE_ID]);
-        expect(values[0]!.value).toEqual({ schema: 2, revision: 2, requirePasswordForPasswordChange: false, allowCustomPassword: true, passwordLength: 12, oauthClientId: record.bodies[0]!.oauthClientId });
+        expect(values[0]!.value).toEqual({ schema: 2, revision: 1, requirePasswordForPasswordChange: false, allowCustomPassword: true, passwordLength: 12, oauthClientId: record.bodies[0]!.oauthClientId });
+        expect(settingsWrites() - before).toBe(1);
         expect(record.bodies[0]!.serviceLogin).toBe('ctpassstore-api');
         await click(h.wrapper, TEXT.next);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 11: Bindungsprüfung');
@@ -669,6 +778,8 @@ describe('resuming after a reload (Review Focus 2)', () => {
         await w.find<HTMLInputElement>('#cps-setup-backend-url').setValue(BACKEND_URL);
         await settle();
         await click(w, TEXT.check);
+        // F3: the rights are listed again (only the session marks them done).
+        await passRightsPage(w);
         expect(heading(w)).toBe('Schritt 8 von 11: Dienstnutzer');
         await click(w, TEXT.serviceSubmit);
         expect(heading(w)).toBe('Schritt 8 von 11: OAuth-Client');
@@ -695,9 +806,14 @@ describe('resuming after a reload (Review Focus 2)', () => {
         vi.restoreAllMocks();
         vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
         const w = await h.remount();
+        await passRightsPage(w);
         expect(heading(w)).toBe('Schritt 10 von 11: Fertig');
+        // No binding check in this session: the stored address's host, and its confirmation before the marker goes.
+        expect(main(w)).toContain('pw.example');
         const writes = h.writes.length;
         await click(w, TEXT.finish);
+        expect(dialog()?.textContent).toContain(BACKEND_URL);
+        await answer('Adresse ändern');
         expect(h.writes.length).toBe(writes);
         expect(await categoryNames(h)).not.toContain('setupCompleted');
         await click(w, TEXT.toOldUser);

@@ -6,6 +6,7 @@
 import type { CtApi } from '@/ct/api';
 import { CtForbiddenError } from '@/ct/errors';
 import type { CtCategory } from '@/ct/types';
+import { isLayout2Settings } from '@/model/layout';
 import type { AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { loadFacts, type SetupContext } from '../setup/facts';
@@ -23,17 +24,6 @@ async function valuesOf(ct: CtApi, moduleId: number, listed: CtCategory[], name:
         if (error instanceof CtForbiddenError) return null;
         throw error;
     }
-}
-
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
-
-/**
- * A stored `settings` value (parsed) that is layout 2: an object with a numeric `schema` and none of the old layout's
- * person lists. An old value that also carries a `schema` key (Review Focus 1) is still old: it needs the backup and
- * the conversion of step 9. Read by the facts and right before the in-place conversion, so both agree.
- */
-export function isLayout2Settings(value: unknown): boolean {
-    return isObject(value) && typeof value.schema === 'number' && !('adminUsers' in value) && !('readAccessUsers' in value);
 }
 
 /** A stored text parsed as JSON, or the text itself when it isn't JSON. */

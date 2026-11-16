@@ -77,6 +77,22 @@ describe('collectBackup', () => {
         expect(file.categories).toEqual({ settings: [{ adminUsers: [1] }], encryptionSettings: [], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }], setupCompleted: [{ done: true }] });
     });
 
+    it('detects the layout on the highest-ID settings value, as startup and the migration do (F5)', async () => {
+        const OLD_VALUE = { adminUsers: [1], readAccessUsers: [] };
+        const newestOld = instance(V2, [v(101, 11, SETTINGS), v(109, 11, OLD_VALUE)], [11]);
+        expect((await collectBackup(newestOld, context, OPERATOR, NOW, 'ct.example')).layout).toBe('old');
+        const newestV2 = instance(V2, [v(109, 11, SETTINGS), v(101, 11, OLD_VALUE)], [11]);
+        expect((await collectBackup(newestV2, context, OPERATOR, NOW, 'ct.example')).layout).toBe('v2');
+    });
+
+    it('an old instance in the middle of the migration leaves `access` out (the old layout has none; its restore deletes it)', async () => {
+        const ct = instance([...OLD, { id: 12, name: 'access' }], [v(101, 11, { adminUsers: [1] }), v(102, 12, { schema: 2, revision: 1 }), v(105, 15, { setupCompleted: true })], []);
+        const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');
+        expect(file.layout).toBe('old');
+        expect(file.categories).not.toHaveProperty('access');
+        expect(file.categories.setupCompleted).toEqual([{ setupCompleted: true }]);
+    });
+
     it('keeps duplicates, in the order ChurchTools lists them', async () => {
         const ct = instance(V2, [v(101, 14, { personId: 5, secondaryPwd: 'AAAA' }), v(102, 14, { personId: 5, secondaryPwd: 'BBBB' }), v(103, 14, { personId: 5, secondaryPwd: 'AAAA' })], [14]);
         const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');

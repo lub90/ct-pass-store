@@ -761,6 +761,7 @@ const de = {
         target: 'Die Datenumstellung verbindet sich mit dem Backend auf',
         keyLost: 'Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.',
         settingsProblem: 'Die alten Einstellungen (settings) können nicht umgestellt werden: {reason} Es wurde nichts geändert. Korrigiere den Wert in ChurchTools oder stelle eine Sicherung der alten Installation wieder her.',
+        settingsTampered: 'Die Einstellungen (settings) wurden außerhalb der Datenumstellung geändert: Sie sind schon im neuen Format, aber ohne die Gruppen, den Dienstnutzer und den OAuth-Client, die der Assistent vorher anlegt. Die Datenumstellung geht so nicht weiter; es wurde nichts geändert. Stelle die Sicherung der alten Installation wieder her und prüfe, wer in ChurchTools die Einstellungen ändern darf.',
         settingsReasons: {
             notAnObject: 'Der Wert ist kein JSON-Objekt.',
             passwordLength: 'Die Passwortlänge ist kleiner als 8.',
@@ -774,6 +775,8 @@ const de = {
             creating: 'Erstellt die Sicherung …',
             downloaded: 'Die Sicherung wurde heruntergeladen.',
             confirm: 'Ich habe die Sicherung heruntergeladen und sicher abgelegt.',
+            unreadable: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „{category}“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.',
+            unreadableFile: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt. Es wurde nichts verändert.',
         },
         backend: {
             guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per FTP), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',
@@ -835,6 +838,8 @@ const de = {
             reloadHint: 'Lade die Seite neu, um die Erweiterung zu verwenden.',
             rightsSkipped: 'Die Rechte für CtPassStore aus der alten Installation wurden nicht aufgeräumt. Entferne in ChurchTools von Hand alle Schreibrechte und alle Rechte auf „encryptionSettings“ und „passwordStore“, die nicht zur neuen Installation gehören.',
             oldUserSkipped: 'Entferne in ChurchTools die Rechte des alten API-Nutzers, oder lösch die Person dort.',
+            storedAddress: 'Die Backend-Adresse ist schon gespeichert, wurde aber nicht in dieser Sitzung geprüft. Schließ die Datenumstellung nur ab, wenn das dein Backend ist:',
+            declined: 'Abgebrochen: Die Markierung „setupCompleted“ bleibt, es wurde nichts gelöscht.',
         },
         oldUser: {
             intro: 'Die alte Installation hat sich mit einem eigenen API-Nutzer angemeldet, oft mit weitreichenden Rechten. Den brauchst du nicht mehr: Such ihn, um ihn zu löschen.',

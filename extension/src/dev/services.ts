@@ -32,6 +32,7 @@ import {
     DEMO_MIGRATION_PERMISSIONS,
     DEMO_MODULE_ID,
     DEMO_OLD_API_GRANTS,
+    DEMO_OLD_PUBLIC_KEY,
     DEMO_OLD_SEED,
     DEMO_OAUTH_CLIENT,
     DEMO_OPERATOR_PERMISSIONS,
@@ -136,7 +137,7 @@ const seedValues = (): CtValue[] => [
 const oldValues = (): CtValue[] => [
     { id: 1, dataCategoryId: DEMO_SETTINGS_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.settings) },
     { id: 2, dataCategoryId: DEMO_SETUP_COMPLETED_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.setupCompleted) },
-    { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_PUBLIC_KEY }) },
+    { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_OLD_PUBLIC_KEY }) },
     ...DEMO_OLD_SEED.passwordStore.map((entry, i) => ({ id: 4 + i, dataCategoryId: DEMO_STORE_CATEGORY, value: JSON.stringify(entry) })),
 ];
 

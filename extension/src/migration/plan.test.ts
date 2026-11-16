@@ -124,13 +124,15 @@ describe('nextMigrationStep', () => {
     });
 
     describe('Review Focus 2: interrupted after step 9 (settings layout 2, setupCompleted still there)', () => {
-        it('a new session resumes at backend, then serviceUser: backup, categories, groups, clients and rights are not repeated', () => {
+        it('a new session resumes at backend, then the rights again (F3: only the session marks them done), then serviceUser; backup, categories, groups and clients are not repeated', () => {
             expect(nextMigrationStep(afterConnect(), newMigrationSession())).toBe('backend');
-            expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example' })).toBe('serviceUser');
+            expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example' })).toBe('rights');
+            expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example', rights: 'cleaned' })).toBe('serviceUser');
+            expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example', rights: 'skipped' })).toBe('serviceUser');
         });
 
         it('with the password but not the secret in memory it resumes at oauth; with both at connect', () => {
-            const s = { ...newMigrationSession(), backendUrl: 'https://b.example', password: 'p' };
+            const s = { ...newMigrationSession(), backendUrl: 'https://b.example', password: 'p', rights: 'cleaned' as const };
             expect(nextMigrationStep(afterConnect(), s)).toBe('oauth');
             expect(nextMigrationStep(afterConnect(), { ...s, oauth: { identifier: 'n', secret: 's' } })).toBe('connect');
         });
@@ -141,9 +143,10 @@ describe('nextMigrationStep', () => {
     });
 
     describe('step 10 and 11', () => {
-        it('backendUrl written but setupCompleted still there (interrupted in step 10): only done, which deletes it', () => {
+        it('backendUrl written but setupCompleted still there (interrupted in step 10): the rights again, then only done, which deletes it', () => {
             const f = afterConnect({ settings: { oauthClientId: 'c1', backendUrl: 'https://b.example' } });
-            expect(nextMigrationStep(f, newMigrationSession())).toBe('done');
+            expect(nextMigrationStep(f, newMigrationSession())).toBe('rights');
+            expect(nextMigrationStep(f, { ...newMigrationSession(), rights: 'skipped' })).toBe('done');
             expect(nextMigrationStep(f, full({ done: setupDone, binding: 'ok' }))).toBe('done');
         });
 
@@ -159,6 +162,42 @@ describe('nextMigrationStep', () => {
             const f = afterConnect({ operator: { operator: false, superAdmin: true, missing: ['view'] }, settings: { backendUrl: 'https://b.example' }, setupCompletedExists: false });
             expect(nextMigrationStep(f, full())).toBe('requirements');
         });
+    });
+});
+
+describe('F3: a layout-2 settings value the migration did not write (planted while setupCompleted exists)', () => {
+    const planted = (over: Partial<MigrationFacts> = {}): MigrationFacts =>
+        fresh({ oldSettings: null, settingsIsV2: true, machineClientsMoved: true, settings: { oauthClientId: 'x' }, ...over });
+
+    it('without access stops before the backup and before any other step, also with a planted backendUrl', () => {
+        for (const settings of [{ oauthClientId: 'x' }, { oauthClientId: 'x', backendUrl: 'https://evil.example' }, {}]) {
+            const f = planted({ settings });
+            expect(nextMigrationStep(f, newMigrationSession())).toBe('settingsTampered');
+            expect(nextMigrationStep(f, full({ done: setupDone, binding: 'ok' }))).toBe('settingsTampered');
+        }
+    });
+
+    it('with access but no service user, or no oauthClientId, or unreadable settings, stops too', () => {
+        const groupsOnly = { categories: { settings: true, access: true, encryptionSettings: true, passwordStore: true }, access: access(), existingGroupIds: [10, 11], groupRightsOk: true };
+        expect(nextMigrationStep(planted({ ...groupsOnly, settings: { oauthClientId: 'x', backendUrl: 'https://evil.example' } }), newMigrationSession())).toBe('settingsTampered');
+        expect(nextMigrationStep(planted({ ...groupsOnly, access: withService, settings: { backendUrl: 'https://evil.example' } }), newMigrationSession())).toBe('settingsTampered');
+        expect(nextMigrationStep(planted({ ...groupsOnly, access: withService, settings: null }), newMigrationSession())).toBe('settingsTampered');
+    });
+
+    it('the operator check still comes first', () => {
+        expect(nextMigrationStep(planted({ operator: { operator: false, superAdmin: true, missing: ['view'] } }), newMigrationSession())).toBe('requirements');
+    });
+
+    it('with everything this wizard writes before step 9 it is a resume: the backup counts as taken, the rights are shown again', () => {
+        const f = afterConnect({ settings: { oauthClientId: 'x', backendUrl: 'https://evil.example' } });
+        expect(nextMigrationStep(f, newMigrationSession())).toBe('rights');
+        // The done page then asks to confirm the stored address (no binding in this session): see MigrationView.test.
+        expect(nextMigrationStep(f, { ...newMigrationSession(), rights: 'cleaned' })).toBe('done');
+    });
+
+    it('once the marker is gone (step 10 done) there is nothing left to protect', () => {
+        const f = planted({ setupCompletedExists: false, settings: { backendUrl: 'https://b.example' } });
+        expect(nextMigrationStep(f, full({ done: setupDone, binding: 'ok' }))).toBe('oldUser');
     });
 });
 
