@@ -7,8 +7,9 @@ namespace CtPassStore\Tests\Sandbox;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 
 /**
- * Test-only (the contract sandbox in backend/tests/Sandbox, never part of the backend): the sandbox's view of the extension's KV data,
- * so the backend can be run in other settings than the test instance has, without changing the instance.
+ * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the backend): the sandbox's view of the
+ * extension's KV data, so the backend can be run in other settings than the test instance has, without changing the
+ * instance.
  *
  * - `CPS_SANDBOX_SETTINGS`: a JSON object with `requirePasswordForPasswordChange` and/or `allowCustomPassword`
  *   (booleans, nothing else). These keys replace the ones in the instance's `settings` value as the backend reads it
@@ -181,5 +182,4 @@ final class SandboxChurchTools extends ForwardingChurchToolsClient
             throw new \LogicException('The backend sandbox never writes the settings or access it overrides.');
         }
     }
-
 }

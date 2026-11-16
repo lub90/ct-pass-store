@@ -6,62 +6,75 @@ namespace CtPassStore\Tests\Unit\Sandbox;
 
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
+use CtPassStore\Infrastructure\ChurchTools\Permissions;
+use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
+use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
 use CtPassStore\Tests\Sandbox\ForwardingChurchToolsClient;
 use CtPassStore\Tests\Support\RecordingChurchToolsClient;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The sandbox's forwarding base class hands every ChurchToolsClient method on to the inner client. The methods are
- * taken from the interface by reflection, so a method added there without forwarding fails here.
+ * The sandbox's forwarding base class hands every ChurchToolsClient method on to the same method of the inner client,
+ * with the arguments and the answer unchanged. The methods are taken from the interface by reflection, so a method
+ * added there without an expectation here (and so without forwarding) fails.
  */
 final class ForwardingChurchToolsClientTest extends TestCase
 {
-    public function testForwardsEveryMethodOfTheInterfaceToTheInnerClient(): void
+    private static function forwarder(ChurchToolsClient $inner): ForwardingChurchToolsClient
     {
-        $inner = new RecordingChurchToolsClient();
-        $forwarder = new class ($inner) extends ForwardingChurchToolsClient {
+        return new class ($inner) extends ForwardingChurchToolsClient {
             public function __construct(ChurchToolsClient $inner)
             {
                 parent::__construct($inner);
             }
         };
+    }
 
-        $methods = (new \ReflectionClass(ChurchToolsClient::class))->getMethods();
-        self::assertNotEmpty($methods);
-        foreach ($methods as $method) {
-            $before = count($inner->calls);
-            $forwarder->{$method->getName()}(...array_map(self::argumentFor(...), $method->getParameters()));
-            self::assertCount($before + 1, $inner->calls, $method->getName() . ' is not forwarded to the inner client exactly once');
+    /**
+     * Per method: the call (with arguments no other method shares), the entry the recording fake writes for it, and
+     * the answer it gives.
+     *
+     * @return array<string, array{\Closure(ChurchToolsClient): mixed, string, mixed}>
+     */
+    private static function expectations(): array
+    {
+        $token = Credential::bearerToken('t');
+
+        return [
+            'exchangeAuthorizationCode' => [static fn(ChurchToolsClient $c): mixed => $c->exchangeAuthorizationCode('id', 's', 'code', 'r', 'v'), 'exchange', 'ct-token'],
+            'whoami' => [static fn(ChurchToolsClient $c): mixed => $c->whoami($token), 'whoami', new WhoAmI(4, 'user4')],
+            'globalPermissions' => [static fn(ChurchToolsClient $c): mixed => $c->globalPermissions($token), 'permissions', new Permissions(['ctpassstore' => ['view' => true]])],
+            'activeGroupIds' => [static fn(ChurchToolsClient $c): mixed => $c->activeGroupIds($token, 41), 'groups:41', [7]],
+            'serviceUserGlobalPermissions' => [static fn(ChurchToolsClient $c): mixed => $c->serviceUserGlobalPermissions(), 'service-permissions', new Permissions(['ctpassstore' => ['view' => false]])],
+            'verifyLogin' => [static fn(ChurchToolsClient $c): mixed => $c->verifyLogin('alice', 'pw'), 'verify:alice', null],
+            'personStatus' => [static fn(ChurchToolsClient $c): mixed => $c->personStatus(9), 'status:9', PersonStatus::Archived],
+            'activePersonIds' => [static fn(ChurchToolsClient $c): mixed => $c->activePersonIds([5, 6]), 'active', [5, 6]],
+            'personDepartmentIds' => [static fn(ChurchToolsClient $c): mixed => $c->personDepartmentIds(), 'departments', [1]],
+            'getModuleByKey' => [static fn(ChurchToolsClient $c): mixed => $c->getModuleByKey('ctpassstore'), 'module:ctpassstore', ['id' => 5]],
+            'getCategories' => [static fn(ChurchToolsClient $c): mixed => $c->getCategories(5), 'categories:5', [['id' => 10, 'name' => 'settings'], ['id' => 11, 'name' => 'access'], ['id' => 12, 'name' => 'passwordStore']]],
+            'getValues' => [static fn(ChurchToolsClient $c): mixed => $c->getValues(5, 13), 'values:5:13', [['id' => 3, 'value' => 'x']]],
+            'createValue' => [static fn(ChurchToolsClient $c): mixed => $c->createValue(5, 14, '{}'), 'create:14', 99],
+            'updateValue' => [static fn(ChurchToolsClient $c): mixed => $c->updateValue(5, 15, 21, '{}'), 'update:15:21', null],
+            'deleteValue' => [static fn(ChurchToolsClient $c): mixed => $c->deleteValue(5, 16, 22), 'delete:16:22', null],
+        ];
+    }
+
+    public function testForwardsEveryMethodOfTheInterfaceToTheSameMethodOfTheInnerClientAndPassesTheAnswerOn(): void
+    {
+        $expectations = self::expectations();
+        $methods = array_map(static fn(\ReflectionMethod $m): string => $m->getName(), (new \ReflectionClass(ChurchToolsClient::class))->getMethods());
+        $missing = array_diff($methods, array_keys($expectations));
+        self::assertSame([], array_values($missing), 'interface methods without an expectation: add them here and forward them');
+        self::assertSame([], array_values(array_diff(array_keys($expectations), $methods)), 'expectations for methods the interface no longer has');
+
+        foreach ($expectations as $name => [$call, $entry, $answer]) {
+            $inner = new RecordingChurchToolsClient();
+            $inner->values[13] = [['id' => 3, 'value' => 'x']];
+
+            $result = $call(self::forwarder($inner));
+
+            self::assertSame([$entry], $inner->calls, "$name: wrong inner call");
+            self::assertEquals($answer, $result, "$name: answer not passed on");
         }
-    }
-
-    public function testHandsTheArgumentsOnUnchanged(): void
-    {
-        $inner = new RecordingChurchToolsClient();
-        $forwarder = new class ($inner) extends ForwardingChurchToolsClient {
-            public function __construct(ChurchToolsClient $inner)
-            {
-                parent::__construct($inner);
-            }
-        };
-
-        self::assertSame([7], $forwarder->activeGroupIds(Credential::bearerToken('t'), 41));
-        self::assertSame([5, 6], $forwarder->activePersonIds([5, 6]));
-        self::assertSame(99, $forwarder->createValue(1, 2, 'v'));
-        self::assertSame(['groups:41', 'active', 'create:2'], $inner->calls);
-    }
-
-    private static function argumentFor(\ReflectionParameter $parameter): mixed
-    {
-        $type = $parameter->getType();
-        self::assertInstanceOf(\ReflectionNamedType::class, $type);
-
-        return match ($type->getName()) {
-            'int' => 1,
-            'string' => 's',
-            'array' => [],
-            Credential::class => Credential::bearerToken('t'),
-            default => self::fail('no argument for the type ' . $type->getName()),
-        };
     }
 }
