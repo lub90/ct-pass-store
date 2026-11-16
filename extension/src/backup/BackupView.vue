@@ -2,17 +2,18 @@
 /**
  * „Sicherung“ (wizard spec 8.1, operators only): downloads one JSON file with the stored values of every category of the
  * module. The file holds the encrypted entries and the public key, no secret. The operator check (W3) runs again right
- * before the read, which first adds the operator's own read rights (`collectBackup`). Restoring is `RestorePanel`.
+ * before the read, which first adds the operator's own read rights (`collectBackup`); a file the restore would refuse is
+ * not offered (`collectBackup`'s self-check, I3). Restoring is `RestorePanel`.
  */
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../app/services';
-import { OperatorRightsNotEffectiveError } from '../setup/provision/categories';
 import { loadContext, loadOperator } from '../setup/facts';
 import Banner from '../ui/Banner.vue';
 import PageHeader from '../ui/PageHeader.vue';
 import StatusLine from '../ui/StatusLine.vue';
-import { BackupValueError, collectBackup, downloadBackup } from './collect';
+import { collectBackup, downloadBackup } from './collect';
+import { backupFailureText } from './failure-text';
 import RestorePanel from './RestorePanel.vue';
 
 const { t } = useI18n();
@@ -40,10 +41,7 @@ async function take(): Promise<void> {
         downloadBackup(file);
         if (alive) done.value = true;
     } catch (e) {
-        if (!alive) return;
-        if (e instanceof BackupValueError) error.value = t('backup.invalidValue', { category: e.category });
-        else if (e instanceof OperatorRightsNotEffectiveError) error.value = t('backup.rightsNotEffective');
-        else error.value = t('backup.failed');
+        if (alive) error.value = backupFailureText(t, e);
     } finally {
         if (alive) busy.value = false;
     }

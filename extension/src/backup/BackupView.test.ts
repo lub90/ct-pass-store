@@ -28,6 +28,7 @@ const restoreSpy = vi.mocked(executeRestore);
 
 afterEach(cleanup);
 
+const HALF_MIGRATED = 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.';
 const NEEDS_OPERATOR = 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.';
 const FULL = { path: '/settings/backup', operator: true, categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'] as ('settings' | 'access' | 'encryptionSettings' | 'passwordStore')[], publicKey: 'PEM',
     // The operator may create values everywhere, but reads only settings and access: the backup grants the rest.
@@ -51,7 +52,7 @@ beforeEach(() => {
 
 describe('„Sicherung“', () => {
     it('shows the "keep it in a safe place" text and downloads exactly one file with every category', async () => {
-        const { wrapper, fakeCt } = await start(FULL);
+        const { wrapper, fakeCt } = await start({ ...FULL, publicKey: pem });
         await fakeCt.createValue(7, STORE_ID, JSON.stringify({ personId: 5, secondaryPwd: 'AAAA' }));
         expect(wrapper.find('main').text()).toContain('Bewahre die Datei an einem sicheren Ort auf.');
         expect(wrapper.find('main').text()).toContain('keine Geheimnisse');
@@ -67,7 +68,7 @@ describe('„Sicherung“', () => {
             formatVersion: 1,
             layout: 'v2',
             instance: new URL(ORIGIN).host,
-            categories: { settings: [SETTINGS], access: [ACCESS], encryptionSettings: [{ publicKey: 'PEM' }], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }] },
+            categories: { settings: [SETTINGS], access: [ACCESS], encryptionSettings: [{ publicKey: pem }], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }] },
         });
         expect(wrapper.find('main').text()).toContain('Die Sicherung wurde heruntergeladen.');
         await new Promise((r) => setTimeout(r, 5));
@@ -81,6 +82,34 @@ describe('„Sicherung“', () => {
         expect(blobs).toHaveLength(0);
         expect(wrapper.find('main .cps-banner--error').text()).toContain('„passwordStore“');
         expect(button(wrapper, 'Sicherung herunterladen')?.attributes('disabled')).toBeUndefined();
+    });
+
+    it('a file the restore would refuse is not offered: the category is named, no download (I3)', async () => {
+        const { wrapper } = await start({ ...FULL, publicKey: 'NOT-A-KEY' });
+        await click(wrapper, 'Sicherung herunterladen');
+        expect(blobs).toHaveLength(0);
+        expect(wrapper.find('main .cps-banner--error').text()).toBe('Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „encryptionSettings“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.');
+        expect(wrapper.find('main').text()).not.toContain('Die Sicherung wurde heruntergeladen.');
+    });
+
+    it('a half-migrated instance (settings already v2, the old marker still there) gets its own text (I3)', async () => {
+        const { wrapper } = await start({
+            ...FULL,
+            publicKey: pem,
+            categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories,
+            values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }],
+        });
+        await click(wrapper, 'Sicherung herunterladen');
+        expect(blobs).toHaveLength(0);
+        expect(wrapper.find('main .cps-banner--error').text()).toBe(HALF_MIGRATED);
+    });
+
+    it('differing duplicates in settings name the category and ask to resolve them (I3)', async () => {
+        const { wrapper, fakeCt } = await start({ ...FULL, publicKey: pem });
+        await fakeCt.createValue(7, SETTINGS_ID, JSON.stringify({ ...SETTINGS, passwordLength: 20 }));
+        await click(wrapper, 'Sicherung herunterladen');
+        expect(blobs).toHaveLength(0);
+        expect(wrapper.find('main .cps-banner--error').text()).toContain('„settings“ enthält mehrere unterschiedliche Werte');
     });
 
     it('a plain user gets the banner', async () => {
@@ -689,6 +718,14 @@ describe('„Sicherung“: restore shows what changes in access (F1)', () => {
         await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
         expect(wrapper.find('main .cps-restore__no-access').text()).toBe('Die Datei enthält keinen Zugriff (access): Beim Zurückspielen werden keine Gruppenrechte geprüft oder vergeben.');
         expect(wrapper.find('main .cps-restore__access').exists()).toBe(false);
+    });
+
+    it('a v2 file without a backend address says the old setup marker stays (I1)', async () => {
+        const { wrapper } = await start({ ...START, categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories, values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }] });
+        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: undefined }] }));
+        expect(wrapper.find('main .cps-restore__marker-kept').text()).toBe('Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.');
+        await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
+        expect(wrapper.find('main .cps-restore__marker-kept').exists()).toBe(false);
     });
 
     it('shows the key fingerprints of the file and now', async () => {

@@ -26,6 +26,11 @@ export interface WriteStep {
     /** Number of current values that are deleted first. */
     deleteCount: number;
     values: unknown[];
+    /**
+     * `setupCompleted` into a layout-2 instance (I1): the whole category is deleted with its values
+     * (`deleteSetupCompleted`), not only the values, since the category alone keeps the layout old.
+     */
+    deleteCategory?: true;
 }
 
 /**
@@ -87,6 +92,12 @@ export interface RestorePlan {
     accessMissing: boolean;
     /** The restore writes `encryptionSettings` (any layout): the key fingerprints of the file and now. */
     keyFingerprints: { file: KeyShown; current: KeyShown; differs: boolean } | null;
+    /**
+     * A layout-2 file into an instance with the category `setupCompleted` whose restored `settings` hold no
+     * `backendUrl`: the category stays (deleting it needs `backendUrl` stored first), so the instance stays
+     * `migration-needed`; the page says so.
+     */
+    markerKept: boolean;
 }
 
 const ALL: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
@@ -216,8 +227,19 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         const planned = values !== undefined || (pair && (category === 'encryptionSettings' || category === 'passwordStore'));
         if (planned) writes.push({ category, deleteCount: now(category).length, values: values ?? [] });
     }
-    if (file.layout === 'v2' && now('setupCompleted').length > 0) {
-        writes.push({ category: 'setupCompleted', deleteCount: now('setupCompleted').length, values: [] });
+    // A layout-2 file ends the old layout (I1): the category `setupCompleted` goes, after `settings`, but only when the
+    // restored `settings` hold `backendUrl` (`deleteSetupCompleted`'s precondition, as migration step 10). Otherwise the
+    // category stays (its values are emptied as before) and the instance stays `migration-needed`.
+    let markerKept = false;
+    if (file.layout === 'v2' && current.categories.setupCompleted !== undefined) {
+        const deleteCount = now('setupCompleted').length;
+        const restoredSettings = inFile('settings');
+        if (restoredSettings !== undefined && (bareUrl(field(restoredSettings[0], 'backendUrl')) ?? '') !== '') {
+            writes.push({ category: 'setupCompleted', deleteCount, values: [], deleteCategory: true });
+        } else {
+            markerKept = true;
+            if (deleteCount > 0) writes.push({ category: 'setupCompleted', deleteCount, values: [] });
+        }
     }
 
     if (file.layout === 'old' && now('access').length > 0) {
@@ -291,5 +313,6 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         accessChange,
         accessMissing: file.layout === 'v2' && file.categories.access === undefined,
         keyFingerprints,
+        markerKept,
     };
 }

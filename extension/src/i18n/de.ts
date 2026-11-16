@@ -433,6 +433,10 @@ const de = {
         taking: 'Die Sicherung wird erstellt …',
         done: 'Die Sicherung wurde heruntergeladen.',
         invalidValue: 'Die Sicherung wurde abgebrochen: Ein gespeicherter Wert der Kategorie „{category}“ ist kein gültiges JSON. Es wurde nichts verändert.',
+        unreadable: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „{category}“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.',
+        unreadableFile: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt. Es wurde nichts verändert.',
+        unreadableDuplicates: 'Die Sicherung wird nicht angeboten: Die Kategorie „{category}“ enthält mehrere unterschiedliche Werte, deshalb würde sie beim Zurückspielen abgelehnt. Löse die Duplikate zuerst in ChurchTools auf. Es wurde nichts verändert.',
+        halfMigrated: 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.',
         rightsNotEffective: 'ChurchTools hat dir das Lesen der Kategorien noch nicht freigegeben. Warte einen Moment und versuche es erneut.',
         failed: 'Die Sicherung konnte nicht erstellt werden. Versuche es erneut.',
         restore: {
@@ -490,6 +494,7 @@ const de = {
                 unchanged: 'Keine weiteren Maschinen-Clients. | 1 Maschinen-Client bleibt unverändert. | {n} Maschinen-Clients bleiben unverändert.',
             },
             noAccess: 'Die Datei enthält keinen Zugriff (access): Beim Zurückspielen werden keine Gruppenrechte geprüft oder vergeben.',
+            markerKept: 'Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.',
             differs: 'ändert sich',
             keyTitle: 'Fingerabdruck des öffentlichen Schlüssels',
             keyNone: 'keiner',
@@ -775,8 +780,6 @@ const de = {
             creating: 'Erstellt die Sicherung …',
             downloaded: 'Die Sicherung wurde heruntergeladen.',
             confirm: 'Ich habe die Sicherung heruntergeladen und sicher abgelegt.',
-            unreadable: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt, weil die Kategorie „{category}“ nicht zum Format passt. Es wurde nichts verändert. Prüfe den Wert in ChurchTools.',
-            unreadableFile: 'Die Sicherung wird nicht angeboten: Beim Zurückspielen würde sie abgelehnt. Es wurde nichts verändert.',
         },
         backend: {
             guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per FTP), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',

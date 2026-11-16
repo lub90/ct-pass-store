@@ -76,6 +76,28 @@ describe('planRestore write order', () => {
         expect(plan.layout).toBe('v2');
     });
 
+    it('deletes the setupCompleted category (I1) after settings when the restored settings hold backendUrl', () => {
+        const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
+        const plan = planRestore(file({ settings: [settings], access: [{}] }), state({ setupCompleted: [{}] }));
+        expect(plan.writes.map((w) => w.category)).toEqual(['access', 'settings', 'setupCompleted']);
+        expect(plan.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 1, values: [], deleteCategory: true });
+        expect(plan.markerKept).toBe(false);
+        // An empty marker category is deleted too: the category alone makes the layout old.
+        const empty = planRestore(file({ settings: [settings] }), state({ setupCompleted: [] }));
+        expect(empty.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 0, values: [], deleteCategory: true });
+    });
+
+    it('keeps the setupCompleted category, and says so, when the restored settings hold no backendUrl', () => {
+        const plan = planRestore(file({ settings: [{ schema: 2, revision: 1 }] }), state({ setupCompleted: [{}] }));
+        expect(plan.writes.some((w) => w.deleteCategory)).toBe(false);
+        expect(plan.markerKept).toBe(true);
+        const noSettings = planRestore(file({ access: [{}] }), state({ setupCompleted: [], settings: [{ schema: 2, backendUrl: 'https://pw.example' }] }));
+        expect(noSettings.writes.some((w) => w.deleteCategory)).toBe(false);
+        expect(noSettings.markerKept).toBe(true);
+        expect(planRestore(file({ settings: [{}] }), state()).markerKept).toBe(false);
+        expect(planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state({ setupCompleted: [{}] })).markerKept).toBe(false);
+    });
+
     it('does not plan setupCompleted when the instance has none or the file is old', () => {
         expect(planRestore(file({ settings: [{}] }), state({ setupCompleted: [] })).writes.map((w) => w.category)).toEqual(['settings']);
         const old = planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state({ setupCompleted: [{}] }));

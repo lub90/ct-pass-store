@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CtValue, Permissions } from '@/ct/types';
-import { collectBackup } from '@/backup/collect';
+import { BackupUnreadableError, collectBackup } from '@/backup/collect';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { loadMigrationFacts } from '@/migration/facts';
 import { ChurchToolsKv } from '@/store/churchtools-kv';
@@ -96,7 +96,12 @@ describe('the layout call sites agree (F4)', () => {
         const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
         const kv = new MemoryKv({ settings: [JSON.stringify(value === V2 ? OLD : V2), JSON.stringify(value)], ...(marker ? { setupCompleted: [] } : {}) });
         const startup = (await new ExtensionStore(kv).readStartup()).oldLayout;
-        const backup = (await collectBackup(ct, context, OPERATOR, new Date(), 'ct.example')).layout === 'old';
+        // Two settings values (one of each layout) never pass the restore's reader: the refusal carries the layout (I3).
+        const collected = await collectBackup(ct, context, OPERATOR, new Date(), 'ct.example').catch((e: unknown) => {
+            if (e instanceof BackupUnreadableError) return e;
+            throw e;
+        });
+        const backup = collected.layout === 'old';
         const facts = await loadMigrationFacts(ct, new ExtensionStore(new ChurchToolsKv(ct, 'ctpassstore')), context);
         return { startup, backup, settingsIsV2: facts.settingsIsV2 };
     }

@@ -1,11 +1,11 @@
 import { APP_VERSION } from '@/config';
 import type { CtApi } from '@/ct/api';
 import { instanceBaseUrl } from '@/ct/client';
-import { isOldLayout } from '@/model/layout';
+import { isLayout2Settings, isOldLayout } from '@/model/layout';
 import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
-import { backupFileName, buildBackup, type BackupCategory, type BackupFile } from './format';
+import { backupFileName, buildBackup, readBackup, type BackupCategory, type BackupFile, type BackupLayout } from './format';
 
 /** The categories a backup holds, in the order of the file. `setupCompleted` only on an old instance. */
 const BACKUP_CATEGORIES: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
@@ -17,6 +17,27 @@ export class BackupValueError extends Error {
         super(`A stored value of the category ${category} is not valid JSON`);
         this.name = 'BackupValueError';
         this.category = category;
+    }
+}
+
+/**
+ * The collected file would be refused by the restore's own reader (`readBackup`, security review F5 / I3), so it is
+ * not handed out. `category`: the first category that doesn't fit (none: the header); `duplicates`: it holds several
+ * differing values; `halfMigrated`: an old-layout instance whose newest `settings` value is already layout 2 (a
+ * migration stopped after step 9). Names the category, never a value.
+ */
+export class BackupUnreadableError extends Error {
+    category: BackupCategory | undefined;
+    duplicates: boolean;
+    halfMigrated: boolean;
+    layout: BackupLayout;
+    constructor(layout: BackupLayout, category: BackupCategory | undefined, duplicates: boolean, halfMigrated: boolean) {
+        super(`The backup would be refused by the restore${category === undefined ? '' : ` (category ${category})`}`);
+        this.name = 'BackupUnreadableError';
+        this.layout = layout;
+        this.category = category;
+        this.duplicates = duplicates;
+        this.halfMigrated = halfMigrated;
     }
 }
 
@@ -70,7 +91,8 @@ export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: n
  *
  * The layout is decided by `isOldLayout` on the highest-ID `settings` value, as at startup and in the migration (F4,
  * F5). An old-layout file leaves `access` out: the old layout has none (the restore's schemas refuse it, and an
- * old-layout restore deletes it), so a backup taken in the middle of the migration stays restorable.
+ * old-layout restore deletes it), so a backup taken in the middle of the migration stays restorable. The file is
+ * checked by the restore's reader before it is returned: one it would refuse is a `BackupUnreadableError`.
  */
 export async function collectBackup(ct: CtApi, context: SetupContext, operatorId: number, now: Date, instance: string = instanceBaseUrl()): Promise<BackupFile> {
     const { existing, texts, newestSettings } = await readStoredTexts(ct, context.moduleId, operatorId);
@@ -88,7 +110,14 @@ export async function collectBackup(ct: CtApi, context: SetupContext, operatorId
     const newest: unknown = newestSettings === undefined ? undefined : JSON.parse(newestSettings);
     const layout = isOldLayout(newest, existing) ? 'old' : 'v2';
     if (layout === 'old') delete content.access;
-    return buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
+    const file = buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
+    // The restore's own check (F5, I3): a file it would refuse is never handed out, by any caller.
+    const check = readBackup(JSON.stringify(file));
+    if (!check.ok) {
+        const halfMigrated = layout === 'old' && isLayout2Settings(newest);
+        throw new BackupUnreadableError(layout, check.problem.category, check.problem.duplicates === true, halfMigrated);
+    }
+    return file;
 }
 
 /** Hands the file to the browser as a download (Blob, object URL), and revokes the URL afterwards. */

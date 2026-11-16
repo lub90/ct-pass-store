@@ -337,6 +337,12 @@ function reloadPage(): void {
             >
                 {{ t('backup.restore.noAccess') }}
             </p>
+            <p
+                v-if="plan.markerKept"
+                class="cps-restore__marker-kept"
+            >
+                {{ t('backup.restore.markerKept') }}
+            </p>
             <div
                 v-if="plan.keyFingerprints"
                 class="cps-restore__key-fingerprints"

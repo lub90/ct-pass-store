@@ -3,8 +3,10 @@ import type { CtApi } from '@/ct/api';
 import type { CtValue, Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
-import { collectBackup, downloadBackup, BackupValueError } from './collect';
-import { buildBackup } from './format';
+import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
+import { VALUE_LIMIT } from '@/store/repository';
+import { BackupUnreadableError, collectBackup, downloadBackup, BackupValueError } from './collect';
+import { buildBackup, readBackup } from './format';
 
 const OPERATOR = 1;
 const MODULE = 7;
@@ -50,19 +52,24 @@ function instance(categories: { id: number; name: string }[], values: CtValue[],
     });
 }
 const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
-const SETTINGS = { schema: 2, revision: 3, backendUrl: 'https://pw.example' };
+// Values the restore's reader accepts (I3: every collected file is checked by it).
+const SETTINGS = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16, backendUrl: 'https://pw.example' };
+const ACCESS = { schema: 2, revision: 1, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [] };
+const OLD_SETTINGS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
+const KEY = { publicKey: DEMO_OLD_PUBLIC_KEY };
+const MARKER = { setupCompleted: true };
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('collectBackup', () => {
     it('a v2 instance gives the four categories with their parsed values, without ChurchTools IDs', async () => {
-        const ct = instance(V2, [v(101, 11, SETTINGS), v(102, 12, { schema: 2, revision: 1 }), v(103, 13, { publicKey: 'PEM' }), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], [11, 12, 13, 14]);
+        const ct = instance(V2, [v(101, 11, SETTINGS), v(102, 12, ACCESS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], [11, 12, 13, 14]);
         const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');
         expect(file).toEqual(
             buildBackup(
                 { layout: 'v2', createdAt: NOW, instance: 'ct.example', extensionVersion: expect.any(String) as unknown as string },
-                { settings: [SETTINGS], access: [{ schema: 2, revision: 1 }], encryptionSettings: [{ publicKey: 'PEM' }], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }] },
+                { settings: [SETTINGS], access: [ACCESS], encryptionSettings: [KEY], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }] },
             ),
         );
         expect(file.format).toBe('ctpassstore-backup');
@@ -71,22 +78,23 @@ describe('collectBackup', () => {
     });
 
     it('an old instance gives layout "old" with setupCompleted and no access category', async () => {
-        const ct = instance(OLD, [v(101, 11, { adminUsers: [1] }), v(105, 15, { done: true }), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], []);
+        const ct = instance(OLD, [v(101, 11, OLD_SETTINGS), v(105, 15, MARKER), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], []);
         const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');
         expect(file.layout).toBe('old');
-        expect(file.categories).toEqual({ settings: [{ adminUsers: [1] }], encryptionSettings: [], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }], setupCompleted: [{ done: true }] });
+        expect(file.categories).toEqual({ settings: [OLD_SETTINGS], encryptionSettings: [], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }], setupCompleted: [MARKER] });
     });
 
     it('detects the layout on the highest-ID settings value, as startup and the migration do (F5)', async () => {
-        const OLD_VALUE = { adminUsers: [1], readAccessUsers: [] };
-        const newestOld = instance(V2, [v(101, 11, SETTINGS), v(109, 11, OLD_VALUE)], [11]);
-        expect((await collectBackup(newestOld, context, OPERATOR, NOW, 'ct.example')).layout).toBe('old');
-        const newestV2 = instance(V2, [v(109, 11, SETTINGS), v(101, 11, OLD_VALUE)], [11]);
-        expect((await collectBackup(newestV2, context, OPERATOR, NOW, 'ct.example')).layout).toBe('v2');
+        // Probed below the reader's check: a file with both a v2 and an old settings value is refused by it.
+        const layoutOf = async (ct: CtApi) => (await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e)) as BackupUnreadableError;
+        const newestOld = instance(V2, [v(101, 11, SETTINGS), v(109, 11, OLD_SETTINGS)], [11]);
+        expect((await layoutOf(newestOld)).layout).toBe('old');
+        const newestV2 = instance(V2, [v(109, 11, SETTINGS), v(101, 11, OLD_SETTINGS)], [11]);
+        expect((await layoutOf(newestV2)).layout).toBe('v2');
     });
 
     it('an old instance in the middle of the migration leaves `access` out (the old layout has none; its restore deletes it)', async () => {
-        const ct = instance([...OLD, { id: 12, name: 'access' }], [v(101, 11, { adminUsers: [1] }), v(102, 12, { schema: 2, revision: 1 }), v(105, 15, { setupCompleted: true })], []);
+        const ct = instance([...OLD, { id: 12, name: 'access' }], [v(101, 11, OLD_SETTINGS), v(102, 12, ACCESS), v(105, 15, MARKER)], []);
         const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');
         expect(file.layout).toBe('old');
         expect(file.categories).not.toHaveProperty('access');
@@ -116,9 +124,9 @@ describe('collectBackup', () => {
     });
 
     it('also makes setupCompleted readable on an old instance', async () => {
-        const ct = instance(OLD, [v(105, 15, { done: true })], []);
+        const ct = instance(OLD, [v(105, 15, MARKER)], []);
         const file = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example');
-        expect(file.categories.setupCompleted).toEqual([{ done: true }]);
+        expect(file.categories.setupCompleted).toEqual([MARKER]);
     });
 
     it('stops with an error naming the category when a value is not JSON, and writes nothing', async () => {
@@ -130,6 +138,48 @@ describe('collectBackup', () => {
         expect(error).toBeInstanceOf(BackupValueError);
         expect((error as BackupValueError).category).toBe('passwordStore');
         expect([create, update, del].every((s) => s.mock.calls.length === 0)).toBe(true);
+    });
+
+    it("a collected file reads back with the restore's reader, for a v2 and an old instance (I3)", async () => {
+        const v2 = instance(V2, [v(101, 11, SETTINGS), v(102, 12, ACCESS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], []);
+        const v2File = await collectBackup(v2, context, OPERATOR, NOW, 'ct.example');
+        expect(readBackup(JSON.stringify(v2File))).toMatchObject({ ok: true, file: { layout: 'v2', categories: v2File.categories } });
+        const old = instance(OLD, [v(101, 11, OLD_SETTINGS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' }), v(105, 15, MARKER)], []);
+        const oldFile = await collectBackup(old, context, OPERATOR, NOW, 'ct.example');
+        expect(readBackup(JSON.stringify(oldFile))).toMatchObject({ ok: true, file: { layout: 'old', categories: oldFile.categories } });
+    });
+
+    describe('a file the restore would refuse is never returned (I3)', () => {
+        const refused = async (ct: CtApi) => {
+            const error = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e);
+            expect(error).toBeInstanceOf(BackupUnreadableError);
+            return error as BackupUnreadableError;
+        };
+
+        it('a half-migrated instance (settings already v2, the marker still there) is named as such', async () => {
+            const error = await refused(instance([...OLD, { id: 12, name: 'access' }], [v(101, 11, SETTINGS), v(102, 12, ACCESS), v(105, 15, MARKER)]));
+            expect(error).toMatchObject({ halfMigrated: true, category: 'settings', layout: 'old' });
+        });
+
+        it('differing duplicates in settings', async () => {
+            const error = await refused(instance(V2, [v(101, 11, SETTINGS), v(102, 11, { ...SETTINGS, passwordLength: 20 })]));
+            expect(error).toMatchObject({ halfMigrated: false, category: 'settings', duplicates: true });
+        });
+
+        it('a public key the backend refuses (not RSA 4096 with e = 65537)', async () => {
+            const error = await refused(instance(V2, [v(101, 11, SETTINGS), v(103, 13, { publicKey: 'PEM' })]));
+            expect(error).toMatchObject({ halfMigrated: false, category: 'encryptionSettings', duplicates: false });
+        });
+
+        it("a value larger than the store's limit", async () => {
+            const error = await refused(instance(V2, [v(101, 11, SETTINGS), v(104, 14, { personId: 5, secondaryPwd: 'A'.repeat(VALUE_LIMIT) })]));
+            expect(error).toMatchObject({ halfMigrated: false, category: 'passwordStore' });
+        });
+
+        it('never puts a value into the message', async () => {
+            const error = await refused(instance(V2, [v(101, 11, { ...SETTINGS, backendUrl: 'https://secret.example' }), v(102, 11, SETTINGS)]));
+            expect(error.message).not.toContain('secret.example');
+        });
     });
 
     it('throws OperatorRightsNotEffectiveError when the grant never becomes effective', async () => {

@@ -3,7 +3,10 @@ import type { CtApi } from '@/ct/api';
 import { CtForbiddenError, CtHttpError } from '@/ct/errors';
 import type { CtValue, Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
-import type { RestorePlan, WriteStep } from './plan';
+import { ChurchToolsKv } from '@/store/churchtools-kv';
+import { ExtensionStore } from '@/store/repository';
+import type { ParsedBackup } from './format';
+import { planRestore, type RestorePlan, type WriteStep } from './plan';
 import { executeRestore, RestoreError } from './restore';
 
 const OPERATOR = 1;
@@ -222,6 +225,26 @@ describe('executeRestore', () => {
             expect(await stored(ct, category.id)).toEqual([{ done: true }]);
             const dataChanges = apply.mock.calls.flatMap(([c]) => c).filter((c) => c.dataId?.length === 1 && c.dataId[0] === category.id);
             expect(dataChanges.length).toBeGreaterThanOrEqual(3);
+        });
+
+        it('a layout-2 restore with backendUrl deletes the setupCompleted category, so the layout is new (I1)', async () => {
+            const ct = instance([...V2, { id: 15, name: 'setupCompleted' }], [...existing(), v(201, 15, { setupCompleted: true })]);
+            const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
+            const parsed = { format: 'ctpassstore-backup', formatVersion: 1, layout: 'v2', createdAt: '2026-11-16T10:00:00.000Z', instance: 'church.example.org', extensionVersion: '1.0.0', categories: { settings: [settings] } } as const;
+            const current = { instance: 'church.example.org', categories: { settings: [{ schema: 2, revision: 1 }], setupCompleted: [{ setupCompleted: true }] }, missingCategories: [] };
+            const planned = planRestore(parsed as unknown as ParsedBackup, current);
+            expect(await run(ct, planned)).toBeUndefined();
+            const kv = new ChurchToolsKv(ct, 'ctpassstore');
+            expect(await kv.categoryNames()).not.toContain('setupCompleted');
+            expect((await new ExtensionStore(kv).readStartup()).oldLayout).toBe(false);
+        });
+
+        it('a second run of a deleteCategory step after the category is gone is a no-op, not a failure', async () => {
+            const ct = instance(V2, existing());
+            const settingsStep = step('settings', 1, [{ schema: 2, revision: 3, backendUrl: 'https://pw.example' }]);
+            const markerStep: WriteStep = { category: 'setupCompleted', deleteCount: 1, values: [], deleteCategory: true };
+            expect(await run(ct, plan([settingsStep, markerStep]))).toBeUndefined();
+            expect((await ct.categories(MODULE)).map((c) => c.name)).not.toContain('setupCompleted');
         });
 
         it('a delete-only step uses the existing category and never creates one', async () => {

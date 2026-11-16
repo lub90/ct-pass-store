@@ -1,6 +1,6 @@
 import type { CtApi } from '@/ct/api';
 import { EXTENSION_KEY } from '@/config';
-import { ensureCategories, grantCategoryRights, grantOperator } from '@/setup/provision/categories';
+import { deleteSetupCompleted, ensureCategories, grantCategoryRights, grantOperator } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
 import { rightKey } from '@/setup/rights';
@@ -59,8 +59,9 @@ async function grantSetupCompleted(ct: CtApi, operatorId: number, categoryId: nu
  * Writes a restore plan (wizard spec 8.2 steps 4 and 5): creates missing categories, grants the operator O1 (read back,
  * 403 retried), then per `WriteStep` in the plan's order: `recheck()` (the operator check), a fresh read of the
  * category, delete of every current value, then each file value created as its JSON text. Stops at the first failure
- * with a `RestoreError`; a second run with the same plan ends with exactly the file's values, as every step deletes
- * what is there first. At most 9 ChurchTools calls start per second. No value is ever logged.
+ * with a `RestoreError`; a `deleteCategory` step deletes the category `setupCompleted` instead (I1, a no-op when it
+ * is gone). A second run with the same plan ends with exactly the file's values, as every step deletes what is there
+ * first. At most 9 ChurchTools calls start per second. No value is ever logged.
  */
 export async function executeRestore(
     rawCt: CtApi,
@@ -81,7 +82,8 @@ export async function executeRestore(
     // Prepare: categories, O1, and the rights on setupCompleted when the plan touches it.
     let ids: Record<string, number>;
     try {
-        const touchesMarker = writes.some((w) => w.category === 'setupCompleted');
+        // A `deleteCategory` step needs neither the ID nor data rights (`deleteSetupCompleted` finds the category itself).
+        const touchesMarker = writes.some((w) => w.category === 'setupCompleted' && w.deleteCategory !== true);
         const createMarker = writes.some((w) => w.category === 'setupCompleted' && w.values.length > 0);
         const ensured = await ensureCategories(ct, context.moduleId, { setupCompleted: createMarker });
         ids = { ...ensured.ids };
@@ -108,6 +110,14 @@ export async function executeRestore(
         }
         if (!allowed) throw new RestoreError(index, category, 0, 'recheck');
         try {
+            if (write.deleteCategory) {
+                // The category goes with its values (I1); the plan puts this step after `settings`, which hold
+                // `backendUrl` (`deleteSetupCompleted`'s precondition).
+                await deleteSetupCompleted(ct, context, operatorId);
+                done += estimates[index] ?? 0;
+                progress();
+                continue;
+            }
             const categoryId = ids[category];
             if (categoryId === undefined) throw new Error(`The category ${category} is not known`);
             const current = await withRightsRetry(() => ct.values(context.moduleId, categoryId));

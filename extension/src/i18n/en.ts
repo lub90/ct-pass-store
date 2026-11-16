@@ -420,6 +420,10 @@ const en: Messages = {
         taking: 'Creating the backup …',
         done: 'The backup was downloaded.',
         invalidValue: 'The backup was stopped: a stored value of the category “{category}” is not valid JSON. Nothing was changed.',
+        unreadable: 'The backup isn’t offered: restoring it would be refused because the category “{category}” doesn’t match the format. Nothing was changed. Check the value in ChurchTools.',
+        unreadableFile: 'The backup isn’t offered: restoring it would be refused. Nothing was changed.',
+        unreadableDuplicates: 'The backup isn’t offered: the category “{category}” holds several differing values, so restoring it would be refused. Resolve the duplicates in ChurchTools first. Nothing was changed.',
+        halfMigrated: 'The backup isn’t offered: the data migration only ran part of the way (the settings are already in the new format, the marker of the old version is still there), and a backup of that couldn’t be restored. Finish the data migration or restore the backup from its step 2. Nothing was changed.',
         rightsNotEffective: 'ChurchTools has not yet released reading the categories to you. Wait a moment and try again.',
         failed: 'The backup could not be created. Try again.',
         restore: {
@@ -477,6 +481,7 @@ const en: Messages = {
                 unchanged: 'No other machine clients. | 1 machine client stays unchanged. | {n} machine clients stay unchanged.',
             },
             noAccess: 'The file contains no access: the restore checks and grants no group rights.',
+            markerKept: 'The file holds no backend address, so the setup marker of the old version (setupCompleted) stays: afterwards the extension is still in the state “data migration needed”.',
             differs: 'changes',
             keyTitle: 'Fingerprint of the public key',
             keyNone: 'none',
@@ -761,8 +766,6 @@ const en: Messages = {
             creating: 'Creating the backup …',
             downloaded: 'The backup was downloaded.',
             confirm: 'I downloaded the backup and stored it in a safe place.',
-            unreadable: 'The backup isn’t offered: restoring it would be refused because the category “{category}” doesn’t match the format. Nothing was changed. Check the value in ChurchTools.',
-            unreadableFile: 'The backup isn’t offered: restoring it would be refused. Nothing was changed.',
         },
         backend: {
             guide: 'First delete all files of the old backend on the server (via FTP), including config/credentials.php. Then upload the new version and continue here right away.',

@@ -5,15 +5,14 @@
  * download. „Weiter“ only after the download **and** the ticked checkbox. Reading only: `collectBackup` adds the
  * operator's own read rights and never revokes any; the operator check (W3) runs right before it.
  *
- * The file is checked by the restore's own reader (`readBackup`) before it is offered (security review F5): a backup the
- * restore would refuse is never offered nor counted, and the page names the category that doesn't fit.
+ * The file is checked by the restore's own reader before it is offered (security review F5, in `collectBackup` since I3):
+ * a backup the restore would refuse is never offered nor counted, and the page names the category that doesn't fit.
  */
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { BackupValueError, collectBackup, downloadBackup } from '@/backup/collect';
-import { readBackup } from '@/backup/format';
-import { OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
+import { collectBackup, downloadBackup } from '@/backup/collect';
+import { backupFailureText } from '@/backup/failure-text';
 import type { SetupContext } from '@/setup/facts';
 import Banner from '@/ui/Banner.vue';
 import StatusLine from '@/ui/StatusLine.vue';
@@ -37,20 +36,12 @@ async function create(): Promise<void> {
     try {
         if (!(await props.recheck())) return;
         const file = await collectBackup(services.ct, props.context, props.context.me.id, new Date(), services.ctBaseUrl);
-        const check = readBackup(JSON.stringify(file));
-        if (!check.ok) {
-            if (alive) error.value = check.problem.category === undefined ? t('migration.backup.unreadableFile') : t('migration.backup.unreadable', { category: check.problem.category });
-            return;
-        }
         downloadBackup(file);
         if (!alive) return;
         downloaded.value = true;
         emit('downloaded');
     } catch (e) {
-        if (!alive) return;
-        if (e instanceof BackupValueError) error.value = t('backup.invalidValue', { category: e.category });
-        else if (e instanceof OperatorRightsNotEffectiveError) error.value = t('backup.rightsNotEffective');
-        else error.value = t('backup.failed');
+        if (alive) error.value = backupFailureText(t, e);
     } finally {
         if (alive) running.value = false;
     }
