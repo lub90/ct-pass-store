@@ -22,7 +22,7 @@ layout), 12 (boundary); threat model #53–#64. Part A and part C plans for the 
 **Process (maintainer, 2026-11-15):** TDD for every task. No test-reviewer. The security-reviewer and `/security-review`
 run only at review point B, which covers parts B and C together (end of this plan).
 
-**Decision M0 (proposed, maintainer to confirm in the plan review):** extension spec 12 says the migration imports
+**Decision M0 (confirmed by the maintainer 2026-11-16):** extension spec 12 says the migration imports
 only setup's provisioning modules, not its views. Six migration steps are setup pages 1, 2, 5–10 with the same
 security logic (binding check, E16 service-user rule, W18–W20 write order). Copying them would duplicate that logic.
 So task M1 moves those pages, unchanged in behaviour, to `src/wizard/steps/`; `SetupView` and `MigrationView` both use
