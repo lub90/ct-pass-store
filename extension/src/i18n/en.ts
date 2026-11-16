@@ -548,6 +548,7 @@ const en: Messages = {
             notEffective: 'The service user’s rights aren’t effective in ChurchTools yet ({rights}). Wait a moment and try again.',
             excess: 'The service user holds rights the backend refuses ({rights}), for example through its status or a group. Remove them in ChurchTools; trying again alone won’t help.',
             excessForeign: 'The chosen person holds rights the backend refuses ({rights}). Choose “Create a new service user” instead of taking these rights away from it: the assistant didn’t create it.',
+            grantedStay: 'The rights the assistant just gave “{name}” (login {login}) stay on this person. Remove them by hand in ChurchTools, in the person’s permissions.',
             choiceChanged: 'The choice changed while the step ran. Check it and try again.',
             manual: 'ChurchTools didn’t take the password. Set it yourself: open the person in ChurchTools and enter this password there.',
             password: 'Password of the service user',

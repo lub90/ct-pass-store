@@ -164,15 +164,18 @@ export async function ensureServiceUser(
 /**
  * S1–S4 are not effective on the service user, or it holds rights the backend refuses. Names rights only. `excess`:
  * the refused ones (rules 2 and 3, e.g. from its status or a group); only the operator can remove them in ChurchTools.
+ * `granted`: S1–S4 were already given to the person when the check failed (they stay; nothing revokes them).
  */
 export class ServiceUserRightsNotEffectiveError extends Error {
     failed: string[];
     excess: string[];
-    constructor(failed: string[], excess: string[] = []) {
+    granted: boolean;
+    constructor(failed: string[], excess: string[] = [], granted = false) {
         super(`The service user's rights don't pass the check after granting them: ${failed.join(', ')}`);
         this.name = 'ServiceUserRightsNotEffectiveError';
         this.failed = failed;
         this.excess = excess;
+        this.granted = granted;
     }
 }
 
@@ -202,7 +205,7 @@ export async function grantServiceUser(ct: CtApi, personId: number, ids: RightId
     await withRightsRetry(
         async () => {
             const { failed, excess } = await rightsFindings(ct, personId, ids);
-            if (failed.length > 0) throw new ServiceUserRightsNotEffectiveError(failed, excess);
+            if (failed.length > 0) throw new ServiceUserRightsNotEffectiveError(failed, excess, true);
         },
         undefined,
         (error) => error instanceof ServiceUserRightsNotEffectiveError && error.excess.length === 0,

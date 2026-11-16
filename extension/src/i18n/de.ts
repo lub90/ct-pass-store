@@ -561,6 +561,7 @@ const de = {
             notEffective: 'Die Rechte des Dienstnutzers sind in ChurchTools noch nicht wirksam ({rights}). Warte einen Moment und versuch es noch einmal.',
             excess: 'Der Dienstnutzer hat Rechte, die das Backend ablehnt ({rights}), z. B. über seinen Status oder eine Gruppe. Entferne sie in ChurchTools; ein neuer Versuch allein hilft nicht.',
             excessForeign: 'Die gewählte Person hat Rechte, die das Backend ablehnt ({rights}). Wähl „Neuen Dienstnutzer anlegen“, statt ihr diese Rechte zu entziehen: Der Assistent hat sie nicht angelegt.',
+            grantedStay: 'Die Rechte, die der Assistent „{name}“ (Login {login}) gerade gegeben hat, bleiben bei dieser Person. Entferne sie von Hand in ChurchTools bei den Berechtigungen der Person.',
             choiceChanged: 'Die Auswahl hat sich geändert, während der Schritt lief. Prüf sie und versuch es noch einmal.',
             manual: 'ChurchTools hat das Passwort nicht übernommen. Setz es selbst: Öffne die Person in ChurchTools und trag dort dieses Passwort ein.',
             password: 'Passwort des Dienstnutzers',

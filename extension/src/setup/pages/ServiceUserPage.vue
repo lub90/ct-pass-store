@@ -158,6 +158,8 @@ async function run(): Promise<void> {
     error.value = null;
     // What the operator submitted; it must still hold after the reads below (E16 review).
     const wanted = creating.value ? null : reuse.value;
+    // Who the grant went to, for the notice when the read-back fails afterwards.
+    let target: { name: string; login: string } | null = null;
     try {
         if (!(await props.recheck())) return;
         const { ct } = services;
@@ -172,6 +174,8 @@ async function run(): Promise<void> {
         if (!sameChoice(wanted, kept) || (kept === null && chosen.value === null)) throw new ChoiceChangedError();
         // With a person to reuse, the choice isn't used (nothing is created).
         const person = await ensureServiceUser(ct, chosen.value ?? { statusId: 0, departmentId: 0, campusId: 0 }, kept ? { personId: kept.personId, confirmed: kept.confirmed } : undefined);
+        const named = stored.value?.personId === person.personId ? stored.value : null;
+        target = { name: named ? `${named.firstName} ${named.lastName}`.trim() : NAME, login: person.cmsUserId };
         if (person.created) emit('created', { type: 'person', name: NAME, id: person.personId });
         // A person the operator confirmed isn't the wizard's, whatever a planted `createdBySetup` said.
         const createdBySetup = person.created || (kept !== null && !kept.confirmed && kept.createdBySetup);
@@ -187,6 +191,8 @@ async function run(): Promise<void> {
             // A person the operator picked over a new one: a new service user is the fix, not taking its rights away.
             const excess = wanted?.confirmed === true ? 'setup.serviceUser.excessForeign' : 'setup.serviceUser.excess';
             error.value = e.excess.length > 0 ? t(excess, { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
+            // S1–S4 were given before the read-back failed and aren't revoked (maintainer 2026-11-16): say where they stay.
+            if (e.granted && target) error.value += ` ${t('setup.serviceUser.grantedStay', target)}`;
         } else if (e instanceof ServiceUserLoginTakenError) error.value = t('setup.serviceUser.loginTaken');
         else if (e instanceof ServiceUserWithoutLoginError) error.value = t('setup.serviceUser.withoutLogin');
         else if (e instanceof ServiceUserNotOursError) error.value = t('setup.serviceUser.notConfirmed');

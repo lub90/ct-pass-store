@@ -885,6 +885,60 @@ describe('page 6: a stored service user the wizard didn’t create (security rev
         expect(await h.fakeCt.domainPermissions('person', VICTIM)).toEqual([]);
     });
 
+    it.each([
+        ['a confirmed foreign person', 'vera', true, 'Vera Victim', 'vera'],
+        ['a person with our login', 'ctpassstore-api-4', false, 'Vera Victim', 'ctpassstore-api-4'],
+    ])('refused rights appear after the grant (%s): the error says the granted rights stay on the person and must be removed by hand, no password', async (_name, cmsUserId, confirm, fullName, login) => {
+        const { h, w } = await resumeWithPlanted({ persons: [{ ...VERA, cmsUserId }] });
+        const origins = h.ct.permissionOrigins.bind(h.ct);
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        vi.spyOn(h.ct, 'permissionOrigins').mockImplementation(async (personId) => {
+            const real = await origins(personId);
+            // After the grant a status or group gives the person a refused level.
+            return apply.mock.calls.length === 0 ? real : real.map((o) => (o.auth === 'security level person' ? { ...o, effectiveValue: [2] } : o));
+        });
+        const setPassword = vi.spyOn(h.ct, 'setPersonPassword');
+        if (confirm) {
+            await w.find<HTMLInputElement>(USE).setValue(true);
+            await settle();
+        }
+        await click(w, TEXT.serviceSubmit);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        expect(apply).toHaveBeenCalled();
+        expect(w.text()).toContain(`Die Rechte, die der Assistent „${fullName}“ (Login ${login}) gerade gegeben hat, bleiben bei dieser Person`);
+        expect(w.text()).toContain('Entferne sie von Hand in ChurchTools bei den Berechtigungen der Person.');
+        expect(setPassword).not.toHaveBeenCalled();
+    });
+
+    it('rights not effective after the grant: the same notice', async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true });
+        try {
+            const { h, w } = await resumeWithPlanted();
+            const origins = h.ct.permissionOrigins.bind(h.ct);
+            const apply = vi.spyOn(h.ct, 'applyPermissions');
+            vi.spyOn(h.ct, 'permissionOrigins').mockImplementation(async (personId) => (apply.mock.calls.length === 0 ? origins(personId) : []));
+            const setPassword = vi.spyOn(h.ct, 'setPersonPassword');
+            await w.find<HTMLInputElement>(USE).setValue(true);
+            await settle();
+            const submit = click(w, TEXT.serviceSubmit);
+            await vi.advanceTimersByTimeAsync(8000);
+            await submit;
+            expect(w.text()).toContain('noch nicht wirksam');
+            expect(w.text()).toContain('Die Rechte, die der Assistent „Vera Victim“ (Login vera) gerade gegeben hat, bleiben bei dieser Person');
+            expect(setPassword).not.toHaveBeenCalled();
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('the notice is not shown when nothing was granted (refused rights before the grant)', async () => {
+        const { w } = await resumeWithPlanted({ statusSecurityLevels: { 1: 2 } });
+        await w.find<HTMLInputElement>(USE).setValue(true);
+        await settle();
+        await click(w, TEXT.serviceSubmit);
+        expect(w.text()).not.toContain('gerade gegeben hat');
+    });
+
     it('a stored person with our login is reused without asking', async () => {
         const { h, w } = await resumeWithPlanted({ persons: [{ ...VERA, cmsUserId: 'ctpassstore-api-4' }] });
         expect(w.find(USE).exists()).toBe(false);
