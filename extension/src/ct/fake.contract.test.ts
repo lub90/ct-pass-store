@@ -137,8 +137,8 @@ describe('fake rights', () => {
         await fake.applyPermissions([{ domainType: 'group_role', domainId: 100, operation: 'save', authId, dataId: [5] }]);
         expect(await fake.permissionHolders(authId, 5)).toEqual(
             expect.arrayContaining([
-                { personId: 2, originTypes: ['groupRole'] },
-                { personId: 1, originTypes: expect.arrayContaining(['groupRole']) },
+                { personId: 2, originTypes: ['groupRole'], sources: [{ domainType: 'group_role', domainId: 100, groupId: 10 }] },
+                expect.objectContaining({ personId: 1, originTypes: expect.arrayContaining(['groupRole']) }),
             ]),
         );
         expect((await fake.as(2).globalPermissions())['view custom data']).toEqual([5]);

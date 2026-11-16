@@ -1,6 +1,6 @@
 import type { CtApi } from '@/ct/api';
 import { CtForbiddenError, CtHttpError, CtPasswordNotSetError, CtRateLimitedError, CtValidationError, NotAuthenticatedError, type CtFieldError } from '@/ct/errors';
-import type { CtCategory, CtGroupDetails, CtPersonMasterdata, CtValue, DomainRight, Holder, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
+import type { CtCategory, CtGroupDetails, CtPersonMasterdata, CtValue, DomainRight, Holder, HolderSource, OriginEntry, PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
 import type { PersonOption } from '@/ui';
 import { tagDemo } from './marker';
 
@@ -22,7 +22,7 @@ export interface FakeCtSeed {
     /** Groups the current person has the "view group" right on. */
     viewGroupIds?: number[];
     /** Group roles that rights can be granted to (`group_role`); every active member of the group holds them. */
-    groupRoles?: { id: number; groupId: number; isDefault?: boolean }[];
+    groupRoles?: { id: number; groupId: number; isDefault?: boolean; name?: string }[];
     /**
      * Super admins hold every right of the catalog with the origin `superAdmin`. They are also the fake's only
      * admins: definitions, origins and holders answer 403 (`administer persons`) for everybody else.
@@ -214,16 +214,28 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         if (seed.superAdminIds?.includes(personId)) for (const right of catalog.keys()) if (right !== 'churchgroup:view group') add(right, 'superAdmin', true, [-1]);
         const status = persons.find((p) => p.id === personId)?.statusId;
         if (status !== undefined) add('churchdb:security level person', 'status', false, [seed.statusSecurityLevels?.[status] ?? 1]);
-        const roleIds = roleList.filter((r) => groups.find((g) => g.id === r.groupId)?.memberIds.includes(personId)).map((r) => r.id);
+        for (const { right, source, grant } of grantSources(personId)) add(right, ORIGIN_TYPE[source.domainType], grant.plain, [...grant.ids]);
+        return result;
+    };
+    const ORIGIN_TYPE = { person: 'person', group_role: 'groupRole', status: 'status' } as const;
+    /** The bulk grants that reach one person: their own, their group roles' and their status' (with the domain). */
+    const grantSources = (personId: number): { right: string; source: Exclude<HolderSource, { domainType: 'other' }>; grant: Grant }[] => {
+        const status = persons.find((p) => p.id === personId)?.statusId;
+        const roles = roleList.filter((r) => groups.find((g) => g.id === r.groupId)?.memberIds.includes(personId));
+        const out: { right: string; source: Exclude<HolderSource, { domainType: 'other' }>; grant: Grant }[] = [];
         for (const [rowKey, grant] of grants) {
             const [type, id, authId] = rowKey.split(':');
             const right = rightOf(Number(authId));
             if (!right) continue;
-            if ((type === 'person' && Number(id) === personId) || (type === 'group_role' && roleIds.includes(Number(id)))) {
-                add(right, type === 'person' ? 'person' : 'groupRole', grant.plain, [...grant.ids]);
-            }
+            const domainId = Number(id);
+            const role = type === 'group_role' ? roles.find((r) => r.id === domainId) : undefined;
+            if (type === 'person' && domainId === personId) out.push({ right, source: { domainType: 'person', domainId }, grant });
+            else if (role) out.push({ right, source: { domainType: 'group_role', domainId, groupId: role.groupId }, grant });
+            // ASSUMPTION (not measured): a status grant reaches every person of that status, like the measured
+            // `security level person` of a status.
+            else if (type === 'status' && status !== undefined && domainId === status) out.push({ right, source: { domainType: 'status', domainId }, grant });
         }
-        return result;
+        return out;
     };
     const effective = (personId: number, base: Permissions): Permissions => {
         const out = emptyBase() as unknown as Record<string, boolean | number[]>;
@@ -505,11 +517,18 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             // Measured API rule: data_id is required for selectable rights and forbidden for boolean ones.
             if (isBoolean(right) === (dataId !== undefined)) throw new CtHttpError(400, 'data_id');
             // ASSUMPTION (not measured): a grant of `-1` (all) makes its holder a holder of every data ID.
+            const covers = (ids: Iterable<number>) => dataId === undefined || [...ids].some((id) => id === dataId || id === -1);
             const holders: Holder[] = [];
             for (const person of persons) {
                 const byType = originsOf(person.id, person.id === current ? permissions : emptyBase()).get(right);
-                const types = [...(byType ?? [])].filter(([, e]) => dataId === undefined || e.ids.includes(dataId) || e.ids.includes(-1)).map(([t]) => t);
-                if (types.length > 0) holders.push({ personId: person.id, originTypes: types });
+                const types = [...(byType ?? [])].filter(([, e]) => covers(e.ids)).map(([t]) => t);
+                if (types.length === 0) continue;
+                const sources = new Map<string, HolderSource>();
+                for (const { right: r, source, grant } of grantSources(person.id)) if (r === right && covers(grant.ids)) sources.set(`${source.domainType}:${source.domainId}`, source);
+                // The seeded base rights of the current person are their own grant; superAdmin can't be changed here.
+                if (types.includes('person')) sources.set(`person:${person.id}`, { domainType: 'person', domainId: person.id });
+                if (types.includes('superAdmin')) sources.set('other:superAdmin', { domainType: 'other', originType: 'superAdmin' });
+                holders.push({ personId: person.id, originTypes: types, sources: [...sources.values()] });
             }
             return holders;
         },
@@ -532,7 +551,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             step();
             // ASSUMPTION (not measured): the roles are readable wherever the group is (members, view group, admins).
             visibleGroup(groupId);
-            return roleList.filter((r) => r.groupId === groupId).map((r) => ({ id: r.id, isDefault: r.isDefault === true }));
+            return roleList.filter((r) => r.groupId === groupId).map((r) => ({ id: r.id, isDefault: r.isDefault === true, ...(r.name ? { name: r.name } : {}) }));
         },
         async createCategory(moduleId, category) {
             step();

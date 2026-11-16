@@ -96,7 +96,9 @@ describe('fake ChurchTools rights catalog and admin gate', () => {
         // It adds nothing to the module's effective rights, but administers persons.
         expect(origins.find((o) => o.module === 'k' && o.auth === 'create custom category')?.effectiveValue).toBe(false);
         expect(origins.find((o) => o.auth === 'administer persons')?.effectiveValue).toBe(true);
-        await expect(fake.permissionHolders(2050)).resolves.toEqual([{ personId: 1, originTypes: expect.arrayContaining(['superAdmin']) }]);
+        await expect(fake.permissionHolders(2050)).resolves.toEqual([
+            { personId: 1, originTypes: expect.arrayContaining(['superAdmin']), sources: expect.arrayContaining([{ domainType: 'other', originType: 'superAdmin' }]) },
+        ]);
         // The origin lists the right, but a super admin doesn't hold the module's rights by that alone.
         expect(await fake.globalPermissions()).toMatchObject({ 'create custom category': false });
         // The gate follows the current person: the same fake as a non-admin is refused.
@@ -149,6 +151,54 @@ describe('fake ChurchTools domain rights and group data', () => {
             originTypes: ['person'],
             effectiveValue: [1, 2],
         });
+    });
+
+    it('a status grant goes to every person of that status (also status 0) and shows in origins, holders and domainPermissions', async () => {
+        const fake = createFakeChurchTools(
+            seed({
+                superAdminIds: [1],
+                persons: [
+                    { id: 1, firstName: 'A', lastName: 'B' },
+                    { id: 2, firstName: 'C', lastName: 'D', statusId: 0 },
+                    { id: 3, firstName: 'E', lastName: 'F', statusId: 1 },
+                ],
+            }),
+        );
+        await fake.applyPermissions([{ domainType: 'status', domainId: 0, operation: 'save', authId: 2055, dataId: [4, 5] }]);
+        expect(await fake.domainPermissions('status', 0)).toEqual([{ authId: 2055, dataId: [4, 5] }]);
+        expect((await fake.permissionOrigins(2)).find((o) => o.authId === 2055)).toMatchObject({ originTypes: ['status'], effectiveValue: [4, 5] });
+        // Person 1 is the super admin: listed with that origin only.
+        const notAdmin = async (dataId: number) => (await fake.permissionHolders(2055, dataId)).filter((h) => h.personId !== 1);
+        expect(await notAdmin(4)).toEqual([{ personId: 2, originTypes: ['status'], sources: [{ domainType: 'status', domainId: 0 }] }]);
+        // `replace` keeps what isn't named.
+        await fake.applyPermissions([{ domainType: 'status', domainId: 0, operation: 'replace', authId: 2055, dataId: [5] }]);
+        expect(await notAdmin(4)).toEqual([]);
+        expect((await notAdmin(5)).map((h) => h.personId)).toEqual([2]);
+    });
+
+    it('holders name the domain of each origin: the person, the group role with its group, or the status', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1], groups, groupRoles: roles, persons: [{ id: 1, firstName: 'A', lastName: 'B' }, { id: 2, firstName: 'C', lastName: 'D', statusId: 1 }] }));
+        await fake.applyPermissions([
+            { domainType: 'person', domainId: 2, operation: 'save', authId: 2057, dataId: [4] },
+            { domainType: 'group_role', domainId: 100, operation: 'save', authId: 2057, dataId: [-1] },
+            { domainType: 'group_role', domainId: 101, operation: 'save', authId: 2057, dataId: [5] },
+            { domainType: 'status', domainId: 1, operation: 'save', authId: 2057, dataId: [4] },
+        ]);
+        const holder = (await fake.permissionHolders(2057, 4)).find((h) => h.personId === 2);
+        expect(holder?.sources).toEqual(
+            expect.arrayContaining([
+                { domainType: 'person', domainId: 2 },
+                { domainType: 'group_role', domainId: 100, groupId: 10 },
+                { domainType: 'status', domainId: 1 },
+            ]),
+        );
+        // Role 101 holds category 5 only, so it isn't a source of category 4.
+        expect(holder?.sources).toHaveLength(3);
+    });
+
+    it('groupRoles names a role when the seed gives a name', async () => {
+        const fake = createFakeChurchTools(seed({ superAdminIds: [1], groups, groupRoles: [{ id: 100, groupId: 10, isDefault: true, name: 'Leiter' }] }));
+        expect(await fake.groupRoles(10)).toEqual([{ id: 100, isDefault: true, name: 'Leiter' }]);
     });
 
     it('groupRoles and groupDetails answer for members and super admins, 403 for others, 404 for a gone group', async () => {

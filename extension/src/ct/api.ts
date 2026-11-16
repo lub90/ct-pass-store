@@ -15,6 +15,7 @@ import type {
     CtWhoAmI,
     DomainRight,
     Holder,
+    HolderSource,
     NewPerson,
     OriginEntry,
     PermissionCatalog,
@@ -169,7 +170,7 @@ export function cmsUserIdTaken(error: unknown): boolean {
 /** ChurchTools' limit for one `POST /permissions/bulk`. */
 const MAX_BULK_CHANGES = 100;
 const HOLDERS_PAGE_SIZE = 100;
-const DOMAIN_TYPES: readonly string[] = ['person', 'group_role'];
+const DOMAIN_TYPES: readonly string[] = ['person', 'group_role', 'status'];
 const READ_DOMAIN_TYPES: readonly string[] = ['person', 'group_role', 'status'];
 const OPERATIONS: readonly string[] = ['save', 'replace', 'delete'];
 
@@ -210,6 +211,21 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const positiveInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v) && v > 0;
 const list = (v: unknown): Json[] => (Array.isArray(v) ? v.filter(isRecord) : []);
 const originTypes = (origins: unknown): string[] => list(origins).flatMap((o) => (typeof o.type === 'string' ? [o.type] : []));
+/** A domain ID: positive, except a status, where 0 is a real ID (measured: status 0 „status.potential“). */
+function assertDomainId(domainType: string, n: unknown): asserts n is number {
+    if (domainType === 'status') assertBodyId(n);
+    else assertId(n);
+}
+/** The origins of one holder as domains (see `HolderSource`). */
+const sourcesOf = (personId: number, origins: unknown): HolderSource[] =>
+    list(origins).flatMap((o): HolderSource[] => {
+        if (typeof o.type !== 'string') return [];
+        if (o.type === 'person') return [{ domainType: 'person', domainId: personId }];
+        if (o.type === 'status' && bodyId(o.statusId)) return [{ domainType: 'status', domainId: o.statusId }];
+        if (o.type === 'groupRole' && positiveInt(o.groupRoleId) && positiveInt(o.groupId)) return [{ domainType: 'group_role', domainId: o.groupRoleId, groupId: o.groupId }];
+        return [{ domainType: 'other', originType: o.type }];
+    });
+const sourceKey = (s: HolderSource) => (s.domainType === 'other' ? `other:${s.originType}` : `${s.domainType}:${s.domainId}`);
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
 const intList = (v: unknown): v is number[] => Array.isArray(v) && v.every((x) => typeof x === 'number' && Number.isSafeInteger(x));
 /**
@@ -391,7 +407,7 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             const body = changes.map((c) => {
                 if (!DOMAIN_TYPES.includes(c.domainType)) throw new Error(`Unknown permission domain type ${String(c.domainType)}`);
                 if (!OPERATIONS.includes(c.operation)) throw new Error(`Unknown permission operation ${String(c.operation)}`);
-                assertId(c.domainId);
+                assertDomainId(c.domainType, c.domainId);
                 assertId(c.authId);
                 if (c.dataId !== undefined) {
                     if (!Array.isArray(c.dataId)) throw new CtInvalidIdError(c.dataId);
@@ -431,7 +447,7 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
         async permissionHolders(authId, dataId) {
             assertId(authId);
             if (dataId !== undefined) assertId(dataId);
-            const holders = new Map<number, Set<string>>();
+            const holders = new Map<number, { types: Set<string>; sources: Map<string, HolderSource> }>();
             let seen = 0;
             for (let page = 1; ; page++) {
                 const params = {
@@ -446,24 +462,26 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
                     for (const person of list(selection.persons)) {
                         onPage++;
                         if (!positiveInt(person.personId)) continue;
-                        const types = holders.get(person.personId) ?? new Set<string>();
-                        originTypes(person.origins).forEach((t) => types.add(t));
-                        holders.set(person.personId, types);
+                        const held = holders.get(person.personId) ?? { types: new Set<string>(), sources: new Map<string, HolderSource>() };
+                        originTypes(person.origins).forEach((t) => held.types.add(t));
+                        sourcesOf(person.personId, person.origins).forEach((source) => held.sources.set(sourceKey(source), source));
+                        holders.set(person.personId, held);
                     }
                 }
                 seen += onPage;
                 const total = isRecord(data.meta) ? data.meta.total : undefined;
                 if (onPage === 0 || (typeof total === 'number' ? seen >= total : onPage < HOLDERS_PAGE_SIZE)) break;
             }
-            return [...holders].map(([personId, types]) => ({
+            return [...holders].map(([personId, held]) => ({
                 personId,
-                originTypes: [...types],
+                originTypes: [...held.types],
+                sources: [...held.sources.values()],
             }));
         },
 
         async domainPermissions(domainType, id) {
             if (!READ_DOMAIN_TYPES.includes(domainType)) throw new Error(`Unknown permission domain type ${String(domainType)}`);
-            assertId(id);
+            assertDomainId(domainType, id);
             const rows = await guarded(() => client.get<unknown>(`/permissions/${domainType}/${id}`), ADMIN_RIGHT);
             const rights = new Map<number, number[] | null>();
             for (const row of list(rows)) {
@@ -611,7 +629,7 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
         async groupRoles(groupId) {
             assertId(groupId);
             const roles = await guarded(() => client.get<unknown>(`/groups/${groupId}/roles`), 'view group');
-            return list(roles).flatMap((r) => (positiveInt(r.id) ? [{ id: r.id, isDefault: r.isDefault === true }] : []));
+            return list(roles).flatMap((r) => (positiveInt(r.id) ? [{ id: r.id, isDefault: r.isDefault === true, ...(typeof r.name === 'string' && r.name !== '' ? { name: r.name } : {}) }] : []));
         },
 
         async groupDetails(groupId) {

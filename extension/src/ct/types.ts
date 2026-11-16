@@ -42,7 +42,8 @@ export type PermissionCatalog = Map<string, number>;
 
 /** One entry of `POST /permissions/bulk`. `dataId` are category IDs for rights on categories; omit it for boolean rights. */
 export interface PermissionChange {
-    domainType: 'person' | 'group_role';
+    /** ASSUMPTION (not measured): `status` works in the bulk like `person` and `group_role` (measured for those two). */
+    domainType: 'person' | 'group_role' | 'status';
     domainId: number;
     /**
      * `save` adds to the selection already assigned (measured 2026-11-15 on a group role and a person, with a category
@@ -68,10 +69,24 @@ export interface OriginEntry {
     effectiveValue: boolean | number[];
 }
 
+/**
+ * Where a holder's right comes from, as a domain the extension can read and change (`GET`/bulk `/permissions/…`).
+ * Measured shapes (2026-11-15): a `groupRole` origin names `groupId` and `groupRoleId`, a `status` origin `statusId`
+ * (0 is a real status), a `person` origin is the holder's own grant. Every other origin (`groupTypeRole`,
+ * `publicUser`, `superAdmin`, or one of those without its IDs) is `other`: listed, never dropped.
+ */
+export type HolderSource =
+    | { domainType: 'person'; domainId: number }
+    | { domainType: 'status'; domainId: number }
+    | { domainType: 'group_role'; domainId: number; groupId: number }
+    | { domainType: 'other'; originType: string };
+
 /** A person who holds a right, and the origin types of it. */
 export interface Holder {
     personId: number;
     originTypes: string[];
+    /** The origins as domains (the layer always fills it; hand-made holders in tests may leave it out). */
+    sources?: HolderSource[];
 }
 
 /** The domains `GET /permissions/{domainType}/{domainId}` can read for one owner of rights. */
@@ -90,6 +105,8 @@ export interface DomainRight {
 export interface CtGroupRole {
     id: number;
     isDefault: boolean;
+    /** The role's name, when ChurchTools gives one (not measured; display only). */
+    name?: string;
 }
 
 /**

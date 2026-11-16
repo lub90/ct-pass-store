@@ -542,9 +542,24 @@ describe('rights endpoints', () => {
                     ...over,
                 },
             ] as never;
-        await expect(api.applyPermissions(bad({ domainType: 'status' }))).rejects.toThrow();
+        await expect(api.applyPermissions(bad({ domainType: 'group' }))).rejects.toThrow();
+        await expect(api.applyPermissions(bad({ domainType: 'grouptype_role' }))).rejects.toThrow();
         await expect(api.applyPermissions(bad({ operation: 'drop' }))).rejects.toThrow();
         expect(seen).toEqual([]);
+    });
+
+    it('applyPermissions sends a status domain, also status 0 (a real status ID, measured), and refuses a negative one', async () => {
+        const { api, seen } = setup(withCsrf(() => ({ status: 204 })));
+        await api.applyPermissions([{ domainType: 'status', domainId: 0, operation: 'replace', authId: 2055, dataId: [4] }]);
+        const bulk = seen.find((s) => s.url.endsWith('/permissions/bulk'));
+        expect(JSON.parse(String(bulk?.data))).toEqual({ changes: [{ domainType: 'status', domainId: 0, operation: 'replace', authId: 2055, dataId: [4], type: 'grant' }] });
+        const before = seen.length;
+        for (const bad of [-1, 1.5, '1']) {
+            await expect(api.applyPermissions([{ domainType: 'status', domainId: bad as number, operation: 'delete', authId: 2050 }])).rejects.toBeInstanceOf(CtInvalidIdError);
+        }
+        // Only a status may be 0: a person or group role 0 is no ID.
+        await expect(api.applyPermissions([{ domainType: 'person', domainId: 0, operation: 'delete', authId: 2050 }])).rejects.toBeInstanceOf(CtInvalidIdError);
+        expect(seen.length).toBe(before);
     });
 
     it('applyPermissions maps a refused bulk (400) to CtHttpError', async () => {
@@ -614,6 +629,7 @@ describe('rights endpoints', () => {
         const holders = await api.permissionHolders(2056, 4);
         expect(holders.map((h) => h.personId)).toEqual([1, 2, 3]);
         expect(holders[2]?.originTypes).toEqual(['groupRole', 'status']);
+        expect(holders[0]?.sources).toEqual([{ domainType: 'person', domainId: 1 }]);
         expect(seen.map((s) => s.url)).toEqual(Array(seen.length).fill('https://example.invalid/api/permissions/global/auths/2056/persons'));
         expect(seen[0]?.params).toEqual({
             data_id: 4,
@@ -637,9 +653,53 @@ describe('rights endpoints', () => {
                 ],
             }),
         );
-        expect(await api.permissionHolders(2050)).toEqual([{ personId: 7, originTypes: ['person'] }]);
+        expect(await api.permissionHolders(2050)).toEqual([{ personId: 7, originTypes: ['person'], sources: [{ domainType: 'person', domainId: 7 }] }]);
         expect(seen).toHaveLength(1);
         expect(seen[0]?.params).not.toHaveProperty('data_id');
+    });
+
+    it('permissionHolders names the domain of each origin (measured shapes); what the extension cannot change is "other"', async () => {
+        const origins = [
+            { type: 'person', value: [4] },
+            // Measured 2026-11-15: a group-role origin names the group and the group role; a status origin its status (0 is real).
+            { type: 'groupRole', groupId: 12, groupRoleId: 31, groupTypeRoleId: 8, inherited: false, value: [4], revokedByGroupRoleId: null },
+            { type: 'status', statusId: 0, value: [4] },
+            { type: 'status', statusId: 3, value: [4] },
+            // Shapes without the IDs: kept as "other", never dropped.
+            { type: 'groupRole', groupId: 12 },
+            { type: 'status', statusId: -1 },
+            { type: 'groupTypeRole', groupTypeRoleId: 8 },
+            { type: 'publicUser' },
+            { type: 'superAdmin' },
+            { type: 'person' },
+            { noType: true },
+        ];
+        const { api } = setup(() => ok({ meta: { total: 1 }, selections: [{ dataId: 4, persons: [{ personId: 5, origins }] }] }));
+        const [holder] = await api.permissionHolders(2056, 4);
+        expect(holder?.sources).toEqual([
+            { domainType: 'person', domainId: 5 },
+            { domainType: 'group_role', domainId: 31, groupId: 12 },
+            { domainType: 'status', domainId: 0 },
+            { domainType: 'status', domainId: 3 },
+            { domainType: 'other', originType: 'groupRole' },
+            { domainType: 'other', originType: 'status' },
+            { domainType: 'other', originType: 'groupTypeRole' },
+            { domainType: 'other', originType: 'publicUser' },
+            { domainType: 'other', originType: 'superAdmin' },
+        ]);
+    });
+
+    it('permissionHolders merges the sources of a person listed on several pages', async () => {
+        const { api } = setup((s) =>
+            ok({
+                meta: { total: 2 },
+                selections: [{ dataId: 4, persons: [{ personId: 5, origins: [Number(s.params?.page) === 1 ? { type: 'person' } : { type: 'status', statusId: 2 }] }] }],
+            }),
+        );
+        expect((await api.permissionHolders(2056, 4))[0]?.sources).toEqual([
+            { domainType: 'person', domainId: 5 },
+            { domainType: 'status', domainId: 2 },
+        ]);
     });
 
     it('permissionOrigins keeps boolean and ID-list values, makes a level a list of one and turns anything else into true (fail closed)', async () => {
@@ -693,14 +753,20 @@ describe('rights endpoints', () => {
         await expect(unknown.api.domainPermissions('group' as 'person', 3)).rejects.toThrow('Unknown permission domain type group');
         expect(unknown.seen).toEqual([]);
         expect(await setup(() => ok(null)).api.domainPermissions('status', 3)).toEqual([]);
+        // Status 0 is a real status (measured); only a status may be 0.
+        const zero = setup(() => ok([]));
+        expect(await zero.api.domainPermissions('status', 0)).toEqual([]);
+        expect(zero.seen[0]?.url).toBe('https://example.invalid/api/permissions/status/0');
+        await expect(zero.api.domainPermissions('person', 0)).rejects.toBeInstanceOf(CtInvalidIdError);
+        await expect(zero.api.domainPermissions('status', -1)).rejects.toBeInstanceOf(CtInvalidIdError);
     });
 });
 
 describe('group endpoints for the rights check', () => {
-    it('groupRoles reads id and isDefault from GET /groups/{id}/roles', async () => {
-        const { api, seen } = setup(() => ok([{ id: 31, isDefault: true, name: 'Teilnehmer' }, { id: 32, isDefault: false }, { id: 33 }, { id: 'x', isDefault: true }]));
+    it('groupRoles reads id, isDefault and a name (when it is a non-empty string) from GET /groups/{id}/roles', async () => {
+        const { api, seen } = setup(() => ok([{ id: 31, isDefault: true, name: 'Teilnehmer' }, { id: 32, isDefault: false, name: '' }, { id: 33, name: 7 }, { id: 'x', isDefault: true }]));
         expect(await api.groupRoles(12)).toEqual([
-            { id: 31, isDefault: true },
+            { id: 31, isDefault: true, name: 'Teilnehmer' },
             { id: 32, isDefault: false },
             { id: 33, isDefault: false },
         ]);
