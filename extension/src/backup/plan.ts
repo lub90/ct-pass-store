@@ -49,14 +49,12 @@ const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'obj
 const field = (value: unknown, key: string): unknown => (isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined);
 
 function hostnameOf(instance: string): string {
-    if (instance.includes('://')) {
-        try {
-            return new URL(instance).hostname.toLowerCase();
-        } catch {
-            /* fall through */
-        }
+    const text = instance.trim();
+    try {
+        return new URL(text.includes('://') ? text : `https://${text}`).hostname.toLowerCase();
+    } catch {
+        return text.toLowerCase();
     }
-    return instance.trim().toLowerCase();
 }
 
 export function planRestore(file: ParsedBackup, current: CurrentState): RestorePlan {
@@ -80,6 +78,10 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
     }
     if (file.layout === 'v2' && now('setupCompleted').length > 0) {
         writes.push({ category: 'setupCompleted', deleteCount: now('setupCompleted').length, values: [] });
+    }
+
+    if (file.layout === 'old' && now('access').length > 0) {
+        writes.push({ category: 'access', deleteCount: now('access').length, values: [] });
     }
 
     let backendUrlChange: RestorePlan['backendUrlChange'] = null;

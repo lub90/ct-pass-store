@@ -80,6 +80,17 @@ describe('planRestore write order', () => {
     });
 });
 
+describe('planRestore old layout into an instance with access', () => {
+    it('deletes the access values last', () => {
+        const plan = planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [{}, {}, {}] }));
+        expect(plan.writes.map((w) => w.category)).toEqual(['settings', 'access']);
+        expect(plan.writes.at(-1)).toEqual({ category: 'access', deleteCount: 3, values: [] });
+    });
+    it('plans nothing for access when the instance has none', () => {
+        expect(planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [] })).writes.map((w) => w.category)).toEqual(['settings']);
+    });
+});
+
 describe('planRestore needsTypedHost and otherInstance', () => {
     it('needs the typed host only when a current category has a value', () => {
         expect(planRestore(file({}), state()).needsTypedHost).toBe(false);
@@ -92,6 +103,12 @@ describe('planRestore needsTypedHost and otherInstance', () => {
         expect(plan.otherInstance).toBe(false);
         expect(plan.fileInstance).toBe('church.example.org');
         expect(plan.currentInstance).toBe('church.example.org');
+    });
+
+    it('compares a bare host:port with a URL of the same host', () => {
+        const plan = planRestore(file({}, { instance: 'Host.example.org:8080' }), state({}, { instance: 'https://host.example.org:8080' }));
+        expect(plan.otherInstance).toBe(false);
+        expect(plan.fileInstance).toBe('host.example.org');
     });
 
     it('flags another instance and exposes both hosts', () => {
