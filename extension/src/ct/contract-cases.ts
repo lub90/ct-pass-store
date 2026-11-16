@@ -544,6 +544,72 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             });
         }
 
+        // M4's rights cleanup lists, grants and removes rights of a status without these having been measured. This case
+        // briefly grants one harmless view right on the case's category to a real status and removes it again.
+        it('status domain: bulk save, replace (the W24 revoke), holders and status 0', async (ctx) => {
+            const s = await make();
+            if (!s.rights) return ctx.skip();
+            const { admin, categoryId, undo } = s.rights;
+            const authId = (await admin.permissionDefinitions()).get(`${s.moduleKey}:view custom category`)!;
+            // Status 0 is read only (never written): what `GET /permissions/status/0` answers.
+            const zero = await admin.domainPermissions('status', 0);
+            expect(Array.isArray(zero)).toBe(true);
+            // A status other than 0 that doesn't hold this right yet (so the restore is `[]`); the last one first, as the
+            // statuses that were added later tend to have the fewest persons.
+            const statuses = [...(await admin.personMasterdata()).statuses].reverse().filter((x) => x.id !== 0);
+            let statusId: number | undefined;
+            let before: DomainRight[] = [];
+            for (const status of statuses) {
+                const rows = await admin.domainPermissions('status', status.id);
+                if (!rows.some((r) => r.authId === authId)) {
+                    statusId = status.id;
+                    before = rows;
+                    break;
+                }
+            }
+            if (statusId === undefined) throw new Error('Every status except 0 holds "view custom category" already; the status case needs one that does not');
+            const id = statusId;
+            const row = async () => (await admin.domainPermissions('status', id)).find((r) => r.authId === authId);
+            const others = async () => (await admin.domainPermissions('status', id)).filter((r) => r.authId !== authId);
+            const sorted = (rights: DomainRight[]) => [...rights].sort((a, b) => a.authId - b.authId);
+            // The restore: the right is absent before, so remove the whole assignment (`replace` with `[]`). Registered
+            // before the first write; it also runs when the case fails.
+            const clear = () => admin.applyPermissions([{ domainType: 'status', domainId: id, operation: 'replace', authId, dataId: [] }]);
+            undo(`status ${id}: view custom category removed (status case)`, async () => {
+                if ((await row()) !== undefined) await clear();
+                await eventually(async () => expect(await row()).toBeUndefined());
+            });
+
+            // 1. `save` with domainType status grants the right on the category, read back from the status.
+            await admin.applyPermissions([{ domainType: 'status', domainId: id, operation: 'save', authId, dataId: [categoryId] }]);
+            try {
+                await eventually(async () => expect((await row())?.dataId).toEqual([categoryId]));
+                expect(sorted(await others())).toEqual(sorted(before)); // the status' other rights are untouched
+
+                // 3. A person of that status (if any exists) is a holder with origin `status` and this status as domain.
+                const holders = (await admin.permissionHolders(authId, categoryId)).filter((h) => h.sources?.some((x) => x.domainType === 'status' && x.domainId === id));
+                if (holders.length === 0) console.info(`[contract] status domain: no person has status ${id}, so the holder shape is not measurable here`);
+                for (const h of holders) {
+                    expect(h.originTypes).toContain('status');
+                    expect(h.sources).toContainEqual({ domainType: 'status', domainId: id });
+                }
+
+                // 2. The W24 removal as part A builds it (`revokeChanges`): `replace` with the rest of the selection (`[]`)
+                // removes exactly the granted selection and leaves the status' other rights.
+                const table = [{ domainType: 'status' as const, domainId: id, operation: 'save' as const, authId, dataId: [categoryId] }];
+                const changes = revokeChanges(table, new Map([[id, await admin.domainPermissions('status', id)]]));
+                expect(changes).toEqual([{ domainType: 'status', domainId: id, operation: 'replace', authId, dataId: [] }]);
+                await admin.applyPermissions(changes);
+                await eventually(async () => expect(await row()).toBeUndefined());
+                expect(sorted(await others())).toEqual(sorted(before));
+            } finally {
+                if ((await row()) !== undefined) await clear();
+            }
+            await eventually(async () => expect(await row()).toBeUndefined());
+            // Status 0 was never written.
+            expect(await admin.domainPermissions('status', 0)).toEqual(zero);
+        });
+
         // The right the finding is about: grantLogin saves the backend's OAuth client into `login to external system` on
         // every role of an existing group, which may hold the church's other OAuth clients already.
         it('bulk save adds to the OAuth clients a group role holds in login to external system ([a], save [b] → [a, b])', async (ctx) => {
