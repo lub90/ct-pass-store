@@ -570,6 +570,31 @@ describe('page 7: rights cleanup', () => {
         expect(await h.fakeCt.domainPermissions('status', 1)).toEqual([{ authId: await authId(h, 'ctpassstore:view'), dataId: null }]);
     });
 
+    it('removed rights that don’t go away keep their error visible after the listing is read again (I5)', async () => {
+        const h = await start(OLD);
+        await seedOldRights(h);
+        await passClients(h.wrapper);
+        // ChurchTools answers 204, but the read-back keeps showing the old rights.
+        const real = h.ct.domainPermissions.bind(h.ct);
+        const seen = new Map<string, Awaited<ReturnType<typeof real>>>();
+        vi.spyOn(h.ct, 'domainPermissions').mockImplementation(async (type, id) => {
+            const key = `${type}:${id}`;
+            if (!seen.has(key)) seen.set(key, await real(type, id));
+            return seen.get(key)!;
+        });
+        await click(h.wrapper, TEXT.removeRights);
+        vi.useFakeTimers({ toFake: ['setTimeout'] });
+        try {
+            [...(dialog()?.querySelectorAll<HTMLButtonElement>('button') ?? [])].find((b) => b.textContent?.trim() === 'Entfernen')!.click();
+            for (let i = 0; i < 20; i++) await vi.advanceTimersByTimeAsync(1000);
+        } finally {
+            vi.useRealTimers();
+        }
+        await settle();
+        expect(heading(h.wrapper)).toBe('Schritt 7 von 11: Rechte aufräumen');
+        expect(h.wrapper.find('main .cps-banner--error').text()).toContain('wurden nicht entfernt. Versuch es noch einmal.');
+    });
+
     it('cancelling the dialog removes nothing; there is no skip; confirming with nothing selected continues without a bulk', async () => {
         const h = await start(OLD);
         await seedOldRights(h);

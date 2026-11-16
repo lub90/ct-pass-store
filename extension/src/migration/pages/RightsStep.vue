@@ -97,11 +97,13 @@ async function remove(): Promise<void> {
     } catch (e) {
         // The operator check failed: the wizard shows the requirements page instead.
         if (e instanceof NotOperatorError) return;
-        if (e instanceof CleanupNotEffectiveError) error.value = t('migration.rights.notEffective', { domains: e.domains.map((d) => d.label).join(', ') });
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
-        // What was removed is gone now: the listing is read again.
+        let message: string;
+        if (e instanceof CleanupNotEffectiveError) message = t('migration.rights.notEffective', { domains: e.domains.map((d) => d.label).join(', ') });
+        else if (e instanceof CtForbiddenError) message = t('setup.forbidden');
+        else message = t('setup.failed');
+        // What was removed is gone now: the listing is read again. `load` clears the error, so it is set after (I5).
         await load();
+        error.value = message;
     } finally {
         running.value = false;
     }
