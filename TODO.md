@@ -154,28 +154,18 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Dependencies & Shared Code
 
-The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were removed from the extension in its rework (extension spec 5.2). Since 2026-11-16 (`feature/shared-libraries`, extension spec E2) the extension uses both libraries by Git tag (`#v0.1.0`) instead; its former `src/ui/` is `ct-extension-utils`.
+The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were removed from the extension in its rework (extension spec 5.2). Since 2026-11-16 (`feature/shared-libraries`, extension spec E2) the extension uses both libraries by Git tag (`#v0.1.0`) instead; its former `src/ui/` is `ct-extension-utils`, its former `src/ct/` and KV store are `ct-utils`.
 
-- [ ] **Clean up the subtree leftovers in ct-pass-store** (partly done 2026-11-16)
-  - Done: the subtree directories are gone.
-  - Open: remove the git remotes `ct-utils` and `ct-extension-utils` (`git remote remove …`) after asking the maintainer.
+- [ ] **Clean up the subtree leftovers (ct-pass-store, ct-radius)**
+  - ct-pass-store: the subtree directories are gone (2026-11-16). Open: remove the git remotes `ct-utils` and `ct-extension-utils` (`git remote remove …`) after asking the maintainer.
+  - ct-radius: replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their remotes.
 
-The two items below concern the upstream repositories.
+- [x] **Bring the shared libraries out of prototype state** (done 2026-11-16, v0.1.0: real READMEs and `.gitignore` files; the `ExtensionData` rewrite is resolved by the new KV store, design section 1)
 
-- [ ] **Bring the shared libraries out of prototype state**
-  Both READMEs (in `lub90/ct-utils` and `lub90/ct-extension-utils`) contain only TODOs.
-  - Write real READMEs and add `.gitignore` files.
-  - Rewrite `ExtensionData` in ct-utils to follow the boilerplate's [`kv-store.ts`](https://github.com/churchtools/extension-boilerplate/blob/main/src/utils/kv-store.ts), as already noted in its README.
+- [x] **Define the boundary between `ct-utils` and `ct-extension-utils`** (done 2026-11-16: the "Boundary" section in both READMEs; design: [`specs/shared-libraries-design.md`](specs/shared-libraries-design.md))
 
-- [ ] **Define the boundary between `ct-utils` and `ct-extension-utils`**
-  Decide what separates the two libraries (e.g. framework-free ChurchTools and KV code usable in the browser and in Node vs. Vue components and styles for extensions) and check whether the split planned in [`specs/shared-libraries-design.md`](specs/shared-libraries-design.md) is right. Write the rule down in both READMEs, so that new code has one obvious home and neither library depends on the other.
-
-- [ ] **Clean up the subtrees once the libraries are consumed by Git tag**
-  - ct-pass-store: remove the leftover `ct-utils` and `ct-extension-utils` git remotes (the subtree directories are already gone).
-  - ct-radius: replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged dependencies, then remove the copies and their remotes (part of the ct-radius rework).
-
-- [ ] **Consider publishing the shared libraries as packages**
-  Copying them in (as git subtrees) works for a single developer. If other extensions will reuse `ct-utils` and `ct-extension-utils`, publish them as versioned npm packages (private or GitHub-hosted is fine) instead.
+- [ ] **Consider publishing the shared libraries to a package registry**
+  The libraries are consumed as Git-tag dependencies (`github:lub90/<lib>#vX.Y.Z`), which is enough for our own projects. A registry is only worth it if other people's extensions use them.
 
 - [x] **Replace `churchtools/php-client` with our own thin ChurchTools client** (done: [`GuzzleChurchToolsClient.php`](backend/src/Infrastructure/ChurchTools/GuzzleChurchToolsClient.php); the library and the fork are gone from `composer.json`)
   [`backend/composer.json`](backend/composer.json) requires `churchtools/php-client` from the fork `lub90/ct-php-client` as `dev-version/3.126.2`, which is a branch. The library is 59 MB and about 3,800 files, but the backend uses only `SimpleClient`, `GeneralApi::getWhoami()`, `Configuration`, `ApiException` and one model.

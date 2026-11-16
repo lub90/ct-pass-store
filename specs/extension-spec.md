@@ -344,12 +344,8 @@ refused at the field and by the store (stored texts with them are dropped on rea
 
 ```
 extension/src/
-  ui/          design system: theme.css, Icon, PageFrame, PageHeader, Banner, Pill, LinkCard,
-               ChoiceCard, Field, Toggle, SecretField, PersonPicker, ConfirmDialog + useConfirm,
-               StatusLine
   i18n/        vue-i18n setup, de.ts, en.ts, language detection, custom texts
-  ct/          ChurchTools: client.ts, api.ts (one typed function per endpoint), types.ts
-  store/       KV: kv.ts (KvBackend), churchtools-kv.ts, memory-kv.ts, repositories
+  store/       repositories (repository.ts, new-value.ts)
   model/       valibot schemas, layout detection (6.3)
   backend/     auth.ts (OAuth, PKCE, popup, token), api.ts (entries, test), problems.ts
   password/    rules.ts (mirror of backend spec 5.1), flow.ts (states of 4.2)
@@ -358,8 +354,12 @@ extension/src/
   views/       route pages only
   setup/       setup wizard and reconnect, provisioning, rights table and check (wizard spec part A)
   migration/   migration (wizard spec part B); this spec: only the entry point and the state hook (deferred: not there yet)
-  dev/         demo mode: FakeChurchTools and FakeBackend for the dev server
+  dev/         demo mode: FakeBackend for the dev server
 ```
+
+Since 2026-11-16 (v0.1.0) the design system (formerly `ui/`) comes from `ct-extension-utils`, and the ChurchTools layer
+(formerly `ct/`), the KV store (`kv.ts`, `churchtools-kv.ts`, `memory-kv.ts`) and the fake ChurchTools come from `ct-utils`.
+The folders above are the app's own.
 
 1. **Views are thin:** they wire composables and components. Logic lives in `.ts` modules with a `*.test.ts` next to
    each.

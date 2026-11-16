@@ -294,7 +294,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     case-sensitive (`ID` doesn't clash with `id`).
 - **Limits:** 10,000 characters per value, 2,000 characters for a category's `data`. Check sizes before saving.
   Binary data (images as data URIs) doesn't fit.
-  - **How the 10,000 are counted (measured 2026-11-14, contract case in `src/ct/contract-cases.ts`):** in characters
+  - **How the 10,000 are counted (measured 2026-11-14, contract case in `ct-utils/testing` (`defineCtContract`)):** in characters
     (code points), not bytes or UTF-16 units. 10,000 × `ä` (20,000 bytes), 10,000 × `€` (30,000 bytes) and 10,000 × `😀`
     (20,000 UTF-16 units, 40,000 bytes) are stored and read back unchanged (emoji survive, so the database is
     4-byte-safe); 10,001 characters of any of them answer `400 validation.error` („Die Länge der Eingabe muss zwischen
@@ -418,7 +418,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     persons than `view alldata`.
 
 - **Granting and checking rights through REST only** (measured 2026-11-15 on the test instance; answers wizard spec
-  14.1–14.3; the shared contract cases in `extension/src/ct/contract-cases.ts` run against it):
+  14.1–14.3; the shared contract cases (`defineCtContract` in `ct-utils/testing`, `defineAppCtContract` in `extension/src/setup/ct-contract-cases.ts`) run against it):
   - **Catalog:** `GET /api/permissions/definitions?scope=global` → `data.modules[].permissions[]` with `authId`,
     `key`. The module's rights are `view` 2050, `view custom category` 2051, `create custom category` 2052,
     `edit custom category` 2053, `delete custom category` 2054, `view custom data` 2055, `create custom data` 2056,
@@ -464,7 +464,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     value: [<categoryId>], revokedByGroupRoleId: null}`; the same origin shows in the person's own origins list.
 - **The service user: creating it, its rights and its password** (measured 2026-11-15 on the test instance for the
   wizard's service-user step; the shared contract cases `create and delete a person`, `setPersonPassword answers
-  status` and `S1–S4 on a new person` in `extension/src/ct/contract-cases.ts` run against it):
+  status` and `S1–S4 on a new person` in `extension/src/setup/ct-contract-cases.ts` (`defineAppCtContract`) run against it):
   - **`security level person` in the origins is a plain number:** `GET /permissions/origins/global/persons/{id}`
     answered `effectiveValue: 1` (not `[1]`) for a new person with status 0, both from the `status` origin alone and
     with an extra `person` grant of level 1 (`origins: [{type: 'status', statusId: 0, value: 1}, {type: 'person',

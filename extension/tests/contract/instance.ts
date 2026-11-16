@@ -1,11 +1,13 @@
 import type { CtCategory } from 'ct-utils';
+import { tempLabel } from 'ct-utils/testing';
+import { EXTENSION_KEY } from '@/config';
 import { createBackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import type { ContractEnv, FixtureUser } from './setup';
 
 /** Every temporary object of the contract layer carries this name, so a crashed run's leftovers can be found. */
-export const TEMP_NAME = 'ctpassstore extension contract test';
+export const TEMP_NAME = tempLabel(EXTENSION_KEY);
 
 /** The first name of the persons the contract cases create (their `tempName`); last name `TEMP_NAME`. */
 export const TEMP_PERSON_FIRST_NAME = 'CtPassStore';
