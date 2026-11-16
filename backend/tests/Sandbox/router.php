@@ -40,12 +40,13 @@ if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
 }
 
 try {
-    // The client the kernel builds in normal mode, from the same values (credentials.php reads them from the
-    // environment), wrapped. A broken configuration (e.g. an empty URL) is still answered by the kernel's misconfigured app.
+    // The client the kernel builds in normal mode, from the same values (the ones credentials.php returns, which the
+    // kernel validates), wrapped. A broken configuration (e.g. an empty URL) is still answered by the kernel's misconfigured app.
+    $credentials = require __DIR__ . '/credentials.php';
     $churchTools = CtPassStore\Tests\Sandbox\SandboxChurchTools::wrap(
         new CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient(
-            (string) getenv('CPS_SANDBOX_CT_API_URL'),
-            CtPassStore\Infrastructure\ChurchTools\Credential::loginToken((string) getenv('CPS_SANDBOX_CT_API_TOKEN')),
+            $credentials['CT_API_URL'],
+            CtPassStore\Infrastructure\ChurchTools\Credential::loginToken($credentials['CT_API_TOKEN']),
         ),
         getenv(),
     );

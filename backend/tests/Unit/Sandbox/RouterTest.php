@@ -61,7 +61,8 @@ final class RouterTest extends TestCase
         // Valid overrides with a broken configuration: the kernel's own misconfigured answer, not a PHP fatal.
         yield 'empty ChurchTools URL is the kernel\'s misconfigured 500' => [['CPS_SANDBOX_CT_API_URL' => ''], 500, 'CT_API_URL'];
         yield 'empty token is refused before the kernel starts' => [['CPS_SANDBOX_CT_API_TOKEN' => ''], 500, 'credential'];
-        yield 'empty URL with a malformed override' => [['CPS_SANDBOX_CT_API_URL' => '', 'CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, ''];
+        // The override is parsed (and refused) before the kernel looks at the empty URL, so the log names the override.
+        yield 'empty URL with a malformed override: the override is refused first' => [['CPS_SANDBOX_CT_API_URL' => '', 'CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, 'CPS_SANDBOX_MACHINE_CLIENTS'];
     }
 
     /**
@@ -92,6 +93,10 @@ final class RouterTest extends TestCase
             self::assertStringContainsString($stderrContains, $stderr);
         }
         self::assertStringNotContainsString(self::DUMMY_TOKEN, $stderr, 'the token must never reach the log');
+        $appLog = $dir . '/logs/app.log';
+        if (is_file($appLog)) {
+            self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($appLog), 'the token must never reach the app log');
+        }
     }
 
     public function testSetupModeAnswersWithoutCredentialsFile(): void
