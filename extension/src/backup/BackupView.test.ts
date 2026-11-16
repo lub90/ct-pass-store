@@ -630,6 +630,32 @@ describe('„Sicherung“: restore shows what changes in access (F1)', () => {
         expect(html.indexOf('cps-restore__access')).toBeLessThan(html.indexOf('cps-restore__host'));
     });
 
+    it('the restore can start only once the names of a changed access are looked up (N1)', async () => {
+        const h = await start(START);
+        let release: () => void = () => undefined;
+        const real = h.ct.group.bind(h.ct);
+        vi.spyOn(h.ct, 'group').mockImplementation(async (id) => {
+            if (id === 66) await new Promise<void>((resolve) => (release = resolve));
+            return real(id);
+        });
+        await pickFile(h.wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, groups: { ...RESTORED_ACCESS.groups, admins: { groupId: 66, createdBySetup: false } } }] }));
+        await typeHost(h.wrapper, 'ct.example');
+        expect(accessRow(h.wrapper, 'admins').find('.cps-restore__file').text()).not.toContain('Fremde Admins');
+        expect(restoreButton(h.wrapper)?.attributes('disabled')).toBeDefined();
+        release();
+        await settle();
+        expect(accessRow(h.wrapper, 'admins').find('.cps-restore__file').text()).toContain('Fremde Admins');
+        expect(restoreButton(h.wrapper)?.attributes('disabled')).toBeUndefined();
+    });
+
+    it('a lookup that fails counts as settled („unbekannt“): the restore can start', async () => {
+        const h = await start(START);
+        vi.spyOn(h.ct, 'group').mockRejectedValue(new Error('network'));
+        await pickFile(h.wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, groups: { ...RESTORED_ACCESS.groups, admins: { groupId: 66, createdBySetup: false } } }] }));
+        await typeHost(h.wrapper, 'ct.example');
+        expect(restoreButton(h.wrapper)?.attributes('disabled')).toBeUndefined();
+    });
+
     it('a group the operator may not read shows „unbekannte Gruppe“ and the page still works', async () => {
         const { wrapper } = await start({ ...START, viewGroupIds: [] });
         await pickFile(wrapper, v2File());

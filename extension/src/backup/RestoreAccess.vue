@@ -7,7 +7,8 @@
  *
  * The names are read once, when shown (a new plan mounts this anew): read-only, with the operator's rights, through
  * the restore's throttle. A group or person ChurchTools doesn't show (404, no right, any error) is „unbekannt“ by its
- * ID; the page goes on. Every name, login and id is ChurchTools or file data: plain text, isolated (`<bdi>`).
+ * ID; the page goes on. Every name, login and id is ChurchTools or file data: plain text, isolated (`<bdi>`). Once
+ * every lookup has answered it emits `settled`: the restore waits for it when anything in `access` changes (N1).
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -18,6 +19,8 @@ import { throttle } from './throttle';
 import Pill from '../ui/Pill.vue';
 
 const props = defineProps<{ change: AccessChange }>();
+/** Every lookup has answered (a name, or „unbekannt“ after any error); right away when there is none (N1). */
+const emit = defineEmits<{ settled: [] }>();
 const { t } = useI18n();
 const services = useServices();
 
@@ -43,24 +46,33 @@ onMounted(() => {
     const creatorIds = distinct(allClients().map((c) => c.createdBy)).slice(0, MAX_CREATORS);
     groups.value = Object.fromEntries(groupIds.map((id) => [id, { state: 'loading' }]));
     persons.value = Object.fromEntries(personIds.map((id) => [id, { state: 'loading' }]));
+    const lookups: Promise<unknown>[] = [];
     for (const id of groupIds) {
-        void queued(() => ct.group(id)).then(
-            (g) => alive && (groups.value = { ...groups.value, [id]: { state: 'ok', name: g.name, count: g.memberCount } }),
-            () => alive && (groups.value = { ...groups.value, [id]: { state: 'unknown' } }),
+        lookups.push(
+            queued(() => ct.group(id)).then(
+                (g) => alive && (groups.value = { ...groups.value, [id]: { state: 'ok', name: g.name, count: g.memberCount } }),
+                () => alive && (groups.value = { ...groups.value, [id]: { state: 'unknown' } }),
+            ),
         );
     }
     for (const id of personIds) {
-        void queued(() => ct.personLogin(id)).then(
-            (p) => alive && (persons.value = { ...persons.value, [id]: { state: 'ok', name: `${p.firstName} ${p.lastName}`.trim(), login: p.cmsUserId } }),
-            () => alive && (persons.value = { ...persons.value, [id]: { state: 'unknown' } }),
+        lookups.push(
+            queued(() => ct.personLogin(id)).then(
+                (p) => alive && (persons.value = { ...persons.value, [id]: { state: 'ok', name: `${p.firstName} ${p.lastName}`.trim(), login: p.cmsUserId } }),
+                () => alive && (persons.value = { ...persons.value, [id]: { state: 'unknown' } }),
+            ),
         );
     }
     for (const id of creatorIds) {
-        void queued(() => ct.person(id)).then(
-            (p) => alive && (creators.value = { ...creators.value, [id]: p.name || null }),
-            () => alive && (creators.value = { ...creators.value, [id]: null }),
+        lookups.push(
+            queued(() => ct.person(id)).then(
+                (p) => alive && (creators.value = { ...creators.value, [id]: p.name || null }),
+                () => alive && (creators.value = { ...creators.value, [id]: null }),
+            ),
         );
     }
+    // Each lookup handles its own failure, so this settles once all have answered.
+    void Promise.all(lookups).then(() => alive && emit('settled'));
 });
 
 const okGroup = (id: number) => {

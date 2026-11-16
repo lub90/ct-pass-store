@@ -60,6 +60,8 @@ const current = shallowRef<CurrentState | null>(null);
 const context = shallowRef<SetupContext | null>(null);
 const typedHost = ref('');
 const keyConfirmed = ref(false);
+/** `RestoreAccess` has looked up every name it shows (N1). */
+const accessSettled = ref(false);
 const progress = ref({ done: 0, total: 0 });
 let alive = true;
 onBeforeUnmount(() => (alive = false));
@@ -71,6 +73,7 @@ function reset(): void {
     current.value = null;
     typedHost.value = '';
     keyConfirmed.value = false;
+    accessSettled.value = false;
     progress.value = { done: 0, total: 0 };
 }
 
@@ -177,7 +180,17 @@ async function onPick(event: Event): Promise<void> {
 
 const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.trim().toLowerCase() === plan.value.currentInstance);
 const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
-const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value);
+/**
+ * N1: when `access` changes (another group or service user, a machine client added or changed), the restore starts
+ * only after the names of what changes are shown (each looked up, or „unbekannt“).
+ */
+const accessOk = computed(() => {
+    const change = plan.value?.accessChange;
+    if (!change) return true;
+    const changes = change.groups.some((g) => g.differs) || change.serviceUser.differs || change.clients.added.length > 0 || change.clients.changed.length > 0;
+    return !changes || accessSettled.value;
+});
+const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value && accessOk.value);
 
 const keyText = (key: KeyShown): string => (key.state === 'ok' ? key.fingerprint : t(key.state === 'none' ? 'backup.restore.keyNone' : 'backup.restore.keyInvalid'));
 
@@ -330,6 +343,7 @@ function reloadPage(): void {
             <RestoreAccess
                 v-if="plan.accessChange"
                 :change="plan.accessChange"
+                @settled="accessSettled = true"
             />
             <p
                 v-if="plan.accessMissing"
