@@ -7,8 +7,8 @@ declare(strict_types=1);
 // (Apache with .htaccess, a proxy) sets HTTPS=on. This router plays that part, so the backend's own HTTPS check
 // passes; the extension's client still talks to an https:// address, mapped to this server by the test transport.
 //
-// It starts the backend through Kernel::bootstrap(), the way public/index.php does, with one difference: the
-// ChurchTools client it passes in is wrapped in SandboxChurchTools. The settings variant, admin group and machine
+// It starts the backend through Kernel::bootstrap(), the way public/index.php does, with one difference (SandboxApp):
+// the ChurchTools client it passes in is wrapped in SandboxChurchTools. The settings variant, admin group and machine
 // clients of this sandbox (from the environment) replace the instance's values in what the backend reads, never in
 // ChurchTools. Everything else (credentials.php, a broken configuration, setup mode) is the kernel's own behaviour.
 //
@@ -40,16 +40,9 @@ if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
 }
 
 try {
-    // The client the kernel builds in normal mode, from the same values (the ones credentials.php returns, which the
-    // kernel validates), wrapped. A broken configuration (e.g. an empty URL) is still answered by the kernel's misconfigured app.
-    $credentials = require __DIR__ . '/credentials.php';
-    $churchTools = CtPassStore\Tests\Sandbox\SandboxChurchTools::wrap(
-        new CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient(
-            $credentials['CT_API_URL'],
-            CtPassStore\Infrastructure\ChurchTools\Credential::loginToken($credentials['CT_API_TOKEN']),
-        ),
-        getenv(),
-    );
+    // The kernel's normal-mode app with the client it would build, wrapped (SandboxApp). A broken configuration (e.g.
+    // an empty URL) is still answered by the kernel's misconfigured app.
+    $app = CtPassStore\Tests\Sandbox\SandboxApp::create(__DIR__, getenv());
 } catch (InvalidArgumentException $e) {
     // A malformed override or an unusable token: the sandbox doesn't start (the readiness check wants a 404). The
     // message names the variable or the rule at fault, never a value.
@@ -57,4 +50,4 @@ try {
     http_response_code(500);
     exit;
 }
-CtPassStore\Kernel::bootstrap(__DIR__ . '/credentials.php', $cache, $logFile, $churchTools)->run();
+$app->run();
