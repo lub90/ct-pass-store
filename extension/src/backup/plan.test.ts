@@ -1,0 +1,183 @@
+import { describe, expect, it } from 'vitest';
+import type { BackupCategory, ParsedBackup } from './format';
+import { planRestore, type CurrentState } from './plan';
+
+const file = (categories: Partial<Record<BackupCategory, unknown[]>>, over: Partial<ParsedBackup> = {}): ParsedBackup => ({
+    format: 'ctpassstore-backup',
+    formatVersion: 1,
+    layout: 'v2',
+    createdAt: '2026-11-16T10:00:00.000Z',
+    instance: 'church.example.org',
+    extensionVersion: '1.0.0',
+    categories,
+    ...over,
+});
+const state = (categories: CurrentState['categories'] = {}, over: Partial<CurrentState> = {}): CurrentState => ({
+    instance: 'church.example.org',
+    categories,
+    missingCategories: [],
+    ...over,
+});
+const pw = (n: number) => ({ personId: n, secondaryPwd: 'QUJD' });
+
+describe('planRestore write order', () => {
+    it('plans v2 in the order encryptionSettings, passwordStore, access, settings', () => {
+        const plan = planRestore(
+            file({ settings: [{ a: 1 }], access: [{ b: 1 }], passwordStore: [pw(1)], encryptionSettings: [{ publicKey: 'k' }] }),
+            state(),
+        );
+        expect(plan.writes.map((w) => w.category)).toEqual(['encryptionSettings', 'passwordStore', 'access', 'settings']);
+        expect(plan.layout).toBe('v2');
+    });
+
+    it('plans the old layout with setupCompleted before settings', () => {
+        const plan = planRestore(
+            file({ settings: [{}], setupCompleted: [{}], passwordStore: [pw(1)], encryptionSettings: [{ publicKey: 'k' }] }, { layout: 'old' }),
+            state(),
+        );
+        expect(plan.writes.map((w) => w.category)).toEqual(['encryptionSettings', 'passwordStore', 'setupCompleted', 'settings']);
+        expect(plan.layout).toBe('old');
+    });
+
+    it('neither deletes nor writes a category the file lacks', () => {
+        const plan = planRestore(file({ settings: [{ x: 1 }] }), state({ access: [{}], settings: [{}, {}] }));
+        expect(plan.writes).toEqual([{ category: 'settings', deleteCount: 2, values: [{ x: 1 }] }]);
+    });
+
+    it('plans nothing for an empty file', () => {
+        expect(planRestore(file({}), state({ passwordStore: [pw(1)] })).writes).toEqual([]);
+    });
+
+    it('plans encryptionSettings and passwordStore together, the absent one with no values', () => {
+        const onlyKey = planRestore(file({ encryptionSettings: [{ publicKey: 'k' }] }), state({ passwordStore: [pw(1), pw(2)] }));
+        expect(onlyKey.writes).toEqual([
+            { category: 'encryptionSettings', deleteCount: 0, values: [{ publicKey: 'k' }] },
+            { category: 'passwordStore', deleteCount: 2, values: [] },
+        ]);
+        const onlyPw = planRestore(file({ passwordStore: [pw(3)] }), state({ encryptionSettings: [{ publicKey: 'k' }] }));
+        expect(onlyPw.writes).toEqual([
+            { category: 'encryptionSettings', deleteCount: 1, values: [] },
+            { category: 'passwordStore', deleteCount: 0, values: [pw(3)] },
+        ]);
+    });
+
+    it('uses the number of current values as deleteCount, 0 for a missing category', () => {
+        const plan = planRestore(file({ access: [{ a: 1 }] }), state({}, { missingCategories: ['access'] }));
+        expect(plan.writes).toEqual([{ category: 'access', deleteCount: 0, values: [{ a: 1 }] }]);
+    });
+
+    it('deletes setupCompleted last when a v2 file goes into an instance that has it', () => {
+        const plan = planRestore(file({ settings: [{}], access: [{}] }), state({ setupCompleted: [{}, {}] }));
+        expect(plan.writes.map((w) => w.category)).toEqual(['access', 'settings', 'setupCompleted']);
+        expect(plan.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 2, values: [] });
+        expect(plan.layout).toBe('v2');
+    });
+
+    it('does not plan setupCompleted when the instance has none or the file is old', () => {
+        expect(planRestore(file({ settings: [{}] }), state({ setupCompleted: [] })).writes.map((w) => w.category)).toEqual(['settings']);
+        const old = planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state({ setupCompleted: [{}] }));
+        expect(old.writes).toEqual([{ category: 'setupCompleted', deleteCount: 1, values: [{}] }]);
+    });
+});
+
+describe('planRestore needsTypedHost and otherInstance', () => {
+    it('needs the typed host only when a current category has a value', () => {
+        expect(planRestore(file({}), state()).needsTypedHost).toBe(false);
+        expect(planRestore(file({}), state({ settings: [], access: [] })).needsTypedHost).toBe(false);
+        expect(planRestore(file({}), state({ settings: [], passwordStore: [pw(1)] })).needsTypedHost).toBe(true);
+    });
+
+    it('is not another instance for the same host, ignoring case, URL form and port-less scheme', () => {
+        const plan = planRestore(file({}, { instance: 'https://Church.Example.org/' }), state({}, { instance: 'church.example.ORG' }));
+        expect(plan.otherInstance).toBe(false);
+        expect(plan.fileInstance).toBe('church.example.org');
+        expect(plan.currentInstance).toBe('church.example.org');
+    });
+
+    it('flags another instance and exposes both hosts', () => {
+        const plan = planRestore(file({}, { instance: 'old.example.org' }), state({}, { instance: 'https://new.example.org' }));
+        expect(plan.otherInstance).toBe(true);
+        expect(plan.fileInstance).toBe('old.example.org');
+        expect(plan.currentInstance).toBe('new.example.org');
+    });
+});
+
+describe('planRestore backendUrlChange', () => {
+    const s = (backendUrl: unknown) => [{ backendUrl }];
+    it('is null when the file has no settings', () => {
+        expect(planRestore(file({}), state({ settings: s('https://a') })).backendUrlChange).toBeNull();
+    });
+    it('is null when equal, ignoring trailing slashes', () => {
+        expect(planRestore(file({ settings: s('https://a/') }), state({ settings: s('https://a') })).backendUrlChange).toBeNull();
+        expect(planRestore(file({ settings: s(null) }), state({ settings: s(null) })).backendUrlChange).toBeNull();
+    });
+    it('reports from and to when they differ', () => {
+        const plan = planRestore(file({ settings: s('https://b//') }), state({ settings: s('https://a/') }));
+        expect(plan.backendUrlChange).toEqual({ from: 'https://a', to: 'https://b' });
+    });
+    it('counts a missing value as null', () => {
+        expect(planRestore(file({ settings: s('https://b') }), state({})).backendUrlChange).toEqual({ from: null, to: 'https://b' });
+        expect(planRestore(file({ settings: s(undefined) }), state({ settings: s('https://a') })).backendUrlChange).toEqual({
+            from: 'https://a',
+            to: null,
+        });
+    });
+});
+
+describe('planRestore keyChange', () => {
+    const k = (publicKey: string) => [{ publicKey }];
+    it('counts all current passwordStore entries when the key differs', () => {
+        const plan = planRestore(file({ encryptionSettings: k('new') }), state({ encryptionSettings: k('old'), passwordStore: [pw(1), pw(2), pw(3)] }));
+        expect(plan.keyChange).toEqual({ unreadable: 3 });
+    });
+    it('is null when the keys are equal after trimming', () => {
+        const plan = planRestore(file({ encryptionSettings: k('key\n') }), state({ encryptionSettings: k(' key'), passwordStore: [pw(1)] }));
+        expect(plan.keyChange).toBeNull();
+    });
+    it('is null without a current key or without a key in the file', () => {
+        expect(planRestore(file({ encryptionSettings: k('new') }), state({ passwordStore: [pw(1)] })).keyChange).toBeNull();
+        expect(planRestore(file({ encryptionSettings: k('new') }), state({ encryptionSettings: [] })).keyChange).toBeNull();
+        expect(planRestore(file({ settings: [{}] }), state({ encryptionSettings: k('old') })).keyChange).toBeNull();
+    });
+    it('reports 0 unreadable when the keys differ but nothing is stored', () => {
+        expect(planRestore(file({ encryptionSettings: k('new') }), state({ encryptionSettings: k('old') })).keyChange).toEqual({ unreadable: 0 });
+    });
+});
+
+describe('planRestore converted', () => {
+    it('is empty for current schemas', () => {
+        expect(planRestore(file({ settings: [{ schema: 2 }], access: [{ schema: 2 }] }), state()).converted).toEqual([]);
+    });
+    it('names each category once with its lowest older schema', () => {
+        const plan = planRestore(file({ settings: [{ schema: 2 }, { schema: 1 }, { schema: 1 }], access: [{ schema: 1 }] }), state());
+        expect(plan.converted).toEqual([
+            { category: 'settings', fromSchema: 1 },
+            { category: 'access', fromSchema: 1 },
+        ]);
+    });
+    it('ignores values without a numeric schema and other categories and old-layout files', () => {
+        expect(planRestore(file({ settings: [{}, { schema: 'x' }], passwordStore: [{ schema: 1 }] }), state()).converted).toEqual([]);
+        expect(planRestore(file({ settings: [{ schema: 1 }] }, { layout: 'old' }), state()).converted).toEqual([]);
+    });
+    it('does not change the values to write', () => {
+        const values = [{ schema: 1, a: 1 }];
+        expect(planRestore(file({ settings: values }), state()).writes[0]!.values).toEqual([{ schema: 1, a: 1 }]);
+    });
+});
+
+describe('planRestore comparison', () => {
+    it('lists categories present now or in the file with counts, null when the file lacks it', () => {
+        const plan = planRestore(
+            file({ settings: [{}], passwordStore: [pw(1), pw(2)] }),
+            state({ access: [{}, {}], settings: [{}] }, { missingCategories: ['encryptionSettings', 'passwordStore'] }),
+        );
+        expect(plan.comparison).toEqual([
+            { category: 'settings', current: 1, file: 1 },
+            { category: 'access', current: 2, file: null },
+            { category: 'passwordStore', current: 0, file: 2 },
+        ]);
+    });
+    it('is empty when nothing is anywhere', () => {
+        expect(planRestore(file({}), state()).comparison).toEqual([]);
+    });
+});
