@@ -7,7 +7,7 @@ namespace CtPassStore\Tests\Sandbox;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 
 /**
- * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the backend): the sandbox's view of the
+ * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the release): the sandbox's view of the
  * extension's KV data, so the backend can be run in other settings than the test instance has, without changing the
  * instance.
  *

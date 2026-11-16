@@ -26,6 +26,12 @@ final class SandboxChurchToolsTest extends TestCase
 
     private RecordingChurchToolsClient $inner;
 
+    /** How the recording fake shows a secret or a stored value. */
+    private static function H(string $value): string
+    {
+        return RecordingChurchToolsClient::hash($value);
+    }
+
     protected function setUp(): void
     {
         $this->inner = new RecordingChurchToolsClient();
@@ -122,6 +128,29 @@ final class SandboxChurchToolsTest extends TestCase
     {
         $this->expectException(\InvalidArgumentException::class);
         $this->wrap($env);
+    }
+
+    /** @return array<string, array{string, array<string, string>}> */
+    public static function idLengthCases(): array
+    {
+        $settings = ['CPS_SANDBOX_SETTINGS' => '{"allowCustomPassword":false}'];
+
+        return [
+            'admin group' => ['CPS_SANDBOX_ADMIN_GROUP_ID', []],
+            'settings category' => ['CPS_SANDBOX_SETTINGS_CATEGORY_ID', $settings],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $others the other variables the override needs
+     */
+    #[DataProvider('idLengthCases')]
+    public function testAnIdOfEighteenDigitsIsAcceptedAndOneOfNineteenRefused(string $variable, array $others): void
+    {
+        $this->wrap([...$others, $variable => '999999999999999999']);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $this->wrap([...$others, $variable => '1000000000000000000']);
     }
 
     public function testKeepsTheJsonErrorAsTheCauseWhenAListCanNotBeHandedOn(): void
@@ -265,7 +294,7 @@ final class SandboxChurchToolsTest extends TestCase
                 self::attempt(fn() => $c->updateValue(5, 11, 4, '{}')),
             ],
         );
-        self::assertSame(['create:12', 'update:11:4'], $this->inner->calls);
+        self::assertSame(['create:5:12:' . self::H('{}'), 'update:5:11:4:' . self::H('{}')], $this->inner->calls);
     }
 
     public function testNeverWritesTheSettingsOrAccessItOverridesOtherWritesReachChurchTools(): void
@@ -287,7 +316,7 @@ final class SandboxChurchToolsTest extends TestCase
                 self::attempt(fn() => $c->deleteValue(5, 12, 2)),
             ],
         );
-        self::assertSame(['create:12', 'update:12:2', 'delete:12:2'], $this->inner->calls);
+        self::assertSame(['create:5:12:' . self::H('{}'), 'update:5:12:2:' . self::H('{}'), 'delete:5:12:2'], $this->inner->calls);
     }
 
     public function testWithOnlyTheSettingsOverrideAccessWritesAreTheInstancesBusinessAgain(): void
@@ -295,7 +324,7 @@ final class SandboxChurchToolsTest extends TestCase
         $c = $this->wrap(self::SETTINGS);
 
         self::assertSame('ok', self::attempt(fn() => $c->updateValue(5, 11, 4, '{}')));
-        self::assertSame(['update:11:4'], $this->inner->calls);
+        self::assertSame(['update:5:11:4:' . self::H('{}')], $this->inner->calls);
     }
 
     public function testPassesEveryOtherCallThroughUnchanged(): void
@@ -315,7 +344,19 @@ final class SandboxChurchToolsTest extends TestCase
         self::assertFalse($c->serviceUserGlobalPermissions()->mayView('ctpassstore'));
         self::assertSame('archived', $c->personStatus(9)->value);
         self::assertSame(
-            ['exchange', 'groups:4', 'verify:u', 'active', 'departments', 'module:ctpassstore', 'whoami', 'whoami', 'permissions', 'service-permissions', 'status:9'],
+            [
+                'exchange:id:' . self::H('s') . ':' . self::H('code') . ':r:' . self::H('v'),
+                'groups:' . self::H('Bearer t') . ':4',
+                'verify:u:' . self::H('p'),
+                'active:[3,4]',
+                'departments',
+                'module:ctpassstore',
+                'whoami:' . self::H('Bearer t'),
+                'whoami:' . self::H('Bearer t'),
+                'permissions:' . self::H('Bearer t'),
+                'service-permissions',
+                'status:9',
+            ],
             $this->inner->calls,
         );
     }

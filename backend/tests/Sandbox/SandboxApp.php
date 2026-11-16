@@ -11,7 +11,7 @@ use CtPassStore\Kernel;
 use Slim\App;
 
 /**
- * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the backend): the normal-mode app that
+ * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the release): the normal-mode app that
  * router.php runs. It starts the backend through Kernel::bootstrap(), the way public/index.php does, with one
  * difference: the ChurchTools client it passes in is wrapped in SandboxChurchTools, so the overrides of this sandbox
  * (from `$env`) replace the instance's values in what the backend reads, never in ChurchTools.
@@ -21,7 +21,8 @@ final class SandboxApp
     /**
      * @param string $sandboxDir the folder holding the sandbox's credentials.php
      * @param array<string, string|false> $env the variables, as `getenv()` gives them: the overrides and
-     *                                         `CPS_SANDBOX_CACHE_DIR` (the logs go to `logs/app.log` beside it)
+     *                                         `CPS_SANDBOX_CACHE_DIR`, which must be set (router.php checks it before
+     *                                         calling this; the logs go to `logs/app*.log` beside it)
      * @param ChurchToolsClient|null $inner the client to wrap; by default the one the kernel builds in normal mode,
      *                                      from the same credentials.php values (which the kernel validates)
      * @return App<null>

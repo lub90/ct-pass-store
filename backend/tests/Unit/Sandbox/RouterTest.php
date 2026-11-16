@@ -47,32 +47,33 @@ final class RouterTest extends TestCase
         return ['id' => $id, 'name' => 'ct-radius contract test', 'publicKeys' => [$key], 'permissions' => ['entries:read'], 'createdAt' => '2026-11-15'];
     }
 
-    /** @return iterable<string, array{array<string, string>, int, string}> */
+    /**
+     * Per case: the extra environment, the status, a text the stderr must contain, and who answered: true when the
+     * kernel ran (it writes the app log), false when the router refused the start itself (500, no body, no app log).
+     *
+     * @return iterable<string, array{array<string, string>, int, string, bool}>
+     */
     public static function normalModeCases(): iterable
     {
         $settings = self::settings();
 
-        yield 'no override: the real client, unknown route is 404' => [[], 404, ''];
-        yield 'well-formed settings override' => [$settings, 404, ''];
-        yield 'malformed settings (passwordLength)' => [[...$settings, 'CPS_SANDBOX_SETTINGS' => '{"passwordLength":64}'], 500, 'CPS_SANDBOX_SETTINGS'];
-        yield 'malformed admin group (0)' => [[...$settings, 'CPS_SANDBOX_ADMIN_GROUP_ID' => '0'], 500, 'CPS_SANDBOX_ADMIN_GROUP_ID'];
-        yield 'machine clients with one bad entry still start' => [self::machineClients([self::client('ct-radius-test'), self::client('bad-key', 'not-a-key')]), 404, ''];
-        yield 'machine clients as {} are refused' => [['CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, 'CPS_SANDBOX_MACHINE_CLIENTS'];
+        yield 'no override: the real client, unknown route is 404' => [[], 404, '', true];
+        yield 'well-formed settings override' => [$settings, 404, '', true];
+        yield 'malformed settings (passwordLength)' => [[...$settings, 'CPS_SANDBOX_SETTINGS' => '{"passwordLength":64}'], 500, 'CPS_SANDBOX_SETTINGS', false];
+        yield 'malformed admin group (0)' => [[...$settings, 'CPS_SANDBOX_ADMIN_GROUP_ID' => '0'], 500, 'CPS_SANDBOX_ADMIN_GROUP_ID', false];
+        yield 'machine clients with one bad entry still start' => [self::machineClients([self::client('ct-radius-test'), self::client('bad-key', 'not-a-key')]), 404, '', true];
+        yield 'machine clients as {} are refused' => [['CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, 'CPS_SANDBOX_MACHINE_CLIENTS', false];
         // Valid overrides with a broken configuration: the kernel's own misconfigured answer, not a PHP fatal.
-        yield 'empty ChurchTools URL is the kernel\'s misconfigured 500' => [['CPS_SANDBOX_CT_API_URL' => ''], 500, 'CT_API_URL'];
-        yield 'empty token is refused before the kernel starts' => [['CPS_SANDBOX_CT_API_TOKEN' => ''], 500, 'credential'];
+        yield 'empty ChurchTools URL is the kernel\'s misconfigured 500' => [['CPS_SANDBOX_CT_API_URL' => ''], 500, 'CT_API_URL', true];
+        yield 'empty token is refused before the kernel starts' => [['CPS_SANDBOX_CT_API_TOKEN' => ''], 500, 'credential', false];
         // The override is parsed (and refused) before the kernel looks at the empty URL, so the log names the override.
-        yield 'empty URL with a malformed override: the override is refused first' => [['CPS_SANDBOX_CT_API_URL' => '', 'CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, 'CPS_SANDBOX_MACHINE_CLIENTS'];
+        yield 'empty URL with a malformed override: the override is refused first' => [['CPS_SANDBOX_CT_API_URL' => '', 'CPS_SANDBOX_MACHINE_CLIENTS' => '{}'], 500, 'CPS_SANDBOX_MACHINE_CLIENTS', false];
     }
 
-    /**
-     * @param array<string, string> $extraEnv
-     */
-    #[DataProvider('normalModeCases')]
-    public function testNormalMode(array $extraEnv, int $status, string $stderrContains): void
+    /** @return array<string, string> a working dummy configuration */
+    private static function normalEnv(string $dir): array
     {
-        $dir = $this->tempDir();
-        $env = [
+        return [
             'PATH' => (string) getenv('PATH'),
             'CPS_SANDBOX_CACHE_DIR' => $dir . '/cache',
             // Dummy values: `.invalid` never resolves, and an unknown route never reaches ChurchTools.
@@ -82,10 +83,18 @@ final class RouterTest extends TestCase
             'CPS_SANDBOX_OAUTH_CLIENT_ID' => 'dummy-client',
             'CPS_SANDBOX_OAUTH_CLIENT_SECRET' => 'dummy-secret',
             'CPS_SANDBOX_JWT_SECRET' => str_repeat('x', 64),
-            ...$extraEnv,
         ];
+    }
 
-        [$actual, $stderr] = $this->routerStatus($env);
+    /**
+     * @param array<string, string> $extraEnv
+     */
+    #[DataProvider('normalModeCases')]
+    public function testNormalMode(array $extraEnv, int $status, string $stderrContains, bool $kernelAnswered): void
+    {
+        $dir = $this->tempDir();
+
+        [$actual, $stderr, $body] = $this->routerAnswer([...self::normalEnv($dir), ...$extraEnv]);
 
         self::assertSame($status, $actual, $stderr);
         if ($stderrContains !== '') {
@@ -93,25 +102,96 @@ final class RouterTest extends TestCase
             self::assertStringContainsString($stderrContains, $stderr);
         }
         self::assertStringNotContainsString(self::DUMMY_TOKEN, $stderr, 'the token must never reach the log');
-        $appLog = $dir . '/logs/app.log';
-        if (is_file($appLog)) {
-            self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($appLog), 'the token must never reach the app log');
+        self::assertStringNotContainsString(self::DUMMY_TOKEN, $body, 'the token must never reach the answer');
+        self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
+        if (!$kernelAnswered) {
+            self::assertSame('', $body, 'a refusal of the router itself has no body');
+        }
+        // An unknown route writes no app log (the next test makes one that does); whatever is there has no token.
+        foreach (glob($dir . '/logs/app*.log') ?: [] as $log) {
+            self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($log), 'the token must never reach the app log');
         }
     }
 
-    public function testSetupModeAnswersWithoutCredentialsFile(): void
+    /**
+     * An unknown route writes no app log, so the token check above would look at nothing. A request with a bearer token
+     * that is no valid login token does: the kernel answers 401 and logs, and the service token stays out of the log.
+     * (The dummy service token is sent as the bearer token, the worst case for a log line that echoes its input.)
+     */
+    public function testTheAppLogOfARefusedRequestHasNoToken(): void
     {
         $dir = $this->tempDir();
-        $env = ['PATH' => (string) getenv('PATH'), 'CPS_SANDBOX_CACHE_DIR' => $dir . '/cache', 'CPS_SANDBOX_SETUP_MODE' => '1', 'CPS_SANDBOX_CONFIG_DIR' => $dir . '/config'];
 
-        [$unknown] = $this->routerStatus($env);
-        [$setup] = $this->routerStatus($env, '/v1/setup');
-        // Without its config folder named, the sandbox doesn't start.
-        [$noConfig] = $this->routerStatus([...$env, 'CPS_SANDBOX_CONFIG_DIR' => '']);
+        [$status, $stderr, $body] = $this->routerAnswer(self::normalEnv($dir), '/v1/entries/1', 'Bearer ' . self::DUMMY_TOKEN);
 
-        self::assertSame(503, $unknown);
-        self::assertSame(200, $setup);
-        self::assertSame(500, $noConfig);
+        self::assertSame(401, $status, $stderr);
+        self::assertStringNotContainsString(self::DUMMY_TOKEN, $body . $stderr);
+        $logs = glob($dir . '/logs/app*.log') ?: [];
+        self::assertCount(1, $logs, 'the refused request must write the app log');
+        self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($logs[0]));
+    }
+
+    public function testWithoutACacheFolderTheRouterAnswers500WithoutABody(): void
+    {
+        $dir = $this->tempDir();
+        $env = self::normalEnv($dir);
+        unset($env['CPS_SANDBOX_CACHE_DIR']);
+        $empty = [...$env, 'CPS_SANDBOX_CACHE_DIR' => ''];
+
+        foreach ([$env, $empty] as $variant) {
+            [$status, $stderr, $body] = $this->routerAnswer($variant);
+
+            self::assertSame(500, $status, $stderr);
+            self::assertSame('', $body);
+            self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
+        }
+        self::assertSame([], glob($dir . '/logs/app*.log') ?: []);
+    }
+
+    public function testNormalModeRunsThroughSandboxApp(): void
+    {
+        // The router must not start the kernel by itself: the overrides live in SandboxApp (tested in SandboxAppTest).
+        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/Sandbox/router.php');
+
+        self::assertStringContainsString('SandboxApp::create(', $source);
+    }
+
+    /** @return array<string, array{array<string, string>}> */
+    public static function setupModeEnvs(): array
+    {
+        return [
+            'plain' => [[]],
+            // Setup mode has no ChurchTools override: a malformed one is not even looked at.
+            'with a malformed machine clients variable' => [['CPS_SANDBOX_MACHINE_CLIENTS' => '{}']],
+        ];
+    }
+
+    /**
+     * @param array<string, string> $extraEnv
+     */
+    #[DataProvider('setupModeEnvs')]
+    public function testSetupModeAnswersWithoutCredentialsFile(array $extraEnv): void
+    {
+        $dir = $this->tempDir();
+        $env = ['PATH' => (string) getenv('PATH'), 'CPS_SANDBOX_CACHE_DIR' => $dir . '/cache', 'CPS_SANDBOX_SETUP_MODE' => '1', 'CPS_SANDBOX_CONFIG_DIR' => $dir . '/config', ...$extraEnv];
+
+        [$unknown, $unknownErrors] = $this->routerAnswer($env);
+        [$setup, $setupErrors] = $this->routerAnswer($env, '/v1/setup');
+
+        self::assertSame(503, $unknown, $unknownErrors);
+        self::assertSame(200, $setup, $setupErrors);
+        self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $unknownErrors . $setupErrors), 'PHP complained');
+    }
+
+    public function testSetupModeWithoutItsConfigFolderDoesNotStart(): void
+    {
+        $dir = $this->tempDir();
+        $env = ['PATH' => (string) getenv('PATH'), 'CPS_SANDBOX_CACHE_DIR' => $dir . '/cache', 'CPS_SANDBOX_SETUP_MODE' => '1', 'CPS_SANDBOX_CONFIG_DIR' => ''];
+
+        [$status, $stderr, $body] = $this->routerAnswer($env);
+
+        self::assertSame(500, $status, $stderr);
+        self::assertSame('', $body);
     }
 
     private function tempDir(): string
@@ -130,9 +210,10 @@ final class RouterTest extends TestCase
      * process can take it between choosing and binding), asks for `$path` and stops the server.
      *
      * @param array<string, string> $env the complete environment of the server process
-     * @return array{int, string} the status and everything the server wrote to stderr
+     * @param string $authorization the value of an Authorization header to send, '' for none
+     * @return array{int, string, string} the status, everything the server wrote to stderr and the body
      */
-    private function routerStatus(array $env, string $path = '/v1/no-such-route'): array
+    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = ''): array
     {
         $root = dirname(__DIR__, 3);
         $errors = (string) tempnam(sys_get_temp_dir(), 'cps-router-stderr-');
@@ -156,19 +237,23 @@ final class RouterTest extends TestCase
                     usleep(50_000);
                 }
             }
-            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS]]);
+            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS, 'header' => $authorization === '' ? '' : 'Authorization: ' . $authorization]]);
             do {
-                $body = @file_get_contents('http://127.0.0.1:' . $port . $path, false, $context);
-                if ($body === false) {
+                $stream = @fopen('http://127.0.0.1:' . $port . $path, 'r', false, $context);
+                if ($stream === false) {
                     self::assertLessThan($deadline, microtime(true), 'the router did not answer');
                     usleep(100_000);
                 }
-            } while ($body === false);
-            /** @var list<string> $http_response_header set by file_get_contents() */
-            $headers = $http_response_header;
-            self::assertSame(1, preg_match('~^HTTP/\S+ (\d{3})~', $headers[0] ?? '', $status));
+            } while ($stream === false);
+            // The status line is the first entry of the wrapper data (the response-header variable that file_get_contents() sets is deprecated in PHP 8.5).
+            $meta = stream_get_meta_data($stream);
+            $body = (string) stream_get_contents($stream);
+            fclose($stream);
+            $wrapperData = $meta['wrapper_data'] ?? [];
+            self::assertIsArray($wrapperData);
+            self::assertSame(1, preg_match('~^HTTP/\S+ (\d{3})~', (string) ($wrapperData[0] ?? ''), $status));
 
-            return [(int) $status[1], (string) file_get_contents($errors)];
+            return [(int) $status[1], (string) file_get_contents($errors), $body];
         } finally {
             proc_terminate($process, 9);
             proc_close($process);

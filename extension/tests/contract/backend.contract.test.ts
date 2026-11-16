@@ -24,8 +24,8 @@ import { contractEnv } from './setup';
  *   only, and both are removed in `afterAll`.
  * - Settings variants: every case runs once per entry of `VARIANTS`, each with its own sandboxes. The sandbox's
  *   backend reads `requirePasswordForPasswordChange` and `allowCustomPassword` from the variant instead of the
- *   instance's settings value (`backend/tests/Sandbox/SandboxChurchTools.php`); the instance's settings are never written. Every
- *   other setting (`passwordLength`, …), the persons, groups, rights and entries are the instance's.
+ *   instance's settings value (`backend/tests/Sandbox/SandboxChurchTools.php`); the instance's settings are never
+ *   written. Every other setting (`passwordLength`, …), the persons, groups, rights and entries are the instance's.
  * - "user": the normal test user, logged in through the real OAuth flow and `POST /v1/auth/token`, on a sandbox that
  *   reads `access` from the instance (it has none, so nobody is an admin).
  * - "admin": the same user and the same real login, on a sandbox whose backend sees an `access` value naming a group
@@ -227,8 +227,8 @@ function subject(variant: (typeof VARIANTS)[number], box: BackendSandbox, admin:
 
 for (const variant of VARIANTS) {
     for (const role of ['user', 'admin'] as const) {
-        // One real login per subject, on first use (the token lives 15 minutes, longer than a subject's cases). A failed
-        // login fails the subject's cases without trying again for each of them.
+        // One real login per subject, on first use (the token lives 15 minutes, longer than a subject's cases). A
+        // failed login fails the subject's cases without trying again for each of them.
         let made: Promise<BackendContractSubject> | null = null;
         defineBackendContract(`real backend, ${variant.name}, ${role} (OAuth login)`, () => {
             made ??= (async () => {

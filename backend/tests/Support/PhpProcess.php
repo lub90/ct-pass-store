@@ -6,7 +6,8 @@ namespace CtPassStore\Tests\Support;
 
 /**
  * Runs a PHP command in a separate process with an exact environment, for tests that need a fresh PHP (ini settings,
- * a whole PHPUnit run). The only place in the tests besides the contract helpers that may start processes.
+ * a whole PHPUnit run). Not the only place that starts processes (the contract helpers, VersionScriptTest's git and
+ * RouterTest's built-in server do too), but the one for tests that need a plain PHP command with an exact environment.
  */
 final class PhpProcess
 {

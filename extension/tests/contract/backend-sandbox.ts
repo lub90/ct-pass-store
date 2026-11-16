@@ -57,8 +57,8 @@ export interface SeenRequest {
 /**
  * The real backend (this repository's `backend/`) on PHP's built-in server, like the backend's own
  * `BackendSandboxManager`: 127.0.0.1, a free port, several workers, a fresh cache and log folder per run. Its
- * configuration comes from the environment only (`backend/tests/Sandbox/credentials.php` holds no values); the JWT secret is
- * random per run and known to the test, so it can produce an expired token.
+ * configuration comes from the environment only (`backend/tests/Sandbox/credentials.php` holds no values); the JWT
+ * secret is random per run and known to the test, so it can produce an expired token.
  */
 export class BackendSandbox {
     readonly jwtSecret = randomBytes(32).toString('hex');
@@ -215,7 +215,10 @@ export function sandboxSetupEnv(cacheDir: string, configDir: string): NodeJS.Pro
     };
 }
 
-/** The environment of `backend/tests/Sandbox/SandboxChurchTools.php` for the options (nothing when there is no override). */
+/**
+ * The environment of `backend/tests/Sandbox/SandboxChurchTools.php` for the options (nothing when there is no
+ * override).
+ */
 export function sandboxOverrideEnv(options: Pick<ConfiguredSandboxOptions, 'settings' | 'adminGroupId'>): Record<string, string> {
     const env: Record<string, string> = {};
     if (options.settings) {

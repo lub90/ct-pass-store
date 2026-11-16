@@ -30,6 +30,11 @@ final class ForwardingChurchToolsClientTest extends TestCase
         };
     }
 
+    private static function H(string $value): string
+    {
+        return RecordingChurchToolsClient::hash($value);
+    }
+
     /**
      * Per method: the call (with arguments no other method shares), the entry the recording fake writes for it, and
      * the answer it gives.
@@ -41,29 +46,29 @@ final class ForwardingChurchToolsClientTest extends TestCase
         $token = Credential::bearerToken('t');
 
         return [
-            'exchangeAuthorizationCode' => [static fn(ChurchToolsClient $c): mixed => $c->exchangeAuthorizationCode('id', 's', 'code', 'r', 'v'), 'exchange', 'ct-token'],
-            'whoami' => [static fn(ChurchToolsClient $c): mixed => $c->whoami($token), 'whoami', new WhoAmI(4, 'user4')],
-            'globalPermissions' => [static fn(ChurchToolsClient $c): mixed => $c->globalPermissions($token), 'permissions', new Permissions(['ctpassstore' => ['view' => true]])],
-            'activeGroupIds' => [static fn(ChurchToolsClient $c): mixed => $c->activeGroupIds($token, 41), 'groups:41', [7]],
+            'exchangeAuthorizationCode' => [static fn(ChurchToolsClient $c): mixed => $c->exchangeAuthorizationCode('id', 's', 'code', 'r', 'v'), 'exchange:id:' . self::H('s') . ':' . self::H('code') . ':r:' . self::H('v'), 'ct-token'],
+            'whoami' => [static fn(ChurchToolsClient $c): mixed => $c->whoami($token), 'whoami:' . self::H('Bearer t'), new WhoAmI(4, 'user4')],
+            'globalPermissions' => [static fn(ChurchToolsClient $c): mixed => $c->globalPermissions($token), 'permissions:' . self::H('Bearer t'), new Permissions(['ctpassstore' => ['view' => true]])],
+            'activeGroupIds' => [static fn(ChurchToolsClient $c): mixed => $c->activeGroupIds($token, 41), 'groups:' . self::H('Bearer t') . ':41', [7]],
             'serviceUserGlobalPermissions' => [static fn(ChurchToolsClient $c): mixed => $c->serviceUserGlobalPermissions(), 'service-permissions', new Permissions(['ctpassstore' => ['view' => false]])],
-            'verifyLogin' => [static fn(ChurchToolsClient $c): mixed => $c->verifyLogin('alice', 'pw'), 'verify:alice', null],
+            'verifyLogin' => [static fn(ChurchToolsClient $c): mixed => $c->verifyLogin('alice', 'pw'), 'verify:alice:' . self::H('pw'), null],
             'personStatus' => [static fn(ChurchToolsClient $c): mixed => $c->personStatus(9), 'status:9', PersonStatus::Archived],
-            'activePersonIds' => [static fn(ChurchToolsClient $c): mixed => $c->activePersonIds([5, 6]), 'active', [5, 6]],
+            'activePersonIds' => [static fn(ChurchToolsClient $c): mixed => $c->activePersonIds([5, 6]), 'active:[5,6]', [5, 6]],
             'personDepartmentIds' => [static fn(ChurchToolsClient $c): mixed => $c->personDepartmentIds(), 'departments', [1]],
             'getModuleByKey' => [static fn(ChurchToolsClient $c): mixed => $c->getModuleByKey('ctpassstore'), 'module:ctpassstore', ['id' => 5]],
             'getCategories' => [static fn(ChurchToolsClient $c): mixed => $c->getCategories(5), 'categories:5', [['id' => 10, 'name' => 'settings'], ['id' => 11, 'name' => 'access'], ['id' => 12, 'name' => 'passwordStore']]],
             'getValues' => [static fn(ChurchToolsClient $c): mixed => $c->getValues(5, 13), 'values:5:13', [['id' => 3, 'value' => 'x']]],
-            'createValue' => [static fn(ChurchToolsClient $c): mixed => $c->createValue(5, 14, '{}'), 'create:14', 99],
+            'createValue' => [static fn(ChurchToolsClient $c): mixed => $c->createValue(5, 14, '{"a":1}'), 'create:5:14:' . self::H('{"a":1}'), 99],
             'updateValue' => [static function (ChurchToolsClient $c): mixed {
-                $c->updateValue(5, 15, 21, '{}');
+                $c->updateValue(5, 15, 21, '{"b":2}');
 
                 return null;
-            }, 'update:15:21', null],
+            }, 'update:5:15:21:' . self::H('{"b":2}'), null],
             'deleteValue' => [static function (ChurchToolsClient $c): mixed {
                 $c->deleteValue(5, 16, 22);
 
                 return null;
-            }, 'delete:16:22', null],
+            }, 'delete:5:16:22', null],
         ];
     }
 

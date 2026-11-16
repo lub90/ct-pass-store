@@ -124,7 +124,7 @@ final class SandboxAppTest extends TestCase
         ], base64_encode($this->secretKey), 'EdDSA', self::CLIENT_ID);
     }
 
-    /** @param array<string, string> $env */
+    /** @param array<string, string|false> $env as `getenv()` gives them */
     private function get(array $env, string $token): ResponseInterface
     {
         $request = (new ServerRequestFactory())
