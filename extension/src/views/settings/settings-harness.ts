@@ -34,6 +34,8 @@ export const ACCESS_ID = 12;
 /** Only with `categories` (setup tests): the other two categories of the module. */
 export const ENCRYPTION_ID = 13;
 export const STORE_ID = 14;
+/** Only with `categories` (migration tests): the old layout's marker category. */
+export const SETUP_COMPLETED_ID = 15;
 export const SETTINGS_VALUE_ID = 101;
 export const ACCESS_VALUE_ID = 102;
 
@@ -89,7 +91,9 @@ export interface HarnessOptions {
     /** Every delete of a value fails (ChurchTools answers 500). */
     failDelete?: boolean;
     /** The categories that exist (default `settings` and `access`); setup tests leave some out. */
-    categories?: ('settings' | 'access' | 'encryptionSettings' | 'passwordStore')[];
+    categories?: ('settings' | 'access' | 'encryptionSettings' | 'passwordStore' | 'setupCompleted')[];
+    /** More stored values in any category (e.g. `passwordStore` entries, the old `setupCompleted` marker), with value ids from 401. */
+    values?: { categoryId: number; value: unknown }[];
     /** A stored `publicKey` in `encryptionSettings` (needs that category). */
     publicKey?: string;
     /** The backend is in setup mode (`GET /v1/setup` answers); default configured (`409`). */
@@ -179,6 +183,7 @@ export async function start(o: HarnessOptions) {
     if (o.publicKey !== undefined) values.push({ id: 201, dataCategoryId: ENCRYPTION_ID, value: JSON.stringify({ publicKey: o.publicKey }) });
     if (access !== null) values.push({ id: ACCESS_VALUE_ID, dataCategoryId: ACCESS_ID, value: encode(access) });
     (o.extra ?? []).forEach((x, i) => values.push({ id: 301 + i, dataCategoryId: x.category === 'settings' ? SETTINGS_ID : ACCESS_ID, value: encode(x.value) }));
+    (o.values ?? []).forEach((x, i) => values.push({ id: 401 + i, dataCategoryId: x.categoryId, value: encode(x.value) }));
     const fakeCt = createFakeChurchTools({
         moduleKey: 'ctpassstore',
         moduleId: 7,
@@ -192,6 +197,7 @@ export async function start(o: HarnessOptions) {
             { id: ACCESS_ID, name: 'access', shorty: 'access' },
             { id: ENCRYPTION_ID, name: 'encryptionSettings', shorty: 'eSett' },
             { id: STORE_ID, name: 'passwordStore', shorty: 'pwdSt' },
+            { id: SETUP_COMPLETED_ID, name: 'setupCompleted', shorty: 'setC' },
         ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
         values,
         permissions: o.permissions ?? permissions(o),

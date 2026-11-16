@@ -10,16 +10,20 @@
  *    `backendUrl` changes;
  * 4./5. the operator check, then `executeRestore` (categories, O1, the writes in order, throttled) with a progress bar;
  * 6. a layout-2 restore goes on with the rights and the self-check (`RestoreRights`); an old-layout one ends in
- *    `migration-needed` (the migration comes next).
+ *    `migration-needed` (the migration comes next). When this tab started in `migration-needed` already, „Datenumstellung
+ *    jetzt starten“ opens the migration with its backup step done (spec 8.3: the restored file is the backup; the mark
+ *    is kept in memory only). Otherwise only a page load brings the migration, which then asks for its own backup.
  * The current state is read with the operator's read rights added first (as the backup does). No value is ever
  * logged or kept beyond the page.
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
 import { instanceBaseUrl } from '../ct/client';
+import { markBackupRestored } from '../migration/handoff';
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';
@@ -40,6 +44,7 @@ const { t } = useI18n();
 const services = useServices();
 const confirm = useConfirm();
 const app = useAppState();
+const router = useRouter();
 
 type Phase = 'pick' | 'reading' | 'planned' | 'writing' | 'done';
 const phase = ref<Phase>('pick');
@@ -217,6 +222,14 @@ const restoredBackendUrl = computed<string | null>(() => {
  */
 const needsReload = computed(() => plan.value?.layout === 'old' || plan.value?.backendUrlChange != null || (app.state.value !== 'user' && app.state.value !== 'admin'));
 
+/** An old-layout restore while this tab is in `migration-needed`: the migration can start without a page load. */
+const migrationNow = computed(() => plan.value?.layout === 'old' && app.state.value === 'migration-needed');
+
+function startMigration(): void {
+    markBackupRestored();
+    void router.push('/');
+}
+
 function reloadPage(): void {
     if (services.reloadPage) services.reloadPage();
     else window.location.reload();
@@ -369,6 +382,18 @@ function reloadPage(): void {
                 kind="info"
             >
                 <p>{{ t('backup.restore.migration') }}</p>
+                <div
+                    v-if="migrationNow"
+                    class="cps-form-actions"
+                >
+                    <button
+                        type="button"
+                        class="cps-btn cps-btn--primary"
+                        @click="startMigration"
+                    >
+                        {{ t('backup.restore.startMigration') }}
+                    </button>
+                </div>
             </Banner>
             <RestoreRights
                 v-else
@@ -377,11 +402,11 @@ function reloadPage(): void {
                 :context="context"
                 :recheck="() => isOperator(context!)"
             />
-            <p v-if="needsReload">
+            <p v-if="needsReload && !migrationNow">
                 {{ t('backup.restore.reloadHint') }}
             </p>
             <div
-                v-if="needsReload"
+                v-if="needsReload && !migrationNow"
                 class="cps-form-actions"
             >
                 <button

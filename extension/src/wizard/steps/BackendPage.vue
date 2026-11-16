@@ -5,6 +5,9 @@
  * `settings` only in the last step. A typed address that breaks the rules is never contacted. The request carries no
  * token (`services.backend` gives one only to the configured backend, and there is none yet; `getSetup` never sends one).
  * Check names and the technical detail are the backend's plain text.
+ *
+ * Migration (wizard spec 7 step 3, W10, rule 4): the guide says to delete every file of the old backend first, upload
+ * the new version and continue right away (ct-radius stops until it is updated); the old `backendUrl` is prefilled.
  */
 import { computed, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,15 +17,16 @@ import Banner from '../../ui/Banner.vue';
 import Field from '../../ui/Field.vue';
 import StatusLine from '../../ui/StatusLine.vue';
 import { precheck, type PrecheckOutcome } from '@/setup/provision/connect';
+import type { WizardMode } from '../mode';
 
-const props = defineProps<{ appVersion: string }>();
+const props = defineProps<{ appVersion: string; mode?: WizardMode; initialUrl?: string }>();
 const emit = defineEmits<{ done: [url: string] }>();
 const { t } = useI18n();
 const services = useServices();
 
 const URL_ERRORS = { 'not-https': 'notHttps', credentials: 'credentials', query: 'query', fragment: 'fragment', invalid: 'invalid', invisible: 'invisible', 'host-encoding': 'hostEncoding' } as const;
 
-const input = ref('');
+const input = ref(props.initialUrl ?? '');
 const checked = computed(() => normalizeBackendUrl(input.value));
 const urlError = computed(() => (input.value === '' || checked.value.ok ? undefined : t(`backend.urlErrors.${URL_ERRORS[checked.value.reason]}`)));
 const running = ref(false);
@@ -48,6 +52,13 @@ async function check(): Promise<void> {
 </script>
 
 <template>
+    <Banner
+        v-if="mode === 'migration'"
+        kind="info"
+    >
+        <p>{{ t('migration.backend.guide') }}</p>
+        <p>{{ t('migration.backend.ctRadius') }}</p>
+    </Banner>
     <p>{{ t('setup.backend.intro') }}</p>
     <Field
         id="cps-setup-backend-url"

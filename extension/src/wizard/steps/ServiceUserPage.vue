@@ -13,6 +13,9 @@
  *
  * The password lives in this page's memory until it is handed to the wizard session (never to any storage); it is
  * dropped when the page is left. Status, department and campus names are ChurchTools data, shown as plain text.
+ *
+ * Migration (wizard spec 7 step 8, W10): always a new service user. Only a person this migration created (our login) is
+ * reused on a resume; a stored person that isn't ours is named, but never offered for reuse.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -42,11 +45,12 @@ import {
 } from '@/setup/provision/service-user';
 import type { RightIds } from '@/setup/rights';
 import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
+import type { WizardMode } from '../mode';
 
 /** The name `ensureServiceUser` gives the person, for the created-objects list. */
 const NAME = 'CtPassStore API';
 
-const props = defineProps<{ facts: SetupFacts; context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
+const props = defineProps<{ facts: SetupFacts; context: SetupContext; session: SetupSession; recheck: () => Promise<boolean>; mode?: WizardMode }>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [result: { password: string; login: string }] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -90,6 +94,8 @@ const reuse = computed(() => {
     const person = existing.value;
     const named = stored.value;
     if (!person || !named || named.personId !== person.personId) return null;
+    // W10: the migration never takes over a person it didn't create.
+    if (!named.ours && props.mode === 'migration') return null;
     return named.ours || storedChoice.value === 'reuse' ? { ...person, confirmed: !named.ours } : null;
 });
 /** A new service user is created: nothing to reuse, or the operator chose a new one over a person that isn't ours. */
@@ -266,7 +272,10 @@ function confirmManual(): void {
                     <dd>{{ stored.personId }}</dd>
                 </dl>
             </Banner>
-            <fieldset class="cps-setup__stored-choice">
+            <fieldset
+                v-if="mode !== 'migration'"
+                class="cps-setup__stored-choice"
+            >
                 <legend>{{ t('setup.serviceUser.storedChoice') }}</legend>
                 <label>
                     <input

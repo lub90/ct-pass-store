@@ -10,6 +10,9 @@
  *   never put into the wizard session, and gone when the page is left.
  * - `422`: the failed checks (names and messages, the backend's plain text); the retry sends the same values.
  * - No answer: retry. `409`: the binding login of step 9 decides whether the setup was ours.
+ *
+ * Migration (wizard spec 7 step 9): `prepare` first replaces the old layout's `settings` value in place by layout 2
+ * (without `backendUrl`); then as in the setup.
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -21,13 +24,19 @@ import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import type { SetupMode } from '@/setup/plan';
 import type { SetupSession } from '@/setup/session';
+import type { WizardMode } from '../mode';
 
 /** Wizard spec 5 rule 7: the policy of a new `settings` value. */
 const DEFAULTS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12 } as const;
 
-const props = defineProps<{ session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
+const props = defineProps<{
+    session: SetupSession;
+    mode: WizardMode;
+    recheck: () => Promise<boolean>;
+    /** Migration: runs after the operator check and before `settings` are written (the in-place conversion). */
+    prepare?: () => Promise<void>;
+}>();
 const emit = defineEmits<{ done: [result: NonNullable<SetupSession['done']>] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -78,7 +87,10 @@ async function connect(): Promise<void> {
     failedTests.value = [];
     try {
         if (!(await props.recheck())) return;
-        if (props.mode === 'setup') await writeSettings(oauth.identifier);
+        if (props.mode !== 'reconnect') {
+            if (props.prepare) await props.prepare();
+            await writeSettings(oauth.identifier);
+        }
         await checkAccess();
         tried.value = true;
         const done = await services.backend(backendUrl).postSetup({ serviceLogin, servicePassword: password, oauthClientId: oauth.identifier, oauthClientSecret: oauth.secret });

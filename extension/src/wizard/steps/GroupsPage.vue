@@ -16,6 +16,9 @@
  * - The login right (U3, A1) needs the OAuth client of step 7 and is granted there.
  *
  * Group and person names are ChurchTools data, shown as plain text.
+ *
+ * Migration (wizard spec 7 step 5): `prefillAdmins` (the old `adminUsers` who still exist) start as the admin group's
+ * people to add; `missingAdmins` (those ChurchTools no longer has) are listed, never added.
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -40,7 +43,14 @@ const ROLES: readonly Role[] = ['users', 'admins'];
 /** ChurchTools data, so German in both languages (global constraints). */
 const DEFAULT_NAMES: Record<Role, string> = { users: 'CtPassStore Nutzer', admins: 'CtPassStore Admins' };
 
-const props = defineProps<{ facts: SetupFacts; context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
+const props = defineProps<{
+    facts: SetupFacts;
+    context: SetupContext;
+    session: SetupSession;
+    recheck: () => Promise<boolean>;
+    prefillAdmins?: PersonOption[];
+    missingAdmins?: number[];
+}>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -58,6 +68,8 @@ interface Choice {
 }
 const newChoice = (role: Role): Choice => ({ kind: 'new', name: DEFAULT_NAMES[role], idText: '', found: null, members: [], picked: null });
 const choices = reactive<Record<Role, Choice>>({ users: newChoice('users'), admins: newChoice('admins') });
+// The operator is in the admin group anyway (W11) and not listed.
+choices.admins.members = (props.prefillAdmins ?? []).filter((person, i, all) => person.id !== props.context.me.id && all.findIndex((p) => p.id === person.id) === i);
 
 for (const role of ROLES) {
     watch(
@@ -363,6 +375,12 @@ async function run(): Promise<void> {
             class="cps-setup__muted"
         >
             {{ t('setup.groups.operatorNote') }}
+        </p>
+        <p
+            v-if="role === 'admins' && missingAdmins && missingAdmins.length > 0"
+            class="cps-setup__missing-admins"
+        >
+            {{ t('migration.groups.missingAdmins', { ids: missingAdmins.join(', ') }) }}
         </p>
         <PersonPicker
             v-model:selected="choices[role].picked"

@@ -15,11 +15,12 @@ import { instanceBaseUrl } from '../../ct/client';
 import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import Banner from '../../ui/Banner.vue';
 import StatusLine from '../../ui/StatusLine.vue';
-import { staleOAuthClient, type SetupFacts, type SetupMode } from '@/setup/plan';
+import { staleOAuthClient, type SetupFacts } from '@/setup/plan';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { CreatedObject, SetupSession } from '@/setup/session';
+import { setupModeOf, type WizardMode } from '../mode';
 
-const props = defineProps<{ facts: SetupFacts; session: SetupSession; mode: SetupMode; recheck: () => Promise<boolean> }>();
+const props = defineProps<{ facts: SetupFacts; session: SetupSession; mode: WizardMode; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [result: { identifier: string; secret: string; stale?: string }] }>();
 const { t } = useI18n();
 const services = useServices();
@@ -45,7 +46,7 @@ async function deleteIfThere(identifier: string): Promise<void> {
 async function create(): Promise<{ client: BackendOAuthClient; stale?: string }> {
     const origin = httpsOrigin(services.ctBaseUrl ?? instanceBaseUrl());
     if (origin === null) throw new InstanceNotHttpsError();
-    const stale = staleOAuthClient(props.facts, props.session, props.mode);
+    const stale = staleOAuthClient(props.facts, props.session, setupModeOf(props.mode));
     if (stale?.deleteWhen === 'beforeCreate') await deleteIfThere(stale.identifier);
     const client = await createBackendOAuthClient(services.ct, origin);
     emit('created', { type: 'oauthClient', name: client.name, id: client.identifier });

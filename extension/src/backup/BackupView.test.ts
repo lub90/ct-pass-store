@@ -4,7 +4,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
+import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
 import { planRestore } from './plan';
 import { executeRestore, RestoreError } from './restore';
 
@@ -102,6 +102,7 @@ const RESTORE = {
     again: 'Du kannst die Sicherung mit derselben Datei erneut zurückspielen.',
     reconnect: 'Backend neu verbinden',
     migration: 'Die Erweiterung ist jetzt im Zustand „Datenumstellung nötig“. Als Nächstes kommt die Datenumstellung.',
+    startMigration: 'Datenumstellung jetzt starten',
 };
 
 const SELF_TEST_LATER = 'Der Selbsttest läuft nach dem Neuladen der Seite, unter „Backend & Status“.';
@@ -458,6 +459,29 @@ describe('„Sicherung“: restore', () => {
         expect(await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).toEqual([]);
         expect(h.wrapper.find('main .cps-restore-rights').exists()).toBe(false);
         expect(h.selfTests).toEqual([]);
+        // The app started in another state: only a page load brings the migration (which then asks for its own backup).
+        expect(button(h.wrapper, RESTORE.startMigration)).toBeUndefined();
+        expect(button(h.wrapper, 'Seite neu laden')).toBeDefined();
+    });
+
+    it('an old-layout restore on an old installation offers „Datenumstellung jetzt starten“: the migration opens with the backup done', async () => {
+        const oldSettings = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
+        const h = await start({
+            path: '/settings/backup',
+            operator: true,
+            settings: oldSettings,
+            access: null,
+            categories: ['settings', 'encryptionSettings', 'passwordStore', 'setupCompleted'],
+            publicKey: pem,
+            values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }],
+            permissions: { ...permissions({ operator: true }), 'view custom category': [SETTINGS_ID, ENCRYPTION_ID, STORE_ID, SETUP_COMPLETED_ID], 'view custom data': [SETTINGS_ID], 'create custom data': [], 'edit custom data': [], 'delete custom data': [] },
+        });
+        const old = backupOf({ settings: [oldSettings], encryptionSettings: [{ publicKey: pem }], passwordStore: [ENTRY], setupCompleted: [{ setupCompleted: true }] }, { layout: 'old' });
+        await restore(h.wrapper, old);
+        expect(h.wrapper.find('main').text()).toContain(RESTORE.migration);
+        await click(h.wrapper, RESTORE.startMigration);
+        expect(h.router.currentRoute.value.path).toBe('/');
+        expect(h.wrapper.find('main .cps-migration .cps-setup__step').text()).toBe('Schritt 3 von 11: Backend');
     });
 
     it('a stopped write names the category and the values written, and says it can run again', async () => {
