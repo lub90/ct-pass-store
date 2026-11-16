@@ -1,6 +1,4 @@
-import { cmsUserIdTaken, type CtApi } from '@/ct/api';
-import { CtValidationError } from '@/ct/errors';
-import type { CtMasterdataEntry, CtPersonMasterdata, NewPerson } from '@/ct/types';
+import { cmsUserIdTaken, CtValidationError, type CtApi, type CtMasterdataEntry, type CtPersonMasterdata, type NewPerson } from 'ct-utils';
 import { effectiveRightsOf, serviceUserFindings } from '../check-rights';
 import { changesFor, type RightIds } from '../rights';
 import { withRightsRetry } from './retry';

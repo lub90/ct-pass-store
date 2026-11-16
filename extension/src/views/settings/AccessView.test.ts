@@ -5,10 +5,9 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ME, ORIGIN, SETTINGS_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from './settings-harness';
-import type { CtApi } from '../../ct/api';
+import { CtForbiddenError, CtHttpError, type CtApi } from 'ct-utils';
 import { changesFor } from '../../setup/rights';
 import { keyFingerprint } from '../../admin/machine-clients';
-import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import { InvalidValueError } from '../../model/errors';
 
 afterEach(cleanup);

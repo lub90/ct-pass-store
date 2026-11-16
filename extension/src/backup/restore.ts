@@ -1,4 +1,4 @@
-import type { CtApi } from '@/ct/api';
+import type { CtApi } from 'ct-utils';
 import { EXTENSION_KEY } from '@/config';
 import { deleteSetupCompleted, ensureCategories, grantCategoryRights, grantOperator } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';

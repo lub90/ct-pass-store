@@ -17,7 +17,7 @@ import type { Router } from 'vue-router';
 import { forwardPopupCallback, isCallbackPath, LoginStateError, type CallbackWindow } from '../backend/auth';
 import { BackendProblem } from '../backend/problems';
 import { CALLBACK_PATH, EXTENSION_KEY } from '../config';
-import { NotAuthenticatedError } from '../ct/errors';
+import { NotAuthenticatedError } from 'ct-utils';
 import type { SettingsV2 } from '../model/schemas';
 import { loadOperatorStatus, type OperatorStatus } from '../setup/provision/operator';
 import type { Read } from '../store/repository';

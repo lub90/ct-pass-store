@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { CtHttpError } from '@/ct/errors';
-import type { Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CtHttpError, type CtApi, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { authIdOf } from '../rights';
 import { createBackendOAuthClient, OAuthClientNameTakenError, oauthClientName, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError } from './oauth-client';
 

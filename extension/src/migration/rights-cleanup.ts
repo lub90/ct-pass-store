@@ -11,9 +11,7 @@
  * Removal follows W24: a selection right becomes `replace` with what the domain holds now minus the removed IDs, read
  * fresh right before; only a flag is deleted. A `delete` of a whole assignment is never sent for a selection.
  */
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError, NotAuthenticatedError } from '@/ct/errors';
-import type { DomainRight, Holder, PermissionChange } from '@/ct/types';
+import { CtForbiddenError, NotAuthenticatedError, type CtApi, type DomainRight, type Holder, type PermissionChange } from 'ct-utils';
 import { chunked, NotOperatorError, revokeChanges } from '../setup/group-change';
 import { withRightsRetry } from '../setup/provision/retry';
 import { authIdOf, CATEGORY_NAMES, dataIdsOf, rowsFor, type CategoryName, type RightHolder, type RightIds } from '../setup/rights';

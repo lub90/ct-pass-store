@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CtValue, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { ChurchToolsKv, type CtValue, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import type { AccessV2 } from '@/model/schemas';
-import { ChurchToolsKv } from '@/store/churchtools-kv';
 import { ExtensionStore } from '@/store/repository';
 import { loadMigrationFacts, machineClientsMovedOf } from './facts';
 

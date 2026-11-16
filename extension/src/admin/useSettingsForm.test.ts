@@ -2,7 +2,7 @@
 import { flushPromises, mount } from '@vue/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { defineComponent, h } from 'vue';
-import { CtForbiddenError, CtHttpError, CtRateLimitedError, NotAuthenticatedError } from '../ct/errors';
+import { CtForbiddenError, CtHttpError, CtRateLimitedError, MemoryKv, NotAuthenticatedError } from 'ct-utils';
 import { CategoryMissingError, InvalidValueError, ValueTooLargeError } from '../model/errors';
 import type { Read } from '../store/repository';
 import { settingsErrorText, useSettingsForm, type SettingsForm } from './useSettingsForm';
@@ -30,6 +30,11 @@ describe('settingsErrorText for another category', () => {
         expect(settingsErrorText(new CtForbiddenError(), 'access')).toStrictEqual({ key: 'settings.missingRight', params: { right: 'edit custom data', category: 'access' } });
         expect(settingsErrorText(new CategoryMissingError('access'), 'access')).toStrictEqual({ key: 'settings.categoryMissing', params: { category: 'access' } });
         expect(settingsErrorText(new InvalidValueError(['x']), 'access')).toStrictEqual({ key: 'access.notSaved', params: {} });
+    });
+
+    it('names a missing category the KV store (ct-utils) reports', async () => {
+        const error = await new MemoryKv().create('access', '{}').catch((e: unknown) => e);
+        expect(settingsErrorText(error, 'access')).toStrictEqual({ key: 'settings.categoryMissing', params: { category: 'access' } });
     });
 });
 

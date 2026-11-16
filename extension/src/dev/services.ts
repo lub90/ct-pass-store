@@ -12,11 +12,8 @@ import type { BackendApi } from '../backend/api';
 import { Auth, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type MessageLike, type PopupLike, type StorageLike } from '../backend/auth';
 import { backendBase } from '../backend/http';
 import { APP_VERSION, BASE_PATH, CALLBACK_PATH, EXTENSION_KEY } from '../config';
-import type { CtApi } from '../ct/api';
-import { CtHttpError } from '../ct/errors';
-import type { CtValue } from '../ct/types';
+import { ChurchToolsKv, CtHttpError, type CtApi, type CtValue } from 'ct-utils';
 import type { Language } from '../i18n';
-import { ChurchToolsKv } from '../store/churchtools-kv';
 import { ExtensionStore } from '../store/repository';
 import type { Services } from '../app/services';
 import {
@@ -46,7 +43,7 @@ import {
     DEMO_USER_ID,
 } from './demo-data';
 import { createFakeBackend } from './fake-backend';
-import { createFakeChurchTools } from './fake-churchtools';
+import { createFakeChurchTools } from 'ct-utils/fake';
 import { tagDemo } from './marker';
 
 export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'migration', 'no-access', 'churchtools-error', 'version-mismatch'] as const;

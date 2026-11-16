@@ -14,14 +14,11 @@ import type { BackendApi, SelfTestResult } from '../../backend/api';
 import { Auth, CALLBACK_WINDOW_KEY, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type CallbackWindow, type MessageLike, type PopupLike } from '../../backend/auth';
 import { backendBase } from '../../backend/http';
 import { BackendProblem } from '../../backend/problems';
-import type { CtApi } from '../../ct/api';
-import { CtHttpError } from '../../ct/errors';
-import type { CtValue, Permissions } from '../../ct/types';
+import { ChurchToolsKv, CtHttpError, type CtApi, type CtValue, type Permissions } from 'ct-utils';
 import { createFakeBackend } from '../../dev/fake-backend';
-import { createFakeChurchTools, type FakeCtSeed, type FakeGroup } from '../../dev/fake-churchtools';
+import { createFakeChurchTools, type FakeCtSeed, type FakeGroup } from 'ct-utils/testing';
 import { createAppI18n, type Language } from '../../i18n';
 import { createAppRouter } from '../../router';
-import { ChurchToolsKv } from '../../store/churchtools-kv';
 import { ExtensionStore } from '../../store/repository';
 import { answerConfirm } from '../../ui/useConfirm';
 

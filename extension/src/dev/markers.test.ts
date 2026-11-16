@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build, type Rolldown } from 'vite';
 import { describe, expect, it } from 'vitest';
 
@@ -17,17 +18,16 @@ const SRC = path.resolve(DEV, '..');
 const MAIN_EXPORT: Record<string, string> = {
     'marker.ts': 'tagDemo',
     'demo-data.ts': 'DEMO_SEED',
-    'fake-churchtools.ts': 'createFakeChurchTools',
     'fake-backend.ts': 'createFakeBackend',
     'services.ts': 'createDemoServices',
 };
 
-/** Bundles `export default <name>` of the module, minified, and returns the code. */
-async function bundle(file: string, name: string): Promise<string> {
+/** Bundles `export default <name>` of the module (an absolute path), minified, and returns the code. */
+async function bundle(module: string, name: string): Promise<string> {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'dev-marker-'));
     try {
         const entry = path.join(dir, 'entry.ts');
-        fs.writeFileSync(entry, `import { ${name} } from ${JSON.stringify(path.join(DEV, file))};\nexport default ${name};\n`);
+        fs.writeFileSync(entry, `import { ${name} } from ${JSON.stringify(module)};\nexport default ${name};\n`);
         const result = await build({
             configFile: false,
             logLevel: 'silent',
@@ -66,8 +66,14 @@ describe('demo markers in src/dev', () => {
 
     for (const [file, name] of Object.entries(MAIN_EXPORT)) {
         it(`${file}: the marker survives a minified build of ${name}`, async () => {
-            const code = await bundle(file, name);
+            const code = await bundle(path.join(DEV, file), name);
             expect(code).toContain('__DEMO__');
         }, 30_000);
     }
+
+    // The fake ChurchTools of the demo comes from ct-utils, with ct-utils' own marker (check-dist looks for both).
+    it('ct-utils/fake: its marker survives a minified build of createFakeChurchTools', async () => {
+        const code = await bundle(fileURLToPath(import.meta.resolve('ct-utils/fake')), 'createFakeChurchTools');
+        expect(code).toContain('__CT_UTILS_FAKE__');
+    }, 30_000);
 });

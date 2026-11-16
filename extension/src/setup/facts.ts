@@ -3,9 +3,7 @@
  * reload or a second tab is the normal path. Display and planning only: every write is checked by ChurchTools.
  */
 import { EXTENSION_KEY } from '@/config';
-import type { CtApi } from '@/ct/api';
-import { CtHttpError } from '@/ct/errors';
-import type { Permissions } from '@/ct/types';
+import { CtHttpError, type CtApi, type Permissions } from 'ct-utils';
 import type { AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import type { SetupFacts } from './plan';

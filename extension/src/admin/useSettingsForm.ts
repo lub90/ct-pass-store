@@ -8,7 +8,7 @@
  */
 import { computed, onBeforeUnmount, ref, shallowRef, type ComputedRef, type Ref } from 'vue';
 import { onBeforeRouteLeave, onBeforeRouteUpdate } from 'vue-router';
-import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from '../ct/errors';
+import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from 'ct-utils';
 import { CategoryMissingError, ConflictError, InvalidValueError, ValueTooLargeError } from '../model/errors';
 import { retryMinutes } from '../backend/problems';
 import { VALUE_LIMIT, type Read } from '../store/repository';

@@ -1,4 +1,4 @@
-import type { CtApi } from '@/ct/api';
+import type { CtApi } from 'ct-utils';
 import { withRightsRetry } from './retry';
 
 /** New groups are teams (group type 2), active (status 1, set by `createGroup`). */

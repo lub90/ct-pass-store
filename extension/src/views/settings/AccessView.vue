@@ -29,9 +29,8 @@ import { cut, describeEntry, groupPageUrl, newlyEnabled, type EntryInfo } from '
 import { settingsErrorText } from '../../admin/useSettingsForm';
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
-import { instanceBaseUrl } from '../../ct/client';
+import { CtForbiddenError, CtHttpError, instanceBaseUrl } from 'ct-utils';
 import { EXTENSION_KEY } from '../../config';
-import { CtForbiddenError, CtHttpError } from '../../ct/errors';
 import { ConflictError } from '../../model/errors';
 import type { AccessV2 } from '../../model/schemas';
 import { checkRights, loadRightsInput, type RightsFinding } from '../../setup/check-rights';

@@ -66,6 +66,24 @@ describe('dev boundary', () => {
         expect(found).toEqual([]);
     });
 
+    // The fake ChurchTools moved from src/dev/ to ct-utils: its entries `ct-utils/fake` (the demo's) and
+    // `ct-utils/testing` (the tests') are dev and test code, like dev/ itself. The app's contract cases import the
+    // testing entry and are imported by tests only.
+    const CONTRACT_CASES = path.join(SRC, 'setup', 'ct-contract-cases.ts');
+
+    it('no production code imports the ct-utils fake or testing entry', () => {
+        const found = production
+            .filter((f) => f !== CONTRACT_CASES)
+            .flatMap((f) => imports(f).filter((i) => /^ct-utils\/(fake|testing)(\/|$)/.test(i)).map((i) => `${rel(f)} -> ${i}`));
+        expect(found).toEqual([]);
+    });
+
+    it('the app contract cases are imported by tests only', () => {
+        expect(fs.existsSync(CONTRACT_CASES)).toBe(true);
+        const found = production.filter((f) => imports(f).some((i) => i.includes('ct-contract-cases'))).map(rel);
+        expect(found).toEqual([]);
+    });
+
     it('production code never uses localStorage (the demo keeps its state there)', () => {
         const found = production.filter((f) => fs.readFileSync(f, 'utf8').includes('localStorage')).map(rel);
         expect(found).toEqual([]);

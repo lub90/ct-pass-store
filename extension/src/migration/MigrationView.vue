@@ -35,7 +35,7 @@ import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { collapseIdentical } from '@/backup/format';
-import { CtHttpError } from '@/ct/errors';
+import { CtHttpError } from 'ct-utils';
 import { withRightsRetry } from '@/setup/provision/retry';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
 import { isLayout2Settings } from '@/model/layout';

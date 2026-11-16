@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import type { CtValue, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import type { CtApi, CtValue, Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
 import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
 import { VALUE_LIMIT } from '@/store/repository';

@@ -4,7 +4,7 @@
  * writes the restored `access` is checked: a group whose rights don't read back, or a service user without S1–S4, gets
  * the rights of the table (3.2) again. Only the table's rows are granted (`changesFor`, `save`: adds, never removes).
  */
-import type { CtApi } from '@/ct/api';
+import type { CtApi } from 'ct-utils';
 import type { AccessV2 } from '@/model/schemas';
 import { effectiveRightsOf, serviceUserFindings } from '@/setup/check-rights';
 import { categoryIds, readBackGroups } from '@/setup/facts';

@@ -19,7 +19,7 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { backendBase, type SetupDone } from '../../backend/api';
 import { BackendProblem, BackendUnreachable } from '../../backend/problems';
-import { CtForbiddenError } from '../../ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';

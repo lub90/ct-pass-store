@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { CtForbiddenError } from '@/ct/errors';
-import type { CtValue } from '@/ct/types';
+import { CtForbiddenError, MemoryKv, type CtValue, type KvBackend } from 'ct-utils';
 import { ConflictError, InvalidValueError, ValueTooLargeError } from '@/model/errors';
 import { MAX_REVISION, type AccessV2, type SettingsV2 } from '@/model/schemas';
-import type { KvBackend } from './kv';
-import { MemoryKv } from './memory-kv';
 import { ExtensionStore } from './repository';
 
 const settings: SettingsV2 = {

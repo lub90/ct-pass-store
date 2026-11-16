@@ -1,5 +1,5 @@
 import forge from 'node-forge';
-import type { CtApi } from '@/ct/api';
+import type { CtApi } from 'ct-utils';
 
 export interface GeneratedKeyPair {
     /** SPKI PEM (`BEGIN PUBLIC KEY`): what the backend accepts. */

@@ -11,7 +11,7 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from '@/ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import Banner from '@/ui/Banner.vue';
 import StatusLine from '@/ui/StatusLine.vue';
 import { machineClientsOf } from '../convert';

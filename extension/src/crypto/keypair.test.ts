@@ -1,8 +1,8 @@
 import { spawnSync } from 'node:child_process';
 import forge from 'node-forge';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import type { Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey } from './keypair';
 
 const NO_RIGHTS: Permissions = {

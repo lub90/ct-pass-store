@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { defineCtContract, type CtContractSubject } from '@/ct/contract-cases';
-import type { DomainRight, PermissionChange } from '@/ct/types';
+import type { CtApi, DomainRight, PermissionChange } from 'ct-utils';
+import { defineCtContract, type CtContractSubject } from 'ct-utils/testing';
+import { EXTENSION_KEY } from '@/config';
 import { collectBackup } from '@/backup/collect';
 import { readBackup } from '@/backup/format';
 import { loadContext, loadOperator, readBackGroups } from '@/setup/facts';
+import { defineAppCtContract } from '@/setup/ct-contract-cases';
 import { ensureCategories, grantOperator } from '@/setup/provision/categories';
 import { ensureGroup } from '@/setup/provision/groups';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin } from '@/setup/provision/oauth-client';
@@ -13,12 +14,13 @@ import { ensureServiceUser, grantServiceUser, serviceUserForm, setServicePasswor
 import { changesFor, CATEGORY_NAMES, rowsFor, authIdOf, type RightIds } from '@/setup/rights';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import { Cleanup } from './cleanup';
-import { adminSession, createTempGroup, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, TEMP_ACCESS_CATEGORY, TEMP_NAME } from './instance';
+import { adminSession, createTempGroup, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, statusCategoryIds, TEMP_ACCESS_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
 import { record } from './record';
 import { contractEnv } from './setup';
 
 /**
- * The shared ChurchTools cases (`src/ct/contract-cases.ts`) against the real test instance.
+ * The shared ChurchTools cases (ct-utils' `defineCtContract`) and the app's own (`src/setup/ct-contract-cases.ts`)
+ * against the real test instance.
  *
  * - The subject is the service user of `CT_API_TOKEN`, through the app's real `CtApi` with `Authorization: Login`
  *   and no cookies (as the real-mode dev proxy sends it). Writes go to `passwordStore` (found by name, the only
@@ -69,7 +71,8 @@ beforeAll(async () => {
             knownPersonId: env.normal.id,
             knownGroupId: known,
             foreignGroupId: foreign,
-            moduleKey: 'ctpassstore',
+            moduleKey: EXTENSION_KEY,
+            tempName: TEMP_PERSON_FIRST_NAME,
             anonymous: async () => ctApiFor(env, null),
             limited: async () => ctApiFor(env, { jar: limitedSession.jar }),
             inactiveMemberId: env.persons.active,
@@ -91,6 +94,7 @@ beforeAll(async () => {
                 undo: (label, run) => cleanup.add(label, run),
                 groupRoleIds: listOf(await admin.ok('GET', `/groups/${known}/roles`)).map((r) => Number(r.id)),
                 memberId: env.normal.id,
+                statusCategoryIds: statusCategoryIds(await adminApi.categories((await adminApi.moduleId(EXTENSION_KEY)) as number)),
             },
         };
     } catch (e) {
@@ -103,10 +107,13 @@ afterAll(async () => {
     await cleanup.runAll();
 });
 
-defineCtContract('real test instance', async () => {
+async function realSubject(): Promise<CtContractSubject> {
     if (!subject) throw new Error('the contract subject was not set up');
     return subject;
-});
+}
+
+defineCtContract('real test instance', realSubject);
+defineAppCtContract('real test instance', realSubject);
 
 describe('ChurchTools, measured on the test instance', () => {
     it('REST writes with a login token need neither a session cookie nor a valid CSRF token', async () => {

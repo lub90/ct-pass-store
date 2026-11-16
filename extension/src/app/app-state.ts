@@ -6,8 +6,7 @@
  */
 import { LoginStateError, LoginUnavailable, PersonMismatch } from '../backend/auth';
 import { BackendProblem, UnexpectedResponse, problemMessageKey, retryMinutes } from '../backend/problems';
-import { CtRateLimitedError } from '../ct/errors';
-import type { CtCategory, Permissions } from '../ct/types';
+import { CtRateLimitedError, type CtCategory, type Permissions } from 'ct-utils';
 import type { SettingsV2 } from '../model/schemas';
 import type { Read } from '../store/repository';
 import { LoginLoop } from './useSession';

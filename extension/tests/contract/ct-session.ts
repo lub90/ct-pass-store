@@ -1,6 +1,6 @@
 import type { AxiosAdapter, AxiosInstance } from 'axios';
-import { createCtApi, type CtApi } from '@/ct/api';
-import { createClient } from '@/ct/client';
+import { createClient, createCtApi, type CtApi } from 'ct-utils';
+import { EXTENSION_KEY } from '@/config';
 import { redactBody } from './redact';
 import type { ContractEnv, FixtureUser } from './setup';
 
@@ -166,7 +166,7 @@ export function scrubAxiosError(error: unknown): unknown {
  * `onRequest` sees the headers of every request (to check what was sent).
  */
 export function ctApiFor(env: ContractEnv, auth: Auth, adapter?: AxiosAdapter, onRequest?: (headers: Record<string, unknown>) => void): CtApi {
-    const client = createClient(env.root);
+    const client = createClient({ baseUrl: env.root });
     // The client's axios instance is private; reaching into it is test-only, to attach the credentials of the run.
     const ax = (client as unknown as { ax: AxiosInstance }).ax;
     if (adapter) ax.defaults.adapter = adapter;
@@ -190,5 +190,5 @@ export function ctApiFor(env: ContractEnv, auth: Auth, adapter?: AxiosAdapter, o
             return Promise.reject(scrubAxiosError(error));
         },
     );
-    return createCtApi(client, 'ctpassstore');
+    return createCtApi(client, EXTENSION_KEY);
 }

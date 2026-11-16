@@ -1,4 +1,4 @@
-import type { PermissionCatalog, PermissionChange } from '@/ct/types';
+import type { PermissionCatalog, PermissionChange } from 'ct-utils';
 
 /**
  * The rights the extension grants, as data (extension spec 16.2 with wizard spec 3.2). The setup grants them, the

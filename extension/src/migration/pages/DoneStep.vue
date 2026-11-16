@@ -18,7 +18,7 @@ import { useI18n } from 'vue-i18n';
 import { confirmBackendUrlChange } from '@/admin/backend-url-confirm';
 import { useServices } from '@/app/services';
 import type { SelfTestResult } from '@/backend/api';
-import { CtForbiddenError } from '@/ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import { deleteSetupCompleted } from '@/setup/provision/categories';
 import Banner from '@/ui/Banner.vue';

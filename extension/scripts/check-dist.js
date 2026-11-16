@@ -102,10 +102,13 @@ export function checkDist(dist, { demoStrings = [], secrets = [] } = {}) {
         if (hit) failures.push(`external font source "${hit}" in ${rel(file)}`);
     }
 
-    // 5. No demo code or data: every module under src/dev/ carries the marker; it exists for development only.
+    // 5. No demo code or data: every module under src/dev/ carries the marker, the ct-utils fake its own; they exist
+    // for development only.
     for (const file of text) {
         const content = fs.readFileSync(file, 'utf8');
         if (content.includes('__DEMO__')) failures.push(`demo code (__DEMO__) in ${rel(file)}`);
+        // ct-utils tags its fake ChurchTools (`ct-utils/fake`, used by src/dev/) with its own marker.
+        if (content.includes('__CT_UTILS_FAKE__')) failures.push(`fake code (__CT_UTILS_FAKE__) in ${rel(file)}`);
         for (const demo of demoStrings) {
             if (content.includes(demo)) failures.push(`demo data "${demo}" in ${rel(file)}`);
         }
@@ -139,5 +142,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
         console.error('dist check failed:\n  - ' + failures.join('\n  - '));
         process.exit(1);
     }
-    console.log('dist check passed (one bundle, no inline script, no instance host, no local .env value, no external fonts, no demo code or data, licenses present)');
+    console.log('dist check passed (one bundle, no inline script, no instance host, no local .env value, no external fonts, no demo or fake code, no demo data, licenses present)');
 }

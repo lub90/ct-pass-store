@@ -12,7 +12,7 @@
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from '@/ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import { categoryIds, type SetupContext } from '@/setup/facts';
 import { NotOperatorError } from '@/setup/group-change';
 import { useConfirm } from '@/ui/useConfirm';

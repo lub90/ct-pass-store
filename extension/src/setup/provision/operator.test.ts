@@ -1,7 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import type { OriginEntry, Permissions } from '@/ct/types';
+import { CtForbiddenError, CtHttpError, type CtApi, type OriginEntry, type Permissions } from 'ct-utils';
 import { loadOperatorStatus, operatorStatus } from './operator';
 
 const perms = (over: Partial<Permissions> = {}): Permissions => ({

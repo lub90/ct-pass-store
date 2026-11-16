@@ -6,10 +6,9 @@ import { inject, provide, type App, type InjectionKey } from 'vue';
 import { createBackendApi, type BackendApi } from '../backend/api';
 import { Auth, LOGIN_KEY, LoginUnavailable, windowEnv } from '../backend/auth';
 import { EXTENSION_KEY } from '../config';
-import { createCtApi, type CtApi } from '../ct/api';
+import { ChurchToolsKv, createClient, createCtApi, type CtApi } from 'ct-utils';
 import type { Language } from '../i18n';
 import type { Session } from './useSession';
-import { ChurchToolsKv } from '../store/churchtools-kv';
 import { ExtensionStore } from '../store/repository';
 
 export interface Services {
@@ -59,7 +58,7 @@ export interface ServicesOptions {
 
 /** The real systems: ChurchTools of the page, its KV store, and the backend from the settings. */
 export function createServices(language: Language, options: ServicesOptions = {}): Services {
-    const ct = createCtApi();
+    const ct = createCtApi(createClient(), EXTENSION_KEY);
     const backend = (baseUrl: string): BackendApi => backendFor(auth)(baseUrl);
     const env = windowEnv();
     if (options.backendLogin === false) {

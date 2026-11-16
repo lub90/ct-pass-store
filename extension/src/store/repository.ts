@@ -3,8 +3,7 @@ import { decodeKey, readMachineClients, type ClientReason, type UnusableClient }
 import { isOldLayout } from '@/model/layout';
 import { InvalidValueError, ConflictError, ValueTooLargeError } from '@/model/errors';
 import { AccessSchema, isUsableRevision, newBackendUrlProblem, RETIRED_KEYS, SCHEMA_VERSION, SettingsSchema, SettingsTextsSchema, withoutTrailingSlashes, type AccessV2, type MachineClient, type SettingsV2 } from '@/model/schemas';
-import type { CtValue } from '@/ct/types';
-import type { KvBackend } from './kv';
+import type { CtValue, KvBackend } from 'ct-utils';
 import { asNewValue, type NewValueProblem } from './new-value';
 
 export const VALUE_LIMIT = 10_000;

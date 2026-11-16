@@ -1,6 +1,4 @@
-import type { CtApi } from '@/ct/api';
-import { CtHttpError } from '@/ct/errors';
-import type { PermissionCatalog, PermissionChange } from '@/ct/types';
+import { CtHttpError, type CtApi, type PermissionCatalog, type PermissionChange } from 'ct-utils';
 import { authIdOf, RIGHTS } from '../rights';
 import { withRightsRetry } from './retry';
 

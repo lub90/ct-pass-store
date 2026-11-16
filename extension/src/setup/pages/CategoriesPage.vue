@@ -7,7 +7,7 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError } from '../../ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import Banner from '../../ui/Banner.vue';
 import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';

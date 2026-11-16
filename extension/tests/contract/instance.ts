@@ -1,3 +1,4 @@
+import type { CtCategory } from 'ct-utils';
 import { createBackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
@@ -5,6 +6,9 @@ import type { ContractEnv, FixtureUser } from './setup';
 
 /** Every temporary object of the contract layer carries this name, so a crashed run's leftovers can be found. */
 export const TEMP_NAME = 'ctpassstore extension contract test';
+
+/** The first name of the persons the contract cases create (their `tempName`); last name `TEMP_NAME`. */
+export const TEMP_PERSON_FIRST_NAME = 'CtPassStore';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -39,7 +43,19 @@ export async function deletePerson(admin: CtSession, id: number): Promise<void> 
 /** Persons with the last name `TEMP_NAME` (left by crashed runs of the person cases) are deleted. */
 export async function removeStalePersons(admin: CtSession): Promise<void> {
     const a = await admin.ok('GET', `/persons?lastName=${encodeURIComponent(TEMP_NAME)}&limit=100`);
-    for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === 'CtPassStore')) await deletePerson(admin, Number(p.id));
+    for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === TEMP_PERSON_FIRST_NAME)) await deletePerson(admin, Number(p.id));
+}
+
+/**
+ * The categories the status cases may grant a view right on (to every person of a status, briefly): never a secret one
+ * (`passwordStore`, `encryptionSettings`, by name or shorty), `settings` and `setupCompleted` first (they exist on the
+ * old-layout test instance), at most two.
+ */
+export function statusCategoryIds(categories: CtCategory[]): number[] {
+    const is = (c: CtCategory, v: string) => c.name.toLowerCase() === v || c.shorty.toLowerCase() === v;
+    const safe = categories.filter((c) => !is(c, 'passwordstore') && !is(c, 'encryptionsettings'));
+    const rank = (c: CtCategory) => (is(c, 'settings') ? 0 : is(c, 'setupcompleted') ? 1 : 2);
+    return [...safe].sort((x, y) => rank(x) - rank(y)).slice(0, 2).map((c) => c.id);
 }
 
 /** The category the provisioning case creates; one left by a crashed run is removed first (also `TEMP_ACCESS_CATEGORY`). */
@@ -116,7 +132,7 @@ async function loginAuthId(env: ContractEnv, admin: CtSession): Promise<number> 
  * (the right is granted for nothing else, so this removes only what such a run left).
  */
 export async function createTempOAuthClient(env: ContractEnv, admin: CtSession, cleanup: Cleanup, user: FixtureUser): Promise<TempOAuthClient> {
-    // `TEMP_NAME 2`: the second client of the login save-adds case (src/ct/contract-cases.ts; client names are unique).
+    // `TEMP_NAME 2`: the second client of the login save-adds case (src/setup/ct-contract-cases.ts; client names are unique).
     const stale = (await oauthClients(admin)).filter((c) => (c.name === TEMP_NAME || c.name === `${TEMP_NAME} 2`) && typeof c.identifier === 'string');
     if (stale.length > 0) {
         const authId = await loginAuthId(env, admin);

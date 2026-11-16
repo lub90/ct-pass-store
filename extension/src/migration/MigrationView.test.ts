@@ -6,9 +6,8 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
-import { CtForbiddenError } from '../ct/errors';
+import { CtForbiddenError, type Permissions } from 'ct-utils';
 import { DEMO_OLD_PUBLIC_KEY } from '../dev/demo-data';
-import type { Permissions } from '../ct/types';
 import {
     ACCESS_ID,
     answer,

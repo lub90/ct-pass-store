@@ -1,6 +1,5 @@
 import { EXTENSION_KEY } from '@/config';
-import type { CtApi } from '@/ct/api';
-import type { OriginEntry, Permissions } from '@/ct/types';
+import type { CtApi, OriginEntry, Permissions } from 'ct-utils';
 import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type CategoryName, type RightIds } from '../rights';
 import type { SetupContext } from '../facts';
 import { withRightsRetry } from './retry';

@@ -13,7 +13,7 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import type { SelfTestResult } from '../../backend/api';
-import { CtForbiddenError, CtHttpError } from '../../ct/errors';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import Banner from '../../ui/Banner.vue';
 import Pill from '../../ui/Pill.vue';
 import StatusLine from '../../ui/StatusLine.vue';

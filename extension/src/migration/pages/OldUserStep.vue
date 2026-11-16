@@ -10,7 +10,7 @@
 import { ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from '@/ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import Banner from '@/ui/Banner.vue';
 import PersonPicker, { type PersonOption } from '@/ui/PersonPicker.vue';

@@ -128,6 +128,13 @@ describe('checkDist', () => {
         expect(failures).toContain('demo code (__DEMO__) in assets/index-abc.css');
     });
 
+    it('fails on the ct-utils fake marker', () => {
+        const failures = checkDist(
+            makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), 'const m="__CT_UTILS_FAKE__";')),
+        );
+        expect(failures).toEqual(['fake code (__CT_UTILS_FAKE__) in assets/index-abc.js']);
+    });
+
     it('fails for a demo data string in any text file', () => {
         const failures = checkDist(
             makeDist((d) => {

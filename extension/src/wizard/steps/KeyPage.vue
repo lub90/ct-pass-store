@@ -10,7 +10,7 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError } from '../../ct/errors';
+import { CtForbiddenError } from 'ct-utils';
 import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey, type GeneratedKeyPair } from '../../crypto/keypair';
 import Banner from '../../ui/Banner.vue';
 import SecretField from '../../ui/SecretField.vue';

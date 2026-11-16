@@ -19,7 +19,7 @@ import { useAppState } from '../app/useAppState';
 import { useSession } from '../app/useSession';
 import { PopupBlocked, PopupClosed } from '../backend/auth';
 import { BackendProblem, problemMessageKey, problemParams, retryMinutes } from '../backend/problems';
-import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from '../ct/errors';
+import { CtForbiddenError, CtRateLimitedError, NotAuthenticatedError } from 'ct-utils';
 import PasswordFlow from '../password/PasswordFlow.vue';
 import { usePasswordEntry } from '../password/usePasswordEntry';
 import Banner from '../ui/Banner.vue';

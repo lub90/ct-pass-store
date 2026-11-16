@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { CtGroupDetails, DomainRight, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import type { CtGroupDetails, DomainRight, Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import de from '@/i18n/de';
 import en from '@/i18n/en';
 import type { AccessV2 } from '@/model/schemas';

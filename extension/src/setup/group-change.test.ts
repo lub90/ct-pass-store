@@ -1,10 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import type { PermissionCatalog, PermissionChange, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
-import { CtHttpError } from '@/ct/errors';
+import { ChurchToolsKv, CtHttpError, type CtApi, type PermissionCatalog, type PermissionChange, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { ConflictError } from '@/model/errors';
-import { ChurchToolsKv } from '@/store/churchtools-kv';
 import { ExtensionStore } from '@/store/repository';
 import {
     changeGroup,

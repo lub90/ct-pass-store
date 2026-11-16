@@ -3,9 +3,7 @@
  * plus the old layout's state. Read on every page change, reading only. Display and planning only: every write is
  * checked by ChurchTools.
  */
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError } from '@/ct/errors';
-import type { CtCategory } from '@/ct/types';
+import { CtForbiddenError, type CtApi, type CtCategory } from 'ct-utils';
 import * as v from 'valibot';
 import { collapseIdentical } from '@/backup/format';
 import { isLayout2Settings } from '@/model/layout';

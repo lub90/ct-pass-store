@@ -14,14 +14,11 @@ import type { BackendApi } from './backend/api';
 import { Auth, CALLBACK_WINDOW_KEY, LAST_LOGIN_KEY, LOGIN_KEY, LOGIN_RETRY_KEY, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type CallbackWindow } from './backend/auth';
 import { backendBase } from './backend/http';
 import { BackendProblem, BackendUnreachable } from './backend/problems';
-import type { CtApi } from './ct/api';
-import { CtRateLimitedError } from './ct/errors';
-import type { Permissions } from './ct/types';
+import { ChurchToolsKv, CtRateLimitedError, type CtApi, type Permissions } from 'ct-utils';
 import { createFakeBackend, type FakeBackendOptions } from './dev/fake-backend';
-import { createFakeChurchTools } from './dev/fake-churchtools';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { createAppI18n } from './i18n';
 import { createAppRouter } from './router';
-import { ChurchToolsKv } from './store/churchtools-kv';
 import { ExtensionStore } from './store/repository';
 import { answerConfirm, useConfirm } from './ui/useConfirm';
 

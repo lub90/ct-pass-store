@@ -63,7 +63,7 @@ describe('import boundary checker (self-check)', () => {
     });
 
     it('allows migration to use provisioning, the listed setup modules and every other folder', () => {
-        for (const spec of ['@/setup/provision/groups', '@/setup/rights', '@/setup/check-rights', '@/setup/facts', '@/setup/plan', '@/setup/session', '@/setup/group-change', '@/wizard/steps/GroupsPage.vue', '@/backup/collect', '@/ct/client', '../setup/rights']) {
+        for (const spec of ['@/setup/provision/groups', '@/setup/rights', '@/setup/check-rights', '@/setup/facts', '@/setup/plan', '@/setup/session', '@/setup/group-change', '@/wizard/steps/GroupsPage.vue', '@/backup/collect', 'ct-utils', '../setup/rights']) {
             expect(boundaryViolation('migration/MigrationView.vue', spec), spec).toBeNull();
         }
     });

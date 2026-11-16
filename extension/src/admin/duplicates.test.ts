@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MemoryKv } from '../store/memory-kv';
+import { MemoryKv } from 'ct-utils';
 import { ExtensionStore, type StoredValue } from '../store/repository';
 import { describeDuplicates, shownText } from './duplicates';
 

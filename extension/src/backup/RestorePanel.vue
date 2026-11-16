@@ -25,7 +25,7 @@ import { useRouter } from 'vue-router';
 import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
-import { instanceBaseUrl } from '../ct/client';
+import { instanceBaseUrl } from 'ct-utils';
 import { markBackupRestored } from '../migration/handoff';
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';

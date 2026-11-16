@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { CtHttpError, CtPasswordNotSetError, CtValidationError } from '@/ct/errors';
-import type { CtPersonMasterdata, Permissions } from '@/ct/types';
-import { createFakeChurchTools, type FakeCtSeed } from '@/dev/fake-churchtools';
+import { CtHttpError, CtPasswordNotSetError, CtValidationError, type CtApi, type CtPersonMasterdata, type Permissions } from 'ct-utils';
+import { createFakeChurchTools, type FakeCtSeed } from 'ct-utils/testing';
 import { checkRights, effectiveRightsOf } from '../check-rights';
 import type { RightIds } from '../rights';
 import {

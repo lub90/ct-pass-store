@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import type { PermissionChange, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CtForbiddenError, CtHttpError, type PermissionChange, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { NotOperatorError } from '../setup/group-change';
 import { changesFor, type RightIds } from '../setup/rights';
 import { applyCleanup, CleanupNotEffectiveError, cleanupCandidates, HoldersForbiddenError, type CleanupItem, type CleanupKeep } from './rights-cleanup';

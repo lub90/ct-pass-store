@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { LoginStateError, LoginUnavailable, PersonMismatch } from '../backend/auth';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
-import { CtHttpError, CtRateLimitedError } from '../ct/errors';
-import type { CtCategory, Permissions } from '../ct/types';
+import { CtHttpError, CtRateLimitedError, type CtCategory, type Permissions } from 'ct-utils';
 import { LoginLoop } from './useSession';
 import {
     computeAppState,

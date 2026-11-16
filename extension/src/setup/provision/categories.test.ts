@@ -1,8 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError } from '@/ct/errors';
-import type { DomainRight, OriginEntry, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CtForbiddenError, type CtApi, type DomainRight, type OriginEntry, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { CATEGORY_NAMES, rowsFor, type RightIds } from '../rights';
 import { deleteSetupCompleted, ensureCategories, ensureSetupCompletedMarker, grantCategoryRights, grantOperator, OperatorRightsNotEffectiveError } from './categories';
 

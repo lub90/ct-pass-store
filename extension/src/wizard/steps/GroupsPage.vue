@@ -23,7 +23,7 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError, CtHttpError } from '../../ct/errors';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import type { AccessV2 } from '../../model/schemas';
 import Banner from '../../ui/Banner.vue';
 import ChoiceCard from '../../ui/ChoiceCard.vue';

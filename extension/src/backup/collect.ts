@@ -1,6 +1,5 @@
 import { APP_VERSION } from '@/config';
-import type { CtApi } from '@/ct/api';
-import { instanceBaseUrl } from '@/ct/client';
+import { instanceBaseUrl, type CtApi } from 'ct-utils';
 import { isLayout2Settings, isOldLayout } from '@/model/layout';
 import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';

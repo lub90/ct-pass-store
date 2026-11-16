@@ -1,10 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import type { CtValue, Permissions } from '@/ct/types';
+import { ChurchToolsKv, MemoryKv, type CtValue, type Permissions } from 'ct-utils';
 import { BackupUnreadableError, collectBackup } from '@/backup/collect';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { loadMigrationFacts } from '@/migration/facts';
-import { ChurchToolsKv } from '@/store/churchtools-kv';
-import { MemoryKv } from '@/store/memory-kv';
 import { ExtensionStore } from '@/store/repository';
 import { isLayout2Settings, isOldLayout } from './layout';
 

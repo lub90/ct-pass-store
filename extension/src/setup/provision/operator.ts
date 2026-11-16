@@ -1,6 +1,4 @@
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError } from '@/ct/errors';
-import type { OriginEntry, Permissions } from '@/ct/types';
+import { CtForbiddenError, type CtApi, type OriginEntry, type Permissions } from 'ct-utils';
 
 /**
  * The operator (wizard spec W3, 3.1): a ChurchTools super admin who has also granted themselves `view` and

@@ -21,8 +21,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import { useI18n } from 'vue-i18n';
 import { personPageUrl } from '../../admin/machine-clients';
 import { useServices } from '../../app/services';
-import { instanceBaseUrl } from '../../ct/client';
-import { CtForbiddenError } from '../../ct/errors';
+import { CtForbiddenError, instanceBaseUrl } from 'ct-utils';
 import Banner from '../../ui/Banner.vue';
 import Field from '../../ui/Field.vue';
 import SecretField from '../../ui/SecretField.vue';

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { ensureGroup } from './groups';
 
 const OPERATOR = 1;

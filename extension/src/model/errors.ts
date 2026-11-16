@@ -28,10 +28,6 @@ export class InvalidValueError extends Error {
     }
 }
 
-/** The category to write to doesn't exist (created by the setup wizard, not here). */
-export class CategoryMissingError extends Error {
-    constructor(name: string) {
-        super(`Category "${name}" does not exist`);
-        this.name = 'CategoryMissingError';
-    }
-}
+// The KV store (ct-utils) throws its own class; re-exported so the app's error handling (`instanceof`) matches the
+// errors it really gets, and the app's errors stay importable from one place.
+export { CategoryMissingError } from 'ct-utils';

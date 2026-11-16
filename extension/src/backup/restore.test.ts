@@ -1,9 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import type { CtValue, Permissions } from '@/ct/types';
-import { createFakeChurchTools } from '@/dev/fake-churchtools';
-import { ChurchToolsKv } from '@/store/churchtools-kv';
+import { ChurchToolsKv, CtForbiddenError, CtHttpError, type CtApi, type CtValue, type Permissions } from 'ct-utils';
+import { createFakeChurchTools } from 'ct-utils/testing';
 import { ExtensionStore } from '@/store/repository';
 import type { ParsedBackup } from './format';
 import { planRestore, type RestorePlan, type WriteStep } from './plan';

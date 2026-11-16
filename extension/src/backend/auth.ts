@@ -15,7 +15,7 @@
  */
 import type { InjectionKey } from 'vue';
 import { BASE_PATH, CALLBACK_PATH } from '../config';
-import { instanceBaseUrl } from '../ct/client';
+import { instanceBaseUrl } from 'ct-utils';
 import type { BackendApi, LoginResult } from './api';
 import { backendBase } from './http';
 import { tokenPerson } from './jwt';

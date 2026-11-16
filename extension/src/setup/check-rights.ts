@@ -1,6 +1,4 @@
-import type { CtApi } from '@/ct/api';
-import { CtHttpError, NotAuthenticatedError } from '@/ct/errors';
-import type { CtGroupDetails, DomainRight, Holder, OriginEntry } from '@/ct/types';
+import { CtHttpError, NotAuthenticatedError, type CtApi, type CtGroupDetails, type DomainRight, type Holder, type OriginEntry } from 'ct-utils';
 import type { AccessV2 } from '@/model/schemas';
 import { authIdOf, CATEGORY_NAMES, dataIdsOf, rightKey, rowsFor, type CategoryName, type RightHolder, type RightIds, type RightRow } from './rights';
 

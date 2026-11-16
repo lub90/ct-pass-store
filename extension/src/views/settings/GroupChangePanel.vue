@@ -15,7 +15,7 @@ import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { EXTENSION_KEY } from '../../config';
-import { CtForbiddenError, CtHttpError } from '../../ct/errors';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import { ConflictError } from '../../model/errors';
 import type { AccessV2 } from '../../model/schemas';
 import { loadOperator } from '../../setup/facts';

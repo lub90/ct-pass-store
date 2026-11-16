@@ -7,9 +7,7 @@
  * group (if chosen). An interruption leaves too many rights, never too few; the rights check shows what's left.
  * The operator check runs again before each write step (wizard spec 3.1 rule 5).
  */
-import type { CtApi } from '@/ct/api';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
-import type { DomainRight, PermissionChange } from '@/ct/types';
+import { CtForbiddenError, CtHttpError, type CtApi, type DomainRight, type PermissionChange } from 'ct-utils';
 import type { AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { checkRights, loadRightsInput, type RightsFinding } from './check-rights';

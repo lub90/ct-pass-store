@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { PermissionCatalog } from '@/ct/types';
+import type { PermissionCatalog } from 'ct-utils';
 import { changesFor, RIGHTS, type RightIds } from './rights';
 
 /** A catalog shaped like the fake's: the module at 2050 …, the other modules at 101 …. */

@@ -3,10 +3,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { inspect } from 'node:util';
+import { tempLabel } from 'ct-utils/testing';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { EXTENSION_KEY } from '@/config';
 import { BackendSandbox, sandboxChildEnv, sandboxOverrideEnv, sandboxSetupEnv, sweepStaleDirs } from './backend-sandbox';
 import { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, retryAfterSeconds, scrubAxiosError } from './ct-session';
+import { statusCategoryIds, TEMP_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
 import { record } from './record';
 import { redactBody } from './redact';
 import type { ContractEnv } from './setup';
@@ -21,6 +24,39 @@ const env: ContractEnv = {
     normal: { id: 2, username: 'normal', pwd: 'pw' },
     persons: { active: 3, archived: 4, deleted: 5 },
 };
+
+// The contract cases (ct-utils' and the app's) name what they create from the module key and `tempName`; the leftover
+// cleanup of a crashed run (instance.ts) finds it by these names, so they must stay the same.
+describe('the temporary names of the contract cases', () => {
+    it('are the ones instance.ts cleans up', () => {
+        expect(tempLabel(EXTENSION_KEY)).toBe(TEMP_NAME);
+        expect(`${tempLabel(EXTENSION_KEY)} category`).toBe(TEMP_CATEGORY);
+        expect(TEMP_PERSON_FIRST_NAME).toBe('CtPassStore');
+    });
+});
+
+describe('statusCategoryIds', () => {
+    const cat = (id: number, name: string, shorty = name.toLowerCase().slice(0, 8)) => ({ id, name, shorty });
+
+    it('never picks a secret category, by name or shorty, in any case', () => {
+        const ids = statusCategoryIds([
+            cat(1, 'passwordStore'),
+            cat(2, 'Old store', 'PASSWORDSTORE'),
+            cat(3, 'EncryptionSettings'),
+            cat(4, 'Keys', 'encryptionsettings'),
+            cat(5, 'other'),
+        ]);
+        expect(ids).toEqual([5]);
+    });
+
+    it('ranks settings first and setupCompleted second, and takes at most two', () => {
+        expect(statusCategoryIds([cat(1, 'other'), cat(2, 'setupCompleted'), cat(3, 'zzz', 'Settings'), cat(4, 'more')])).toEqual([3, 2]);
+    });
+
+    it('is empty without a safe category (the status cases then skip)', () => {
+        expect(statusCategoryIds([cat(1, 'passwordStore'), cat(2, 'encryptionSettings')])).toEqual([]);
+    });
+});
 
 describe('redactBody', () => {
     it('blanks secret keys at any depth, in any case, inside arrays', () => {

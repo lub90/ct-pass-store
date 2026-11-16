@@ -7,7 +7,7 @@ import { SERVICES_KEY, type Services } from '../app/services';
 import { BackendProblem } from '../backend/problems';
 import { CALLBACK_WINDOW_KEY } from '../backend/auth';
 import { EXTENSION_KEY } from '../config';
-import { CtHttpError } from '../ct/errors';
+import { CtHttpError } from 'ct-utils';
 import { createAppI18n } from '../i18n';
 import { createAppRouter } from '../router';
 import {

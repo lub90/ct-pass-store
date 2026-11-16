@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CtForbiddenError, CtHttpError } from '@/ct/errors';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import { withRightsRetry } from './retry';
 
 beforeEach(() => vi.useFakeTimers());

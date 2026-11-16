@@ -6,7 +6,7 @@
  * Plain data only (no imports at run time, no calls at the top level): `scripts/check-dist.js` imports this file with
  * Node to read `DEMO_STRINGS`, and a production build must be able to drop it whole.
  */
-import type { Permissions } from '../ct/types';
+import type { Permissions } from 'ct-utils';
 
 /** Invented ChurchTools person ids of the demo admin and user. */
 export const DEMO_ADMIN_ID = 9001;
