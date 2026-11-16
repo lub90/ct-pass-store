@@ -176,8 +176,9 @@ server (`tests/Contract/Helpers/BackendSandboxManager`); that one is separate.
 **Start contract:** run `php -S 127.0.0.1:<port> backend/tests/Sandbox/router.php` with `backend/public` as the working
 directory and the variables below in the environment. The router builds the app in `tests/Sandbox/SandboxApp.php`
 (the kernel's normal-mode app with the wrapped client). Ready: an unknown route answers `404`. Refused: the router
-answers `500` and writes the reason (the variable or rule at fault, never a value) to stderr. Setup mode answers
-`503` (extension-only). Poll an unknown route until it answers 404, and treat a 500 as a refused start.
+answers `500` with an empty body and writes the reason (naming the variable or rule at fault, never a value) to
+stderr. Setup mode (`CPS_SANDBOX_SETUP_MODE=1`, extension-only) answers `200` on `/v1/setup` and `503` on every other
+route. Poll an unknown route until it answers 404, and treat a 500 as a refused start.
 
 `backend/tests/Sandbox/credentials.php` holds no values; everything comes from the PHP process's environment. The
 variables, all read by the router and `credentials.php`:

@@ -143,6 +143,7 @@ final class RouterTest extends TestCase
 
             self::assertSame(500, $status, $stderr);
             self::assertSame('', $body);
+            self::assertStringContainsString('CPS_SANDBOX_CACHE_DIR', $stderr);
             self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
         }
         self::assertSame([], glob($dir . '/logs/app*.log') ?: []);
@@ -151,9 +152,23 @@ final class RouterTest extends TestCase
     public function testNormalModeRunsThroughSandboxApp(): void
     {
         // The router must not start the kernel by itself: the overrides live in SandboxApp (tested in SandboxAppTest).
-        $source = (string) file_get_contents(dirname(__DIR__, 2) . '/Sandbox/router.php');
+        // Comment lines are left out: they name the kernel too.
+        $lines = file(dirname(__DIR__, 2) . '/Sandbox/router.php', FILE_IGNORE_NEW_LINES);
+        self::assertIsArray($lines);
+        $source = implode("\n", array_filter($lines, static fn(string $line): bool => !str_starts_with(ltrim($line), '//')));
 
         self::assertStringContainsString('SandboxApp::create(', $source);
+        self::assertStringContainsString('$app->run();', $source);
+        // The kernel is started once, directly only in setup mode: after the setup-mode check, before the normal path.
+        self::assertSame(1, substr_count($source, 'Kernel::bootstrap('));
+        $setupCheck = strpos($source, 'CPS_SANDBOX_SETUP_MODE');
+        $bootstrap = strpos($source, 'Kernel::bootstrap(');
+        $create = strpos($source, 'SandboxApp::create(');
+        self::assertIsInt($setupCheck);
+        self::assertIsInt($bootstrap);
+        self::assertIsInt($create);
+        self::assertGreaterThan($setupCheck, $bootstrap);
+        self::assertLessThan($create, $bootstrap);
     }
 
     /** @return array<string, array{array<string, string>}> */
@@ -192,6 +207,8 @@ final class RouterTest extends TestCase
 
         self::assertSame(500, $status, $stderr);
         self::assertSame('', $body);
+        self::assertStringContainsString('CPS_SANDBOX_CONFIG_DIR', $stderr);
+        self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
     }
 
     private function tempDir(): string

@@ -20,6 +20,7 @@ ini_set('display_errors', '0');
 $backend = dirname(__DIR__, 2);
 $cache = getenv('CPS_SANDBOX_CACHE_DIR');
 if (!is_string($cache) || $cache === '') {
+    error_log('CPS_SANDBOX_CACHE_DIR must be set.');
     http_response_code(500);
     exit;
 }
@@ -33,6 +34,7 @@ $logFile = dirname($cache) . '/logs/app.log';
 if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
     $configDir = getenv('CPS_SANDBOX_CONFIG_DIR');
     if (!is_string($configDir) || $configDir === '') {
+        error_log('CPS_SANDBOX_CONFIG_DIR must be set in setup mode.');
         http_response_code(500);
         exit;
     }

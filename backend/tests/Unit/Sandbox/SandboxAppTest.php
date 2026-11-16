@@ -87,9 +87,13 @@ final class SandboxAppTest extends TestCase
         self::assertSame(404, $response->getStatusCode(), (string) $response->getBody());
         // The request went to the inner client (not to a client the kernel built itself) ...
         self::assertContains('status:' . self::PERSON, $this->inner->calls);
-        // ... and the made-up access category never reached it, neither as a read nor as a write.
+        // ... the made-up access category never reached it as a read (`values:<module>:<category>`) ...
         foreach ($this->inner->calls as $call) {
-            self::assertDoesNotMatchRegularExpression('/^(values:\d+|create|update|delete):-1\b/', $call);
+            self::assertDoesNotMatchRegularExpression('/^values:\d+:-1\b/', $call);
+        }
+        // ... and a GET writes nothing at all (writes are recorded as `create:`, `update:` and `delete:`).
+        foreach ($this->inner->calls as $call) {
+            self::assertDoesNotMatchRegularExpression('/^(create|update|delete):/', $call);
         }
         $this->assertLogWithoutToken($token);
     }
@@ -102,6 +106,18 @@ final class SandboxAppTest extends TestCase
 
         self::assertSame(401, $response->getStatusCode(), (string) $response->getBody());
         $this->assertLogWithoutToken($token);
+    }
+
+    public function testWithoutACacheFolderItIsRefusedByName(): void
+    {
+        foreach ([[], ['CPS_SANDBOX_CACHE_DIR' => '']] as $env) {
+            try {
+                SandboxApp::create($this->dir, $env, $this->inner);
+                self::fail('a missing cache folder must be refused');
+            } catch (\InvalidArgumentException $e) {
+                self::assertSame('CPS_SANDBOX_CACHE_DIR must be set.', $e->getMessage());
+            }
+        }
     }
 
     /** @return array<string, string> */

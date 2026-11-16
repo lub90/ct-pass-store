@@ -27,7 +27,7 @@ final class SandboxChurchToolsTest extends TestCase
     private RecordingChurchToolsClient $inner;
 
     /** How the recording fake shows a secret or a stored value. */
-    private static function H(string $value): string
+    private static function hashed(string $value): string
     {
         return RecordingChurchToolsClient::hash($value);
     }
@@ -294,7 +294,7 @@ final class SandboxChurchToolsTest extends TestCase
                 self::attempt(fn() => $c->updateValue(5, 11, 4, '{}')),
             ],
         );
-        self::assertSame(['create:5:12:' . self::H('{}'), 'update:5:11:4:' . self::H('{}')], $this->inner->calls);
+        self::assertSame(['create:5:12:' . self::hashed('{}'), 'update:5:11:4:' . self::hashed('{}')], $this->inner->calls);
     }
 
     public function testNeverWritesTheSettingsOrAccessItOverridesOtherWritesReachChurchTools(): void
@@ -316,7 +316,7 @@ final class SandboxChurchToolsTest extends TestCase
                 self::attempt(fn() => $c->deleteValue(5, 12, 2)),
             ],
         );
-        self::assertSame(['create:5:12:' . self::H('{}'), 'update:5:12:2:' . self::H('{}'), 'delete:5:12:2'], $this->inner->calls);
+        self::assertSame(['create:5:12:' . self::hashed('{}'), 'update:5:12:2:' . self::hashed('{}'), 'delete:5:12:2'], $this->inner->calls);
     }
 
     public function testWithOnlyTheSettingsOverrideAccessWritesAreTheInstancesBusinessAgain(): void
@@ -324,7 +324,7 @@ final class SandboxChurchToolsTest extends TestCase
         $c = $this->wrap(self::SETTINGS);
 
         self::assertSame('ok', self::attempt(fn() => $c->updateValue(5, 11, 4, '{}')));
-        self::assertSame(['update:5:11:4:' . self::H('{}')], $this->inner->calls);
+        self::assertSame(['update:5:11:4:' . self::hashed('{}')], $this->inner->calls);
     }
 
     public function testPassesEveryOtherCallThroughUnchanged(): void
@@ -345,15 +345,15 @@ final class SandboxChurchToolsTest extends TestCase
         self::assertSame('archived', $c->personStatus(9)->value);
         self::assertSame(
             [
-                'exchange:id:' . self::H('s') . ':' . self::H('code') . ':r:' . self::H('v'),
-                'groups:' . self::H('Bearer t') . ':4',
-                'verify:u:' . self::H('p'),
+                'exchange:id:' . self::hashed('s') . ':' . self::hashed('code') . ':r:' . self::hashed('v'),
+                'groups:' . self::hashed('Bearer t') . ':4',
+                'verify:u:' . self::hashed('p'),
                 'active:[3,4]',
                 'departments',
                 'module:ctpassstore',
-                'whoami:' . self::H('Bearer t'),
-                'whoami:' . self::H('Bearer t'),
-                'permissions:' . self::H('Bearer t'),
+                'whoami:' . self::hashed('Bearer t'),
+                'whoami:' . self::hashed('Bearer t'),
+                'permissions:' . self::hashed('Bearer t'),
                 'service-permissions',
                 'status:9',
             ],

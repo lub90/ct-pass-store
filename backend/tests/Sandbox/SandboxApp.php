@@ -21,18 +21,20 @@ final class SandboxApp
     /**
      * @param string $sandboxDir the folder holding the sandbox's credentials.php
      * @param array<string, string|false> $env the variables, as `getenv()` gives them: the overrides and
-     *                                         `CPS_SANDBOX_CACHE_DIR`, which must be set (router.php checks it before
-     *                                         calling this; the logs go to `logs/app*.log` beside it)
+     *                                         `CPS_SANDBOX_CACHE_DIR`, which must be set (the logs go to `logs/app*.log` beside it)
      * @param ChurchToolsClient|null $inner the client to wrap; by default the one the kernel builds in normal mode,
      *                                      from the same credentials.php values (which the kernel validates)
      * @return App<null>
-     * @throws \InvalidArgumentException for a malformed override or an unusable token; the message names the variable
+     * @throws \InvalidArgumentException for a missing cache folder, a malformed override or an unusable token; the message names the variable
      *                                   or the rule at fault, never a value
      */
     public static function create(string $sandboxDir, array $env, ?ChurchToolsClient $inner = null): App
     {
         $credentialsPath = $sandboxDir . '/credentials.php';
-        $cache = (string) ($env['CPS_SANDBOX_CACHE_DIR'] ?? '');
+        $cache = $env['CPS_SANDBOX_CACHE_DIR'] ?? '';
+        if (!is_string($cache) || $cache === '') {
+            throw new \InvalidArgumentException('CPS_SANDBOX_CACHE_DIR must be set.');
+        }
         if ($inner === null) {
             // Loaded in a scope of its own: credentials.php sets variables (its `$env`) that would replace ours.
             /** @var array{CT_API_URL: string, CT_API_TOKEN: string} $credentials */
