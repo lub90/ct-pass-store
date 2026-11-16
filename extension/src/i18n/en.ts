@@ -752,6 +752,8 @@ const en: Messages = {
         target: 'The migration connects to the backend at',
         keyLost: 'Without the key the stored passwords can’t be used. Restore the backup.',
         settingsProblem: 'The old settings can’t be converted: {reason} Nothing was changed. Correct the value in ChurchTools or restore a backup of the old installation.',
+        settingsDuplicates: 'The old settings (settings) are stored several times, with differing content. The migration doesn’t start like this; nothing was changed. Resolve the duplicates in ChurchTools first so only the right value remains, or restore a backup of the old installation.',
+        unreadable: 'ChurchTools has not yet released reading the settings or the access to you. Wait a moment and try again.',
         settingsTampered: 'The settings were changed outside the migration: they are already in the new format, but without the groups, the service user and the OAuth client the wizard creates first. The migration doesn’t continue like this; nothing was changed. Restore the backup of the old installation and check who may change the settings in ChurchTools.',
         settingsReasons: {
             notAnObject: 'The value is no JSON object.',
@@ -795,7 +797,7 @@ const en: Messages = {
             working: 'Taking over the machine clients …',
         },
         rights: {
-            intro: 'These rights for CtPassStore come from the old installation. Preselected for removal are all write rights and all rights on “encryptionSettings” or “passwordStore”; view rights are listed but not selected. Your rights, those of the new service user and those of both groups stay and aren’t listed.',
+            intro: 'These rights for CtPassStore come from the old installation. Preselected for removal are all write rights and all rights on “encryptionSettings” or “passwordStore”; view rights are listed but not selected. Your rights and those of both groups stay and aren’t listed.',
             loading: 'Reading the rights …',
             none: 'There are no further rights for CtPassStore.',
             types: {

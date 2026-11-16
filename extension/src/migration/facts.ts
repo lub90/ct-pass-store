@@ -6,8 +6,10 @@
 import type { CtApi } from '@/ct/api';
 import { CtForbiddenError } from '@/ct/errors';
 import type { CtCategory } from '@/ct/types';
+import * as v from 'valibot';
+import { collapseIdentical } from '@/backup/format';
 import { isLayout2Settings } from '@/model/layout';
-import type { AccessV2 } from '@/model/schemas';
+import { SettingsSchema, type AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { loadFacts, type SetupContext } from '../setup/facts';
 import { machineClientsOf } from './convert';
@@ -54,13 +56,33 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
         valuesOf(ct, context.moduleId, listed, 'encryptionSettings'),
         valuesOf(ct, context.moduleId, listed, 'passwordStore'),
     ]);
-    const newest = settings?.[0] === undefined ? null : parsedValue(settings[0]);
+    const parsed = (settings ?? []).map(parsedValue);
+    const newest = parsed[0] ?? null;
     const settingsIsV2 = isLayout2Settings(newest);
     const oldSettings = settingsIsV2 ? null : newest;
+    const older = parsed.slice(1);
+    // I2: identical old duplicates are converted together in step 9; differing ones stop the migration.
+    const oldSettingsDiffer = !settingsIsV2 && collapseIdentical(parsed).length > 1;
+    let v2Settings = settingsIsV2 ? setup.settings : null;
+    // Step 9 replaced the newest value and was interrupted before it deleted the older (old-layout) duplicates: the
+    // store sees duplicates, but the migration reads the newest one (step 9 deletes the rest when it runs again).
+    if (settingsIsV2 && v2Settings === null && setup.categories.settings && older.length > 0 && older.every((value) => !isLayout2Settings(value))) {
+        const read = v.safeParse(SettingsSchema, newest);
+        if (read.success) {
+            v2Settings = {};
+            if (read.output.oauthClientId !== undefined) v2Settings.oauthClientId = read.output.oauthClientId;
+            if (read.output.backendUrl !== undefined) v2Settings.backendUrl = read.output.backendUrl;
+        }
+    }
+    // N2: an `access` category that exists while the operator's rights on it (O1) aren't effective yet reads as nothing;
+    // that is not the same as missing. (`settings` is no such sign: before step 4 the operator never holds O1 on it.)
+    const accessUnreadable = listed.some((c) => c.name === 'access') && !setup.categories.access;
     return {
         ...setup,
         // An old value never counts as stored layout-2 settings (e.g. its `backendUrl`), whatever the store reads in it.
-        settings: settingsIsV2 ? setup.settings : null,
+        settings: v2Settings,
+        oldSettingsDiffer,
+        accessUnreadable,
         oldSettings,
         settingsIsV2,
         setupCompletedExists: listed.some((c) => c.name === 'setupCompleted'),

@@ -27,6 +27,8 @@ const fresh = (over: Partial<MigrationFacts> = {}): MigrationFacts => ({
     machineClientsMoved: false,
     encryptionSettingsEmpty: false,
     passwordStoreHasEntries: true,
+    oldSettingsDiffer: false,
+    accessUnreadable: false,
     ...over,
 });
 
@@ -182,6 +184,14 @@ describe('F3: a layout-2 settings value the migration did not write (planted whi
         expect(nextMigrationStep(planted({ ...groupsOnly, settings: { oauthClientId: 'x', backendUrl: 'https://evil.example' } }), newMigrationSession())).toBe('settingsTampered');
         expect(nextMigrationStep(planted({ ...groupsOnly, access: withService, settings: { backendUrl: 'https://evil.example' } }), newMigrationSession())).toBe('settingsTampered');
         expect(nextMigrationStep(planted({ ...groupsOnly, access: withService, settings: null }), newMigrationSession())).toBe('settingsTampered');
+    });
+
+    it('access not readable yet (rights not effective, N2) is a retry, never the tampered stop', () => {
+        expect(nextMigrationStep(planted({ accessUnreadable: true }), newMigrationSession())).toBe('unreadable');
+        expect(nextMigrationStep(planted({ accessUnreadable: true }), full({ done: setupDone, binding: 'ok' }))).toBe('unreadable');
+        expect(nextMigrationStep(planted({ accessUnreadable: true, operator: { operator: false, superAdmin: true, missing: ['view'] } }), newMigrationSession())).toBe('requirements');
+        // Before step 9 (settings still old) nothing is decided on access: the steps go on as usual.
+        expect(nextMigrationStep(fresh({ accessUnreadable: true }), newMigrationSession())).toBe('backup');
     });
 
     it('the operator check still comes first', () => {

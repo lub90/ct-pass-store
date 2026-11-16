@@ -766,6 +766,8 @@ const de = {
         target: 'Die Datenumstellung verbindet sich mit dem Backend auf',
         keyLost: 'Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.',
         settingsProblem: 'Die alten Einstellungen (settings) können nicht umgestellt werden: {reason} Es wurde nichts geändert. Korrigiere den Wert in ChurchTools oder stelle eine Sicherung der alten Installation wieder her.',
+        settingsDuplicates: 'Die alten Einstellungen (settings) sind mehrfach gespeichert, mit unterschiedlichem Inhalt. Die Datenumstellung startet so nicht; es wurde nichts geändert. Löse die Duplikate zuerst in ChurchTools auf, sodass nur der richtige Wert bleibt, oder stelle eine Sicherung der alten Installation wieder her.',
+        unreadable: 'ChurchTools hat dir das Lesen der Einstellungen oder des Zugriffs (access) noch nicht freigegeben. Warte einen Moment und versuche es erneut.',
         settingsTampered: 'Die Einstellungen (settings) wurden außerhalb der Datenumstellung geändert: Sie sind schon im neuen Format, aber ohne die Gruppen, den Dienstnutzer und den OAuth-Client, die der Assistent vorher anlegt. Die Datenumstellung geht so nicht weiter; es wurde nichts geändert. Stelle die Sicherung der alten Installation wieder her und prüfe, wer in ChurchTools die Einstellungen ändern darf.',
         settingsReasons: {
             notAnObject: 'Der Wert ist kein JSON-Objekt.',
@@ -809,7 +811,7 @@ const de = {
             working: 'Übernimmt die Maschinen-Clients …',
         },
         rights: {
-            intro: 'Diese Rechte für CtPassStore stammen aus der alten Installation. Vorausgewählt zum Entfernen sind alle Schreibrechte und alle Rechte auf „encryptionSettings“ oder „passwordStore“; Leserechte stehen hier, sind aber nicht ausgewählt. Deine Rechte, die des neuen Dienstnutzers und die der beiden Gruppen bleiben und stehen nicht hier.',
+            intro: 'Diese Rechte für CtPassStore stammen aus der alten Installation. Vorausgewählt zum Entfernen sind alle Schreibrechte und alle Rechte auf „encryptionSettings“ oder „passwordStore“; Leserechte stehen hier, sind aber nicht ausgewählt. Deine Rechte und die der beiden Gruppen bleiben und stehen nicht hier.',
             loading: 'Liest die Rechte …',
             none: 'Es gibt keine weiteren Rechte für CtPassStore.',
             types: {

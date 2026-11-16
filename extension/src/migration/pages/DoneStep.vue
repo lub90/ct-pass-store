@@ -25,6 +25,7 @@ import Banner from '@/ui/Banner.vue';
 import Pill from '@/ui/Pill.vue';
 import StatusLine from '@/ui/StatusLine.vue';
 import { useConfirm } from '@/ui/useConfirm';
+import { boundHere, storedHostToConfirm } from '../bound';
 import type { MigrationSession } from '../session';
 
 const props = defineProps<{
@@ -33,6 +34,8 @@ const props = defineProps<{
     recheck: () => Promise<boolean>;
     /** The `backendUrl` stored in `settings` when the page was planned (a resume of step 10), if any. */
     storedBackendUrl?: string | undefined;
+    /** The `oauthClientId` stored with it. */
+    storedOauthClientId?: string | undefined;
     /** Called right after `settings` name the new backend and client (also when the page was left during the save). */
     written: (values: { backendUrl: string; oauthClientId: string }) => void;
 }>();
@@ -51,20 +54,8 @@ const declined = ref(false);
 let alive = true;
 onBeforeUnmount(() => (alive = false));
 
-/** This session's binding check passed for exactly this address and client. */
-const boundHere = (backendUrl: string | undefined, oauthClientId: string | undefined): boolean =>
-    props.session.binding === 'ok' && props.session.backendUrl === backendUrl && props.session.oauth?.identifier === oauthClientId;
-
-/** The host of the stored address, shown before it is accepted on a resume (F3); `null` when this session checked it. */
-const storedHost = computed(() => {
-    const url = props.storedBackendUrl;
-    if (url === undefined || (props.session.binding === 'ok' && props.session.backendUrl === url)) return null;
-    try {
-        return new URL(url).host;
-    } catch {
-        return url;
-    }
-});
+/** The host of the stored address, shown before it is accepted on a resume (F3); the same rule as the dialog (m70). */
+const storedHost = computed(() => storedHostToConfirm(props.session, props.storedBackendUrl, props.storedOauthClientId));
 
 class Declined extends Error {}
 
@@ -78,7 +69,7 @@ async function writeBackendUrl(): Promise<string | null> {
     if (read.state !== 'ok') throw new Error(`settings can't be read: ${read.state}`);
     const stored = read.value.backendUrl;
     if (stored !== undefined) {
-        if (!boundHere(stored, read.value.oauthClientId) && !(await confirmBackendUrlChange(confirm, t, stored, null))) throw new Declined();
+        if (!boundHere(props.session, stored, read.value.oauthClientId) && !(await confirmBackendUrlChange(confirm, t, stored, null))) throw new Declined();
         return null;
     }
     const { backendUrl, oauth, binding } = props.session;

@@ -6,7 +6,9 @@
  * second tab is the normal path (rule 2). The migration session lives only in this component's memory and is dropped
  * when it unmounts or the migration ends; it never goes to any storage.
  *
- * - An old `settings` value that can't be converted stops the wizard before any write (Review Focus 1).
+ * - An old `settings` value that can't be converted, or several differing ones (I2), stop the wizard before any write
+ *   (Review Focus 1), with the restore link (M4).
+ * - `access` or layout-2 `settings` that can't be read yet (rights not effective) is a retry, not a stop (N2).
  * - Step 4 with no key while `passwordStore` has entries stops it too (`keyLost`).
  * - A layout-2 `settings` value the wizard didn't write (no groups, service user or client while the marker exists)
  *   stops it before the backup (`settingsTampered`, security review F3), pointing to the restore.
@@ -32,7 +34,9 @@ import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
+import { collapseIdentical } from '@/backup/format';
 import { CtHttpError } from '@/ct/errors';
+import { withRightsRetry } from '@/setup/provision/retry';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
 import { isLayout2Settings } from '@/model/layout';
 import { loadMigrationFacts, parsedValue } from './facts';
@@ -59,6 +63,7 @@ const NUMBERS: Record<MigrationStep, number> = {
     key: 4,
     keyLost: 4,
     settingsTampered: 2,
+    unreadable: 2,
     groups: 5,
     clients: 6,
     rights: 7,
@@ -100,10 +105,12 @@ const converted = computed<ConvertResult | null>(() => {
     if (!f || f.settingsIsV2 || f.oldSettings === null) return null;
     return convertSettings(f.oldSettings);
 });
-/** Review Focus 1: a value that can't be converted stops the wizard before any write. */
+/** Review Focus 1: a value that can't be converted, or differing duplicates (I2), stop the wizard before any write. */
 const settingsProblem = computed(() => {
+    if (!facts.value?.operator.operator) return null;
+    if (facts.value.oldSettingsDiffer) return t('migration.settingsDuplicates');
     const c = converted.value;
-    if (!c || c.ok || !facts.value?.operator.operator) return null;
+    if (!c || c.ok) return null;
     const reason =
         c.problem === 'not-an-object'
             ? t('migration.settingsReasons.notAnObject')
@@ -176,6 +183,10 @@ async function recheck(): Promise<boolean> {
  * same value ID), with the new client's `oauthClientId` in the same write: a layout-2 value without it while the marker
  * exists counts as changed outside the migration (F3), so there is no moment in between. Read fresh right before: a
  * value that is layout 2 already (a resume, another tab) stays as it is.
+ *
+ * Identical old duplicates (I2): the newest is replaced, then the older ones are deleted (value first, deletions last,
+ * as `resolveDuplicates`: an interruption leaves duplicates, never a lost value; the next run deletes them). Differing
+ * ones are refused here too (the planner stops before step 3 already).
  */
 async function convertInPlace(): Promise<void> {
     const ctx = context.value;
@@ -185,13 +196,19 @@ async function convertInPlace(): Promise<void> {
     const { ct, store } = services;
     const category = (await ct.categories(ctx.moduleId)).find((c) => c.name === 'settings');
     if (!category) return;
-    const [newest] = (await ct.values(ctx.moduleId, category.id)).sort((a, b) => b.id - a.id);
+    const [newest, ...older] = (await ct.values(ctx.moduleId, category.id)).sort((a, b) => b.id - a.id);
     if (!newest) return;
     const old = parsedValue(newest.value);
-    if (isLayout2Settings(old)) return;
-    const result = convertSettings(old);
-    if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
-    await store.replaceOldSettings(newest.id, { ...result.settings, oauthClientId });
+    const olderValues = older.map((value) => parsedValue(value.value));
+    if (!isLayout2Settings(old)) {
+        if (collapseIdentical([old, ...olderValues]).length > 1) throw new Error('The old settings are stored several times with differing content');
+        const result = convertSettings(old);
+        if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
+        await store.replaceOldSettings(newest.id, { ...result.settings, oauthClientId });
+    }
+    // Only the old-layout copies of the converted value; anything else is never deleted here.
+    if (older.length === 0 || olderValues.some(isLayout2Settings) || collapseIdentical(olderValues).length > 1) return;
+    for (const value of older) await withRightsRetry(() => ct.deleteValue(ctx.moduleId, category.id, value.id));
 }
 
 function noteCreated(object: CreatedObject): void {
@@ -280,6 +297,30 @@ onBeforeUnmount(() => (alive = false));
             kind="error"
         >
             <p>{{ settingsProblem }}</p>
+            <p>
+                <RouterLink
+                    to="/settings/backup"
+                    class="cps-link"
+                >
+                    {{ t('setup.restoreBackup') }}
+                </RouterLink>
+            </p>
+        </Banner>
+        <Banner
+            v-else-if="step === 'unreadable'"
+            kind="warning"
+        >
+            <p>{{ t('migration.unreadable') }}</p>
+            <div class="cps-form-actions">
+                <button
+                    type="button"
+                    class="cps-btn cps-btn--ghost"
+                    :disabled="loading"
+                    @click="refresh"
+                >
+                    {{ t('setup.retry') }}
+                </button>
+            </div>
         </Banner>
         <Banner
             v-else-if="step === 'settingsTampered'"
@@ -458,6 +499,7 @@ onBeforeUnmount(() => (alive = false));
                 :context="context"
                 :recheck="recheck"
                 :stored-backend-url="facts.settings?.backendUrl"
+                :stored-oauth-client-id="facts.settings?.oauthClientId"
                 :written="written"
                 @finished="doneFinished"
                 @next="toOldUser"

@@ -17,6 +17,11 @@ export type MigrationStep =
      * wizard writes before step 9 converts it. Someone changed the settings outside the migration; never continued.
      */
     | 'settingsTampered'
+    /**
+     * A retry, not a stop (security review N2): `settings` is layout 2 while `setupCompleted` exists, but `access` can't
+     * be read yet (the operator's rights on it aren't effective). Never `settingsTampered` on what can't be read.
+     */
+    | 'unreadable'
     | 'backend'
     | 'categories'
     | 'key'
@@ -43,6 +48,10 @@ export interface MigrationFacts extends SetupFacts {
     encryptionSettingsEmpty: boolean | null;
     /** `passwordStore` holds a value (a missing category has none); `null` when it can't be read yet. */
     passwordStoreHasEntries: boolean | null;
+    /** `settings` holds several values, the newest not layout 2, and they differ in content (I2): the migration stops. */
+    oldSettingsDiffer: boolean;
+    /** The `access` category exists, but the operator's rights on it (O1) aren't effective yet (N2): unknown, not missing. */
+    accessUnreadable: boolean;
 }
 
 /** Spec 7 step 4: without the key the stored passwords are lost; the operator restores a backup instead. */
@@ -63,6 +72,7 @@ export function settingsTampered(facts: MigrationFacts): boolean {
 
 export function nextMigrationStep(facts: MigrationFacts, session: MigrationSession): MigrationStep {
     if (!facts.operator.operator) return 'requirements';
+    if (facts.settingsIsV2 && facts.setupCompletedExists && facts.accessUnreadable) return 'unreadable';
     if (settingsTampered(facts)) return 'settingsTampered';
     // Step 2 precedes every write, so a layout-2 `settings` this wizard wrote (not tampered, above) proves the backup was
     // taken in an earlier session.

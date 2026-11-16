@@ -273,6 +273,8 @@ describe('the migration wizard: entry', () => {
         expect(button(h.wrapper, TEXT.createBackup)).toBeUndefined();
         expect(h.writes).toEqual([]);
         expect(grants).not.toHaveBeenCalled();
+        // M4: the same way back as for settings changed outside the migration.
+        expect(h.wrapper.find('.cps-migration a[href="/settings/backup"]').exists()).toBe(true);
     });
 });
 
@@ -316,6 +318,24 @@ describe('F3: a layout-2 settings value planted while setupCompleted exists', ()
     it('in English too', async () => {
         const h = await start({ ...OLD, settings: PLANTED_V2, language: 'en' });
         expect(main(h.wrapper)).toContain('The settings were changed outside the migration');
+    });
+
+    it('access that exists but can’t be read yet (rights not effective, N2) is a retry, not the tampered stop', async () => {
+        // Step 4 let the operator see every category; O1 on access isn't effective yet.
+        const seen = [...OLD_PERMISSIONS['view custom category'], ACCESS_ID];
+        const h = await start({ ...OLD, settings: PLANTED_V2, categories: [...OLD.categories!, 'access'], permissions: { ...OLD_PERMISSIONS, 'view custom category': seen } });
+        const grants = vi.spyOn(h.ct, 'applyPermissions');
+        expect(main(h.wrapper)).not.toContain(TAMPERED);
+        expect(main(h.wrapper)).toContain('ChurchTools hat dir das Lesen der Einstellungen oder des Zugriffs (access) noch nicht freigegeben.');
+        for (const label of [TEXT.createBackup, TEXT.next, TEXT.finish, TEXT.check]) expect(button(h.wrapper, label)).toBeUndefined();
+        expect(button(h.wrapper, 'Erneut versuchen')).toBeDefined();
+        expect(h.writes).toEqual([]);
+        expect(grants).not.toHaveBeenCalled();
+        // Once the operator's rights on access are effective, the read decides: here access is empty, so it is the stop.
+        const all = [SETTINGS_ID, ACCESS_ID, ENCRYPTION_ID, STORE_ID, SETUP_COMPLETED_ID];
+        h.fakeCt.setPermissions({ ...OLD_PERMISSIONS, 'view custom category': all, 'edit custom category': all, 'view custom data': all, 'create custom data': all, 'edit custom data': all, 'delete custom data': all });
+        await click(h.wrapper, 'Erneut versuchen');
+        expect(main(h.wrapper)).toContain(TAMPERED);
     });
 
     it('with what the wizard wrote before step 9 but a backendUrl this session never checked: rights again, then the done page shows the host and deletes the marker only after the confirmation', async () => {
@@ -524,6 +544,9 @@ describe('page 7: rights cleanup', () => {
         const h = await start(OLD);
         await seedOldRights(h);
         await passClients(h.wrapper);
+        // m51: the new service user doesn't exist yet at step 7, so the intro doesn't talk about its rights.
+        expect(main(h.wrapper)).toContain('Deine Rechte und die der beiden Gruppen bleiben und stehen nicht hier.');
+        expect(main(h.wrapper)).not.toContain('neuen Dienstnutzers');
         const rows = h.wrapper.findAll('.cps-migration__right');
         const row = (domain: string, right: string) => rows.find((r) => r.text().includes(domain) && r.text().includes(right));
         const checked = (domain: string, right: string, category: string) =>
@@ -648,6 +671,61 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(heading(h.wrapper)).toBe('Schritt 9 von 11: Bindungsprüfung');
         expect((await settingsValues(h))[0]!.value.backendUrl).toBeUndefined();
         expect(await categoryNames(h)).toContain('setupCompleted');
+    });
+});
+
+describe('duplicate old settings values (I2)', () => {
+    it('identical ones: step 9 replaces the newest and deletes the others, and the migration goes through step 10', async () => {
+        const h = await start({ ...OLD, values: [...OLD.values!, { categoryId: SETTINGS_ID, value: { ...OLD_SETTINGS } }] });
+        expect(await settingsValues(h)).toHaveLength(2);
+        await passBinding(h.wrapper);
+        const values = await settingsValues(h);
+        expect(values).toHaveLength(1);
+        expect(values[0]!.value).toMatchObject({ schema: 2, passwordLength: 12 });
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 11: Fertig');
+        await click(h.wrapper, TEXT.finish);
+        expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
+        expect(await categoryNames(h)).not.toContain('setupCompleted');
+        expect(main(h.wrapper)).toContain('Die Datenumstellung ist abgeschlossen.');
+    });
+
+    it('a resume after step 9 wrote the value but before the others were deleted continues, never as changed outside', async () => {
+        // The backend accepts only the second password: the one made after the reload.
+        const h = await start({
+            ...OLD,
+            values: [...OLD.values!, { categoryId: SETTINGS_ID, value: { ...OLD_SETTINGS } }],
+            setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: 'GeneratedServicePassword2xY' },
+        });
+        await passRights(h.wrapper);
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        vi.spyOn(h.ct, 'deleteValue').mockRejectedValueOnce(new Error('network'));
+        await click(h.wrapper, TEXT.connect);
+        const left = await settingsValues(h);
+        expect(left).toHaveLength(2);
+        expect(left.filter((v) => v.value.schema === 2)).toHaveLength(1);
+        const w = await h.remount();
+        expect(main(w)).not.toContain('außerhalb der Datenumstellung geändert');
+        expect(heading(w)).toBe('Schritt 3 von 11: Backend');
+        await w.find<HTMLInputElement>('#cps-setup-backend-url').setValue(BACKEND_URL);
+        await settle();
+        await click(w, TEXT.check);
+        await passRightsPage(w);
+        await click(w, TEXT.serviceSubmit);
+        await click(w, TEXT.oauthCreate);
+        await click(w, TEXT.connect);
+        const values = await settingsValues(h);
+        expect(values).toHaveLength(1);
+        expect(values[0]!.value.schema).toBe(2);
+    });
+
+    it('differing ones stop with a clear text before any write', async () => {
+        const h = await start({ ...OLD, values: [...OLD.values!, { categoryId: SETTINGS_ID, value: { ...OLD_SETTINGS, passwordLength: 10 } }] });
+        const grants = vi.spyOn(h.ct, 'applyPermissions');
+        expect(main(h.wrapper)).toContain('Die alten Einstellungen (settings) sind mehrfach gespeichert, mit unterschiedlichem Inhalt.');
+        expect(button(h.wrapper, TEXT.createBackup)).toBeUndefined();
+        expect(h.writes).toEqual([]);
+        expect(grants).not.toHaveBeenCalled();
     });
 });
 

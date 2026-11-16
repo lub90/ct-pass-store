@@ -109,6 +109,45 @@ describe('loadMigrationFacts', () => {
     });
 });
 
+describe('loadMigrationFacts: duplicate settings values (I2)', () => {
+    it('old values with differing content are told; identical ones are not', async () => {
+        const differing = instance(OLD_CATEGORIES, [value(109, 11, { ...OLD, passwordLength: 20 }), value(101, 11, OLD), ...STANDARD_VALUES.slice(1)]);
+        expect((await loadMigrationFacts(differing.ct, differing.store, context)).oldSettingsDiffer).toBe(true);
+        // The same content with another key order is identical.
+        const reordered = Object.fromEntries(Object.entries(OLD).reverse());
+        const identical = instance(OLD_CATEGORIES, [value(109, 11, reordered), value(101, 11, OLD), ...STANDARD_VALUES.slice(1)]);
+        expect((await loadMigrationFacts(identical.ct, identical.store, context)).oldSettingsDiffer).toBe(false);
+        const single = instance();
+        expect((await loadMigrationFacts(single.ct, single.store, context)).oldSettingsDiffer).toBe(false);
+    });
+
+    it('after step 9 wrote the newest value but before the older old ones were deleted: settings are read from the newest', async () => {
+        const all = OLD_CATEGORIES.map((c) => c.id);
+        const v2 = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'c1' };
+        const { ct, store } = instance(OLD_CATEGORIES, [value(109, 11, v2), value(101, 11, OLD), ...STANDARD_VALUES.slice(1)]);
+        ct.setPermissions({ ...NONE, 'view custom category': all, 'edit custom category': all, 'view custom data': all, 'create custom data': all, 'edit custom data': all, 'delete custom data': all });
+        const facts = await loadMigrationFacts(ct, store, context);
+        expect(facts).toMatchObject({ settingsIsV2: true, oldSettingsDiffer: false, settings: { oauthClientId: 'c1' } });
+    });
+});
+
+describe('loadMigrationFacts: access not readable yet (N2)', () => {
+    it("a category that exists without the operator's rights effective yet is unreadable, not missing", async () => {
+        const v2 = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'c1' };
+        const categories = [...OLD_CATEGORIES, { id: 12, name: 'access' }];
+        const { ct, store } = instance(categories, [value(101, 11, v2), value(102, 12, { schema: 2 }), ...STANDARD_VALUES.slice(1)]);
+        expect(await loadMigrationFacts(ct, store, context)).toMatchObject({ access: null, settingsIsV2: true, accessUnreadable: true });
+        // Settings without O1 are no such sign (before step 4 the operator never holds it).
+        const fresh = instance(OLD_CATEGORIES, [value(101, 11, v2), ...STANDARD_VALUES.slice(1)]);
+        expect((await loadMigrationFacts(fresh.ct, fresh.store, context)).accessUnreadable).toBe(false);
+    });
+
+    it('a missing access category is not unreadable', async () => {
+        const { ct, store } = instance();
+        expect((await loadMigrationFacts(ct, store, context)).accessUnreadable).toBe(false);
+    });
+});
+
 describe('machineClientsMovedOf', () => {
     const access = (clients: unknown[]): AccessV2 =>
         ({ schema: 2, revision: 2, groups: { users: { groupId: 10, createdBySetup: true }, admins: { groupId: 11, createdBySetup: true } }, machineClients: clients }) as AccessV2;
