@@ -114,7 +114,7 @@ and checkable.
 | `ct/types.ts` | plus the person type now imported from `ui/` (`PersonOption` → e.g. `CtPerson`, same shape) |
 | `ct/api.ts` | `createCtApi(client, moduleKey)`: `moduleKey` becomes **required** (no `EXTENSION_KEY` default); all calls listed in `CtApi` move, wizard calls included (decision 5) |
 | `store/kv.ts`, `memory-kv.ts`, `churchtools-kv.ts`, `kv-contract.ts` | `CategoryMissingError` moves from `model/errors.ts` to the library |
-| `dev/fake-churchtools.ts` | to a separate entry `ct-utils/testing` (7.3) |
+| `dev/fake-churchtools.ts` | to a separate entry `ct-utils/testing` (7.3); **note 2026-11-16:** the fake also has its own entry `ct-utils/fake` (no vitest, for dev and demo code) |
 | generic part of `ct/contract-cases.ts` | to `ct-utils/testing`; the cases that exercise `setup/*` stay in ct-pass-store and are run by its own test file |
 
 Their tests move with them (`api.test.ts`, `client.test.ts`, `fake.contract.test.ts`, `kv-contract.test.ts`, …).
@@ -137,7 +137,7 @@ No test is dropped; a test that needs ct-pass-store code stays in ct-pass-store.
 
 ### 7.3 Test helpers and the production bundle
 
-- `ct-utils/testing` holds the fake ChurchTools and the contract cases. Nothing in `.` imports it.
+- `ct-utils/testing` holds the fake ChurchTools and the contract cases. Nothing in `.` imports it. **Note 2026-11-16 (as built):** the fake also has its own entry `ct-utils/fake`, which needs no vitest, for dev and demo code; `./testing` exports the fake plus the contract helpers (`defineCtContract` and the helpers the app's own cases use).
 - The fake carries a marker string in its code (like ct-pass-store's `DEMO_MARKER`), exported so consumers can check
   for it. ct-pass-store's `scripts/check-dist.js` fails a build that contains either marker. A test in ct-utils proves
   the marker survives minification, as `markers.test.ts` does today.

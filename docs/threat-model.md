@@ -118,7 +118,7 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
 > **New 2026-11-14** (security review, review point A of `feature/extension-rework`, Tasks 6 and 7). Covers the Vue
 > extension that runs inside the ChurchTools page with the user's session cookie (`src/ct/`, `src/store/`,
-> `src/model/`; extension spec 5, 6, 8.3, 16). Login, token storage and the backend client (Tasks 8, 9) add their
+> `src/model/`, since 2026-11-16 partly in `ct-utils`; extension spec 5, 6, 8.3, 16). Login, token storage and the backend client (Tasks 8, 9) add their
 > scenarios when they're reviewed.
 
 ### Assets
@@ -937,7 +937,7 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
 Design: [`specs/shared-libraries-design.md`](../specs/shared-libraries-design.md). **New 2026-11-16, drafted during
-brainstorming; designed, not built.** The extension's ChurchTools layer, KV store, fake and design system move into
+brainstorming; built 2026-11-16 (`feature/shared-libraries`).** The extension's ChurchTools layer, KV store, fake and design system move into
 `lub90/ct-utils` and `lub90/ct-extension-utils`, consumed by Git tag. ct-radius's extension and Node server will use
 them too. The scenarios of "Extension (frontend): ChurchTools layer and KV store" still apply to the moved code; this
 section covers what the move adds.
@@ -964,9 +964,9 @@ section covers what the move adds.
 | --- | --- |
 | **New 2026-11-16.** A tag is moved or re-created to point at hostile code, and the next `npm ci` pulls it | `package-lock.json` records the resolved commit, so `npm ci` installs that commit or fails; tags are never moved (design 6). An update is a reviewed lockfile diff. |
 | **New 2026-11-16.** A ct-radius-driven change weakens a security property of the moved code (id checks, `X-OnlyAuthenticated`, CSRF, fail-closed reads, the KV contract) | The tests that pin these properties move with the code and run in the library's CI; ct-pass-store still runs the contract cases against the real instance and its own suite on every update; design 6 makes a behavior change for existing inputs breaking, so it needs a breaking version bump and a CHANGELOG entry. |
-| **New 2026-11-16.** The fake ChurchTools from `ct-utils/testing` ends up in ct-pass-store's production bundle | `.` never imports `./testing`; the fake carries a marker; `check-dist.js` fails on it as on `DEMO_MARKER` (design 7.3). |
-| **New 2026-11-16.** ct-radius's login token leaks through the library (logs, error messages, returned objects) | The library never logs, stores or returns the token; error objects carry status and problem details, not request headers (to be pinned by a test). |
-| **New 2026-11-16.** In Node, a missing `baseUrl` falls back to some default and sends the login token elsewhere | A missing `baseUrl` outside a browser is an error (design 7.2). |
+| **New 2026-11-16.** The fake ChurchTools from `ct-utils/testing` ends up in ct-pass-store's production bundle | `.` never imports `./testing` or `./fake`; the fake carries a marker; `check-dist.js` fails on it as on `DEMO_MARKER` (design 7.3). The fake also has its own entry `ct-utils/fake` for dev and demo code (no vitest). Pinned by ct-utils' `package.test` (`./fake` loads without vitest), ct-pass-store's `scripts/check-dist.test.js` (fake marker) and `src/guards/dev-boundary.test.ts`. |
+| **New 2026-11-16.** ct-radius's login token leaks through the library (logs, error messages, returned objects) | The library never logs, stores or returns the token; error objects carry status and problem details, not request headers. Pinned by ct-utils' `src/client.node.test.ts` (real HTTP, token never in the outcome) and `src/api.node.test.ts` (mapped error). |
+| **New 2026-11-16.** In Node, a missing `baseUrl` falls back to some default and sends the login token elsewhere | A missing `baseUrl` outside a browser is an error (design 7.2), tested in ct-utils' `src/client.node.test.ts`. |
 | **New 2026-11-16.** The `prepare` build runs a compromised dev dependency on install, including in ct-pass-store's release pipeline | Same trust as other dependencies of the release build (accepted risk #43); the libraries keep few dependencies; `npm audit --audit-level=high` in their CI. |
 | **New 2026-11-16.** Private terms (instance names, people) leak into the public library repositories | The libraries run the same private-terms check as ct-pass-store (design 7.4). |
 

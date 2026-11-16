@@ -38,6 +38,10 @@ works with backend `0.1.x`.
 - **The public key must use the exponent 65537** (RSA, at least 4096 bits), as the backend now requires. An installation
   with another exponent fails closed after the update (backups refuse the key too); every key made by the setup
   assistant and by the old setup uses 65537.
+- **For developers:** the ChurchTools layer, the KV store, the fake ChurchTools and the design system now come from the
+  libraries `ct-utils` and `ct-extension-utils` (v0.1.0, pinned by tag) instead of `src/ct/`, `src/store/` and
+  `src/ui/`. The design system's CSS prefix changed from `cps-` to `ceu-`; the extension's own view classes keep
+  `cps-`. See `docs/development.md`.
 - **For developers:** the contract sandbox accepts machine clients through `CPS_SANDBOX_MACHINE_CLIENTS`. Its entry
   point and variables are an interface used by ct-radius's contract tests (see `docs/development.md`).
 

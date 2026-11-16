@@ -42,7 +42,7 @@
 6. **Languages:** German and English, chosen by the browser.
 7. **Tested like the backend:** unit and app tests in CI, contract tests against a real ChurchTools instance and the
    real backend that keep the fakes honest.
-8. **Reusable:** the design system (`src/ui/`) can later move to `ct-extension-utils` and serve other extensions
+8. **Reusable:** the design system (formerly `src/ui/`, now `ct-extension-utils`) serves other extensions
    (first: the ct-radius guest management).
 
 ## 2. Decisions
@@ -50,7 +50,7 @@
 | # | Decision | Why |
 | --- | --- | --- |
 | E1 | **Own design system instead of Vuetify** (`src/ui/`, a small `theme.css` plus about 12 components, icons from `@mdi/js`). | Native look, no collisions with ChurchTools' Tailwind, small bundle, no third-party churn across several extensions. Restyling Vuetify would mean maintaining overrides against its internals. |
-| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
+| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see `shared-libraries-design.md`. | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
 | E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a dropdown on phones). | Most people only ever see their own password. |
 | E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy no longer implies controlling access. |
 | E5 | **Admin role from a ChurchTools group** (`groups.admins`), checked by the backend at login; replaces `adminUsers` completely. | Membership is managed in ChurchTools, visible only as ChurchTools allows. Answers backend Q22 (backend decision D9). |
@@ -544,7 +544,9 @@ A test parses `backend/docs/problems.md` and fails if a documented slug has no m
   Minute …“).
 - An anonymous `whoami` (`id` −1 or 0) is `no-access`, not a crash.
 
-## 9. Design system (`src/ui/`)
+## 9. Design system (`ct-extension-utils`, formerly `src/ui/`)
+
+Since 2026-11-16 the design system comes from the library `ct-extension-utils` (v0.1.0). The rules below still apply to it; its CSS prefix is `ceu` (`.ceu`, `ceu-*`, `--ceu-*`; read `cps` below as `ceu`). ct-pass-store's own view classes keep `cps-`.
 
 ### 9.1 Styling
 
@@ -586,7 +588,7 @@ A test parses `backend/docs/problems.md` and fails if a documented slug has no m
 - No horizontal scrolling at 375 px.
 - Touch targets are at least 44 px high on a coarse pointer. Links inside running text are exempt (WCAG 2.5.8 exempts
   inline targets) and keep the line height; a standalone link (alone in its paragraph, list item or footer) gets the
-  class `cps-link`, which makes it 44 px high.
+  class `ceu-link`, which makes it 44 px high.
 
 ### 9.4 Accessibility
 

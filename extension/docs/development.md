@@ -14,7 +14,7 @@ Node.js 23.6 or newer is needed (`engines` in `package.json`): `scripts/check-di
 npm run dev
 ```
 
-The app runs against an in-memory ChurchTools (`src/dev/fake-churchtools.ts`) and an in-memory backend
+The app runs against an in-memory ChurchTools (the fake of `ct-utils`, entry `ct-utils/fake`) and an in-memory backend
 (`src/dev/fake-backend.ts`). Both are filled with the invented data of `src/dev/demo-data.ts`: made-up people, groups
 and a backend address under the reserved `.invalid` domain. No request leaves the browser, and nothing is written to a
 real instance.
@@ -91,6 +91,41 @@ Notes:
 - **Other credential files** (backend `phpunit.xml`, `credentials.php`, recorded contract fixtures) are created with
   mode `600` too, e.g. `install -m 600 /dev/null <file>` before writing into it.
 
+## Shared libraries (`ct-utils`, `ct-extension-utils`)
+
+The ChurchTools layer, the KV store and the fake come from [`lub90/ct-utils`](https://github.com/lub90/ct-utils), the
+design system (prefix `ceu`) from [`lub90/ct-extension-utils`](https://github.com/lub90/ct-extension-utils). Both are
+pinned by tag in `package.json` (`github:lub90/<name>#v0.1.0`); the lockfile records the commit. Entries:
+
+- `ct-utils`: `.` (production code), `./fake` (the fake, for dev and demo code; needs no vitest), `./testing` (contract
+  helpers, only for tests).
+- `ct-extension-utils`: `.`, `./theme.css`, `./guards`.
+
+The extension's config needs two settings for `ct-extension-utils` (it ships `.vue` files): `test.server.deps.inline`
+in `vitest.config.ts` and `optimizeDeps.exclude` in `vite.config.ts`. Keep them when you add a library entry.
+
+### Working on a library locally
+
+Clone the library next to this repository, then use one of these in `extension/`:
+
+```sh
+npm install ../ct-utils          # or: npm link ../ct-utils (and npm link ct-utils)
+```
+
+This rewrites `package.json` and `package-lock.json` to a local path. **Never commit that**: revert both files
+(`git checkout package.json package-lock.json`) and run `npm install` before you commit. A library that is built on
+install (`ct-utils`) needs `npm run build` there after each change. If Vite serves a stale copy of
+`ct-extension-utils`, delete `node_modules/.vite` and restart the dev server (that library is excluded from
+`optimizeDeps`, so it is served from source).
+
+### Updating a library version
+
+1. Change the tag in `package.json` (e.g. `#v0.2.0`), run `npm install`.
+2. Review the lockfile diff: the resolved commit of the library must be the commit of the tag, and no other package
+   should change unexpectedly (a moved tag or a new transitive dependency shows up here).
+3. Read the library's CHANGELOG for the new version.
+4. Run `npm run check`, then `npm run test:contract` against the test instance.
+
 ## Builds and the demo
 
 `npm run build` builds in mode `production` only: `vite.config.ts` refuses a build in another mode or with `NODE_ENV`
@@ -106,7 +141,7 @@ gitleaks instead.
 
 ## Contract tests
 
-`npm run test:contract` runs the shared contract cases (`src/ct/contract-cases.ts`, `src/backend/contract-cases.ts`)
+`npm run test:contract` runs the shared contract cases (`defineCtContract` from `ct-utils/testing`, `src/setup/ct-contract-cases.ts`, `src/backend/contract-cases.ts`)
 against a real ChurchTools **test** instance and the real backend of this repository, so the fakes the unit and app
 tests use stay honest (spec 13.2). Run it by hand before a release, never against a production instance: it creates
 and deletes temporary objects there.
@@ -288,7 +323,7 @@ and after UI changes (spec 13.1). `e2e/` is type-checked and linted by `check`, 
 builds from `index.html` only; `check-dist` would fail on demo code).
 
 **Touch targets of links.** A link that stands alone (alone in its paragraph, list item or footer: the back link
-„‹ Einstellungen“, „Über“, the links on „Über“) is a target of its own and gets the class `cps-link`, which makes it
+„‹ Einstellungen“, „Über“, the links on „Über“) is a target of its own and gets the class `ceu-link`, which makes it
 44 px high on a coarse pointer (`theme.css`). A link inside running text (the block around it has text of its own,
 e.g. „In ChurchTools öffnen ↗“ after the members hint, or a link at the end of a banner sentence) keeps the line
 height: WCAG 2.5.8 exempts inline targets. `layout.spec.ts` applies the same rule when it measures.

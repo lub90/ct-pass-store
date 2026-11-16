@@ -15,7 +15,7 @@ Open issues and planned improvements, roughly ordered by severity.
 
 - [ ] **Backend: be ready for required CSRF tokens**
   ChurchTools currently accepts REST write requests without a CSRF token, but the instance configuration has a `csrf_enabled` flag. If ChurchTools starts requiring them, our KV writes could fail.
-  - Done in the extension: client `1.7.3` with `setLoadCSRFForAPI()` on, so every REST write sends a `CSRF-Token` (`extension/src/ct/client.ts`, tested).
+  - Done in the extension: client `1.7.3` with `setLoadCSRFForAPI()` on, so every REST write sends a `CSRF-Token` (now in `ct-utils`, `src/client.ts`, tested there).
   - Open, backend: decide whether our own ChurchTools client (D1 in [`specs/backend-spec.md`](specs/backend-spec.md)) needs to fetch `GET /api/csrftoken` for writes made with the service user's login token.
 
 ## Performance
@@ -154,7 +154,13 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Dependencies & Shared Code
 
-The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were removed from the extension in its rework (extension spec 5.2). The extension's own `src/ui/` moves to `ct-extension-utils` once ct-radius uses it too (extension spec E2). The two items below concern the upstream repositories.
+The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were removed from the extension in its rework (extension spec 5.2). Since 2026-11-16 (`feature/shared-libraries`, extension spec E2) the extension uses both libraries by Git tag (`#v0.1.0`) instead; its former `src/ui/` is `ct-extension-utils`.
+
+- [ ] **Clean up the subtree leftovers in ct-pass-store** (partly done 2026-11-16)
+  - Done: the subtree directories are gone.
+  - Open: remove the git remotes `ct-utils` and `ct-extension-utils` (`git remote remove …`) after asking the maintainer.
+
+The two items below concern the upstream repositories.
 
 - [ ] **Bring the shared libraries out of prototype state**
   Both READMEs (in `lub90/ct-utils` and `lub90/ct-extension-utils`) contain only TODOs.
@@ -185,7 +191,7 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
 - [x] The class name is spelled two ways: `ChurchtoolsAuthVerifier` and `ChurchToolsAuthVerifier`. (Now `ChurchToolsPasswordVerifier`.)
 - [ ] Translate the remaining German code comments to English.
 - [x] Extension `package.json`: remove the unused `angular-route` dependency and move the Vite plugins to `devDependencies`.
-- [x] Reconsider committing the generated 33k-line `ct-types.d.ts`. (Removed in the extension rework; `extension/src/ct/types.ts` declares only the fields the extension reads, extension spec 5.2.)
+- [x] Reconsider committing the generated 33k-line `ct-types.d.ts`. (Removed in the extension rework; `ct-utils`'s `src/types.ts` (formerly `extension/src/ct/types.ts`) declares only the fields the extension reads, extension spec 5.2.)
 
 ## Documentation
 
