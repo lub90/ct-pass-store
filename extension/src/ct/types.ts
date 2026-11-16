@@ -42,7 +42,7 @@ export type PermissionCatalog = Map<string, number>;
 
 /** One entry of `POST /permissions/bulk`. `dataId` are category IDs for rights on categories; omit it for boolean rights. */
 export interface PermissionChange {
-    /** ASSUMPTION (not measured): `status` works in the bulk like `person` and `group_role` (measured for those two). */
+    /** Measured 2026-11-16 by contract case 'status domain: bulk save, replace (the W24 revoke), holders and status 0': `status` works in the bulk (`save`, `replace` with `[]`) like `person` and `group_role`. */
     domainType: 'person' | 'group_role' | 'status';
     domainId: number;
     /**
