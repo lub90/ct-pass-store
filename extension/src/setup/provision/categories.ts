@@ -5,7 +5,7 @@ import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type Category
 import { withRightsRetry } from './retry';
 
 /** The shorty ChurchTools shows next to each category's name. The extension finds categories by name, never by shorty. */
-const SHORTIES: Record<CategoryName, string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt' };
+const SHORTIES: Record<CategoryName | 'setupCompleted', string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt', setupCompleted: 'setC' };
 
 /**
  * An own grant (not just `superAdmin`, which gives none of the module's rights) of a list right that covers `wanted`:
@@ -43,12 +43,18 @@ export async function seeAllCategories(ct: CtApi): Promise<void> {
  * one; then it lists, and again right before each create, so a category that appeared meanwhile (a second tab, an
  * interrupted earlier run) is reused and never created twice. Needs `create custom category`; the 403 is the caller's.
  */
-export async function ensureCategories(ct: CtApi, moduleId: number): Promise<{ ids: Record<CategoryName, number>; created: CategoryName[] }> {
+export async function ensureCategories(
+    ct: CtApi,
+    moduleId: number,
+    options: { setupCompleted?: boolean } = {},
+): Promise<{ ids: Record<CategoryName, number>; created: CategoryName[]; setupCompletedId?: number }> {
     await seeAllCategories(ct);
-    const ids: Partial<Record<CategoryName, number>> = {};
+    const ids: Partial<Record<CategoryName | 'setupCompleted', number>> = {};
     const created: CategoryName[] = [];
     let known = await ct.categories(moduleId);
-    for (const name of CATEGORY_NAMES) {
+    // `setupCompleted` (the old layout's marker) only on request; it is not one of the four.
+    const wanted: (CategoryName | 'setupCompleted')[] = options.setupCompleted ? [...CATEGORY_NAMES, 'setupCompleted'] : [...CATEGORY_NAMES];
+    for (const name of wanted) {
         let id = known.find((c) => c.name === name)?.id;
         if (id === undefined) {
             known = await ct.categories(moduleId);
@@ -56,11 +62,12 @@ export async function ensureCategories(ct: CtApi, moduleId: number): Promise<{ i
         }
         if (id === undefined) {
             id = (await ct.createCategory(moduleId, { name, shorty: SHORTIES[name] })).id;
-            created.push(name);
+            if (name !== 'setupCompleted') created.push(name);
         }
         ids[name] = id;
     }
-    return { ids: ids as Record<CategoryName, number>, created };
+    const { setupCompleted, ...four } = ids;
+    return { ids: four as Record<CategoryName, number>, created, ...(setupCompleted === undefined ? {} : { setupCompletedId: setupCompleted }) };
 }
 
 /** O1 did not become effective: the operator can't read or write the categories they just created. Names the rights, no secrets. */

@@ -263,3 +263,23 @@ describe('grantOperator', () => {
         });
     });
 });
+
+describe('ensureCategories with setupCompleted', () => {
+    it('creates setupCompleted on request and returns its ID, never by default', async () => {
+        const plain = await ensureCategories(instance(), MODULE);
+        expect(plain).not.toHaveProperty('setupCompletedId');
+        const ct = instance();
+        const result = await ensureCategories(ct, MODULE, { setupCompleted: true });
+        expect(result.setupCompletedId).toBeTypeOf('number');
+        expect(result.created).toEqual([...CATEGORY_NAMES]);
+        expect((await ct.categories(MODULE)).map((c) => c.name)).toContain('setupCompleted');
+    });
+
+    it('reuses an existing setupCompleted', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const create = vi.spyOn(ct, 'createCategory');
+        const result = await ensureCategories(ct, MODULE, { setupCompleted: true });
+        expect(result.setupCompletedId).toBe(15);
+        expect(create.mock.calls.map(([, c]) => c.name)).not.toContain('setupCompleted');
+    });
+});
