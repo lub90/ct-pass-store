@@ -1,9 +1,9 @@
 import type { CtApi } from '@/ct/api';
 import { EXTENSION_KEY } from '@/config';
-import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
+import { ensureCategories, grantCategoryRights, grantOperator } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
-import { authIdOf, rightKey } from '@/setup/rights';
+import { rightKey } from '@/setup/rights';
 import type { BackupCategory } from './format';
 import type { RestorePlan } from './plan';
 import { throttle } from './throttle';
@@ -52,16 +52,7 @@ const SETUP_COMPLETED_RIGHTS = ['view custom data', 'create custom data', 'edit 
 async function grantSetupCompleted(ct: CtApi, operatorId: number, categoryId: number): Promise<void> {
     const catalog = await ct.permissionDefinitions();
     const rights = SETUP_COMPLETED_RIGHTS.filter((key) => catalog.has(rightKey({ module: EXTENSION_KEY, key })));
-    await ct.applyPermissions(rights.map((key) => ({ domainType: 'person' as const, domainId: operatorId, operation: 'save' as const, authId: authIdOf({ module: EXTENSION_KEY, key }, catalog), dataId: [categoryId] })));
-    await withRightsRetry(
-        async () => {
-            const held = await ct.globalPermissions();
-            const missing = rights.filter((key) => !held[key].includes(categoryId));
-            if (missing.length > 0) throw new OperatorRightsNotEffectiveError(missing);
-        },
-        undefined,
-        (error) => error instanceof OperatorRightsNotEffectiveError,
-    );
+    await grantCategoryRights(ct, operatorId, [categoryId], rights);
 }
 
 /**

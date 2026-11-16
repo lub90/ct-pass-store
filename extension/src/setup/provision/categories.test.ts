@@ -4,7 +4,7 @@ import { CtForbiddenError } from '@/ct/errors';
 import type { DomainRight, OriginEntry, Permissions } from '@/ct/types';
 import { createFakeChurchTools } from '@/dev/fake-churchtools';
 import { CATEGORY_NAMES, rowsFor, type RightIds } from '../rights';
-import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from './categories';
+import { deleteSetupCompleted, ensureCategories, ensureSetupCompletedMarker, grantCategoryRights, grantOperator, OperatorRightsNotEffectiveError } from './categories';
 
 const NO_RIGHTS: Permissions = {
     view: true,
@@ -281,5 +281,109 @@ describe('ensureCategories with setupCompleted', () => {
         const result = await ensureCategories(ct, MODULE, { setupCompleted: true });
         expect(result.setupCompletedId).toBe(15);
         expect(create.mock.calls.map(([, c]) => c.name)).not.toContain('setupCompleted');
+    });
+});
+
+describe('grantCategoryRights', () => {
+    it('grants the listed rights on the categories in one bulk call and reads them back', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const apply = vi.spyOn(ct, 'applyPermissions');
+        await grantCategoryRights(ct, OPERATOR, [15], ['view custom data', 'delete custom data']);
+        expect(apply).toHaveBeenCalledTimes(1);
+        expect(apply.mock.calls[0]![0]).toHaveLength(2);
+        expect(apply.mock.calls[0]![0].every((c) => c.operation === 'save' && c.domainId === OPERATOR && c.dataId?.join() === '15')).toBe(true);
+        const held = await ct.globalPermissions();
+        expect(held['view custom data']).toContain(15);
+        expect(held['delete custom data']).toContain(15);
+    });
+
+    it('fails with OperatorRightsNotEffectiveError naming the right when it does not become effective', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        vi.spyOn(ct, 'applyPermissions').mockResolvedValue(undefined);
+        const settled = grantCategoryRights(ct, OPERATOR, [15], ['delete custom data']).catch((e: unknown) => e);
+        await vi.runAllTimersAsync();
+        expect(await settled).toMatchObject({ name: 'OperatorRightsNotEffectiveError', missing: ['delete custom data'] });
+    });
+});
+
+describe('ensureSetupCompletedMarker', () => {
+    const markerValues = async (ct: CtApi) => {
+        const id = (await ct.categories(MODULE)).find((c) => c.name === 'setupCompleted')?.id;
+        return id === undefined ? null : ct.values(MODULE, id);
+    };
+
+    it('creates the category when missing and writes {"setupCompleted": true} once', async () => {
+        const ct = instance();
+        await ensureSetupCompletedMarker(ct, MODULE);
+        const values = await markerValues(ct);
+        expect(values).toHaveLength(1);
+        expect(JSON.parse(values![0]!.value)).toEqual({ setupCompleted: true });
+        // No other category was created.
+        expect((await ct.categories(MODULE)).map((c) => c.name)).toEqual(['setupCompleted']);
+    });
+
+    it('does nothing twice: an existing category with a value gets neither a category nor a second value', async () => {
+        const ct = instance();
+        await ensureSetupCompletedMarker(ct, MODULE);
+        const create = vi.spyOn(ct, 'createCategory');
+        const write = vi.spyOn(ct, 'createValue');
+        await ensureSetupCompletedMarker(ct, MODULE);
+        expect(create).not.toHaveBeenCalled();
+        expect(write).not.toHaveBeenCalled();
+        expect(await markerValues(ct)).toHaveLength(1);
+    });
+
+    it('writes the value into an existing but empty category, without creating the category again', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const create = vi.spyOn(ct, 'createCategory');
+        await ensureSetupCompletedMarker(ct, MODULE);
+        expect(create).not.toHaveBeenCalled();
+        expect(await markerValues(ct)).toHaveLength(1);
+    });
+});
+
+describe('deleteSetupCompleted', () => {
+    const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
+
+    it('grants delete custom category with one bulk save, reads it back, then deletes the category', async () => {
+        const ct = instance();
+        await ensureSetupCompletedMarker(ct, MODULE);
+        const id = (await ct.categories(MODULE)).find((c) => c.name === 'setupCompleted')!.id;
+        const order: string[] = [];
+        const realApply = ct.applyPermissions.bind(ct);
+        const spyApply = vi.spyOn(ct, 'applyPermissions').mockImplementation(async (changes) => {
+            order.push('apply');
+            return realApply(changes);
+        });
+        const realGlobal = ct.globalPermissions.bind(ct);
+        vi.spyOn(ct, 'globalPermissions').mockImplementation(async () => (order.push('read'), realGlobal()));
+        const realDelete = ct.deleteCategory.bind(ct);
+        vi.spyOn(ct, 'deleteCategory').mockImplementation(async (...a) => (order.push('delete'), realDelete(...a)));
+        await deleteSetupCompleted(ct, context, OPERATOR);
+        expect(order.slice(-3)).toEqual(['apply', 'read', 'delete']);
+        const grants = spyApply.mock.calls.flatMap(([c]) => c).filter((c) => c.authId === 2054);
+        expect(grants).toEqual([{ domainType: 'person', domainId: OPERATOR, operation: 'save', authId: 2054, dataId: [id] }]);
+        expect((await ct.categories(MODULE)).map((c) => c.name)).not.toContain('setupCompleted');
+    });
+
+    it('is a no-op when the category is already gone', async () => {
+        const ct = instance();
+        const del = vi.spyOn(ct, 'deleteCategory');
+        const write = vi.spyOn(ct, 'applyPermissions');
+        await deleteSetupCompleted(ct, context, OPERATOR);
+        expect(del).not.toHaveBeenCalled();
+        // Only the see-all grant, no delete right.
+        expect(write.mock.calls.flatMap(([c]) => c).some((c) => c.authId === 2054)).toBe(false);
+    });
+
+    it('does not delete when the right never becomes effective', async () => {
+        const ct = instance([{ id: 15, name: 'setupCompleted' }]);
+        const realApply = ct.applyPermissions.bind(ct);
+        vi.spyOn(ct, 'applyPermissions').mockImplementation(async (changes) => realApply(changes.filter((c) => c.authId !== 2054)));
+        const del = vi.spyOn(ct, 'deleteCategory');
+        const settled = deleteSetupCompleted(ct, context, OPERATOR).catch((e: unknown) => e);
+        await vi.runAllTimersAsync();
+        expect(await settled).toBeInstanceOf(OperatorRightsNotEffectiveError);
+        expect(del).not.toHaveBeenCalled();
     });
 });

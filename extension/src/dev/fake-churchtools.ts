@@ -565,6 +565,15 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
             categoryList.push(created);
             return { ...created };
         },
+        async deleteCategory(moduleId, categoryId) {
+            step();
+            requireCategory(moduleId, categoryId);
+            // ASSUMPTION (not measured): the right is `delete custom category` on that category, checked like the data rights.
+            const held = current === null ? permissions : effective(current, permissions);
+            if (!held['delete custom category'].includes(categoryId)) throw new CtForbiddenError('Missing right: delete custom category', 'delete custom category');
+            categoryList.splice(categoryList.findIndex((c) => c.id === categoryId), 1);
+            for (let i = values.length - 1; i >= 0; i--) if (values[i]!.dataCategoryId === categoryId) values.splice(i, 1);
+        },
         async createGroup(name, groupTypeId) {
             step();
             // ASSUMPTION (not measured here): any logged-in person may create a group; measured only that an admin can.

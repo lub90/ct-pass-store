@@ -807,6 +807,17 @@ describe('provisioning endpoints', () => {
     const reply = (data: unknown) => (s: Seen): Reply => (csrf(s) ? { status: 200, data: { data: 'tok' } } : { status: 200, data: { data } });
     const writes = (seen: Seen[]) => seen.filter((s) => !csrf(s));
 
+    it('deleteCategory: DELETE url, 403 names "delete custom category"', async () => {
+        const { api, seen } = setup(withCsrf(() => ({ status: 204 })));
+        await api.deleteCategory(7, 5);
+        const call = lastCall(seen);
+        expect(call?.method).toBe('delete');
+        expect(call?.url).toBe('https://example.invalid/api/custommodules/7/customdatacategories/5');
+        const denied = setup(withCsrf(() => ({ status: 403 })));
+        expect(await denied.api.deleteCategory(7, 5).catch((e: unknown) => e)).toMatchObject({ missing: 'delete custom category' });
+        await expect(api.deleteCategory(7, 0)).rejects.toThrow();
+    });
+
     it('createCategory posts name and shorty and reads the id; a 403 names the right', async () => {
         const { api, seen } = setup(reply({ id: 31, name: 'settings', shorty: 'sett', customModuleId: 7 }));
         expect(await api.createCategory(7, { name: 'settings', shorty: 'sett' })).toEqual({ id: 31, name: 'settings', shorty: 'sett' });

@@ -1,7 +1,8 @@
 import { EXTENSION_KEY } from '@/config';
 import type { CtApi } from '@/ct/api';
-import type { OriginEntry } from '@/ct/types';
+import type { OriginEntry, Permissions } from '@/ct/types';
 import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type CategoryName, type RightIds } from '../rights';
+import type { SetupContext } from '../facts';
 import { withRightsRetry } from './retry';
 
 /** The shorty ChurchTools shows next to each category's name. The extension finds categories by name, never by shorty. */
@@ -106,4 +107,65 @@ export async function grantOperator(ct: CtApi, operatorId: number, ids: RightIds
         undefined,
         (error) => error instanceof OperatorRightsNotEffectiveError,
     );
+}
+
+/** The rights of `Permissions` that are lists of category IDs. */
+export type CategoryRightKey = Exclude<keyof Permissions, 'view' | 'create custom category'>;
+
+/**
+ * Grants the operator `rights` on the categories `categoryIds` (a person right with those IDs), one bulk `save` that
+ * only adds (never revokes), then reads the effective rights back (`globalPermissions`): ChurchTools answers 204 for
+ * what it ignores and caches rights for a few seconds. Repeated with `withRightsRetry`'s waits; if a right is still
+ * missing, `OperatorRightsNotEffectiveError` naming the rights, never a secret.
+ */
+export async function grantCategoryRights(ct: CtApi, operatorId: number, categoryIds: number[], rights: readonly CategoryRightKey[]): Promise<void> {
+    if (categoryIds.length === 0 || rights.length === 0) return;
+    const catalog = await ct.permissionDefinitions();
+    await ct.applyPermissions(rights.map((key) => ({ domainType: 'person' as const, domainId: operatorId, operation: 'save' as const, authId: authIdOf({ module: EXTENSION_KEY, key }, catalog), dataId: categoryIds })));
+    await withRightsRetry(
+        async () => {
+            const held = await ct.globalPermissions();
+            const missing = rights.filter((key) => !categoryIds.every((id) => held[key].includes(id)));
+            if (missing.length > 0) throw new OperatorRightsNotEffectiveError([...missing]);
+        },
+        undefined,
+        (error) => error instanceof OperatorRightsNotEffectiveError,
+    );
+}
+
+const MARKER_RIGHTS = ['view custom data', 'create custom data'] as const;
+
+/**
+ * Migration step 4 (wizard spec 7): makes sure the old layout's marker `{"setupCompleted": true}` exists, so a migration
+ * interrupted before step 10 is still seen as old (spec 6.3). Creates the category `setupCompleted` only if the
+ * operator's list (after the see-all grant) lacks it, and writes the value only if the category has none: never a second
+ * value, never one of the four categories. Needs `create custom category` for the category; the 403 is the caller's.
+ */
+export async function ensureSetupCompletedMarker(ct: CtApi, moduleId: number): Promise<void> {
+    await seeAllCategories(ct);
+    let id = (await ct.categories(moduleId)).find((c) => c.name === 'setupCompleted')?.id;
+    if (id === undefined) {
+        // Again right before the create: a second tab or an interrupted run may have made it meanwhile.
+        id = (await ct.categories(moduleId)).find((c) => c.name === 'setupCompleted')?.id;
+    }
+    if (id === undefined) id = (await ct.createCategory(moduleId, { name: 'setupCompleted', shorty: SHORTIES.setupCompleted })).id;
+    const categoryId = id;
+    await grantCategoryRights(ct, (await ct.whoami()).id, [categoryId], MARKER_RIGHTS);
+    const existing = await withRightsRetry(() => ct.values(moduleId, categoryId));
+    if (existing.length === 0) await withRightsRetry(() => ct.createValue(moduleId, categoryId, JSON.stringify({ setupCompleted: true })));
+}
+
+/**
+ * Migration step 10 (wizard spec 7): deletes the category `setupCompleted` with its value, which ends the old layout.
+ * PRECONDITION (the caller's, not checked here): `backendUrl` is already stored in `settings`; deleting the marker
+ * before would leave an instance that is neither old nor new. The operator is granted `delete custom category` on it
+ * (one bulk `save`), the grant is read back with `withRightsRetry`, then the category is deleted. A category that is
+ * already gone is a no-op (a resumed run).
+ */
+export async function deleteSetupCompleted(ct: CtApi, context: SetupContext, operatorId: number): Promise<void> {
+    await seeAllCategories(ct);
+    const id = (await ct.categories(context.moduleId)).find((c) => c.name === 'setupCompleted')?.id;
+    if (id === undefined) return;
+    await grantCategoryRights(ct, operatorId, [id], ['delete custom category']);
+    await withRightsRetry(() => ct.deleteCategory(context.moduleId, id));
 }

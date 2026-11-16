@@ -108,6 +108,11 @@ export interface CtApi {
      */
     createCategory(moduleId: number, category: { name: string; shorty: string }): Promise<CtCategory>;
     /**
+     * Deletes a category with its values (`DELETE …/customdatacategories/{id}`). Needs `delete custom category` on it
+     * (`CtForbiddenError`, `missing` names it); `CtHttpError` 404 if it doesn't exist.
+     */
+    deleteCategory(moduleId: number, categoryId: number): Promise<void>;
+    /**
      * Creates a group of a group type, active (status 1) (`POST /groups`, `force`). Returns its ID. QUIRK: its members
      * can't read it until they hold a role (`addMember` with the type's default role).
      */
@@ -498,6 +503,12 @@ export function createCtApi(client: ChurchToolsClient = createClient(), moduleKe
             const created = await guarded(() => client.post<Json>(categoryPath(moduleId), { customModuleId: moduleId, name: category.name, shorty: category.shorty }), 'create custom category');
             if (!positiveInt(created.id)) throw new Error('ChurchTools created the category without an id');
             return { id: created.id, name: text(created.name) || category.name, shorty: text(created.shorty) || category.shorty };
+        },
+
+        async deleteCategory(moduleId, categoryId) {
+            assertId(moduleId);
+            assertId(categoryId);
+            await guarded(() => client.deleteApi<unknown>(`${categoryPath(moduleId)}/${categoryId}`), 'delete custom category');
         },
 
         async createGroup(name, groupTypeId) {

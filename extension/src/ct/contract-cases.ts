@@ -613,6 +613,33 @@ export function defineCtContract(name: string, make: () => Promise<CtContractSub
             await eventually(async () => expect((await admin.categories(moduleId)).find((c) => c.id === created.id)).toEqual({ id: created.id, name, shorty: 'ctpTmp' }));
         });
 
+        it('deleteCategory removes a throwaway category (needs delete custom category on it)', async (ctx) => {
+            const s = await make();
+            if (!s.rights || !s.provision) return ctx.skip();
+            const { admin, undo } = s.rights;
+            const { adminId, removeCategory } = s.provision;
+            const moduleId = (await s.moduleId(s.moduleKey)) as number;
+            const name = 'ctpassstore extension contract test category'; // tests/contract/instance.ts TEMP_CATEGORY
+            const created = await admin.createCategory(moduleId, { name, shorty: 'ctpDel' });
+            // Registered first, so it runs last (LIFO) and only deletes the category if the case failed before the delete.
+            let deleted = false;
+            undo(`temporary category ${created.id} deleted (deleteCategory case)`, async () => {
+                if (!deleted) await removeCategory(moduleId, created.id);
+            });
+            const catalog = await admin.permissionDefinitions();
+            for (const key of ['view custom category', 'delete custom category']) {
+                const authId = catalog.get(`${s.moduleKey}:${key}`)!;
+                const grant = (operation: 'save' | 'delete') => admin.applyPermissions([{ domainType: 'person', domainId: adminId, operation, authId, dataId: [created.id] }]);
+                undo(`person ${adminId}: ${key} on the temporary category removed (deleteCategory case)`, () => grant('delete'));
+                await grant('save');
+            }
+            await eventually(async () => expect((await admin.categories(moduleId)).some((c) => c.id === created.id)).toBe(true));
+            await eventually(async () => expect((await admin.globalPermissions())['delete custom category']).toContain(created.id));
+            await eventually(() => admin.deleteCategory(moduleId, created.id));
+            deleted = true;
+            await eventually(async () => expect((await admin.categories(moduleId)).some((c) => c.id === created.id)).toBe(false));
+        });
+
         it('view custom category with dataId -1 lists a category created later', async (ctx) => {
             const s = await make();
             if (!s.rights || !s.provision) return ctx.skip();

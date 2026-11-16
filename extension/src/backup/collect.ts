@@ -2,10 +2,9 @@ import { APP_VERSION } from '@/config';
 import type { CtApi } from '@/ct/api';
 import { instanceBaseUrl } from '@/ct/client';
 import { isOldLayout } from '@/model/layout';
-import { OperatorRightsNotEffectiveError, seeAllCategories } from '@/setup/provision/categories';
+import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
-import { authIdOf } from '@/setup/rights';
 import { backupFileName, buildBackup, type BackupCategory, type BackupFile } from './format';
 
 /** The categories a backup holds, in the order of the file. `setupCompleted` only on an old instance. */
@@ -21,8 +20,6 @@ export class BackupValueError extends Error {
     }
 }
 
-const VIEW_DATA = { module: 'ctpassstore', key: 'view custom data' } as const;
-
 /**
  * Makes every existing category of the module readable for the operator (ruling C2): the view-all grant of W13 (so
  * the list shows all of them), then `view custom data` on each, one bulk call that only adds. Read back from the
@@ -33,16 +30,7 @@ async function makeReadable(ct: CtApi, moduleId: number, operatorId: number): Pr
     const categories = (await ct.categories(moduleId)).filter((c) => (BACKUP_CATEGORIES as readonly string[]).includes(c.name));
     const ids = categories.map((c) => c.id);
     if (ids.length === 0) return [];
-    const authId = authIdOf(VIEW_DATA, await ct.permissionDefinitions());
-    await ct.applyPermissions([{ domainType: 'person', domainId: operatorId, operation: 'save', authId, dataId: ids }]);
-    await withRightsRetry(
-        async () => {
-            const held = (await ct.globalPermissions())['view custom data'];
-            if (!ids.every((id) => held.includes(id))) throw new OperatorRightsNotEffectiveError(['view custom data']);
-        },
-        undefined,
-        (error) => error instanceof OperatorRightsNotEffectiveError,
-    );
+    await grantCategoryRights(ct, operatorId, ids, ['view custom data']);
     return categories;
 }
 

@@ -265,6 +265,31 @@ export class ExtensionStore {
         for (const v of values) if (v.id !== kept.id) await this.kv.delete(category, v.id);
     }
 
+    /**
+     * The value ID of the current `settings` value: the highest one, the one every read here uses (and the migration's
+     * facts); null if there is none. `replaceOldSettings` takes it.
+     */
+    async currentSettingsValueId(): Promise<number | null> {
+        return (await this.load('settings')).newest?.id ?? null;
+    }
+
+    /**
+     * Migration step 9 (wizard spec 7): replaces the old layout's `settings` value by `next` under the same value ID
+     * (`update`, never a new value). `next` is validated like a save (`SettingsSchema`, so nothing of the old fields
+     * survives) and must be layout 2 (`schema` === `SCHEMA_VERSION`) and within `VALUE_LIMIT`; all before the write.
+     * `valueId` must be a `settings` value now (`InvalidValueError` otherwise). Whether `next` carries `backendUrl` is
+     * the caller's concern (the migration writes it only in step 10). No revision check: the old value has none.
+     */
+    async replaceOldSettings(valueId: number, next: SettingsV2): Promise<void> {
+        if ((next as { schema?: unknown }).schema !== SCHEMA_VERSION) throw new InvalidValueError([`schema: must be ${SCHEMA_VERSION}`]);
+        const checked = v.safeParse(SettingsSchema, normalize(next));
+        if (!checked.success) throw new InvalidValueError(issuesOf(checked.issues));
+        const json = JSON.stringify(checked.output);
+        if (json.length > VALUE_LIMIT) throw new ValueTooLargeError(json.length, VALUE_LIMIT);
+        if (!(await this.kv.values('settings')).some((value) => value.id === valueId)) throw new InvalidValueError(['settings: no such value']);
+        await this.kv.update('settings', valueId, json);
+    }
+
     /** Startup: spec 6.3 (old layout) and `readSettings()` from one listing of `settings`. KV errors propagate. */
     async readStartup(): Promise<{ oldLayout: boolean; settings: Read<SettingsV2> }> {
         const [names, loaded] = await Promise.all([this.kv.categoryNames(), this.load('settings')]);
