@@ -26,6 +26,7 @@ import KeyPage from '@/wizard/steps/KeyPage.vue';
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
+import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { nextStep, type SetupFacts, type SetupMode, type StepId } from './plan';
 import { newSession, type CreatedObject, type SetupSession } from './session';
 
@@ -39,6 +40,8 @@ const STEPS: Record<SetupMode, readonly StepId[]> = {
 };
 
 const session: SetupSession = reactive(newSession());
+// Created objects, secrets and the binding login's `Auth` configuration (W23, W25), shared with the migration.
+const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
 const mode = computed<SetupMode>(() => (app.state.value === 'setup-needed' ? 'setup' : 'reconnect'));
 const context = shallowRef<SetupContext | null>(null);
 const facts = shallowRef<SetupFacts | null>(null);
@@ -46,8 +49,6 @@ const loading = ref(false);
 const failed = ref(false);
 /** `backendUrl` is written: the wizard has ended and stays on its last page. */
 const finished = ref(false);
-/** The binding login configured the app-wide `Auth` with the wizard's backend and client (step 9). */
-let authTouched = false;
 let alive = true;
 
 const step = computed<StepId | null>(() => (finished.value ? 'done' : facts.value ? nextStep(facts.value, session, mode.value) : null));
@@ -98,16 +99,6 @@ function noteCreated(object: CreatedObject): void {
     session.created.push(object);
 }
 
-const TYPES = { category: 'setup.created.category', group: 'setup.created.group', person: 'setup.created.person', oauthClient: 'setup.created.oauthClient', rights: 'setup.created.rights' } as const;
-const created = computed(() => session.created.map((object) => t('setup.created.item', { type: t(TYPES[object.type]), name: object.name, id: String(object.id) })));
-
-/** Spec 5 rule 5: the secrets are dropped when the wizard ends. */
-function dropSecrets(): void {
-    delete session.password;
-    delete session.oauth;
-    delete session.done;
-}
-
 function serviceUserDone(result: { password: string; login: string }): void {
     session.password = result.password;
     session.serviceLogin = result.login;
@@ -119,66 +110,17 @@ function oauthDone(result: { identifier: string; secret: string; stale?: string 
     if (result.stale !== undefined) session.staleOAuthIdentifier = result.stale;
 }
 
-/**
- * The binding check failed: back to step 2. The password and the client went to a backend that isn't ours, so both are
- * made new (the page deleted the client); the client a reconnect replaces stays marked.
- */
 function restart(): void {
-    restoreAuth();
-    dropSecrets();
-    delete session.serviceLogin;
-    delete session.binding;
-    delete session.backendUrl;
-    void refresh();
-}
-
-/**
- * Ruling W23: the binding login configured the app-wide `Auth` with the wizard's backend and client. Unless the setup
- * finished, the app gets its startup configuration back (or none), and the wizard's token goes, so a later login or
- * renewal never sends the operator's code to a backend that may be someone else's.
- */
-function restoreAuth(): void {
-    if (!authTouched) return;
-    authTouched = false;
-    const { auth } = services;
-    auth.clear();
-    const { backendUrl, oauthClientId } = app.settings.value ?? {};
-    if (backendUrl && oauthClientId) auth.configure({ backendUrl, clientId: oauthClientId });
-    else auth.deconfigure();
-}
-
-/**
- * Step 9 is about to configure `Auth` for the wizard's backend and client. The app state holds the configured
- * backend's login until step 10 (ruling W25): with a new address the token changes backend, and the state must neither
- * take the wizard's login as the app's nor replace the wizard by a state page.
- */
-function authConfigured(): void {
-    app.holdLogin();
-    authTouched = true;
-}
-
-/**
- * Step 10 wrote `settings`: they name the wizard's backend and client now. Its login is the app's, and so are the
- * address and the client for every other page of this tab (taken at once, before any of them can send a request).
- * Also runs when the wizard was left during the save: the unmount gave `Auth` the startup configuration back (and
- * dropped the wizard's token), so it is pointed at what is stored; the next login goes there.
- */
-function written(values: { backendUrl: string; oauthClientId: string }): void {
-    if (!alive) services.auth.configure({ backendUrl: values.backendUrl, clientId: values.oauthClientId });
-    void app.releaseLogin(values);
+    wizard.restart(() => void refresh());
 }
 
 function finish(): void {
     finished.value = true;
-    dropSecrets();
+    wizard.dropSecrets();
 }
 
 onMounted(() => void refresh());
-onBeforeUnmount(() => {
-    alive = false;
-    if (!finished.value) restoreAuth();
-    dropSecrets();
-});
+onBeforeUnmount(() => (alive = false));
 </script>
 
 <template>

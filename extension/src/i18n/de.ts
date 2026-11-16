@@ -800,6 +800,7 @@ const de = {
             finished: 'Die Datenumstellung ist abgeschlossen.',
             next: 'Weiter zum alten API-Nutzer',
             reloadHint: 'Lade die Seite neu, um die Erweiterung zu verwenden.',
+            rightsSkipped: 'Die Rechte für CtPassStore aus der alten Installation wurden nicht aufgeräumt. Entferne in ChurchTools von Hand alle Schreibrechte und alle Rechte auf „encryptionSettings“ und „passwordStore“, die nicht zur neuen Installation gehören.',
             oldUserSkipped: 'Entferne in ChurchTools die Rechte des alten API-Nutzers, oder lösch die Person dort.',
         },
         oldUser: {

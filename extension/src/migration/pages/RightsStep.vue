@@ -5,7 +5,8 @@
  * groups' table rows). Preselected for removal: every write right and every right on `encryptionSettings` or
  * `passwordStore`; view rights are listed, not preselected. After the operator confirms, `applyCleanup` removes only
  * the ticked items of that listing (never a whole assignment, W24). Holders this step can't change are listed as
- * information. A refused listing (403) offers skipping. Names are ChurchTools data, shown as plain text. The operator's
+ * information. Only a refused listing (403) offers skipping (the last page then says to remove the old rights by
+ * hand); any other load error offers a retry. Confirming with nothing ticked continues without a write. Names are ChurchTools data, shown as plain text. The operator's
  * own rights on `setupCompleted` (from the backup and step 4) aren't listed: step 10 deletes the category with them.
  */
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
@@ -74,7 +75,12 @@ const unlistedWhere = (categories: string[] | null): string => (categories === n
 
 async function remove(): Promise<void> {
     const items = selected.value;
-    if (running.value || items.length === 0) return;
+    if (running.value) return;
+    // The operator kept every listed right: nothing to write.
+    if (items.length === 0) {
+        emit('done', 'cleaned');
+        return;
+    }
     const answer = await confirm({
         title: t('migration.rights.confirmTitle'),
         text: t('migration.rights.confirmText', { n: items.length }),
@@ -174,21 +180,29 @@ async function remove(): Promise<void> {
     </Banner>
     <div class="cps-form-actions">
         <button
-            v-if="listing && selected.length > 0"
+            v-if="forbidden"
+            type="button"
+            class="cps-btn"
+            @click="emit('done', 'skipped')"
+        >
+            {{ t('migration.rights.skip') }}
+        </button>
+        <button
+            v-else-if="listing && listing.items.length === 0 && !loading"
+            type="button"
+            class="cps-btn cps-btn--primary"
+            @click="emit('done', 'cleaned')"
+        >
+            {{ t('setup.next') }}
+        </button>
+        <button
+            v-else-if="listing"
             type="button"
             class="cps-btn cps-btn--primary"
             :disabled="running || loading"
             @click="remove"
         >
             {{ t('migration.rights.submit') }}
-        </button>
-        <button
-            type="button"
-            class="cps-btn"
-            :disabled="running"
-            @click="emit('done', 'skipped')"
-        >
-            {{ listing && listing.items.length === 0 ? t('setup.next') : t('migration.rights.skip') }}
         </button>
     </div>
 </template>

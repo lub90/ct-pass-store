@@ -6,6 +6,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
+import { CtForbiddenError } from '../ct/errors';
 import type { Permissions } from '../ct/types';
 import {
     answer,
@@ -180,8 +181,10 @@ async function passClients(w: VueWrapper): Promise<void> {
 
 async function passRights(w: VueWrapper): Promise<void> {
     await passClients(w);
-    // Nothing left to clean up: „Weiter“; otherwise „Überspringen“.
-    await click(w, button(w, TEXT.skipRights) ? TEXT.skipRights : TEXT.next);
+    // Nothing listed: „Weiter“; otherwise the preselection is removed after confirming.
+    if (button(w, TEXT.next)) return click(w, TEXT.next);
+    await click(w, TEXT.removeRights);
+    await answer('Entfernen');
 }
 
 async function passServiceUser(w: VueWrapper): Promise<void> {
@@ -262,6 +265,23 @@ describe('the migration wizard: entry', () => {
         expect(button(h.wrapper, TEXT.createBackup)).toBeUndefined();
         expect(h.writes).toEqual([]);
         expect(grants).not.toHaveBeenCalled();
+    });
+});
+
+describe('an old settings value with an extra `schema` key (Review Focus 1)', () => {
+    const PLANTED = { ...OLD_SETTINGS, schema: 2 };
+
+    it('still counts as the old layout: the backup is asked first, and step 9 converts it in place', async () => {
+        const h = await start({ ...OLD, settings: PLANTED });
+        expect(heading(h.wrapper)).toBe('Schritt 2 von 11: Sicherung');
+        await passRights(h.wrapper);
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        const [value] = await settingsValues(h);
+        expect(value!.id).toBe(SETTINGS_VALUE_ID);
+        expect(value!.value).toMatchObject({ schema: 2, passwordLength: 12, requirePasswordForPasswordChange: false, allowCustomPassword: true });
+        for (const old of ['adminUsers', 'readAccessUsers', 'machineClients', 'backendUrl']) expect(value!.value).not.toHaveProperty(old);
     });
 });
 
@@ -422,7 +442,7 @@ describe('page 7: rights cleanup', () => {
         expect(await h.fakeCt.domainPermissions('status', 1)).toEqual([{ authId: await authId(h, 'ctpassstore:view'), dataId: null }]);
     });
 
-    it('cancelling the dialog removes nothing; skipping continues', async () => {
+    it('cancelling the dialog removes nothing; there is no skip; confirming with nothing selected continues without a bulk', async () => {
         const h = await start(OLD);
         await seedOldRights(h);
         await passClients(h.wrapper);
@@ -431,8 +451,48 @@ describe('page 7: rights cleanup', () => {
         await answer('Abbrechen');
         expect(bulk).not.toHaveBeenCalled();
         expect(heading(h.wrapper)).toBe('Schritt 7 von 11: Rechte aufräumen');
+        expect(button(h.wrapper, TEXT.skipRights)).toBeUndefined();
+        for (const box of h.wrapper.findAll<HTMLInputElement>('.cps-migration__right input[type="checkbox"]')) await box.setValue(false);
+        await settle();
+        await click(h.wrapper, TEXT.removeRights);
+        expect(bulk).not.toHaveBeenCalled();
+        expect(heading(h.wrapper)).toBe('Schritt 8 von 11: Dienstnutzer');
+        expect((await h.fakeCt.domainPermissions('person', OLD_API)).length).toBeGreaterThan(0);
+    });
+
+    it('a load error other than 403 offers a retry, never a skip', async () => {
+        const h = await start(OLD);
+        await seedOldRights(h);
+        await passGroups(h.wrapper);
+        // The groups' read-back lists holders too: the refusal is for the rights page's listing.
+        vi.spyOn(h.ct, 'permissionHolders').mockRejectedValueOnce(new Error('network'));
+        await click(h.wrapper, TEXT.moveClients);
+        expect(main(h.wrapper)).toContain('Das hat nicht geklappt');
+        expect(button(h.wrapper, TEXT.skipRights)).toBeUndefined();
+        expect(button(h.wrapper, TEXT.next)).toBeUndefined();
+        await click(h.wrapper, 'Erneut versuchen');
+        expect(h.wrapper.findAll('.cps-migration__right').length).toBeGreaterThan(0);
+    });
+
+    it('a refused listing (403) can be skipped; the last page says to remove the old rights by hand', async () => {
+        const h = await start(OLD);
+        await seedOldRights(h);
+        await passGroups(h.wrapper);
+        // The groups' read-back lists holders too: the refusal is for the rights page's listing.
+        vi.spyOn(h.ct, 'permissionHolders').mockRejectedValueOnce(new CtForbiddenError());
+        await click(h.wrapper, TEXT.moveClients);
+        expect(main(h.wrapper)).toContain('ChurchTools hat das Auflisten der Rechte abgelehnt.');
         await click(h.wrapper, TEXT.skipRights);
         expect(heading(h.wrapper)).toBe('Schritt 8 von 11: Dienstnutzer');
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, TEXT.next);
+        await click(h.wrapper, TEXT.bindingLogin);
+        await click(h.wrapper, TEXT.finish);
+        await click(h.wrapper, TEXT.toOldUser);
+        await click(h.wrapper, TEXT.skipOldUser);
+        expect(main(h.wrapper)).toContain('Die Rechte für CtPassStore aus der alten Installation wurden nicht aufgeräumt.');
     });
 });
 
@@ -479,6 +539,30 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(heading(h.wrapper)).toBe('Schritt 9 von 11: Bindungsprüfung');
         expect((await settingsValues(h))[0]!.value.backendUrl).toBeUndefined();
         expect(await categoryNames(h)).toContain('setupCompleted');
+    });
+});
+
+describe('the wizard’s login (W23, W25)', () => {
+    it('once step 10 wrote settings, leaving the wizard keeps the login (it is the app’s now), even if the marker delete failed', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
+        vi.spyOn(h.ct, 'deleteCategory').mockRejectedValueOnce(new Error('network'));
+        await click(h.wrapper, TEXT.finish);
+        expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
+        expect(h.auth.info()).not.toBeNull();
+        await h.router.push('/settings/backup');
+        await settle();
+        expect(h.wrapper.find('.cps-migration').exists()).toBe(false);
+        expect(h.auth.info()).not.toBeNull();
+    });
+
+    it('leaving before step 10 gives the app its own (none) login configuration back', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
+        expect(h.auth.info()).not.toBeNull();
+        await h.router.push('/settings/backup');
+        await settle();
+        expect(h.auth.info()).toBeNull();
     });
 });
 

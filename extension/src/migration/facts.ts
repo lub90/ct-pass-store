@@ -25,15 +25,25 @@ async function valuesOf(ct: CtApi, moduleId: number, listed: CtCategory[], name:
     }
 }
 
-const parsed = (text: string): unknown => {
+const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
+
+/**
+ * A stored `settings` value (parsed) that is layout 2: an object with a numeric `schema` and none of the old layout's
+ * person lists. An old value that also carries a `schema` key (Review Focus 1) is still old: it needs the backup and
+ * the conversion of step 9. Read by the facts and right before the in-place conversion, so both agree.
+ */
+export function isLayout2Settings(value: unknown): boolean {
+    return isObject(value) && typeof value.schema === 'number' && !('adminUsers' in value) && !('readAccessUsers' in value);
+}
+
+/** A stored text parsed as JSON, or the text itself when it isn't JSON. */
+export const parsedValue = (text: string): unknown => {
     try {
         return JSON.parse(text);
     } catch {
         return text;
     }
 };
-
-const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /**
  * Step 6 is done in ChurchTools once every valid old client is in `access.machineClients` (by `id`). With nothing
@@ -54,11 +64,13 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
         valuesOf(ct, context.moduleId, listed, 'encryptionSettings'),
         valuesOf(ct, context.moduleId, listed, 'passwordStore'),
     ]);
-    const newest = settings?.[0] === undefined ? null : parsed(settings[0]);
-    const settingsIsV2 = isObject(newest) && 'schema' in newest;
+    const newest = settings?.[0] === undefined ? null : parsedValue(settings[0]);
+    const settingsIsV2 = isLayout2Settings(newest);
     const oldSettings = settingsIsV2 ? null : newest;
     return {
         ...setup,
+        // An old value never counts as stored layout-2 settings (e.g. its `backendUrl`), whatever the store reads in it.
+        settings: settingsIsV2 ? setup.settings : null,
         oldSettings,
         settingsIsV2,
         setupCompletedExists: listed.some((c) => c.name === 'setupCompleted'),

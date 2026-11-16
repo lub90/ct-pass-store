@@ -29,9 +29,10 @@ import KeyPage from '@/wizard/steps/KeyPage.vue';
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
+import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { CtHttpError } from '@/ct/errors';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
-import { loadMigrationFacts } from './facts';
+import { isLayout2Settings, loadMigrationFacts, parsedValue } from './facts';
 import { takeBackupRestored } from './handoff';
 import BackupStep from './pages/BackupStep.vue';
 import CategoriesStep from './pages/CategoriesStep.vue';
@@ -67,6 +68,8 @@ const NUMBERS: Record<MigrationStep, number> = {
 const TOTAL = 11;
 
 const session: MigrationSession = reactive(newMigrationSession());
+// Created objects, secrets and the binding login's `Auth` configuration (W23, W25), shared with the setup.
+const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
 // Spec 8.3: opened from an old-layout restore in this tab, the restored file is the backup.
 if (takeBackupRestored()) {
     session.backupDownloaded = true;
@@ -80,8 +83,6 @@ const loading = ref(false);
 const failed = ref(false);
 /** Step 10 is done: its page stays until the operator goes on to step 11 (the session's secrets are gone by then). */
 const holdDone = ref(false);
-/** The binding login configured the app-wide `Auth` with the wizard's backend and client (step 9). */
-let authTouched = false;
 let alive = true;
 
 const step = computed<MigrationStep | null>(() => (holdDone.value ? 'done' : facts.value ? nextMigrationStep(facts.value, session) : null));
@@ -178,13 +179,8 @@ async function convertInPlace(): Promise<void> {
     if (!category) return;
     const [newest] = (await ct.values(ctx.moduleId, category.id)).sort((a, b) => b.id - a.id);
     if (!newest) return;
-    let old: unknown;
-    try {
-        old = JSON.parse(newest.value);
-    } catch {
-        old = newest.value;
-    }
-    if (typeof old === 'object' && old !== null && !Array.isArray(old) && 'schema' in old) return;
+    const old = parsedValue(newest.value);
+    if (isLayout2Settings(old)) return;
     const result = convertSettings(old);
     if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
     await store.replaceOldSettings(newest.id, result.settings);
@@ -192,16 +188,6 @@ async function convertInPlace(): Promise<void> {
 
 function noteCreated(object: CreatedObject): void {
     session.created.push(object);
-}
-
-const TYPES = { category: 'setup.created.category', group: 'setup.created.group', person: 'setup.created.person', oauthClient: 'setup.created.oauthClient', rights: 'setup.created.rights' } as const;
-const created = computed(() => session.created.map((object) => t('setup.created.item', { type: t(TYPES[object.type]), name: object.name, id: String(object.id) })));
-
-/** The secrets are dropped when the migration ends or the wizard is left. */
-function dropSecrets(): void {
-    delete session.password;
-    delete session.oauth;
-    delete session.done;
 }
 
 function backupDone(): void {
@@ -230,42 +216,14 @@ function rightsDone(result: 'cleaned' | 'skipped'): void {
     void refresh();
 }
 
-/** The binding check failed: back to step 3, with a new password and client (see `SetupView`). */
+/** The binding check failed: back to step 3, with a new password and client. */
 function restart(): void {
-    restoreAuth();
-    dropSecrets();
-    delete session.serviceLogin;
-    delete session.binding;
-    delete session.backendUrl;
-    void refresh();
-}
-
-/** Ruling W23, as in `SetupView`: unless step 10 wrote `settings`, the app gets its startup login configuration back. */
-function restoreAuth(): void {
-    if (!authTouched) return;
-    authTouched = false;
-    const { auth } = services;
-    auth.clear();
-    const { backendUrl, oauthClientId } = app.settings.value ?? {};
-    if (backendUrl && oauthClientId) auth.configure({ backendUrl, clientId: oauthClientId });
-    else auth.deconfigure();
-}
-
-function authConfigured(): void {
-    app.holdLogin();
-    authTouched = true;
-}
-
-/** Step 10 wrote `backendUrl`: the wizard's backend and client are the app's now (security M1, as in `SetupView`). */
-function written(values: { backendUrl: string; oauthClientId: string }): void {
-    authTouched = false;
-    if (!alive) services.auth.configure({ backendUrl: values.backendUrl, clientId: values.oauthClientId });
-    void app.releaseLogin(values);
+    wizard.restart(() => void refresh());
 }
 
 function doneFinished(): void {
     holdDone.value = true;
-    dropSecrets();
+    wizard.dropSecrets();
 }
 
 function toOldUser(): void {
@@ -279,11 +237,7 @@ function reload(): void {
 }
 
 onMounted(() => void refresh());
-onBeforeUnmount(() => {
-    alive = false;
-    restoreAuth();
-    dropSecrets();
-});
+onBeforeUnmount(() => (alive = false));
 </script>
 
 <template>
@@ -452,6 +406,12 @@ onBeforeUnmount(() => {
             <template v-else-if="complete">
                 <Banner kind="info">
                     <p>{{ t('migration.done.finished') }}</p>
+                </Banner>
+                <Banner
+                    v-if="session.rights === 'skipped'"
+                    kind="warning"
+                >
+                    <p>{{ t('migration.done.rightsSkipped') }}</p>
                 </Banner>
                 <Banner
                     v-if="session.oldUserHandled === 'skipped'"

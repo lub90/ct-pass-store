@@ -786,6 +786,7 @@ const en: Messages = {
             finished: 'The migration is complete.',
             next: 'Next: the old API user',
             reloadHint: 'Reload the page to use the extension.',
+            rightsSkipped: 'The rights for CtPassStore from the old installation were not cleaned up. In ChurchTools, remove by hand every write right and every right on “encryptionSettings” and “passwordStore” that doesn’t belong to the new installation.',
             oldUserSkipped: 'Remove the rights of the old API user in ChurchTools, or delete the person there.',
         },
         oldUser: {
