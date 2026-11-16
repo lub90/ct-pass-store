@@ -175,7 +175,7 @@ them; the guard test of 12 becomes "`src/migration/` imports no file under `src/
 prefills the old `backendUrl` and its guide says to delete all old backend files first; the service-user step always
 creates a new person, W10; the groups step prefills admins from `adminCandidates`).
 - [ ] **Step 1: Write the failing view tests:** the full run on an old fake instance from requirements to old user;
-  backup mandatory; missing key with entries stops with the spec's text; machine clients moved and dropped ones
+  backup mandatory (created, offered for download; „Weiter“ enabled only after the download and the ticked checkbox „Ich habe die Sicherung heruntergeladen und sicher abgelegt.“, maintainer 2026-11-16); missing key with entries stops with the spec's text; machine clients moved and dropped ones
   listed; the backend step's guide (delete all old backend files, upload, continue right away) and the ct-radius note
   (WiFi outage until ct-radius is updated and registered, rule 4) in both languages; rights cleanup preselection and
   one bulk; settings replaced in place without `backendUrl`; `backendUrl`

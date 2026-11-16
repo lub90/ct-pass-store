@@ -198,7 +198,7 @@ by hand, and an old API user, often with administrative rights.
 | # | Page | What happens |
 | --- | --- | --- |
 | 1 | Voraussetzungen | As setup step 1 |
-| 2 | Sicherung | Mandatory download of every existing category in the backup format (section 8) with `layout: "old"`. Continue only after the download. |
+| 2 | Sicherung | Mandatory backup before any write: the page creates the backup of every existing category in the backup format (section 8) with `layout: "old"` and offers it for download. Continue only after the download **and** a ticked checkbox „Ich habe die Sicherung heruntergeladen und sicher abgelegt.“ (maintainer 2026-11-16). |
 | 3 | Backend | Guide: delete **all** files of the old backend, upload the new version, continue right away. Then as setup step 2, with the old `backendUrl` prefilled. |
 | 4 | Kategorien | Create `access`; grant O1. If `setupCompleted` doesn't exist (an old installation detected by `adminUsers`/`readAccessUsers` only), create it with `{setupCompleted: true}` as a marker, so the state stays `migration-needed` after `settings` becomes layout 2 in step 9. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
 | 5 | Gruppen | As setup step 5; the admin group is prefilled with the old `adminUsers` who still exist; missing ones are listed. |
