@@ -54,8 +54,16 @@ final class ForwardingChurchToolsClientTest extends TestCase
             'getCategories' => [static fn(ChurchToolsClient $c): mixed => $c->getCategories(5), 'categories:5', [['id' => 10, 'name' => 'settings'], ['id' => 11, 'name' => 'access'], ['id' => 12, 'name' => 'passwordStore']]],
             'getValues' => [static fn(ChurchToolsClient $c): mixed => $c->getValues(5, 13), 'values:5:13', [['id' => 3, 'value' => 'x']]],
             'createValue' => [static fn(ChurchToolsClient $c): mixed => $c->createValue(5, 14, '{}'), 'create:14', 99],
-            'updateValue' => [static fn(ChurchToolsClient $c): mixed => $c->updateValue(5, 15, 21, '{}'), 'update:15:21', null],
-            'deleteValue' => [static fn(ChurchToolsClient $c): mixed => $c->deleteValue(5, 16, 22), 'delete:16:22', null],
+            'updateValue' => [static function (ChurchToolsClient $c): mixed {
+                $c->updateValue(5, 15, 21, '{}');
+
+                return null;
+            }, 'update:15:21', null],
+            'deleteValue' => [static function (ChurchToolsClient $c): mixed {
+                $c->deleteValue(5, 16, 22);
+
+                return null;
+            }, 'delete:16:22', null],
         ];
     }
 
