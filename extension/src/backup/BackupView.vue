@@ -2,7 +2,7 @@
 /**
  * „Sicherung“ (wizard spec 8.1, operators only): downloads one JSON file with the stored values of every category of the
  * module. The file holds the encrypted entries and the public key, no secret. The operator check (W3) runs again right
- * before the read, which first adds the operator's own read rights (`collectBackup`). Restoring is a later task.
+ * before the read, which first adds the operator's own read rights (`collectBackup`). Restoring is `RestorePanel`.
  */
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -13,6 +13,7 @@ import Banner from '../ui/Banner.vue';
 import PageHeader from '../ui/PageHeader.vue';
 import StatusLine from '../ui/StatusLine.vue';
 import { BackupValueError, collectBackup, downloadBackup } from './collect';
+import RestorePanel from './RestorePanel.vue';
 
 const { t } = useI18n();
 const services = useServices();
@@ -86,6 +87,7 @@ async function take(): Promise<void> {
                 {{ t('backup.take') }}
             </button>
         </div>
+        <RestorePanel />
     </section>
 </template>
 

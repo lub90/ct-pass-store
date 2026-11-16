@@ -1,8 +1,28 @@
 /**
  * App layer (mounted): „Sicherung“ over the fake ChurchTools. The operator downloads one file; others get the banner.
  */
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACCESS, ORIGIN, SETTINGS, STORE_ID, button, cleanup, click, permissions, start } from '../views/settings/settings-harness';
+import type { VueWrapper } from '@vue/test-utils';
+import forge from 'node-forge';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
+import { planRestore } from './plan';
+import { executeRestore, RestoreError } from './restore';
+
+// The throttle (9 per second) is tested in throttle.test.ts and restore.test.ts; here it would only slow the page down.
+vi.mock('./throttle', () => ({ throttle: () => <T>(call: () => Promise<T>) => call() }));
+const real = vi.hoisted(() => ({ plan: null as typeof planRestore | null }));
+vi.mock('./plan', async (original) => {
+    const actual = await original<typeof import('./plan')>();
+    real.plan = actual.planRestore;
+    return { ...actual, planRestore: vi.fn(actual.planRestore) };
+});
+vi.mock('./restore', async (original) => {
+    const actual = await original<typeof import('./restore')>();
+    return { ...actual, executeRestore: vi.fn(actual.executeRestore) };
+});
+const planSpy = vi.mocked(planRestore);
+const realPlan: typeof planRestore = (file, current) => real.plan!(file, current);
+const restoreSpy = vi.mocked(executeRestore);
 
 afterEach(cleanup);
 
@@ -70,5 +90,344 @@ describe('„Sicherung“', () => {
         const { wrapper } = await start({ path: '/settings/backup', operator: false });
         expect(wrapper.find('main .cps-banner--warning').text()).toBe(NEEDS_OPERATOR);
         expect(button(wrapper, 'Sicherung herunterladen')).toBeUndefined();
+    });
+});
+
+// --- Restore (wizard spec 8.2, 8.3; task C5) ---------------------------------------------------------------------------
+
+const RESTORE = {
+    hint: 'Spiel die Sicherung außerhalb des Web-Cron-Zeitfensters zurück: Das Backend kann nicht melden, ob gerade aufgeräumt wird.',
+    start: 'Sicherung zurückspielen',
+    newer: 'Diese Sicherung stammt von einer neueren Version. Aktualisiere zuerst die Erweiterung.',
+    again: 'Du kannst die Sicherung mit derselben Datei erneut zurückspielen.',
+    reconnect: 'Backend neu verbinden',
+    migration: 'Die Erweiterung ist jetzt im Zustand „Datenumstellung nötig“. Als Nächstes kommt die Datenumstellung.',
+};
+
+const SERVICE_USER = 2900;
+const USERS_ROLE = 400;
+const ADMINS_ROLE = 410;
+const RESTORED_ACCESS = { ...ACCESS, serviceUser: { personId: SERVICE_USER, createdBySetup: true } };
+const PERSONS = [{ id: SERVICE_USER, firstName: 'CtPassStore', lastName: 'API', cmsUserId: 'ctpassstore-api' }];
+/** The setup's groups with one role each; ChurchTools still has them (they survive a reinstall), without the module's rights. */
+const GROUPS = {
+    groups: [
+        { id: 40, name: 'CtPassStore Nutzer', memberIds: [] },
+        { id: 41, name: 'CtPassStore Admins', memberIds: [1] },
+    ],
+    groupRoles: [
+        { id: USERS_ROLE, groupId: 40 },
+        { id: ADMINS_ROLE, groupId: 41 },
+    ],
+};
+const RESTORE_START = { ...FULL, ...GROUPS, persons: PERSONS };
+
+let pem: string;
+beforeAll(() => {
+    pem = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 4096, e: 0x10001 }).publicKey);
+}, 120_000);
+
+const ENTRY = { personId: 5, secondaryPwd: 'QUJDRA==' };
+const backupOf = (categories: Record<string, unknown[]>, extra: Record<string, unknown> = {}) => ({
+    format: 'ctpassstore-backup',
+    formatVersion: 1,
+    layout: 'v2',
+    createdAt: '2026-11-15T10:00:00.000Z',
+    instance: 'ct.example',
+    extensionVersion: '0.1.0',
+    categories,
+    ...extra,
+});
+const v2File = () => backupOf({ settings: [SETTINGS], access: [RESTORED_ACCESS], encryptionSettings: [{ publicKey: pem }], passwordStore: [ENTRY, ENTRY] });
+
+/** Hands a file to the page's file input; returns a spy on the file's `text()`. */
+async function pickFile(wrapper: VueWrapper, content: unknown, size?: number) {
+    const file = new File([typeof content === 'string' ? content : JSON.stringify(content)], 'backup.json', { type: 'application/json' });
+    if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
+    const read = vi.spyOn(file, 'text');
+    const input = wrapper.find<HTMLInputElement>('main input[type="file"]');
+    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] });
+    await input.trigger('change');
+    await settle();
+    return read;
+}
+
+async function typeHost(wrapper: VueWrapper, text: string): Promise<void> {
+    await wrapper.find<HTMLInputElement>('main .cps-restore__host input').setValue(text);
+    await settle();
+}
+
+/** Picks the file, types the host and checks the key box when shown, then starts the restore. */
+async function restore(wrapper: VueWrapper, file: unknown): Promise<void> {
+    await pickFile(wrapper, file);
+    if (wrapper.find('main .cps-restore__host input').exists()) await typeHost(wrapper, 'ct.example');
+    const key = wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]');
+    if (key.exists()) await key.setValue(true);
+    await settle();
+    await click(wrapper, RESTORE.start);
+    await settle();
+}
+
+const parsed = async (fakeCt: { values: (m: number, c: number) => Promise<{ value: string }[]> }, categoryId: number) => (await fakeCt.values(7, categoryId)).map((x) => JSON.parse(x.value) as unknown);
+const restoreButton = (wrapper: VueWrapper) => button(wrapper, RESTORE.start);
+
+describe('„Sicherung“: restore', () => {
+    it('tells the operator to restore outside the web-cron window before anything starts', async () => {
+        const { wrapper } = await start(RESTORE_START);
+        expect(wrapper.find('main').text()).toContain(RESTORE.hint);
+        expect(wrapper.find('main input[type="file"]').exists()).toBe(true);
+    });
+
+    it('refuses a file above 20 MB before reading it, and writes nothing', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        const read = await pickFile(wrapper, v2File(), 20 * 1024 * 1024 + 1);
+        expect(read).not.toHaveBeenCalled();
+        expect(wrapper.find('main .cps-banner--error').text()).toContain('20 MB');
+        expect(restoreButton(wrapper)).toBeUndefined();
+        expect(writes).toEqual([]);
+    });
+
+    it('reads a file of exactly 20 MB', async () => {
+        const { wrapper } = await start(RESTORE_START);
+        const read = await pickFile(wrapper, v2File(), 20 * 1024 * 1024);
+        expect(read).toHaveBeenCalled();
+    });
+
+    it('shows the first problem of an invalid file and writes nothing', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await pickFile(wrapper, backupOf({ passwordStore: [ENTRY, { personId: 0, secondaryPwd: 'QUJDRA==' }] }));
+        const error = wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('„passwordStore“');
+        expect(error).toContain('Wert 2');
+        expect(error).toContain('Es wurde nichts geschrieben.');
+        expect(restoreButton(wrapper)).toBeUndefined();
+        expect(writes).toEqual([]);
+    });
+
+    it('refuses a backup of a newer version with the spec text', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await pickFile(wrapper, backupOf({}, { formatVersion: 2 }));
+        expect(wrapper.find('main .cps-banner--error').text()).toBe(RESTORE.newer);
+        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, schema: 3 }] }));
+        expect(wrapper.find('main .cps-banner--error').text()).toBe(RESTORE.newer);
+        expect(writes).toEqual([]);
+    });
+
+    it('compares per category: what is there now and what the file writes, or unchanged', async () => {
+        const { wrapper, fakeCt } = await start(RESTORE_START);
+        await fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
+        await pickFile(wrapper, backupOf({ settings: [SETTINGS], passwordStore: [ENTRY, ENTRY, ENTRY] }));
+        const rows = wrapper.findAll('main .cps-restore__compare tbody tr').map((r) => r.findAll('td').map((c) => c.text()));
+        expect(rows).toEqual([
+            ['Einstellungen (settings)', '1', '1'],
+            ['Zugriff (access)', '1', 'bleibt unverändert'],
+            ['Öffentlicher Schlüssel (encryptionSettings)', '1', '0'],
+            ['Verschlüsselte Einträge (passwordStore)', '1', '3'],
+        ]);
+        expect(wrapper.find('main').text()).not.toContain('umgewandelt');
+        expect(wrapper.find('main').text()).not.toContain('nicht von dieser Instanz');
+    });
+
+    it('says „umgewandelt von Version n“ for a converted category', async () => {
+        planSpy.mockImplementationOnce((file, current) => ({ ...realPlan(file, current), converted: [{ category: 'access', fromSchema: 1 }] }));
+        const { wrapper } = await start(RESTORE_START);
+        await pickFile(wrapper, v2File());
+        const access = wrapper.findAll('main .cps-restore__compare tbody tr').find((r) => r.text().includes('(access)'))!;
+        expect(access.text()).toContain('umgewandelt von Version 1');
+        const settings = wrapper.findAll('main .cps-restore__compare tbody tr').find((r) => r.text().includes('(settings)'))!;
+        expect(settings.text()).not.toContain('umgewandelt');
+    });
+
+    it('warns about a backup of another instance with both hosts; the typed host is this instance’s', async () => {
+        const { wrapper } = await start(RESTORE_START);
+        await pickFile(wrapper, { ...v2File(), instance: 'andere.church.tools' });
+        expect(wrapper.find('main .cps-banner--warning').text()).toContain('andere.church.tools');
+        expect(wrapper.find('main .cps-banner--warning').text()).toContain('ct.example');
+        expect(wrapper.find('main .cps-restore__host').text()).toContain('ct.example');
+        await typeHost(wrapper, 'andere.church.tools');
+        await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeDefined();
+    });
+
+    it('keeps the button off until the host is typed (trimmed, any case)', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await pickFile(wrapper, v2File());
+        await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeDefined();
+        await typeHost(wrapper, 'ct.exampl');
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeDefined();
+        restoreButton(wrapper)!.element.click();
+        await settle();
+        expect(writes).toEqual([]);
+        await typeHost(wrapper, '  CT.Example ');
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeUndefined();
+    });
+
+    it('a different public key needs its own confirmation naming the entries that become unreadable', async () => {
+        const { wrapper, fakeCt } = await start(RESTORE_START);
+        await fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
+        await fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
+        await fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
+        await pickFile(wrapper, v2File());
+        expect(wrapper.find('main .cps-restore__key').text()).toContain('3 gespeicherte Einträge');
+        await typeHost(wrapper, 'ct.example');
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeDefined();
+        await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        await settle();
+        expect(restoreButton(wrapper)?.attributes('disabled')).toBeUndefined();
+    });
+
+    it('the same public key needs no key confirmation', async () => {
+        const { wrapper } = await start({ ...RESTORE_START, publicKey: 'PEM' });
+        planSpy.mockImplementationOnce((file, current) => ({ ...realPlan(file, current), keyChange: null }));
+        await pickFile(wrapper, v2File());
+        expect(wrapper.find('main .cps-restore__key').exists()).toBe(false);
+    });
+
+    it('a changed backendUrl goes through the warning dialog of „Backend & Status“; cancelling writes nothing', async () => {
+        const { wrapper, writes } = await start(RESTORE_START);
+        await restore(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://neu.example' }] }));
+        expect(dialog()?.textContent).toContain('Backend-Adresse ändern?');
+        expect(dialog()?.textContent).toContain('https://neu.example');
+        expect(dialog()?.textContent).toContain('Bisher: https://pw.example');
+        await answer('Abbrechen');
+        expect(writes).toEqual([]);
+    });
+
+    it('a confirmed backendUrl change is written', async () => {
+        const { wrapper, fakeCt } = await start(RESTORE_START);
+        await restore(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://neu.example' }] }));
+        await answer('Adresse ändern');
+        await settle();
+        expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, backendUrl: 'https://neu.example' }]);
+    });
+
+    it('writes nothing when the operator check fails right before the writes', async () => {
+        const { wrapper, writes, fakeCt } = await start(RESTORE_START);
+        await pickFile(wrapper, v2File());
+        await typeHost(wrapper, 'ct.example');
+        await wrapper.find<HTMLInputElement>('main .cps-restore__key input[type="checkbox"]').setValue(true);
+        fakeCt.setPermissions({ ...RESTORE_START.permissions, 'create custom category': false });
+        await click(wrapper, RESTORE.start);
+        expect(wrapper.find('main .cps-banner--error').text()).toBe(NEEDS_OPERATOR);
+        expect(writes).toEqual([]);
+    });
+
+    it('restores every category with a progress bar, grants the rights after a reinstall and runs the self-check', async () => {
+        const h = await start(RESTORE_START);
+        await h.fakeCt.createValue(7, STORE_ID, JSON.stringify({ personId: 9, secondaryPwd: 'WFla' }));
+        await restore(h.wrapper, v2File());
+        const bar = h.wrapper.find<HTMLProgressElement>('main progress');
+        expect(bar.exists()).toBe(true);
+        expect(bar.element.value).toBe(bar.element.max);
+        expect(bar.element.max).toBeGreaterThan(0);
+        expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
+        expect(await parsed(h.fakeCt, STORE_ID)).toEqual([ENTRY, ENTRY]);
+        expect(await parsed(h.fakeCt, ENCRYPTION_ID)).toEqual([{ publicKey: pem }]);
+        expect(await parsed(h.fakeCt, ACCESS_ID)).toEqual([RESTORED_ACCESS]);
+        expect(await parsed(h.fakeCt, SETTINGS_ID)).toEqual([SETTINGS]);
+        // Each group's role holds the module rights again (A1/A2 for admins, U1/U2 for users), read back.
+        const authIds = async (domain: 'group_role' | 'person', id: number) => (await h.fakeCt.domainPermissions(domain, id)).map((r) => r.authId).sort();
+        expect(await authIds('group_role', USERS_ROLE)).toEqual([2050, 2051, 2055]);
+        expect(await authIds('group_role', ADMINS_ROLE)).toEqual([105, 2050, 2051, 2055]);
+        // S1–S4 on the service user (its login is the wizard's: no question).
+        expect(await authIds('person', SERVICE_USER)).toEqual([106, 107, 108, 109, 2050, 2051, 2055, 2056, 2057, 2058]);
+        expect(dialog()).toBeNull();
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte der Gruppe „Nutzer“ vergeben.');
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte des Dienstnutzers ctpassstore-api vergeben.');
+        expect(h.selfTests).toEqual([undefined]);
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Selbsttest des Backends:');
+        expect(button(h.wrapper, RESTORE.reconnect)).toBeUndefined();
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').exists()).toBe(false);
+    });
+
+    it('grants nothing when the rights are still there (no reinstall)', async () => {
+        const h = await start(RESTORE_START);
+        await restore(h.wrapper, v2File());
+        const before = await h.fakeCt.domainPermissions('group_role', USERS_ROLE);
+        expect(before.length).toBeGreaterThan(0);
+        const apply = vi.spyOn(h.fakeCt, 'applyPermissions');
+        const wrapper = await h.remount();
+        await restore(wrapper, v2File());
+        h.wrapper = wrapper;
+        expect(await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).toEqual(before);
+        // Only the restore's own grants to the operator (O1, read rights), never a group role or the service user.
+        for (const [changes] of apply.mock.calls) for (const c of changes) expect(c).toMatchObject({ domainType: 'person', domainId: 1 });
+        expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Die Rechte der Gruppen und des Dienstnutzers sind vorhanden.');
+    });
+
+    it('a restored service user whose login isn’t the wizard’s gets S1–S4 only after the named confirmation', async () => {
+        const h = await start({ ...RESTORE_START, persons: [{ id: SERVICE_USER, firstName: 'Fremde', lastName: 'Person', cmsUserId: 'fremd' }] });
+        await restore(h.wrapper, v2File());
+        expect(dialog()?.textContent).toContain('Fremde Person');
+        expect(dialog()?.textContent).toContain('fremd');
+        expect(await h.fakeCt.domainPermissions('person', SERVICE_USER)).toEqual([]);
+        await answer('Rechte geben');
+        expect((await h.fakeCt.domainPermissions('person', SERVICE_USER)).length).toBeGreaterThan(0);
+    });
+
+    it('declining the foreign service user grants it nothing and offers the reconnect', async () => {
+        const h = await start({ ...RESTORE_START, persons: [{ id: SERVICE_USER, firstName: 'Fremde', lastName: 'Person', cmsUserId: 'fremd' }] });
+        await restore(h.wrapper, v2File());
+        await answer('Abbrechen');
+        expect(await h.fakeCt.domainPermissions('person', SERVICE_USER)).toEqual([]);
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').text()).toBe(RESTORE.reconnect);
+    });
+
+    it('a service user with rights the backend refuses gets nothing', async () => {
+        const h = await start({ ...RESTORE_START, persons: [{ ...PERSONS[0]!, statusId: 1 }], statusSecurityLevels: { 1: 3 } });
+        await restore(h.wrapper, v2File());
+        expect(await h.fakeCt.domainPermissions('person', SERVICE_USER)).toEqual([]);
+        expect(h.wrapper.find('main .cps-restore-rights .cps-banner--error').text()).toContain('security level person');
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').text()).toBe(RESTORE.reconnect);
+    });
+
+    it('a failing self-check offers „Backend neu verbinden“', async () => {
+        const h = await start({ ...RESTORE_START, selfTest: () => Promise.reject(new Error('down')) });
+        await restore(h.wrapper, v2File());
+        const link = h.wrapper.find('main a[href$="/settings/setup"]');
+        expect(link.text()).toBe(RESTORE.reconnect);
+        await link.trigger('click');
+        await settle();
+        expect(h.router.currentRoute.value.path).toBe('/settings/setup');
+    });
+
+    it('an old-layout backup ends with migration-needed and grants no group rights', async () => {
+        const h = await start(RESTORE_START);
+        const old = backupOf(
+            {
+                settings: [{ requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' }],
+                encryptionSettings: [{ publicKey: pem }],
+                passwordStore: [ENTRY],
+                setupCompleted: [{ setupCompleted: true }],
+            },
+            { layout: 'old' },
+        );
+        await restore(h.wrapper, old);
+        expect(h.wrapper.find('main').text()).toContain(RESTORE.migration);
+        expect(await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).toEqual([]);
+        expect(h.wrapper.find('main .cps-restore-rights').exists()).toBe(false);
+        expect(h.selfTests).toEqual([]);
+    });
+
+    it('a stopped write names the category and the values written, and says it can run again', async () => {
+        const h = await start({ ...RESTORE_START, failDelete: true });
+        await h.fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
+        await restore(h.wrapper, v2File());
+        const error = h.wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('„encryptionSettings“');
+        expect(error).toContain('0 Werte');
+        expect(error).toContain(RESTORE.again);
+        expect(h.wrapper.find('main .cps-restore-rights').exists()).toBe(false);
+    });
+
+    it('a failed preparation names no category as touched', async () => {
+        restoreSpy.mockRejectedValueOnce(new RestoreError(-1, 'encryptionSettings', 0, 'prepare'));
+        const h = await start(RESTORE_START);
+        await restore(h.wrapper, v2File());
+        const error = h.wrapper.find('main .cps-banner--error').text();
+        expect(error).toContain('Es wurde noch kein Wert geschrieben.');
+        expect(error).not.toContain('encryptionSettings');
+        expect(error).toContain(RESTORE.again);
     });
 });

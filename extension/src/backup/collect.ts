@@ -46,32 +46,48 @@ async function makeReadable(ct: CtApi, moduleId: number, operatorId: number): Pr
     return categories;
 }
 
+/** The stored texts of every category of the module that exists, made readable for the operator first (`makeReadable`). */
+export interface StoredTexts {
+    /** The categories of the module that exist (of those a backup holds). */
+    existing: BackupCategory[];
+    texts: Partial<Record<BackupCategory, string[]>>;
+}
+
+/**
+ * Reads the stored texts of every category a backup holds, in the file's order (wizard spec 8.1); the restore reads the
+ * instance's current state with it too (8.2 step 2). Adds the operator's read rights first, never revokes any.
+ */
+export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: number): Promise<StoredTexts> {
+    const categories = await makeReadable(ct, moduleId, operatorId);
+    const texts: Partial<Record<BackupCategory, string[]>> = {};
+    const existing: BackupCategory[] = [];
+    for (const name of BACKUP_CATEGORIES) {
+        const category = categories.find((c) => c.name === name);
+        if (!category) continue;
+        existing.push(name);
+        texts[name] = (await withRightsRetry(() => ct.values(moduleId, category.id))).map((entry) => entry.value);
+    }
+    return { existing, texts };
+}
+
 /**
  * Reads every category of the module (wizard spec 8.1) into a backup file. Reading only: the one grant adds rights to
  * the operator and never revokes any. Values are parsed from their stored JSON, duplicates kept in order, ChurchTools
  * IDs left out; a value that isn't JSON stops the backup (`BackupValueError`). `instance` is the ChurchTools host or URL.
  */
 export async function collectBackup(ct: CtApi, context: SetupContext, operatorId: number, now: Date, instance: string = instanceBaseUrl()): Promise<BackupFile> {
-    const categories = await makeReadable(ct, context.moduleId, operatorId);
+    const { existing, texts } = await readStoredTexts(ct, context.moduleId, operatorId);
     const content: Partial<Record<BackupCategory, unknown[]>> = {};
-    for (const name of BACKUP_CATEGORIES) {
-        const category = categories.find((c) => c.name === name);
-        if (!category) continue;
-        const stored = await withRightsRetry(() => ct.values(context.moduleId, category.id));
-        content[name] = stored.map((entry) => {
+    for (const name of existing) {
+        content[name] = (texts[name] ?? []).map((text) => {
             try {
-                return JSON.parse(entry.value) as unknown;
+                return JSON.parse(text) as unknown;
             } catch {
                 throw new BackupValueError(name);
             }
         });
     }
-    const layout = isOldLayout(
-        content.settings?.[0],
-        categories.map((c) => c.name),
-    )
-        ? 'old'
-        : 'v2';
+    const layout = isOldLayout(content.settings?.[0], existing) ? 'old' : 'v2';
     return buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
 }
 

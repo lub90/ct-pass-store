@@ -18,6 +18,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { normalizeBackendUrl } from '../../admin/backend-url';
+import { confirmBackendUrlChange } from '../../admin/backend-url-confirm';
 import { useSettingsForm } from '../../admin/useSettingsForm';
 import { useServices } from '../../app/services';
 import { useAppState } from '../../app/useAppState';
@@ -49,11 +50,6 @@ const runningUrl = computed(() => app.settings.value?.backendUrl ?? null);
  * text, the browser connects to `URL.host`. Then both are shown. A new address can't be like that (the field refuses it).
  */
 const runningHost = computed(() => (runningUrl.value ? connectedHost(runningUrl.value) : null));
-function oldText(url: string | undefined): string {
-    if (url === undefined) return t('backend.confirmOld', { old: t('backend.noAddress') });
-    const host = connectedHost(url);
-    return host === null ? t('backend.confirmOld', { old: url }) : t('backend.confirmOldHost', { old: url, host });
-}
 
 // --- The address ---------------------------------------------------------------------------------------------------
 
@@ -65,16 +61,7 @@ const form = useSettingsForm<SettingsV2>(
         prepare: (stored) => (stored.backendUrl === undefined ? stored : { ...stored, backendUrl: bareUrl(stored.backendUrl)! }),
         beforeSave: async (next, previous) => {
             if (bareUrl(next.backendUrl) === bareUrl(previous?.backendUrl)) return true;
-            const answer = await confirm({
-                title: t('backend.confirmTitle'),
-                // Both addresses isolated in the dialog's subject (`<bdi>`).
-                subject: { name: next.backendUrl ?? t('backend.noAddress'), detail: oldText(previous?.backendUrl) },
-                text: t('backend.confirmText'),
-                confirmLabel: t('backend.confirm'),
-                cancelLabel: t('common.cancel'),
-                danger: true,
-            });
-            return answer.confirmed;
+            return confirmBackendUrlChange(confirm, t, next.backendUrl, previous?.backendUrl);
         },
         onSaved: () => app.reloadSettings(),
         confirm,

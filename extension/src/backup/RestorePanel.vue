@@ -1,0 +1,422 @@
+<script setup lang="ts">
+/**
+ * „Sicherung zurückspielen“ (wizard spec 8.2, 8.3; operators only), the steps of the restore on the backup page:
+ * 1. the file: refused above 20 MB before it is read (`File.size`), then `readBackup` checks every value; anything
+ *    invalid stops here, before any write, naming the first problem;
+ * 2. the comparison per category (now / from the file, or unchanged; „umgewandelt von Version n“), and a warning
+ *    naming both hosts when the file is of another instance;
+ * 3. the confirmations: the typed host of this instance when anything exists, its own confirmation when the public key
+ *    differs (naming the entries that become unreadable), and the warning dialog of „Backend & Status“ when
+ *    `backendUrl` changes;
+ * 4./5. the operator check, then `executeRestore` (categories, O1, the writes in order, throttled) with a progress bar;
+ * 6. a layout-2 restore goes on with the rights and the self-check (`RestoreRights`); an old-layout one ends in
+ *    `migration-needed` (the migration comes next).
+ * The current state is read with the operator's read rights added first (as the backup does). No value is ever
+ * logged or kept beyond the page.
+ */
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
+import { useServices } from '../app/services';
+import { instanceBaseUrl } from '../ct/client';
+import { bareUrl, type AccessV2 } from '../model/schemas';
+import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
+import { CATEGORY_NAMES } from '../setup/rights';
+import Banner from '../ui/Banner.vue';
+import Field from '../ui/Field.vue';
+import StatusLine from '../ui/StatusLine.vue';
+import { useConfirm } from '../ui/useConfirm';
+import { readStoredTexts } from './collect';
+import { MAX_TEXT_LENGTH, readBackup, type BackupCategory, type BackupProblem, type ParsedBackup } from './format';
+import { planRestore, type CurrentState, type RestorePlan } from './plan';
+import { executeRestore, RestoreError } from './restore';
+import RestoreRights from './RestoreRights.vue';
+
+/** Wizard spec 8.2 step 1: at most 20 MB, checked on the file's size before it is read. */
+const MAX_FILE_BYTES = 20 * 1024 * 1024;
+
+const { t } = useI18n();
+const services = useServices();
+const confirm = useConfirm();
+
+type Phase = 'pick' | 'reading' | 'planned' | 'writing' | 'done';
+const phase = ref<Phase>('pick');
+const error = ref<string | null>(null);
+const file = shallowRef<ParsedBackup | null>(null);
+const plan = shallowRef<RestorePlan | null>(null);
+const current = shallowRef<CurrentState | null>(null);
+const context = shallowRef<SetupContext | null>(null);
+const typedHost = ref('');
+const keyConfirmed = ref(false);
+const progress = ref({ done: 0, total: 0 });
+let alive = true;
+onBeforeUnmount(() => (alive = false));
+
+function reset(): void {
+    error.value = null;
+    file.value = null;
+    plan.value = null;
+    current.value = null;
+    typedHost.value = '';
+    keyConfirmed.value = false;
+    progress.value = { done: 0, total: 0 };
+}
+
+function problemText(problem: BackupProblem): string {
+    switch (problem.kind) {
+        case 'not-json':
+            return t('backup.restore.notJson');
+        case 'not-a-backup':
+            return t('backup.restore.notBackup');
+        case 'newer-format':
+        case 'newer-schema':
+            return t('backup.restore.newer');
+        case 'invalid':
+            if (problem.category === undefined) return t('backup.restore.invalid');
+            if (problem.index === undefined) return t('backup.restore.invalidCategory', { category: problem.category });
+            return t('backup.restore.invalidValue', { category: problem.category, n: problem.index + 1 });
+    }
+}
+
+/** A stored value as JSON; one that isn't stays as its text (it is counted and replaced, never read further). */
+function parseStored(text: string): unknown {
+    try {
+        return JSON.parse(text) as unknown;
+    } catch {
+        return text;
+    }
+}
+
+async function isOperator(ctx: SetupContext): Promise<boolean> {
+    return (await loadOperator(services.ct, ctx.me.id)).operator;
+}
+
+async function onPick(event: Event): Promise<void> {
+    if (phase.value === 'reading' || phase.value === 'writing') return;
+    reset();
+    phase.value = 'pick';
+    const picked = (event.target as HTMLInputElement).files?.[0];
+    if (!picked) return;
+    if (picked.size > MAX_FILE_BYTES) {
+        error.value = t('backup.restore.tooLarge');
+        return;
+    }
+    phase.value = 'reading';
+    try {
+        const text = await picked.text();
+        if (!alive) return;
+        if (text.length > MAX_TEXT_LENGTH) {
+            error.value = t('backup.restore.tooLarge');
+            return;
+        }
+        const read = readBackup(text);
+        if (!read.ok) {
+            error.value = problemText(read.problem);
+            return;
+        }
+        const { ct } = services;
+        const ctx = await loadContext(ct);
+        if (!(await isOperator(ctx))) {
+            if (alive) error.value = t('state.needsOperator');
+            return;
+        }
+        const stored = await readStoredTexts(ct, ctx.moduleId, ctx.me.id);
+        const categories: Partial<Record<BackupCategory, unknown[]>> = {};
+        for (const name of stored.existing) categories[name] = (stored.texts[name] ?? []).map(parseStored);
+        const state: CurrentState = {
+            instance: services.ctBaseUrl ?? instanceBaseUrl(),
+            categories,
+            missingCategories: CATEGORY_NAMES.filter((name) => !stored.existing.includes(name)),
+        };
+        if (!alive) return;
+        context.value = ctx;
+        current.value = state;
+        file.value = read.file;
+        plan.value = planRestore(read.file, state);
+    } catch {
+        if (alive) error.value = t('backup.restore.readFailed');
+    } finally {
+        if (alive && phase.value === 'reading') phase.value = plan.value ? 'planned' : 'pick';
+    }
+}
+
+const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.trim().toLowerCase() === plan.value.currentInstance);
+const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
+const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value);
+
+/**
+ * What the restore writes into a category: the values of its write step (the pair rule of 8.2 step 5 empties
+ * `encryptionSettings` or `passwordStore` when the file has only the other one), `null` when no step touches it.
+ */
+const writesInto = (category: BackupCategory): number | null => plan.value?.writes.find((w) => w.category === category)?.values.length ?? null;
+const convertedFrom = (category: BackupCategory): number | null => plan.value?.converted.find((c) => c.category === category)?.fromSchema ?? null;
+
+function failureText(e: unknown): string {
+    if (e instanceof RestoreError) {
+        if (e.reason === 'prepare') return `${t('backup.restore.prepareFailed')} ${t('backup.restore.again')}`;
+        const stopped = t('backup.restore.stopped', { category: e.category, n: e.written });
+        const operator = e.reason === 'recheck' ? ` ${t('state.needsOperator')}` : '';
+        return `${stopped}${operator} ${t('backup.restore.again')}`;
+    }
+    return `${t('backup.restore.failed')} ${t('backup.restore.again')}`;
+}
+
+async function run(): Promise<void> {
+    const chosen = plan.value;
+    const ctx = context.value;
+    if (!ready.value || !chosen || !ctx) return;
+    if (chosen.backendUrlChange) {
+        const { from, to } = chosen.backendUrlChange;
+        if (!(await confirmBackendUrlChange(confirm, t, to, from))) return;
+        if (!alive || plan.value !== chosen) return;
+    }
+    phase.value = 'writing';
+    error.value = null;
+    try {
+        // W3 right before the writes, and again before each category (`executeRestore`).
+        if (!(await isOperator(ctx))) {
+            if (alive) {
+                error.value = t('state.needsOperator');
+                phase.value = 'planned';
+            }
+            return;
+        }
+        await executeRestore(
+            services.ct,
+            ctx,
+            ctx.me.id,
+            chosen,
+            (done, total) => {
+                if (alive) progress.value = { done, total };
+            },
+            () => isOperator(ctx),
+        );
+        if (alive) phase.value = 'done';
+    } catch (e) {
+        if (!alive) return;
+        error.value = failureText(e);
+        phase.value = 'planned';
+    }
+}
+
+const field = (value: unknown, key: string): unknown =>
+    typeof value === 'object' && value !== null && !Array.isArray(value) && Object.hasOwn(value, key) ? (value as Record<string, unknown>)[key] : undefined;
+
+/** What `access` holds after the restore: the file's (checked against the schema); none when the file has none. */
+const restoredAccess = computed<AccessV2 | null>(() => (file.value?.categories.access?.[0] as AccessV2 | undefined) ?? null);
+/** The backend address after the restore: the file's settings, or the current ones when the file has none. */
+const restoredBackendUrl = computed<string | null>(() => {
+    const settings = file.value?.categories.settings ?? current.value?.categories.settings;
+    return bareUrl(field(settings?.[0], 'backendUrl'));
+});
+
+function reloadPage(): void {
+    if (services.reloadPage) services.reloadPage();
+    else window.location.reload();
+}
+</script>
+
+<template>
+    <section class="cps-restore">
+        <h2>{{ t('backup.restore.title') }}</h2>
+        <p>{{ t('backup.restore.intro') }}</p>
+        <Banner kind="info">
+            <p>{{ t('backup.restore.cronWindow') }}</p>
+        </Banner>
+        <Field
+            v-if="phase !== 'writing' && phase !== 'done'"
+            id="cps-restore-file"
+            v-slot="{ id, describedby, invalid }"
+            :label="t('backup.restore.file')"
+        >
+            <input
+                :id="id"
+                type="file"
+                accept="application/json,.json"
+                :aria-describedby="describedby"
+                :aria-invalid="invalid"
+                :disabled="phase === 'reading'"
+                @change="onPick"
+            >
+        </Field>
+        <StatusLine
+            v-if="phase === 'reading'"
+            kind="loading"
+            :text="t('backup.restore.reading')"
+        />
+        <template v-if="plan && phase !== 'done'">
+            <h3>{{ t('backup.restore.compare') }}</h3>
+            <table class="cps-restore__compare">
+                <thead>
+                    <tr>
+                        <th scope="col">
+                            {{ t('backup.restore.category') }}
+                        </th>
+                        <th scope="col">
+                            {{ t('backup.restore.now') }}
+                        </th>
+                        <th scope="col">
+                            {{ t('backup.restore.fromFile') }}
+                        </th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr
+                        v-for="row in plan.comparison"
+                        :key="row.category"
+                    >
+                        <td>{{ t(`backup.restore.categories.${row.category}`) }}</td>
+                        <td>{{ row.current }}</td>
+                        <td>
+                            {{ writesInto(row.category) === null ? t('backup.restore.unchanged') : writesInto(row.category) }}
+                            <span
+                                v-if="convertedFrom(row.category) !== null"
+                                class="cps-restore__converted"
+                            >{{ t('backup.restore.converted', { n: convertedFrom(row.category) }) }}</span>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+            <Banner
+                v-if="plan.otherInstance"
+                kind="warning"
+            >
+                <p>{{ t('backup.restore.otherInstance', { file: plan.fileInstance, current: plan.currentInstance }) }}</p>
+            </Banner>
+            <div
+                v-if="plan.keyChange"
+                class="cps-restore__key"
+            >
+                <Banner kind="warning">
+                    <p>{{ t('backup.restore.keyChange', { n: plan.keyChange.unreadable }) }}</p>
+                </Banner>
+                <label>
+                    <input
+                        v-model="keyConfirmed"
+                        type="checkbox"
+                        :disabled="phase !== 'planned'"
+                    >
+                    {{ t('backup.restore.keyConfirm') }}
+                </label>
+            </div>
+            <div
+                v-if="plan.needsTypedHost"
+                class="cps-restore__host"
+            >
+                <Field
+                    id="cps-restore-host"
+                    v-slot="{ id, describedby, invalid }"
+                    :label="t('backup.restore.typeHost', { host: plan.currentInstance })"
+                >
+                    <input
+                        :id="id"
+                        v-model="typedHost"
+                        type="text"
+                        autocomplete="off"
+                        spellcheck="false"
+                        :aria-describedby="describedby"
+                        :aria-invalid="invalid"
+                        :disabled="phase !== 'planned'"
+                    >
+                </Field>
+            </div>
+        </template>
+        <template v-if="phase === 'writing' || phase === 'done'">
+            <StatusLine
+                v-if="phase === 'writing'"
+                kind="loading"
+                :text="t('backup.restore.writing')"
+            />
+            <progress
+                class="cps-restore__progress"
+                :value="progress.done"
+                :max="Math.max(progress.total, 1)"
+            />
+            <p>{{ t('backup.restore.progress', { done: progress.done, total: progress.total }) }}</p>
+        </template>
+        <Banner
+            v-if="error"
+            kind="error"
+        >
+            <p>{{ error }}</p>
+        </Banner>
+        <div
+            v-if="plan && phase !== 'done'"
+            class="cps-form-actions"
+        >
+            <button
+                type="button"
+                class="cps-btn cps-btn--primary"
+                :disabled="!ready"
+                @click="run"
+            >
+                {{ t('backup.restore.start') }}
+            </button>
+        </div>
+        <template v-if="phase === 'done' && plan && context">
+            <Banner kind="info">
+                <p>{{ t('backup.restore.done') }}</p>
+            </Banner>
+            <Banner
+                v-if="plan.layout === 'old'"
+                kind="info"
+            >
+                <p>{{ t('backup.restore.migration') }}</p>
+            </Banner>
+            <RestoreRights
+                v-else
+                :access="restoredAccess"
+                :backend-url="restoredBackendUrl"
+                :context="context"
+                :recheck="() => isOperator(context!)"
+            />
+            <p>{{ t('backup.restore.reloadHint') }}</p>
+            <div class="cps-form-actions">
+                <button
+                    type="button"
+                    class="cps-btn"
+                    @click="reloadPage"
+                >
+                    {{ t('backup.restore.reload') }}
+                </button>
+            </div>
+        </template>
+    </section>
+</template>
+
+<style scoped>
+.cps-restore {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cps-space-3);
+}
+.cps-restore h2,
+.cps-restore h3,
+.cps-restore p {
+    margin: 0;
+}
+.cps-restore__compare {
+    border-collapse: collapse;
+    width: 100%;
+}
+.cps-restore__compare th,
+.cps-restore__compare td {
+    padding: var(--cps-space-1) var(--cps-space-2);
+    text-align: start;
+    border-bottom: 1px solid var(--cps-divider);
+}
+.cps-restore__converted {
+    display: block;
+    font-size: var(--cps-size-sm);
+    color: var(--cps-text-muted);
+}
+.cps-restore__key,
+.cps-restore__host {
+    display: flex;
+    flex-direction: column;
+    gap: var(--cps-space-2);
+}
+.cps-restore__progress {
+    width: 100%;
+}
+</style>
