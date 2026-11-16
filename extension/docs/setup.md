@@ -1,8 +1,7 @@
 # CtPassStore Extension Setup
 
-> **State of version 0.1.0:** the **setup assistant** for a new installation is built (part A). The **migration** of
-> an installation of the old CtPassStore to the new data layout comes with part B; until then, keep running your
-> current version on such an installation. Version 0.1.0 is not released before the migration exists.
+> **State of version 0.1.0:** the **setup assistant** for a new installation, the **migration assistant** for an
+> installation of the old CtPassStore and **backup and restore** are built. Version 0.1.0 is not released yet.
 
 A new installation takes four steps, in this order: upload the extension, upload the backend, give yourself two
 rights in ChurchTools, then run the setup assistant. The assistant creates everything else in ChurchTools and connects
@@ -105,3 +104,34 @@ Updating the extension in ChurchTools keeps its data. Updating the backend, reco
 [`backend/docs/operations.md`](../../backend/docs/operations.md).
 
 What the extension's pages do once it is set up is described in the [user guide](user-guide.md).
+
+## Migrate an installation of the old CtPassStore
+
+If the extension finds the old data layout, the operator sees the migration assistant („Datenumstellung“, 11 steps)
+instead of the setup assistant; everyone else sees „Die Erweiterung wird gerade eingerichtet“. The operator needs the
+same two rights as for the setup (see above). Plan a short WiFi outage: **ct-radius stops working** once the old backend
+is replaced, until ct-radius is updated and registered as a machine client.
+
+1. **Backup (step 2):** the assistant creates the backup of everything the old installation stores and you download
+   it. „Weiter“ is enabled only after the download and the ticked confirmation. It undoes the migration if needed:
+   restore it under „Einstellungen“ → „Sicherung“.
+2. **Backend (step 3):** delete all files of the old backend on the server (also `config/credentials.php`), upload the
+   new one ([`backend/docs/setup.md`](../../backend/docs/setup.md)) and continue right away.
+3. **Categories, groups, machine clients (steps 4 to 6):** the assistant creates `access` and gives you the rights on all
+   categories, creates the groups (the admin group is prefilled with the old admins who still exist) and moves the
+   valid machine clients; invalid ones are listed and dropped. The key and the stored passwords stay. Without a key but
+   with stored passwords the assistant stops: restore the backup.
+4. **Rights (step 7):** it lists the rights for CtPassStore from the old installation. Write rights and all rights on
+   the key and the stored passwords are preselected for removal; view rights are listed, not selected. Your own
+   rights, the new service user's and the two groups' stay. Rights the assistant can't change, or that nobody holds
+   right now (e.g. a status nobody has), are not found: check them in ChurchTools. If ChurchTools refuses to list
+   them, you can skip the step and remove the rights by hand.
+5. **Service user, OAuth client, connecting (steps 8 and 9):** as in the setup, always with a **new** service user. The
+   old settings are converted in place; the minimum password length becomes 12, stored passwords stay valid.
+6. **Done (step 10):** the backend address is saved, then the old marker `setupCompleted` is deleted. Only now is the
+   migration complete; if you stop earlier, the assistant resumes where it stopped.
+7. **Old API user (step 11):** search for it, check name, login and ID, and type its last name to delete the person. The
+   assistant refuses yourself, the new service user, group members, and anyone while the members can't be read. You
+   can skip it and remove its rights by hand.
+
+Afterwards update ct-radius and register it under „Einstellungen“ → „Zugriff“.

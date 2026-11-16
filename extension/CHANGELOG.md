@@ -24,13 +24,31 @@ works with backend `0.1.x`.
 - **The minimum password length is now 12 characters.** Existing passwords keep working, shorter ones too: nobody has
   to do anything. If your password is shorter than 12 characters, you may want to set a new one („Mein Passwort“ →
   „Neues Passwort festlegen“).
+- **Setup assistant.** A new installation is set up by an operator (a super admin) in the extension: the assistant
+  creates the categories, groups, service user and OAuth client in ChurchTools and connects the backend; nobody copies
+  a secret.
+- **Backup and restore** („Einstellungen“ → „Sicherung“): one JSON file with the settings, the access settings, the
+  public key and the encrypted entries (no password, no private key), and a restore with a preview, also after a
+  reinstall of the extension.
+- **Data migration assistant** („Datenumstellung“) for an installation of the old CtPassStore, run by an operator. It
+  takes a mandatory backup first (download and a ticked confirmation), then moves the settings to the new layout in
+  place, creates `access`, moves valid machine clients, optionally removes the old rights for CtPassStore and sets up
+  a new service user and OAuth client. The old API user can be deleted at the end. The key and the stored passwords stay
+  as they are. The old marker `setupCompleted` is deleted last, so an interrupted migration can be resumed.
 - **For developers:** the contract sandbox accepts machine clients through `CPS_SANDBOX_MACHINE_CLIENTS`. Its entry
   point and variables are an interface used by ct-radius's contract tests (see `docs/development.md`).
 
 ### Updating from an earlier version
 
-- Update the backend to `0.1.x` as well; its CHANGELOG lists what changes there.
-- The extension stores its data in a new layout. Moving existing data into it, and setting up a new installation, is
-  the job of the setup and migration assistant, which isn't part of this version yet: this version is released only
-  together with it. Until the data is migrated, everyone who can't run the migration sees „Die Erweiterung wird
-  gerade eingerichtet“.
+- Update the backend to `0.1.x` as well; its CHANGELOG lists what changes there. **Delete all files of the old backend
+  on the server first** (including `config/credentials.php`), then upload the new version.
+- The extension stores its data in a new layout. An operator moves the existing data with the migration assistant
+  („Datenumstellung“, opened by the extension when it finds the old layout); until then everyone else sees „Die
+  Erweiterung wird gerade eingerichtet“. Download the backup the assistant asks for and keep it.
+- **`passwordLength` is raised to at least 12** by the migration (stored passwords stay valid; nobody has to set a new
+  one).
+- **ct-radius stops working during the migration** (the backend is replaced and the old `readAccessUsers` list is
+  gone) until ct-radius is updated to the new version and registered as a machine client („Einstellungen“ →
+  „Zugriff“). Plan a short WiFi outage and run the migration right after uploading the new backend.
+- The old API user is no longer needed; the assistant offers to delete it. Rights it held stay in ChurchTools until
+  you remove them (the assistant offers to clean up the rights for CtPassStore).

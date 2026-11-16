@@ -21,6 +21,8 @@ export interface FakeCtSeed {
     permissions: Permissions;
     /** Groups the current person has the "view group" right on. */
     viewGroupIds?: number[];
+    /** The current person may view every group, also those created later (the operator gave themselves „view group“ on all). */
+    viewAllGroups?: boolean;
     /** Group roles that rights can be granted to (`group_role`); every active member of the group holds them. */
     groupRoles?: { id: number; groupId: number; isDefault?: boolean; name?: string }[];
     /**
@@ -43,6 +45,11 @@ export interface FakeCtSeed {
     ajaxDisabled?: boolean;
     /** OAuth clients that exist already (e.g. the backend's, named in the stored settings). */
     oauthClients?: { id: number; identifier: string; name?: string }[];
+    /**
+     * Rights granted from the start (`applyPermissions` rows): `right` is the module's right without the module key,
+     * `ids` the category IDs (empty for a flag). The demo's old installation has an API user with write rights.
+     */
+    grants?: { domainType: 'person' | 'status' | 'group_role'; domainId: number; right: string; ids?: readonly number[] }[];
 }
 
 export interface FakePerson {
@@ -177,6 +184,11 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         ...OTHER_RIGHTS.map(([module, key, boolean], i) => [`${module}:${key}`, { authId: FIRST_OTHER_AUTH_ID + i, boolean }] as const),
     ]);
     /** The `"module:key"` of an auth ID, or `undefined`. */
+    for (const g of seed.grants ?? []) {
+        const authId = catalog.get(`${seed.moduleKey}:${g.right}`)?.authId;
+        if (authId === undefined) throw new Error(`Unknown right in the seed: ${g.right}`);
+        grants.set(`${g.domainType}:${g.domainId}:${authId}`, { ids: new Set(g.ids ?? []), plain: (g.ids ?? []).length === 0 });
+    }
     const rightOf = (authId: number) => [...catalog].find(([, r]) => r.authId === authId)?.[0];
     const isBoolean = (right: string) => catalog.get(right)?.boolean === true;
     const ownKey = (right: string): keyof Permissions | undefined =>
@@ -266,7 +278,7 @@ export function createFakeChurchTools(seed: FakeCtSeed): CtApi & FakeControls {
         g.memberIds
             .filter((id) => persons.find((p) => p.id === id)?.archived !== true)
             .map((id) => ({ id, name: nameOf(id) }));
-    const canSeeGroup = (g: FakeGroup) => viewGroups.includes(g.id) || (current !== null && g.memberIds.includes(current));
+    const canSeeGroup = (g: FakeGroup) => seed.viewAllGroups === true || viewGroups.includes(g.id) || (current !== null && g.memberIds.includes(current));
     const readableGroup = (id: number): FakeGroup => {
         const g = groups.find((x) => x.id === id);
         if (!g) throw new CtHttpError(404, 'Group not found');

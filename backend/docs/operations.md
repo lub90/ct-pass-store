@@ -67,7 +67,31 @@ next page load). If the reconnect is interrupted after the backend was connected
 
 ## Migration from the old CtPassStore
 
-Comes with part B of the setup assistant (the migration). Until then, keep running the old version.
+The data of an old installation (settings, key, stored passwords) stays in ChurchTools; the **migration assistant** in
+the extension moves it to the new layout. Plan it for a time when nobody needs the WiFi: ct-radius stops working from the
+moment the old backend is replaced until ct-radius is updated and registered as a machine client.
+
+1. Update the extension in ChurchTools (upload the new ZIP under the key `ctpassstore`; the stored data stays). As
+   operator (a super admin with „Ansehen“ and „Eigene Kategorien erstellen“ for CtPassStore) you now see the
+   „Datenumstellung“ assistant; everyone else sees „Die Erweiterung wird gerade eingerichtet“.
+2. Step 2 creates the backup of everything the old installation stores and offers it for download. Download it and
+   tick the confirmation; the assistant continues only then. To undo the migration later, restore this file under
+   „Einstellungen“ → „Sicherung“.
+3. Step 3: **delete all files of the old backend on the server by FTP** (also `config/credentials.php`), upload the new
+   backend ([`setup.md`](setup.md)) and continue right away. The old backend address is prefilled.
+4. Steps 4 to 9 create the new category, groups (the admin group is prefilled with the old admins who still exist), move
+   the valid machine clients, offer the rights cleanup, create a **new** service user and OAuth client and connect the
+   backend. The old `settings` value is converted in place: `adminUsers`, `readAccessUsers` and `machineClients` are
+   dropped and `passwordLength` is at least 12. The key and the stored passwords aren't touched. If the extension finds
+   no key but stored passwords, the assistant stops: restore the backup.
+5. Step 10 saves the backend address and then deletes the old marker `setupCompleted`; only then is the migration
+   complete. If you reload before that, the assistant resumes where it stopped.
+6. Step 11: delete the old API user (type its last name to confirm), or skip it and remove its rights by hand.
+7. Update ct-radius to the new version and register it as a machine client („Einstellungen“ → „Zugriff“).
+8. The new web-cron address with the **new** `CLEANUP_TOKEN` is shown once; change it at your web-cron service.
+
+Everyone logs in again after the migration (new `JWT_SECRET`). More in the extension's
+[setup guide](../../extension/docs/setup.md#migrate-an-installation-of-the-old-ctpassstore).
 
 ## Backup of the server
 

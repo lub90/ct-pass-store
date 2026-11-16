@@ -34,7 +34,7 @@ CtPassStore consists of:
 - A **PHP backend** that handles encryption, integration, and access management with external IT systems, because this is not possible with a ChurchTools extension. The PHP backend can be hosted on any "usual" webhosting platform. As such, no separate server capacity, infrastructure or complicated setup is required.
 
 ### Setup Procedure
-> **Version 0.1.0 is not released yet.** The setup assistant for new installations is built; the migration of an existing installation isn't yet, so the release waits for it. Keep running your current version until then.
+> **Version 0.1.0 is not released yet.** The setup assistant, the migration of an existing installation and backup and restore are built; the release waits for ct-radius and the final reviews. Keep running your current version until then.
 
 - **Extension:** get the release ZIP (or build it yourself) and upload it to ChurchTools under the key `ctpassstore`, as described in the [extension setup guide](./extension/docs/setup.md).
 - **PHP backend:** upload it by FTP as described in the [backend setup guide](./backend/docs/setup.md).

@@ -1,6 +1,6 @@
 # CtPassStore – Setup, migration, backup and restore (wizard spec)
 
-> **Status 2026-11-16: parts A (setup, reconnect) and C (backup and restore) built; part B not built.** Approved in brainstorming. This is the "wizard spec" that
+> **Status 2026-11-16: parts A (setup, reconnect), B (migration) and C (backup and restore) built.** Approved in brainstorming. This is the "wizard spec" that
 > [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) and [`backend-plan.md`](backend-plan.md) (5.1) refer
 > to. It is built in three parts, one after another, each with its own implementation plan: **A** setup (together
 > with backend item 4.6, [`backend-setup-implementation-plan.md`](backend-setup-implementation-plan.md)), **B**
@@ -208,6 +208,31 @@ by hand, and an old API user, often with administrative rights.
 | 9 | Verbinden | Write `settings` as layout 2: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
 | 10 | Fertig | Write `backendUrl`, **then delete `setupCompleted`.** Until then the state stays `migration-needed`. |
 | 11 | Alter API-Nutzer | Pick the old API user (person picker); the dialog shows first name, last name, login and ID; confirm by typing the last name; `DELETE /api/persons/{id}`. Refused for the operator, the new service user and members of the users or admins group. Skippable; then a hint to remove its rights. |
+
+**As built (2026-11-16; deviations from the table above)**
+
+- `MigrationStep` has two more members than the table's pages: `key` (after `categories`; both `encryptionSettings`
+  and `passwordStore` empty: as setup step 4, shown only when `passwordStore` is known to be empty) and `keyLost` (the
+  terminal stop of step 4).
+- Step 2: the page creates the backup, offers the download, and „Weiter“ needs the download **and** the ticked
+  checkbox (flags `backupDownloaded` and `backupConfirmed` of the in-memory session). A `settings` value that is layout 2
+  already counts as backed up (step 2 precedes every write); after an old-layout restore the restored file counts as the
+  backup.
+- Step 7 can be skipped only when ChurchTools refuses to list the holders (403); any other error offers a retry. The
+  operator's own temporary rights on `setupCompleted` (from the backup and step 4) aren't listed: step 10 deletes the
+  category with them. The keep set is wider than „O1 and S1–S4“: it also holds the table rows (3.2) of the two groups'
+  roles, which step 5 has just granted, and the operator's own W3 rights (`view`, `create custom category`, `view custom
+  category` on all). Removal is `replace` with the current selection minus the removed IDs (W24), never a whole
+  assignment. Accepted limit: holders are found through the persons that hold a right now, so a grant to a status
+  nobody has, or to a group role of an empty group, isn't listed (threat model; TODO).
+- Step 11 refuses the person when the members of the users and admins groups can't be read (nobody is deleted without
+  that check); the refusal and the operator check run again right before the delete.
+- The steps both wizards share live in `src/wizard/steps/` (including `KeyPage`, moved from `src/setup/pages/`), and
+  the login rules of both in `src/wizard/useWizardAuth.ts`: after the final `settings` write (`backendUrl`) nothing
+  restores the login of the startup state, and secrets (service password, OAuth secret) stay in memory.
+- Demo: scenario `migration` (an old installation with an invalid machine client, a short `passwordLength`, a gone
+  admin, two stored passwords and an old API user with write rights); browser test `e2e/migration.spec.ts` runs the
+  migration end to end in German and English.
 
 **Rules**
 

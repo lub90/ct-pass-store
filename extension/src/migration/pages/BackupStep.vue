@@ -107,4 +107,11 @@ function next(): void {
     align-items: flex-start;
     gap: var(--cps-space-2);
 }
+/* Fingers: the label is the checkbox's target (44 px, also when its text wraps to two lines). */
+@media (pointer: coarse) {
+    .cps-migration__backup-confirm {
+        min-height: 44px;
+        align-items: center;
+    }
+}
 </style>

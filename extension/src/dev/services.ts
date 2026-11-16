@@ -29,21 +29,26 @@ import {
     DEMO_ENCRYPTION_CATEGORY,
     DEMO_FOREIGN_BACKEND_URL,
     DEMO_FOREIGN_CT_ORIGIN,
+    DEMO_MIGRATION_PERMISSIONS,
     DEMO_MODULE_ID,
+    DEMO_OLD_API_GRANTS,
+    DEMO_OLD_SEED,
     DEMO_OAUTH_CLIENT,
     DEMO_OPERATOR_PERMISSIONS,
     DEMO_PERMISSIONS,
     DEMO_PUBLIC_KEY,
     DEMO_SEED,
     DEMO_SETTINGS_CATEGORY,
+    DEMO_SETUP_COMPLETED_CATEGORY,
     DEMO_STORAGE_KEY,
+    DEMO_STORE_CATEGORY,
     DEMO_USER_ID,
 } from './demo-data';
 import { createFakeBackend } from './fake-backend';
 import { createFakeChurchTools } from './fake-churchtools';
 import { tagDemo } from './marker';
 
-export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
+export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'migration', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
 export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
 
 const SCENARIO_LABELS: Record<DemoScenario, string> = {
@@ -52,6 +57,7 @@ const SCENARIO_LABELS: Record<DemoScenario, string> = {
     'setup-needed': 'Einrichtung fehlt',
     reconnect: 'Backend neu verbinden',
     backup: 'Sicherung (Betreiber)',
+    migration: 'Datenumstellung (alte Installation)',
     'no-access': 'Kein Zugriff',
     'churchtools-error': 'ChurchTools-Fehler',
     'version-mismatch': 'Versionen passen nicht',
@@ -126,6 +132,14 @@ const seedValues = (): CtValue[] => [
     { id: 2, dataCategoryId: DEMO_ACCESS_CATEGORY, value: JSON.stringify(DEMO_SEED.access) },
 ];
 
+/** The `migration` scenario's old installation (wizard spec 7): layout 1 values, see `DEMO_OLD_SEED`. */
+const oldValues = (): CtValue[] => [
+    { id: 1, dataCategoryId: DEMO_SETTINGS_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.settings) },
+    { id: 2, dataCategoryId: DEMO_SETUP_COMPLETED_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.setupCompleted) },
+    { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_PUBLIC_KEY }) },
+    ...DEMO_OLD_SEED.passwordStore.map((entry, i) => ({ id: 4 + i, dataCategoryId: DEMO_STORE_CATEGORY, value: JSON.stringify(entry) })),
+];
+
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 
 /** The stored settings value as the fake backend reads it (like the real one reads the KV store); `{}` if unreadable. */
@@ -187,14 +201,17 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
      * `reconnect` a running installation whose backend lost its credentials. Both start fresh on every load and keep
      * nothing they write (the other scenarios stay intact).
      */
-    const setupScenario = scenario === 'setup-needed' || scenario === 'reconnect';
+    const migration = scenario === 'migration';
+    const setupScenario = scenario === 'setup-needed' || scenario === 'reconnect' || migration;
     const keepCt = !setupScenario;
     const values: CtValue[] =
         scenario === 'setup-needed'
             ? []
             : scenario === 'reconnect'
               ? [...seedValues(), { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_PUBLIC_KEY }) }]
-              : (state.values ?? seedValues());
+              : migration
+                ? oldValues()
+                : (state.values ?? seedValues());
     const ctOrigin = setupScenario ? DEMO_CT_ORIGIN : env.origin;
     const entries: Record<number, string> = state.entries
         ? Object.fromEntries(Object.entries(state.entries).map(([id, pwd]) => [Number(id), pwd]))
@@ -202,18 +219,21 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
 
     /** `reconnect` and `backup`: a running installation with all four categories, Ada holds the operator rights. */
     const installed = scenario === 'reconnect' || scenario === 'backup';
-    const permissions = installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
+    const permissions = migration ? DEMO_MIGRATION_PERMISSIONS : installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
     const fakeCt = createFakeChurchTools({
         moduleKey: EXTENSION_KEY,
         moduleId: DEMO_MODULE_ID,
         currentPersonId: me,
-        persons: DEMO_SEED.persons,
+        persons: migration ? [...DEMO_SEED.persons, DEMO_OLD_SEED.oldApiUser] : DEMO_SEED.persons,
         groups: DEMO_SEED.groups,
-        categories: installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
+        categories: migration
+            ? [DEMO_SEED.categories[0]!, ...DEMO_SEED.installedCategories, { id: DEMO_SETUP_COMPLETED_CATEGORY, name: 'setupCompleted', shorty: 'setupC' }]
+            : installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
         values,
         permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
         viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
         ...(setupScenario || scenario === 'backup' ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
+        ...(migration ? { grants: [...DEMO_OLD_API_GRANTS], viewAllGroups: true } : {}),
         ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
     });
     /**

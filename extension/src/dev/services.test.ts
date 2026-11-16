@@ -17,6 +17,7 @@ import {
     DEMO_CT_PASSWORD,
     DEMO_FOREIGN_BACKEND_URL,
     DEMO_FOREIGN_CT_ORIGIN,
+    DEMO_OLD_SEED,
     DEMO_SETUP_BACKEND_URL,
     DEMO_SETTINGS_CATEGORY,
     DEMO_STORAGE_KEY,
@@ -133,6 +134,20 @@ describe('createDemoServices', () => {
         expect(access.state === 'ok' && access.value.serviceUser).toBeTruthy();
         const moduleId = (await services.ct.moduleId(EXTENSION_KEY))!;
         expect((await services.ct.categories(moduleId)).map((c) => c.name).sort()).toEqual(['access', 'encryptionSettings', 'passwordStore', 'settings']);
+    });
+
+    it('migration: an old installation (layout 1 settings, marker, key, passwords), the old API user holds write rights, writes not kept', async () => {
+        const services = createDemoServices('de', env(withScenario('migration')));
+        const moduleId = (await services.ct.moduleId(EXTENSION_KEY))!;
+        const names = (await services.ct.categories(moduleId)).map((c) => c.name).sort();
+        expect(names).toEqual(['encryptionSettings', 'passwordStore', 'settings', 'setupCompleted']);
+        const settings = (await services.ct.categories(moduleId)).find((c) => c.name === 'settings')!;
+        const old = JSON.parse((await services.ct.values(moduleId, settings.id))[0]!.value) as Record<string, unknown>;
+        expect(old).toHaveProperty('adminUsers');
+        expect(old).not.toHaveProperty('schema');
+        const catalog = await services.ct.permissionDefinitions();
+        const holders = await services.ct.permissionHolders(catalog.get('ctpassstore:edit custom data')!, settings.id);
+        expect(holders.map((h) => h.personId)).toContain(DEMO_OLD_SEED.oldApiUser.id);
     });
 
     it('backup: a running installation with Ada as the operator, its writes kept', async () => {

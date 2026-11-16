@@ -111,9 +111,18 @@ assistant's first page links to it).
 - After a **reinstall** of the extension the module has new IDs and no rights: the restore grants the rights of the
   groups and the service user again from the backup and runs the backend's self-test. Only if that fails (e.g. the
   service user or the OAuth client is gone) it offers to reconnect the backend.
-- A backup of the **old CtPassStore** restores as is; the extension then asks for the data migration.
+- A backup of the **old CtPassStore** restores as is; the extension then asks for the data migration, and offers „Datenumstellung jetzt starten“ right after the restore (the restored file counts as the backup).
 - A restore is not atomic. If it is interrupted, run it again with the same file.
 - A backup from a **newer** version is refused: update the extension first.
+
+### Data migration („Datenumstellung“)
+
+An installation of the old CtPassStore is converted by the operator with the migration assistant; everyone else sees
+„Die Erweiterung wird gerade eingerichtet“ until it is done. The assistant takes a mandatory backup first (download plus
+a ticked confirmation), converts the settings in place, creates the new groups, service user and OAuth client, offers to
+remove the old rights and to delete the old API user, and deletes the old marker `setupCompleted` last. The key and the
+stored passwords stay. ct-radius stops working until it is updated and registered as a machine client. The steps are
+described in the [setup guide](setup.md#migrate-an-installation-of-the-old-ctpassstore).
 
 ### Who must be trusted with the backend address
 
