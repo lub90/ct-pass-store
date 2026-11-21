@@ -5,12 +5,12 @@
  */
 import { CtForbiddenError, type CtApi, type CtCategory } from 'ct-utils';
 import * as v from 'valibot';
-import { collapseIdentical } from '@/backup/format';
+import { canonicalJson, collapseIdentical } from '@/backup/format';
 import { isLayout2Settings } from '@/model/layout';
 import { SettingsSchema, type AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { loadFacts, type SetupContext } from '../setup/facts';
-import { machineClientsOf } from './convert';
+import { convertSettings, machineClientsOf } from './convert';
 import type { MigrationFacts } from './plan';
 
 /** The values of a category, `[]` when it doesn't exist, `null` while the operator may not read them (403). */
@@ -63,13 +63,16 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
     const oldSettingsDiffer = !settingsIsV2 && collapseIdentical(parsed).length > 1;
     let v2Settings = settingsIsV2 ? setup.settings : null;
     // Step 9 replaced the newest value and was interrupted before it deleted the older (old-layout) duplicates: the
-    // store sees duplicates, but the migration reads the newest one (step 9 deletes the rest when it runs again).
-    if (settingsIsV2 && v2Settings === null && setup.categories.settings && older.length > 0 && older.every((value) => !isLayout2Settings(value))) {
+    // store sees duplicates, but the migration reads the newest one (step 9 deletes the rest when it runs again). The
+    // newest counts as the migration's own only when it is exactly what step 9 writes: the older values all identical,
+    // convertible, and the newest equal to their conversion plus a non-empty `oauthClientId` (any key order). Anything
+    // else (e.g. a planted `backendUrl` or a changed field) leaves `settings` unread, so `settingsTampered` applies (r2).
+    if (settingsIsV2 && v2Settings === null && setup.categories.settings && older.length > 0 && !older.some(isLayout2Settings) && collapseIdentical(older).length === 1) {
+        const converted = convertSettings(older[0]);
         const read = v.safeParse(SettingsSchema, newest);
-        if (read.success) {
-            v2Settings = {};
-            if (read.output.oauthClientId !== undefined) v2Settings.oauthClientId = read.output.oauthClientId;
-            if (read.output.backendUrl !== undefined) v2Settings.backendUrl = read.output.backendUrl;
+        const oauthClientId = read.success ? read.output.oauthClientId : undefined;
+        if (converted.ok && oauthClientId && canonicalJson(newest) === canonicalJson({ ...converted.settings, oauthClientId })) {
+            v2Settings = { oauthClientId };
         }
     }
     // N2: an `access` category that exists while the operator's rights on it (O1) aren't effective yet reads as nothing;

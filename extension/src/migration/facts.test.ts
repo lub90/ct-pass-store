@@ -128,6 +128,38 @@ describe('loadMigrationFacts: duplicate settings values (I2)', () => {
         const facts = await loadMigrationFacts(ct, store, context);
         expect(facts).toMatchObject({ settingsIsV2: true, oldSettingsDiffer: false, settings: { oauthClientId: 'c1' } });
     });
+
+    describe('the newest value is the migration’s own only when it is exactly step 9’s conversion of the older ones (r2)', () => {
+        const all = OLD_CATEGORIES.map((c) => c.id);
+        const converted = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12 };
+        async function settingsRead(newest: unknown, older: unknown[] = [OLD]) {
+            // The newest has the highest value ID.
+            const settings = [value(200, 11, newest), ...older.map((o, i) => value(101 + i, 11, o))];
+            const { ct, store } = instance(OLD_CATEGORIES, [...settings, ...STANDARD_VALUES.slice(1)]);
+            ct.setPermissions({ ...NONE, 'view custom category': all, 'edit custom category': all, 'view custom data': all, 'create custom data': all, 'edit custom data': all, 'delete custom data': all });
+            return (await loadMigrationFacts(ct, store, context)).settings;
+        }
+
+        it('an exact match (any key order, identical older duplicates) is accepted', async () => {
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1' })).toEqual({ oauthClientId: 'c1' });
+            const reordered = Object.fromEntries(Object.entries({ ...converted, oauthClientId: 'c1' }).reverse());
+            expect(await settingsRead(reordered, [OLD, OLD])).toEqual({ oauthClientId: 'c1' });
+        });
+
+        it('a planted backendUrl, a changed or extra field, or a missing or empty oauthClientId is refused', async () => {
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1', backendUrl: 'https://evil.example' })).toBeNull();
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1', passwordLength: 20 })).toBeNull();
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1', allowCustomPassword: true })).toBeNull();
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1', revision: 2 })).toBeNull();
+            expect(await settingsRead({ ...converted, oauthClientId: '' })).toBeNull();
+            expect(await settingsRead(converted)).toBeNull();
+        });
+
+        it('older values that differ, or that step 9 could not convert, are no proof either', async () => {
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1' }, [OLD, { ...OLD, passwordLength: 20 }])).toBeNull();
+            expect(await settingsRead({ ...converted, oauthClientId: 'c1' }, [{ ...OLD, passwordLength: 4 }])).toBeNull();
+        });
+    });
 });
 
 describe('loadMigrationFacts: access not readable yet (N2)', () => {
