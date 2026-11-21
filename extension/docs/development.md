@@ -311,7 +311,7 @@ on (Playwright turns it off by default), so a popup outside a click is blocked a
 | --- | --- |
 | `password.spec.ts` | Generate, copy (clipboard read back in Chromium; in WebKit the „Kopiert“ feedback), „Fertig“ drops the plaintext; a chosen password; arrow keys in the ChoiceCard group; the custom form's `autocomplete` attributes and no username-like field |
 | `admin.spec.ts` | An admin sets someone else's password: banner, confirm dialog naming the person with the „ID n“ line; focus trap, Escape, focus back on the opener; the dialog above a stand-in top bar (z-index 1040); one `main` landmark |
-| `controls.spec.ts` | Toggle: Space and Enter, a click on its text flips it once and focuses the switch (fixme in WebKit, see item 6 below), a tap |
+| `controls.spec.ts` | Toggle: Space and Enter, a click on its text flips it once and focuses the switch (in WebKit too; Safari on macOS by hand, see item 6 below), a tap |
 | `layout.spec.ts` | Every route of spec 4.1 and the main form states: no horizontal scrolling, every button, input and standalone link at least 44 px high with touch (Toggle and ChoiceCard through their label), 16 px input text and full-width form buttons at 375 px |
 | `renewal.spec.ts` | The session renewal popup (spec 7.2) from a click, and from the confirm dialog's click when the request after it answers `token-expired`; a control shows the same renewal without a click is blocked (Chromium only: WebKit's popup blocker is off under Playwright, so in WebKit the popup tests show the login works, not the activation). Also, in the demo app, a token one minute before its end: the submit click renews first and keeps everything typed |
 | `docs-screenshots.spec.ts` | The user-guide pictures in `docs/images/` (Chromium only, `*-desktop.png` and `*-phone.png`); only with `npm run docs:screenshots`, skipped otherwise |
@@ -372,8 +372,9 @@ ask the maintainer first) and a test account; never a production instance.
    in Firefox and Safari. The other path, a `token-expired` answer after the confirm dialog's click, can't be provoked by hand
    reliably; `renewal.spec.ts` covers it (the activation in Chromium only, see item 6).
 6. **WebKit run and Safari details** (if WebKit couldn't run locally): `npm run test:browser` on a machine with the
-   WebKit libraries, or the checks by hand in Safari on macOS/iOS: the Toggle's text click (Safari does not focus
-   buttons on a click; the focus test is fixme there until decided), the copy feedback, and 16 px fields without zoom
+   WebKit libraries, or the checks by hand in Safari on macOS/iOS: the Toggle's text click (Safari on macOS does not
+   focus buttons on a click; Playwright's WebKit on Linux does, so the test can't show it; the Toggle doesn't move
+   the focus itself, decide whether it should if Safari leaves it elsewhere), the copy feedback, and 16 px fields without zoom
    on an iPhone. Safari's activation after a click is short: in the path where the request after the confirm dialog
    answers `token-expired`, Safari may block the renewal popup. The expected fallback is the „Sitzung erneuern“
    banner, with everything typed kept; a click on its button opens the popup. The browser tests can't show this:

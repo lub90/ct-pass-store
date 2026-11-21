@@ -30,11 +30,9 @@ test('a click on the Toggle text flips it once', async ({ page }) => {
     await expect(toggle).toHaveAttribute('aria-checked', 'true');
 });
 
-test('a click on the Toggle text puts the focus on the switch', async ({ page, browserName }) => {
-    test.fixme(
-        browserName === 'webkit',
-        'Safari does not focus buttons on a click; whether WebKit under Playwright does is unknown (never run here). If not, decide whether the Toggle should focus itself.',
-    );
+// Passes in Playwright's WebKit on Linux too (first run, 2026-11-21). Safari on macOS does not focus buttons on a click
+// (a platform setting, not WebKit's engine), so whether it does there stays a check by hand (docs/development.md).
+test('a click on the Toggle text puts the focus on the switch', async ({ page }) => {
     await openDemo(page, 'admin', 'settings/rules');
     const toggle = page.getByRole('switch', { name: LABEL });
     await page.getByText(LABEL, { exact: true }).click();
