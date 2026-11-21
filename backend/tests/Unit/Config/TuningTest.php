@@ -1,0 +1,272 @@
+<?php
+
+declare(strict_types=1);
+
+namespace CtPassStore\Tests\Unit\Config;
+
+use CtPassStore\Application\Exception\ConfigurationException;
+use CtPassStore\Config\Tuning;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+final class TuningTest extends TestCase
+{
+    private const PROPERTIES = [
+        'CT_TIMEOUT_SECONDS' => 'ctTimeoutSeconds',
+        'SETTINGS_CACHE_SECONDS' => 'settingsCacheSeconds',
+        'KV_IDS_CACHE_SECONDS' => 'kvIdsCacheSeconds',
+        'PERSON_CACHE_SECONDS' => 'personCacheSeconds',
+        'CLEANUP_DEADLINE_SECONDS' => 'cleanupDeadlineSeconds',
+        'CLEANUP_COOLDOWN_SECONDS' => 'cleanupCooldownSeconds',
+    ];
+
+    /** @var list<string> */
+    private array $tempFiles = [];
+
+    protected function tearDown(): void
+    {
+        foreach ($this->tempFiles as $file) {
+            @chmod($file, 0o600);
+            @unlink($file);
+        }
+    }
+
+    public function testDefaultsMatchTheTable(): void
+    {
+        $tuning = Tuning::defaults();
+
+        self::assertSame(5, $tuning->ctTimeoutSeconds);
+        self::assertSame(300, $tuning->settingsCacheSeconds);
+        self::assertSame(3600, $tuning->kvIdsCacheSeconds);
+        self::assertSame(600, $tuning->personCacheSeconds);
+        self::assertSame(20, $tuning->cleanupDeadlineSeconds);
+        self::assertSame(600, $tuning->cleanupCooldownSeconds);
+        self::assertSame([], $tuning->overrides());
+    }
+
+    public function testRangesMatchTheTable(): void
+    {
+        self::assertSame([
+            'CT_TIMEOUT_SECONDS' => ['default' => 5, 'min' => 2, 'max' => 15],
+            'SETTINGS_CACHE_SECONDS' => ['default' => 300, 'min' => 30, 'max' => 300],
+            'KV_IDS_CACHE_SECONDS' => ['default' => 3600, 'min' => 300, 'max' => 86400],
+            'PERSON_CACHE_SECONDS' => ['default' => 600, 'min' => 60, 'max' => 600],
+            'CLEANUP_DEADLINE_SECONDS' => ['default' => 20, 'min' => 5, 'max' => 20],
+            'CLEANUP_COOLDOWN_SECONDS' => ['default' => 600, 'min' => 600, 'max' => 3600],
+        ], Tuning::RANGES);
+    }
+
+    public function testEmptyArrayGivesDefaults(): void
+    {
+        self::assertEquals(Tuning::defaults(), Tuning::fromArray([]));
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function bounds(): iterable
+    {
+        foreach (Tuning::RANGES as $key => $range) {
+            yield "$key min" => [$key, $range['min']];
+            yield "$key max" => [$key, $range['max']];
+        }
+    }
+
+    #[DataProvider('bounds')]
+    public function testBoundsAreAccepted(string $key, int $bound): void
+    {
+        $tuning = Tuning::fromArray([$key => $bound]);
+
+        $property = self::PROPERTIES[$key];
+        self::assertSame($bound, $tuning->$property);
+        foreach (self::PROPERTIES as $otherKey => $otherProperty) {
+            if ($otherKey !== $key) {
+                self::assertSame(Tuning::RANGES[$otherKey]['default'], $tuning->$otherProperty);
+            }
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function outOfRange(): iterable
+    {
+        foreach (Tuning::RANGES as $key => $range) {
+            yield "$key below" => [$key, $range['min'] - 1];
+            yield "$key above" => [$key, $range['max'] + 1];
+        }
+    }
+
+    #[DataProvider('outOfRange')]
+    public function testOutOfRangeIsRejected(string $key, int $value): void
+    {
+        ['default' => $default, 'min' => $min, 'max' => $max] = Tuning::RANGES[$key];
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage("$key in config/tuning.php must be between $min and $max (default $default).");
+        Tuning::fromArray([$key => $value]);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function nonIntegers(): iterable
+    {
+        yield 'numeric string' => ['300'];
+        yield 'float' => [300.0];
+        yield 'bool' => [true];
+        yield 'null' => [null];
+        yield 'array' => [[]];
+    }
+
+    #[DataProvider('nonIntegers')]
+    public function testNonIntegersAreRejected(mixed $value): void
+    {
+        try {
+            Tuning::fromArray(['SETTINGS_CACHE_SECONDS' => $value]);
+            self::fail('Expected a ConfigurationException.');
+        } catch (ConfigurationException $e) {
+            self::assertSame('SETTINGS_CACHE_SECONDS in config/tuning.php must be a whole number of seconds.', $e->getMessage());
+        }
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function nonArrays(): iterable
+    {
+        yield 'int' => [1];
+        yield 'string' => ['x'];
+        yield 'null' => [null];
+    }
+
+    #[DataProvider('nonArrays')]
+    public function testNonArrayIsRejected(mixed $value): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('config/tuning.php must return an array.');
+        Tuning::fromArray($value);
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function unknownKeys(): iterable
+    {
+        $hidden = "Unknown key in config/tuning.php (not shown: it isn't an upper-case name).";
+        yield 'upper-case name is shown' => [['FOO' => 1], 'Unknown key FOO in config/tuning.php.'];
+        yield 'lower case' => [['ct_timeout_seconds' => 5], $hidden];
+        yield 'trailing space' => [['CT_TIMEOUT_SECONDS ' => 5], $hidden];
+        yield 'control character' => [["A\nB" => 5], $hidden];
+        yield 'list entry' => [[5], $hidden];
+        yield 'too long' => [[str_repeat('A', 65) => 5], $hidden];
+    }
+
+    /**
+     * @param array<mixed> $values
+     */
+    #[DataProvider('unknownKeys')]
+    public function testUnknownKeysAreRejected(array $values, string $message): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage($message);
+        Tuning::fromArray($values);
+    }
+
+    public function testTheFirstProblemWins(): void
+    {
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('Unknown key FOO in config/tuning.php.');
+        Tuning::fromArray(['FOO' => 1, 'CT_TIMEOUT_SECONDS' => 99]);
+    }
+
+    public function testOverridesListsChangedValues(): void
+    {
+        $tuning = Tuning::fromArray(['PERSON_CACHE_SECONDS' => 300, 'CT_TIMEOUT_SECONDS' => 5]);
+
+        self::assertSame(['PERSON_CACHE_SECONDS' => ['value' => 300, 'default' => 600]], $tuning->overrides());
+    }
+
+    public function testOverridesKeepTheOrderOfTheTable(): void
+    {
+        $tuning = Tuning::fromArray(['CLEANUP_COOLDOWN_SECONDS' => 900, 'CT_TIMEOUT_SECONDS' => 3]);
+
+        self::assertSame(['CT_TIMEOUT_SECONDS', 'CLEANUP_COOLDOWN_SECONDS'], array_keys($tuning->overrides()));
+    }
+
+    public function testMissingFileGivesDefaults(): void
+    {
+        self::assertEquals(Tuning::defaults(), Tuning::load('/nonexistent/tuning.php'));
+    }
+
+    public function testAValidFileIsLoaded(): void
+    {
+        $path = $this->tempFile("<?php return ['CT_TIMEOUT_SECONDS' => 9];");
+
+        self::assertSame(9, Tuning::load($path)->ctTimeoutSeconds);
+    }
+
+    public function testUnreadableFileIsRejected(): void
+    {
+        if (!function_exists('posix_geteuid') || posix_geteuid() === 0) {
+            self::markTestSkipped('Needs a non-root user with ext-posix to make a file unreadable.');
+        }
+        $path = $this->tempFile('<?php return [];');
+        chmod($path, 0o000);
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('config/tuning.php is not readable by PHP.');
+        Tuning::load($path);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function brokenFiles(): iterable
+    {
+        yield 'syntax error' => ['<?php return ['];
+        yield 'exception' => ["<?php throw new RuntimeException('secret-value');"];
+    }
+
+    #[DataProvider('brokenFiles')]
+    public function testAFileThatFailsToLoadIsAConfigurationError(string $code): void
+    {
+        $path = $this->tempFile($code);
+
+        try {
+            Tuning::load($path);
+            self::fail('Expected a ConfigurationException.');
+        } catch (ConfigurationException $e) {
+            self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $e->getMessage());
+            self::assertStringNotContainsString('secret-value', $e->getMessage());
+        }
+    }
+
+    public function testOutputOfTheFileIsDiscarded(): void
+    {
+        $path = $this->tempFile("\xEF\xBB\xBF\n<?php echo 'noise'; return [];");
+        $this->expectOutputString('');
+        $level = ob_get_level();
+
+        $tuning = Tuning::load($path);
+
+        self::assertEquals(Tuning::defaults(), $tuning);
+        self::assertSame($level, ob_get_level());
+    }
+
+    public function testTheFileCannotTouchTheLoadersVariables(): void
+    {
+        $path = $this->tempFile("<?php \$path = 'changed'; return ['CT_TIMEOUT_SECONDS' => 7];");
+
+        self::assertSame(7, Tuning::load($path)->ctTimeoutSeconds);
+    }
+
+    private function tempFile(string $contents): string
+    {
+        $path = sys_get_temp_dir() . '/ctps-tuning-' . bin2hex(random_bytes(6)) . '.php';
+        file_put_contents($path, $contents);
+        $this->tempFiles[] = $path;
+
+        return $path;
+    }
+}

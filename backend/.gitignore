@@ -4,6 +4,7 @@
 # Environment and credential configs
 .env
 /config/credentials.php
+/config/tuning.php
 
 /tests/Contract/fixtures/*
 
