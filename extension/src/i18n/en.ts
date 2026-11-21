@@ -755,6 +755,9 @@ const en: Messages = {
         settingsProblem: 'The old settings can’t be converted: {reason} Nothing was changed. Correct the value in ChurchTools or restore a backup of the old installation.',
         settingsDuplicates: 'The old settings (settings) are stored several times, with differing content. The migration doesn’t start like this; nothing was changed. Resolve the duplicates in ChurchTools first so only the right value remains, or restore a backup of the old installation.',
         unreadable: 'ChurchTools has not yet released reading the settings or the access to you. Wait a moment and try again.',
+        unreadableGrant: 'If that doesn’t resolve itself, grant yourself your rights on the four categories here (rights are only added). Or restore the backup.',
+        grantRights: 'Grant rights on the categories',
+        grantingRights: 'Granting rights …',
         settingsTampered: 'The settings were changed outside the migration: they are already in the new format, but without the groups, the service user and the OAuth client the wizard creates first. The migration doesn’t continue like this; nothing was changed. Restore the backup of the old installation and check who may change the settings in ChurchTools.',
         settingsReasons: {
             notAnObject: 'The value is no JSON object.',

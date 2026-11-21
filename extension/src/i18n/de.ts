@@ -769,6 +769,9 @@ const de = {
         settingsProblem: 'Die alten Einstellungen (settings) können nicht umgestellt werden: {reason} Es wurde nichts geändert. Korrigiere den Wert in ChurchTools oder stelle eine Sicherung der alten Installation wieder her.',
         settingsDuplicates: 'Die alten Einstellungen (settings) sind mehrfach gespeichert, mit unterschiedlichem Inhalt. Die Datenumstellung startet so nicht; es wurde nichts geändert. Löse die Duplikate zuerst in ChurchTools auf, sodass nur der richtige Wert bleibt, oder stelle eine Sicherung der alten Installation wieder her.',
         unreadable: 'ChurchTools hat dir das Lesen der Einstellungen oder des Zugriffs (access) noch nicht freigegeben. Warte einen Moment und versuche es erneut.',
+        unreadableGrant: 'Kommt das nicht von selbst, erteile dir hier deine Rechte auf die vier Kategorien (es werden nur Rechte hinzugefügt). Oder stelle die Sicherung wieder her.',
+        grantRights: 'Rechte auf die Kategorien erteilen',
+        grantingRights: 'Rechte werden erteilt …',
         settingsTampered: 'Die Einstellungen (settings) wurden außerhalb der Datenumstellung geändert: Sie sind schon im neuen Format, aber ohne die Gruppen, den Dienstnutzer und den OAuth-Client, die der Assistent vorher anlegt. Die Datenumstellung geht so nicht weiter; es wurde nichts geändert. Stelle die Sicherung der alten Installation wieder her und prüfe, wer in ChurchTools die Einstellungen ändern darf.',
         settingsReasons: {
             notAnObject: 'Der Wert ist kein JSON-Objekt.',

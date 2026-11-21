@@ -8,7 +8,9 @@
  *
  * - An old `settings` value that can't be converted, or several differing ones (I2), stop the wizard before any write
  *   (Review Focus 1), with the restore link (M4).
- * - `access` or layout-2 `settings` that can't be read yet (rights not effective) is a retry, not a stop (N2).
+ * - `access` or layout-2 `settings` that can't be read yet (rights not effective) is a retry, not a stop (N2). So it
+ *   can't loop forever (r1, e.g. a second operator without O1 after step 9), it also offers to grant the operator
+ *   their own O1 rights on the four categories (add-only, read back, as step 4) and links to the restore.
  * - Step 4 with no key while `passwordStore` has entries stops it too (`keyLost`).
  * - A layout-2 `settings` value the wizard didn't write (no groups, service user or client while the marker exists)
  *   stops it before the backup (`settingsTampered`, security review F3), pointing to the restore.
@@ -33,7 +35,9 @@ import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { collapseIdentical } from '@/backup/format';
-import { CtHttpError } from 'ct-utils';
+import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { grantOperator, OperatorRightsNotEffectiveError, seeAllCategories } from '@/setup/provision/categories';
+import { CATEGORY_NAMES, type CategoryName } from '@/setup/rights';
 import { withRightsRetry } from '@/setup/provision/retry';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
 import { isLayout2Settings } from '@/model/layout';
@@ -209,6 +213,43 @@ async function convertInPlace(): Promise<void> {
     for (const value of older) await withRightsRetry(() => ct.deleteValue(ctx.moduleId, category.id, value.id));
 }
 
+const granting = ref(false);
+const grantError = ref<string | null>(null);
+
+/**
+ * r1: the `unreadable` stop's way out. The operator (checked again first) grants themselves O1 on the four
+ * categories, the same add-only, read-back `grantOperator` as step 4, on the categories that exist (never creates
+ * one); then the facts are read again. Every failure is shown.
+ */
+async function grantOwnRights(): Promise<void> {
+    if (granting.value) return;
+    granting.value = true;
+    grantError.value = null;
+    try {
+        const ctx = context.value;
+        if (!ctx) throw new Error('no context');
+        if (!(await recheck())) return;
+        const { ct } = services;
+        await seeAllCategories(ct);
+        const listed = await ct.categories(ctx.moduleId);
+        const categories = {} as Record<CategoryName, number>;
+        for (const name of CATEGORY_NAMES) {
+            const id = listed.find((c) => c.name === name)?.id;
+            if (id === undefined) throw new Error(`The category ${name} is missing`);
+            categories[name] = id;
+        }
+        await grantOperator(ct, ctx.me.id, { catalog: await ct.permissionDefinitions(), categories, departmentIds: [] });
+        await refresh();
+    } catch (e) {
+        if (!alive) return;
+        if (e instanceof OperatorRightsNotEffectiveError) grantError.value = t('setup.categories.notEffective', { rights: e.missing.join(', ') });
+        else if (e instanceof CtForbiddenError) grantError.value = t('setup.forbidden');
+        else grantError.value = t('setup.failed');
+    } finally {
+        if (alive) granting.value = false;
+    }
+}
+
 function noteCreated(object: CreatedObject): void {
     session.created.push(object);
 }
@@ -309,16 +350,45 @@ onBeforeUnmount(() => (alive = false));
             kind="warning"
         >
             <p>{{ t('migration.unreadable') }}</p>
+            <p>{{ t('migration.unreadableGrant') }}</p>
+            <StatusLine
+                v-if="granting"
+                kind="loading"
+                :text="t('migration.grantingRights')"
+            />
+            <p
+                v-if="grantError"
+                class="cps-migration__grant-error"
+                role="alert"
+            >
+                {{ grantError }}
+            </p>
             <div class="ceu-form-actions">
                 <button
                     type="button"
+                    class="ceu-btn ceu-btn--primary"
+                    :disabled="loading || granting"
+                    @click="grantOwnRights"
+                >
+                    {{ t('migration.grantRights') }}
+                </button>
+                <button
+                    type="button"
                     class="ceu-btn ceu-btn--ghost"
-                    :disabled="loading"
+                    :disabled="loading || granting"
                     @click="refresh"
                 >
                     {{ t('setup.retry') }}
                 </button>
             </div>
+            <p>
+                <RouterLink
+                    to="/settings/backup"
+                    class="ceu-link"
+                >
+                    {{ t('setup.restoreBackup') }}
+                </RouterLink>
+            </p>
         </Banner>
         <Banner
             v-else-if="step === 'settingsTampered'"
@@ -553,6 +623,10 @@ onBeforeUnmount(() => (alive = false));
 .cps-setup__created h3 {
     margin: 0 0 var(--ceu-space-2);
     font-size: var(--ceu-size-sm);
+    font-weight: var(--ceu-weight-strong);
+}
+.cps-migration__grant-error {
+    color: var(--ceu-danger);
     font-weight: var(--ceu-weight-strong);
 }
 .cps-setup__created p,

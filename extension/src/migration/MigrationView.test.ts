@@ -338,6 +338,57 @@ describe('F3: a layout-2 settings value planted while setupCompleted exists', ()
         expect(main(h.wrapper)).toContain(TAMPERED);
     });
 
+    describe('r1: the unreadable stop offers more than retrying forever', () => {
+        const GRANT = 'Rechte auf die Kategorien erteilen';
+        const UNREADABLE = 'ChurchTools hat dir das Lesen der Einstellungen oder des Zugriffs (access) noch nicht freigegeben.';
+        const ALL = [SETTINGS_ID, ACCESS_ID, ENCRYPTION_ID, STORE_ID, SETUP_COMPLETED_ID];
+
+        /** ME ran the migration up to step 9; then BERT, a second operator without O1, opens it. */
+        async function secondOperatorAfterStep9() {
+            const h = await start({ ...OLD, superAdmins: [BERT] });
+            await passRights(h.wrapper);
+            await passServiceUser(h.wrapper);
+            await click(h.wrapper, TEXT.oauthCreate);
+            h.fakeBackend.breakNext('unreachable');
+            await click(h.wrapper, TEXT.connect);
+            expect((await settingsValues(h))[0]!.value.schema).toBe(2);
+            h.fakeCt.setCurrentPerson(BERT);
+            h.fakeCt.setPermissions({ ...OLD_PERMISSIONS, 'view custom category': ALL, 'view custom data': [] });
+            const w = await h.remount();
+            expect(main(w)).toContain(UNREADABLE);
+            return { h, w };
+        }
+
+        it('grants the operator’s own rights on the categories (add-only), then resumes', async () => {
+            const { h, w } = await secondOperatorAfterStep9();
+            // The way back too, as for settings changed outside the migration.
+            expect(w.find('.cps-migration a[href="/settings/backup"]').exists()).toBe(true);
+            const mine = await h.fakeCt.domainPermissions('person', ME);
+            const grants = vi.spyOn(h.ct, 'applyPermissions');
+            await click(w, GRANT);
+            expect(main(w)).not.toContain(UNREADABLE);
+            // settings are layout 2: no backup, the wizard goes on with the backend.
+            expect(heading(w)).toBe('Schritt 3 von 11: Backend');
+            // Only saves, only to the current operator.
+            const changes = grants.mock.calls.flatMap(([c]) => c);
+            expect(changes.length).toBeGreaterThan(0);
+            expect(changes.every((c) => c.operation === 'save' && c.domainType === 'person' && c.domainId === BERT)).toBe(true);
+            expect(await h.fakeCt.domainPermissions('person', ME)).toEqual(mine);
+        });
+
+        it.each([
+            ['forbidden', () => new CtForbiddenError(), 'ChurchTools hat den Schritt abgelehnt: Dir fehlt dafür ein Recht.'],
+            ['any other error', () => new Error('boom'), 'Das hat nicht geklappt: ChurchTools oder das Backend hat nicht wie erwartet geantwortet.'],
+        ])('a failing grant (%s) shows its error and stays, never a silent loop', async (_, error, text) => {
+            const { h, w } = await secondOperatorAfterStep9();
+            vi.spyOn(h.ct, 'applyPermissions').mockRejectedValueOnce(error());
+            await click(w, GRANT);
+            expect(main(w)).toContain(text);
+            expect(main(w)).toContain(UNREADABLE);
+            expect(button(w, GRANT)).toBeDefined();
+        });
+    });
+
     it('with what the wizard wrote before step 9 but a backendUrl this session never checked: rights again, then the done page shows the host and deletes the marker only after the confirmation', async () => {
         const h = await start(OLD);
         await passConnect(h.wrapper);
