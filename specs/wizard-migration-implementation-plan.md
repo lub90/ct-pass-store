@@ -252,3 +252,19 @@ that touches the same code. F9 is a wording fix in the pending threat-model rows
   category; `collectBackup` detects the layout from the highest-ID `settings` value.
 - Tests: planner and page tests for a planted v2 value with and without `backendUrl`; the shared predicate; the
   unreadable-backup refusal.
+
+### Task S4: Residual minors r1–r3 (maintainer 2026-11-21) [security-critical]
+
+**Files:** `extension/src/migration/MigrationView.vue`, `extension/src/migration/facts.ts`,
+`extension/src/migration/pages/ClientsStep.vue`, i18n de/en, their tests.
+
+- r1: the `unreadable` retry must not loop forever. Besides "retry", the banner offers to grant the operator's own
+  category rights (the same add-only `grantCategoryRights` the categories step and the backup use), then rechecks;
+  and it links to the restore (`/settings/backup`). Test: a second operator without O1 resuming after step 9 gets out
+  of `unreadable` through the grant; a failing grant shows its error, never a silent loop.
+- r2: the I2 resume tolerance (newest layout 2, older values old layout) accepts the newest value only when it equals
+  `convertSettings(older)` (older values all identical) plus a non-empty `oauthClientId`; anything else is not
+  read as the migration's own value (so `settingsTampered` applies). Tests: exact match accepted; an extra or changed
+  field (e.g. a planted `backendUrl`) refused.
+- r3: step 6 shows each valid client's name, permission (can read / nothing) and key fingerprint(s), as the restore
+  page does (plain text in `<bdi>`, invalid key shown as such). Test: the page lists name, permission and fingerprint.
