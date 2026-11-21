@@ -196,6 +196,9 @@ the CHANGELOG." That CHANGELOG is `backend/CHANGELOG.md`.
 - **Install advice:** run `composer install --no-dev --no-plugins --no-scripts` in a step that has no `CT_API_TOKEN` in
   its environment. The reason: with dev packages installed, `vendor/autoload.php` runs their autoload files on every
   request, inside the process that holds the token.
+  `--no-plugins --no-scripts` also means no package code runs during the install itself. The extension's own contract
+  harness still runs the sandbox from the developer checkout with dev packages (a residual, see
+  `docs/threat-model.md`).
 - **Test instance only:** run it only against a dedicated ChurchTools TEST instance, never production. Through the
   sandbox, a listed machine client reads every `passwordStore` entry of the instance.
 - **Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`:** generate the key pair fresh for every run and keep it in memory
