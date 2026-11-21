@@ -43,7 +43,9 @@ works with backend `0.1.x`.
   `src/ui/`. The design system's CSS prefix changed from `cps-` to `ceu-`; the extension's own view classes keep
   `cps-`. See `docs/development.md`.
 - **For developers:** the contract sandbox accepts machine clients through `CPS_SANDBOX_MACHINE_CLIENTS`. Its entry
-  point and variables are an interface used by ct-radius's contract tests (see `docs/development.md`).
+  point and variables are an interface used by ct-radius's contract tests (see `backend/docs/testing.md`). The entry
+  point moved to `backend/tests/Sandbox/router.php`; `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's
+  location).
 
 ### Updating from an earlier version
 

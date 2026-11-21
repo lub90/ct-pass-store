@@ -2,18 +2,14 @@
 
 declare(strict_types=1);
 
-namespace CtPassStore\ContractSandbox;
+namespace CtPassStore\Tests\Sandbox;
 
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
-use CtPassStore\Infrastructure\ChurchTools\Credential;
-use CtPassStore\Infrastructure\ChurchTools\LoginResult;
-use CtPassStore\Infrastructure\ChurchTools\Permissions;
-use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
-use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
 
 /**
- * Test-only (extension contract tests, never part of the backend): the sandbox's view of the extension's KV data,
- * so the backend can be run in other settings than the test instance has, without changing the instance.
+ * Test-only (the contract sandbox, backend/tests/Sandbox; never part of the release): the sandbox's view of the
+ * extension's KV data, so the backend can be run in other settings than the test instance has, without changing the
+ * instance.
  *
  * - `CPS_SANDBOX_SETTINGS`: a JSON object with `requirePasswordForPasswordChange` and/or `allowCustomPassword`
  *   (booleans, nothing else). These keys replace the ones in the instance's `settings` value as the backend reads it
@@ -30,7 +26,7 @@ use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
  * 500 and the test doesn't start). The sandbox never writes the categories it overrides: a write to them is refused
  * here.
  */
-final class SandboxChurchTools implements ChurchToolsClient
+final class SandboxChurchTools extends ForwardingChurchToolsClient
 {
     /** The id of the `access` category the sandbox makes up; negative, so it can't be a real one. */
     public const ACCESS_CATEGORY_ID = -1;
@@ -42,11 +38,13 @@ final class SandboxChurchTools implements ChurchToolsClient
      * @param string|null $accessValue the made-up `access` value as JSON text, null when not overridden
      */
     private function __construct(
-        private readonly ChurchToolsClient $inner,
+        ChurchToolsClient $inner,
         private readonly array $settings,
         private readonly ?int $settingsCategoryId,
         private readonly ?string $accessValue,
-    ) {}
+    ) {
+        parent::__construct($inner);
+    }
 
     /**
      * @param array<string, string|false> $env the variables, as `getenv()` gives them
@@ -183,55 +181,5 @@ final class SandboxChurchTools implements ChurchToolsClient
         if ($categoryId === $this->settingsCategoryId || ($this->accessOverridden() && $categoryId === self::ACCESS_CATEGORY_ID)) {
             throw new \LogicException('The backend sandbox never writes the settings or access it overrides.');
         }
-    }
-
-    public function exchangeAuthorizationCode(string $clientId, #[\SensitiveParameter] string $clientSecret, #[\SensitiveParameter] string $code, string $redirectUri, #[\SensitiveParameter] string $codeVerifier): string
-    {
-        return $this->inner->exchangeAuthorizationCode($clientId, $clientSecret, $code, $redirectUri, $codeVerifier);
-    }
-
-    public function whoami(Credential $user): WhoAmI
-    {
-        return $this->inner->whoami($user);
-    }
-
-    public function globalPermissions(Credential $user): Permissions
-    {
-        return $this->inner->globalPermissions($user);
-    }
-
-    public function activeGroupIds(Credential $user, int $personId): array
-    {
-        return $this->inner->activeGroupIds($user, $personId);
-    }
-
-    public function serviceUserGlobalPermissions(): Permissions
-    {
-        return $this->inner->serviceUserGlobalPermissions();
-    }
-
-    public function verifyLogin(string $username, #[\SensitiveParameter] string $password): ?LoginResult
-    {
-        return $this->inner->verifyLogin($username, $password);
-    }
-
-    public function personStatus(int $personId): PersonStatus
-    {
-        return $this->inner->personStatus($personId);
-    }
-
-    public function activePersonIds(array $personIds): array
-    {
-        return $this->inner->activePersonIds($personIds);
-    }
-
-    public function personDepartmentIds(): array
-    {
-        return $this->inner->personDepartmentIds();
-    }
-
-    public function getModuleByKey(string $key): array
-    {
-        return $this->inner->getModuleByKey($key);
     }
 }
