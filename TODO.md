@@ -175,6 +175,11 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
   - ct-extension-utils: `files` ships the `*.test.ts` files; add `"!src/**/*.test.ts"`.
   - Smaller items from the task reviews (empty `baseUrl`/`loginToken` not rejected, guard regex details): see the branch's review notes.
 
+- [ ] **How ct-radius gets the contract sandbox (decided 2026-11-22: it stays in `backend/tests/Sandbox/`)**
+  The sandbox is a thin wrapper around the backend's code. In its own repository it would need ct-pass-store while ct-pass-store's contract tests needed it, a dependency ring. ct-radius would also be the wrong home, because the extension uses it as well. Today ct-radius pins a commit in `typescript/tests/contract/ct-pass-store.lock`, exports `backend/` with `git archive` and runs `composer install` itself (ct-radius has a matching TODO). Only the way it is handed out should change:
+  - **Option 1 (preferred): pin a backend tag instead of a commit.** Once the backend gets version tags (e.g. `backend-v1.0.0`), ct-radius pins the tag. The CHANGELOG entry of that version says what changed in the sandbox interface (`backend/docs/testing.md`, "Contract sandbox (interface for ct-radius)").
+  - **Option 2 (only if the composer step in ct-radius becomes a burden): a sandbox artifact per release.** CI builds a second zip next to the release zip, with `backend/`, `tests/Sandbox/` and a ready `--no-dev` vendor. Optionally it also includes the classes of ct-radius's parity run. ct-radius then only downloads it and needs neither composer nor a ct-pass-store checkout. The release zip itself stays without `tests/`.
+
 - [ ] **Consider publishing the shared libraries to a package registry**
   The libraries are consumed as Git-tag dependencies (`github:lub90/<lib>#vX.Y.Z`), which is enough for our own projects. A registry is only worth it if other people's extensions use them.
 
