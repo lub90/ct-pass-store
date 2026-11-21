@@ -113,6 +113,9 @@ Open issues and planned improvements, roughly ordered by severity.
   - Document the procedure and support it in the UI (e.g. a "key rotated, please reset your password" state).
   - Build a wizard for replacing the key pair, as a separate, explicit operator action with a warning that every stored password is lost. Not part of the setup wizard: setup, re-arm, migration and restore keep an existing key (decided 2026-11-15).
 
+- [ ] **Migration rights cleanup: also find grants nobody holds right now**
+  Step 7 finds module-right assignments only through their current holders (accepted risk #69 in [`docs/threat-model.md`](docs/threat-model.md)). Read `domainPermissions('status', id)` for every status (cheap); group roles of empty groups have no cheap enumeration (look for an API).
+
 - [ ] **Mail all admins when the backend address (`backendUrl`) changes**
   A changed address redirects users' passwords to another server, so every admin should notice at once.
 
@@ -124,10 +127,11 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Optional: waiting period before the cleanup deletes entries of gone persons**
   Protects against human mistakes in ChurchTools such as a mass archive by accident; reads already refuse gone persons, so waiting costs no security. Decided 2026-11-15 not to build it for now.
 
-- [ ] **Backup & restore of the extension data**
+- [x] **Backup & restore of the extension data**
   Updating the extension (a new ZIP uploaded to the existing module) keeps its data (measured 2026-11-14, [`specs/ct-extension-info.md`](specs/ct-extension-info.md) section 2). Deleting and reinstalling it removes all of it: settings, encryption settings and every stored password. A backup also protects against mistakes and lost values.
   - Add a feature to export the whole extension data (all categories and their entries) to a backup file.
   - Add a matching import so the data can be restored. Planned as „Sicherung“, part C of [`specs/wizard-spec.md`](specs/wizard-spec.md) (section 8).
+  - Done 2026-11-16: „Sicherung“ (part C) on `/settings/backup`; the migration takes a backup before any write (part B).
 
 ## Testing & Tooling
 
@@ -140,7 +144,7 @@ Open issues and planned improvements, roughly ordered by severity.
   - Done: `.github/workflows/backend.yml` (PHPUnit, PHPStan, PHP-CS-Fixer, `composer audit`) and
     `.github/workflows/extension.yml` (ESLint, `vue-tsc`, Vitest, build check, `npm audit`, gitleaks); release
     workflows on the tags `backend-v*` and `extension-v*`.
-  - Open: the first tagged releases (they wait for the setup and migration assistant).
+  - Open: the first tagged releases (the setup and migration assistant they waited for is built since 2026-11-16).
 
 - [ ] **Make the extension tests less tied to markup and wording (later refactor)**
   The tests pin behaviour well, but many find elements by styling class (373 uses of 103 `.cps-…` classes) and 91
@@ -189,6 +193,17 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
 - [ ] Translate the remaining German code comments to English.
 - [x] Extension `package.json`: remove the unused `angular-route` dependency and move the Vite plugins to `devDependencies`.
 - [x] Reconsider committing the generated 33k-line `ct-types.d.ts`. (Removed in the extension rework; `ct-utils`'s `src/types.ts` (formerly `extension/src/ct/types.ts`) declares only the fields the extension reads, extension spec 5.2.)
+
+- [ ] **Leftover minor review findings of the migration and the backup (wizard parts B and C, 2026-11-16)**
+  None affects security; collected from the task reviews so they don't get lost. Fix them when the code is touched next.
+  - Code: `machineClientsOf` yields nothing when the old settings don't parse (callers must check `convertSettings` first); `loadMigrationFacts` reads categories and `encryptionSettings` twice; the rights cleanup's `FLAGS` list is hard-coded, `applyCleanup` trusts its input (pass only `cleanupCandidates` items), its chunked path is unreachable and `orFallback` swallows every error; also exclude `rights.categoryId` by ID (defence in depth); `ensureCategories` re-reads before creating; the category read-back exists twice (`collect.ts`, `restore.ts`); `collect.ts` uses the literal `'ctpassstore'` instead of `EXTENSION_KEY`; `plan.ts` imports `VALUE_LIMIT` from the store (move to a constants module); `crypto/fingerprint.ts` imports `sha256` from `admin/` (layering).
+  - Behaviour and texts: step 6 merges by ID only, so a key clash gives a generic error; the rights step hides all operator items on the marker (its comment overstates) and keeps a stale list after a failed reload; `adminCandidates` errors offer no retry; the `keyLost` heading shows the wrong step number; a backup without a `v2` category omits it without a note; `BackupView` hides a 403 behind a generic error; a restore file without `backendUrl` only warns and offers no reconnect; the restore's `run()` doesn't re-check `ready` after the `backendUrl` dialog; `restoredAccess` has no fallback to the current `access`; a prepare error names the first write's category; a missing category in the unreadable stop's grant shows the generic error; the unreadable stop shows nothing when its operator check fails.
+  - Tests: no test pins that `AccessSchema` drops `groups.service` on restore; the „no secret fields“ test in `format.test.ts` is hollow; weak `r.ok && …` assertions in `convert.test.ts`; gaps for an invalid and a valid client with the same ID, for `settingsIsV2` with `keyLost`, the key step, a failed operator check before migration writes, a resume after the rights or service-user step, the creator cap and a failed creator lookup, the `setupCompleted` read-back getting stuck and the 999 ms boundary, `OperatorRightsNotEffectiveError` on the unreadable stop, and an older `settings` value already in layout 2; the over-limit test asserts only a generic throw; hard-coded `authId` 2054 in tests; a cwd-relative `readFileSync`; `layout.test.ts` became an integration test.
+  - Demo and browser tests: the demo backup has an empty `encryptionSettings`/`passwordStore` (no valid RSA demo key), so the browser restore covers only `settings` and `access`; the migration browser test doesn't assert the end state and selects options by index; the restore browser test changes rather than deletes a value and hard-codes German texts and the seed; its secret regex guesses.
+  - Contract cases: `expect(read.ok)` without a reason and no non-empty check; the undo comment of a right without selection; `TEMP_CATEGORY` shared by two cases; a comment says „up to 30 s“ where it is 6 s; the follow-up text in the status case's report describes the old flow.
+  - Docs: misplaced JSDoc in `fake-churchtools.ts`; long lines in the user guide, `specs/extension-spec.md` §12 and the README status line; the user guide says „instance's name“ where it means the host.
+- [ ] **KeyPage: 44 px touch target for the confirm checkbox**
+  The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migration/pages/BackupStep.vue`). Check on a phone; no route test covers it.
 
 ## Documentation
 

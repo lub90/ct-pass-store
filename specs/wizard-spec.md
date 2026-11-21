@@ -202,7 +202,7 @@ by hand, and an old API user, often with administrative rights.
 | 3 | Backend | Guide: delete **all** files of the old backend, upload the new version, continue right away. Then as setup step 2, with the old `backendUrl` prefilled. |
 | 4 | Kategorien | Create `access`; grant O1. If `setupCompleted` doesn't exist (an old installation detected by `adminUsers`/`readAccessUsers` only), create it with `{setupCompleted: true}` as a marker, so the state stays `migration-needed` after `settings` becomes layout 2 in step 9. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
 | 5 | Gruppen | As setup step 5; the admin group is prefilled with the old `adminUsers` who still exist; missing ones are listed. |
-| 6 | Maschinen-Clients | Valid entries of the old `settings.machineClients` go into `access.machineClients`; invalid ones are listed and dropped. `readAccessUsers` is dropped, with a note that ct-radius must be registered as a machine client (needs the new ct-radius version). |
+| 6 | Maschinen-Clients | Valid entries of the old `settings.machineClients` go into `access.machineClients`; invalid ones are listed and dropped. Each valid client is shown with name, ID, permission and key fingerprints, as on the restore page (r3). `readAccessUsers` is dropped, with a note that ct-radius must be registered as a machine client (needs the new ct-radius version). |
 | 7 | Rechte aufräumen | Rights check (section 3.4) over all holders of a `ctpassstore` right. Preselected for removal: every write right and every right on `encryptionSettings` or `passwordStore`, except O1 and S1–S4. View rights are listed, not preselected. One `bulk` call after confirmation. |
 | 8 | Dienstnutzer, OAuth | As setup steps 6 and 7; always a new service user (W10). |
 | 9 | Verbinden | Write `settings` as layout 2: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
@@ -237,7 +237,11 @@ by hand, and an old API user, often with administrative rights.
   `setupCompleted` exists but without what this wizard writes before step 9 (`access` with both groups and the service
   user, and `oauthClientId`). Someone wrote the value outside the migration; the page points to the restore. When
   `access` exists but the operator's rights on it aren't effective yet, the wizard shows a retry banner instead
-  (`unreadable`, N2): what can't be read is never taken as missing.
+  (`unreadable`, N2): what can't be read is never taken as missing. Besides the retry it offers to grant the
+  operator's own rights on the four categories (step 4's add-only grant, after the operator check) and links to the
+  restore (r1, 2026-11-21).
+- Resuming step 9 with old-layout duplicates left (I2): the newest layout-2 value counts as the migration's own only
+  when it equals step 9's exact conversion of the older values plus `oauthClientId` (r2, 2026-11-21).
 - The rights step (7) is shown again on every resume: only the in-memory session marks it done, never a layout-2
   `settings` (F3). Confirming with nothing ticked continues.
 - Step 9 writes `oauthClientId` with the conversion (one write, same value ID), so there is no moment with layout-2
