@@ -6,13 +6,15 @@
  *
  * The write merges by client id and never adds an id that `access` already holds, so the page reappearing after a
  * reload (or a second tab) never duplicates a client. `access` is read fresh right before the save, with its revision.
- * Client names and ids are stored data, shown as plain text.
+ * Each moved client is shown with its name, id, permission and key fingerprints, as the restore page does
+ * (`describeEntry`). Client names and ids are stored data, shown as plain text, isolated (`<bdi>`).
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
 import { CtForbiddenError } from 'ct-utils';
 import { Banner, StatusLine } from 'ct-extension-utils';
+import { describeEntry } from '@/admin/machine-clients';
 import { machineClientsOf } from '../convert';
 import type { MigrationFacts } from '../plan';
 
@@ -22,6 +24,7 @@ const { t } = useI18n();
 const services = useServices();
 
 const clients = computed(() => machineClientsOf(props.facts.oldSettings));
+const shown = computed(() => clients.value.valid.map((client) => ({ id: client.id, ...describeEntry(client) })));
 const idOf = (client: unknown): string => {
     const id = typeof client === 'object' && client !== null ? (client as { id?: unknown }).id : undefined;
     return typeof id === 'string' && id !== '' ? id : t('migration.clients.unnamed');
@@ -64,10 +67,17 @@ async function run(): Promise<void> {
         class="cps-migration__clients"
     >
         <li
-            v-for="client in clients.valid"
+            v-for="client in shown"
             :key="client.id"
         >
-            <bdi>{{ client.id }}</bdi>
+            <bdi>{{ client.name ?? '–' }}</bdi>
+            {{ ' ' }}<span class="cps-migration__client-id">(<bdi>{{ client.id }}</bdi>)</span>
+            · {{ client.canRead ? t('access.canRead') : t('access.canNothing') }}
+            · {{ t('access.fingerprints') }}
+            <code
+                v-for="(fp, i) in client.fingerprints"
+                :key="i"
+            >{{ fp ?? t('access.keyInvalid') }}</code>
         </li>
     </ul>
     <p v-else>
@@ -121,5 +131,11 @@ async function run(): Promise<void> {
 .cps-migration__clients {
     margin: 0;
     padding-left: var(--ceu-space-5);
+}
+.cps-migration__client-id {
+    color: var(--ceu-text-muted);
+}
+.cps-migration__clients code {
+    margin-inline-start: var(--ceu-space-1);
 }
 </style>

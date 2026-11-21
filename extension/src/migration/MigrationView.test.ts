@@ -7,6 +7,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { CtForbiddenError, type Permissions } from 'ct-utils';
+import { keyFingerprint, parsePublicKey } from '../admin/machine-clients';
 import { DEMO_OLD_PUBLIC_KEY } from '../dev/demo-data';
 import {
     ACCESS_ID,
@@ -523,6 +524,23 @@ describe('page 6: machine clients', () => {
         await click(h.wrapper, TEXT.moveClients);
         expect(heading(h.wrapper)).toBe('Schritt 7 von 11: Rechte aufräumen');
         expect((await accessValue(h)).machineClients.map((c) => c.id)).toEqual(['ct-radius']);
+    });
+
+    it('lists each moved client with its name, permission and key fingerprints, as the restore does (r3)', async () => {
+        const wlan = { id: 'wlan', name: 'WLAN-Server <b>', publicKeys: [key(2), key(3)], permissions: [], createdAt: '2026-01-02' };
+        const h = await start({ ...OLD, settings: { ...OLD_SETTINGS, machineClients: [RADIUS_CLIENT, wlan] } });
+        await passGroups(h.wrapper);
+        const items = h.wrapper.findAll('.cps-migration__clients li');
+        const fp = (k: string) => keyFingerprint(parsePublicKey(k)!);
+        const radius = items.find((li) => li.text().includes('ct-radius'))!;
+        expect(radius.text()).toContain('darf lesen');
+        expect(radius.text()).toContain(`Schlüssel: ${fp(key(1))}`);
+        const other = items.find((li) => li.text().includes('wlan'))!;
+        // The name is stored data: plain text, isolated.
+        expect(other.find('bdi').text()).toBe('WLAN-Server <b>');
+        expect(other.find('b').exists()).toBe(false);
+        expect(other.text()).toContain('darf nichts');
+        expect(other.findAll('code').map((c) => c.text())).toEqual([fp(key(2)), fp(key(3))]);
     });
 
     it('a reload on this page never adds a client twice', async () => {
