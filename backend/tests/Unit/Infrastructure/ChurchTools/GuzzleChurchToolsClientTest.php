@@ -937,6 +937,17 @@ final class GuzzleChurchToolsClientTest extends TestCase
         self::assertSame(3.5, $options[RequestOptions::CONNECT_TIMEOUT]);
     }
 
+    public function testGuzzleOptionsUseTheGivenTimeout(): void
+    {
+        $given = GuzzleChurchToolsClient::guzzleOptions('https://x.example/api', 12.0);
+        self::assertSame(12.0, $given[RequestOptions::TIMEOUT]);
+        self::assertSame(12.0, $given[RequestOptions::CONNECT_TIMEOUT]);
+
+        $default = GuzzleChurchToolsClient::guzzleOptions('https://x.example/api');
+        self::assertSame(5.0, $default[RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $default[RequestOptions::CONNECT_TIMEOUT]);
+    }
+
     public function testTimeoutReachesTheRequest(): void
     {
         $client = $this->client();
@@ -944,7 +955,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
 
         $client->getCategories(7);
 
-        self::assertSame(GuzzleChurchToolsClient::DEFAULT_TIMEOUT_SECONDS, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
     }
 
     public function testCookiesAreNeitherStoredNorSent(): void

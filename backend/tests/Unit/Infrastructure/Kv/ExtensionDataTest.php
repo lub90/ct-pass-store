@@ -6,6 +6,7 @@ namespace CtPassStore\Tests\Unit\Infrastructure\Kv;
 
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Application\Failure\Reason;
+use CtPassStore\Config\Tuning;
 use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
 use CtPassStore\Infrastructure\Kv\ExtensionData;
 use CtPassStore\Infrastructure\Kv\KvSchema;
@@ -54,11 +55,11 @@ final class ExtensionDataTest extends TestCase
     /**
      * ExtensionData as one request builds it, with the cache folder shared between requests.
      */
-    private function data(FakeChurchToolsClient $fake): ExtensionData
+    private function data(FakeChurchToolsClient $fake, ?int $idsCacheSeconds = null): ExtensionData
     {
         $cache = new SignedFileCache($this->cacheDir, new RecordSigner('ids-cache-test-secret-with-at-least-32b', SignedFileCache::PURPOSE), $this->clock, new Logger('test', [$this->log]));
 
-        return new ExtensionData($fake, KvSchema::EXTENSION_KEY, $cache);
+        return new ExtensionData($fake, KvSchema::EXTENSION_KEY, $cache, $idsCacheSeconds ?? Tuning::RANGES['KV_IDS_CACHE_SECONDS']['default']);
     }
 
     private static function resolutions(FakeChurchToolsClient $fake): int
@@ -77,12 +78,27 @@ final class ExtensionDataTest extends TestCase
         $fake->seedValue($ids[KvSchema::PASSWORD_CATEGORY], '{"personId": 1}');
 
         $this->data($fake)->values(KvSchema::PASSWORD_CATEGORY);
-        $this->clock->advance(ExtensionData::IDS_TTL - 1);
+        $this->clock->advance(Tuning::RANGES['KV_IDS_CACHE_SECONDS']['default'] - 1);
         $second = $this->data($fake);
         $second->values(KvSchema::SETTINGS_CATEGORY);
         self::assertCount(1, $second->values(KvSchema::PASSWORD_CATEGORY));
 
         self::assertSame(1, self::resolutions($fake));
+    }
+
+    public function testAConfiguredIdsCacheTimeIsUsed(): void
+    {
+        $fake = new FakeChurchToolsClient();
+        $fake->addModule(self::MODULE, self::CATEGORIES);
+
+        $this->data($fake, 400)->values(KvSchema::PASSWORD_CATEGORY);
+        $this->clock->advance(399);
+        $this->data($fake, 400)->values(KvSchema::PASSWORD_CATEGORY);
+        self::assertSame(1, self::resolutions($fake));
+
+        $this->clock->advance(2);
+        $this->data($fake, 400)->values(KvSchema::PASSWORD_CATEGORY);
+        self::assertSame(2, self::resolutions($fake));
     }
 
     public function testIdsAreResolvedAgainAfterTtl(): void
@@ -91,7 +107,7 @@ final class ExtensionDataTest extends TestCase
         $fake->addModule(self::MODULE, self::CATEGORIES);
 
         $this->data($fake)->values(KvSchema::PASSWORD_CATEGORY);
-        $this->clock->advance(ExtensionData::IDS_TTL + 1);
+        $this->clock->advance(Tuning::RANGES['KV_IDS_CACHE_SECONDS']['default'] + 1);
         $this->data($fake)->values(KvSchema::PASSWORD_CATEGORY);
 
         self::assertSame(2, self::resolutions($fake));
@@ -119,7 +135,7 @@ final class ExtensionDataTest extends TestCase
         $fake = new FakeChurchToolsClient();
         $fake->addModule(self::MODULE, self::CATEGORIES);
         $cache = new SignedFileCache($this->cacheDir, new RecordSigner('ids-cache-test-secret-with-at-least-32b', SignedFileCache::PURPOSE), $this->clock, new Logger('test', [$this->log]));
-        $cache->put('ids', ['moduleId' => '1', 'categories' => [['id' => 'x', 'name' => 7]]], ExtensionData::IDS_TTL);
+        $cache->put('ids', ['moduleId' => '1', 'categories' => [['id' => 'x', 'name' => 7]]], Tuning::RANGES['KV_IDS_CACHE_SECONDS']['default']);
 
         self::assertSame([], $this->data($fake)->values(KvSchema::PASSWORD_CATEGORY));
         self::assertSame(1, self::resolutions($fake));

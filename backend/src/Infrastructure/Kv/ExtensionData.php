@@ -6,6 +6,7 @@ namespace CtPassStore\Infrastructure\Kv;
 
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Application\Failure\Reason;
+use CtPassStore\Config\Tuning;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ChurchToolsException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
@@ -14,7 +15,7 @@ use CtPassStore\Infrastructure\Store\SignedFileCache;
 /**
  * The values of the extension's KV categories, as the service user. Categories are addressed by name.
  *
- * Module and category IDs are resolved once per instance, and cached across requests for IDS_TTL seconds (spec 6.1).
+ * Module and category IDs are resolved once per instance, and cached across requests for `$idsCacheSeconds` seconds (spec 6.1).
  * Cached IDs can be stale after a reinstall (spec 5.3.10): if ChurchTools answers 404 for them in values() or
  * create(), or a category is missing from them, they're discarded and resolved once more, and the call is retried
  * once. IDs resolved in this request are never resolved again, so a lasting 404 propagates (500 misconfigured) without
@@ -22,9 +23,6 @@ use CtPassStore\Infrastructure\Store\SignedFileCache;
  */
 final class ExtensionData
 {
-    /** IDs only change on reinstall (spec 6.1). */
-    public const IDS_TTL = 3600;
-
     private const CACHE_IDS = 'ids';
 
     private ?int $moduleId = null;
@@ -39,6 +37,7 @@ final class ExtensionData
         private readonly ChurchToolsClient $client,
         private readonly string $extensionKey = KvSchema::EXTENSION_KEY,
         private readonly ?SignedFileCache $cache = null,
+        private readonly int $idsCacheSeconds = Tuning::RANGES['KV_IDS_CACHE_SECONDS']['default'],
     ) {}
 
     /**
@@ -201,7 +200,7 @@ final class ExtensionData
         $this->cache?->put(self::CACHE_IDS, [
             'moduleId' => $id,
             'categories' => array_map(static fn(array $c): array => ['id' => $c['id'], 'name' => $c['name']], $valid),
-        ], self::IDS_TTL);
+        ], $this->idsCacheSeconds);
     }
 
     /**
