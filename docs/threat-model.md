@@ -8,20 +8,17 @@
 
 Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
-> **Status 2026-11-15 (merged review): designed, not built; the plan needs revision before implementation.** The
-> design allows `SETTINGS_CACHE_SECONDS` up to 3600, but the same TTL (`KvSettingsRepository::SETTINGS_TTL`, used for
-> `settings`, `access` and the "access missing" record, `KvSettingsRepository.php:37,130,214,231`) now also caches
-> `access`: the admin group ID and the machine clients. 3600 would stretch machine-client revocation ("within 5
-> minutes", `specs/backend-spec.md` machine-client "Revocation" rule, about line 448) to about 1 h, and accepted risk #2 (admin-group change up to 20 min)
-> to about 75 min. Before implementation: cap the settings/access cache at 300 s (can only be lowered), or give
-> `access` its own locked TTL of at most 300 s. The scenarios and accepted risks below are **not** approved for the
-> built feature until that revision; the earlier "approved with the design" note applies only to the draft.
+> **Status 2026-11-22: design revised, not built.** The 2026-11-15 finding is resolved in the design:
+> `SETTINGS_CACHE_SECONDS` is capped at 300 s and can only be lowered. The same TTL caches `settings`, `access` (admin
+> group, machine clients and their keys) and the "access missing" record, so machine-client revocation stays "within
+> 5 minutes" (backend spec 4.4a) and accepted risk #2 can't get longer than today.
 
 ### Assets
 
 - The spec's security promises that depend on timing values:
   - A deleted or archived person's secondary password stops working within 10 minutes (person cache).
   - A stolen `CLEANUP_TOKEN` starts a cleanup at most once per 10 minutes, and each web run is time-bounded.
+  - Removing a machine client or one of its keys takes effect within 5 minutes (settings/access cache).
   - Brute-force, per-address and token-lifetime limits.
 - The availability of the backend and the ChurchTools API budget.
 
@@ -38,10 +35,11 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
 | Scenario | Mitigation |
 | --- | --- |
-| An operator unknowingly weakens a security promise through tuning | Security values are locked; values that back a promise (person cache, cleanup cooldown and deadline) can only move in the stricter direction. |
+| An operator unknowingly weakens a security promise through tuning | Security values are locked; values that back a promise (settings/access cache, person cache, cleanup cooldown and deadline) can only move in the stricter direction. |
 | A typo or wrong type makes the operator believe a value is active | Unknown keys, non-integers and out-of-range values stop the backend with `500 misconfigured`, naming the key and range. |
 | A stolen cleanup token is used to load ChurchTools | Cooldown ≥ 600 s, web deadline ≤ 20 s, ChurchTools timeout ≤ 15 s. |
 | A slow or hanging ChurchTools ties up PHP workers | ChurchTools timeout ≤ 15 s. |
+| A broken `tuning.php` blocks a fresh installation | Setup mode doesn't read `tuning.php`; the wizard always runs with the defaults. |
 
 ### Accepted risks
 
