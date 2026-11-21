@@ -288,8 +288,20 @@ npx playwright install chromium webkit
 ```
 
 WebKit also needs system libraries (on Ubuntu 24.04 among others `libavif16`, which pulls in `libgav1-1` and
-`libyuv0`); install them with `sudo npx playwright install-deps webkit`. Without them only Chromium runs:
-`npm run test:browser -- --project='chromium-*'`.
+`libyuv0`). They are operating-system packages installed with `apt`, so they can't be an npm dev dependency;
+`@playwright/test` (a dev dependency) only downloads the browsers. Install the libraries once per machine, from
+`extension/` so the project's Playwright version is used:
+
+```sh
+cd extension
+sudo env "PATH=$PATH" npx playwright install-deps webkit
+```
+
+`npx` comes with npm and runs a command from a package in `node_modules` (here `playwright`). With Node installed
+through nvm, `npx` lives in your home directory (`~/.nvm/versions/node/<version>/bin`), and `sudo` uses its own fixed
+search path, so a plain `sudo npx …` answers `command not found`; `env "PATH=$PATH"` hands your normal search path to
+`sudo`. After that, `npm run test:browser` runs all four projects without `sudo`. Without the libraries only Chromium
+runs: `npm run test:browser -- --project='chromium-*'`.
 
 Four projects: Chromium and WebKit, each at 1280 px (`*-desktop`) and at 375 px with touch (`*-phone`, so
 `(pointer: coarse)` applies). Chromium runs the full browser in its new headless mode with the popup blocker switched
