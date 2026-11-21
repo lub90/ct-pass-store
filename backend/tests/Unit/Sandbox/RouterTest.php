@@ -211,6 +211,92 @@ final class RouterTest extends TestCase
         self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
     }
 
+    public function testTheNoDevFixtureHasNoDevAutoloadFiles(): void
+    {
+        $backend = $this->noDevBackend();
+
+        $files = (static fn(): mixed => require $backend . '/vendor/composer/autoload_files.php')();
+
+        self::assertIsArray($files);
+        self::assertNotSame([], $files);
+        foreach ($files as $file) {
+            self::assertIsString($file);
+            self::assertStringNotContainsString('/phpunit/', $file);
+            self::assertStringNotContainsString('/phpstan/', $file);
+        }
+    }
+
+    public function testRouterStartsOnANoDevInstall(): void
+    {
+        $backend = $this->noDevBackend();
+        $dir = $this->tempDir();
+
+        [$status, $stderr] = $this->routerAnswer(self::normalEnv($dir), '/v1/no-such-route', '', $backend . '/tests/Sandbox/router.php');
+
+        self::assertSame(404, $status, $stderr);
+        self::assertSame(0, preg_match('/Class|not found|Fatal/', $stderr), 'the router failed: ' . $stderr);
+    }
+
+    public function testTheSandboxAutoloaderLoadsOnlyItsOwnPrefix(): void
+    {
+        $backend = $this->noDevBackend();
+        $code = 'require $argv[1] . "/vendor/autoload.php"; require $argv[1] . "/tests/Sandbox/autoload.php";'
+            . 'echo json_encode([class_exists("CtPassStore\\Tests\\Sandbox\\SandboxApp"), class_exists("CtPassStore\\Tests\\Support\\RecordingChurchToolsClient")]);';
+        $process = proc_open([PHP_BINARY, '-r', $code, $backend], [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        self::assertIsResource($process);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        proc_close($process);
+
+        self::assertSame('[true,false]', $out, $err);
+    }
+
+    /**
+     * A temp backend folder whose vendor autoloader is built with --no-dev: src and public linked, tests/Sandbox
+     * copied (PHP's __DIR__ resolves symlinks, so a link would point the router back at the real tree), vendor/composer
+     * copied (dump-autoload writes there), the packages themselves linked.
+     */
+    private function noDevBackend(): string
+    {
+        $real = dirname(__DIR__, 3);
+        $dir = sys_get_temp_dir() . '/cps-nodev-test-' . bin2hex(random_bytes(6));
+        $this->dirs[] = $dir;
+        foreach (['', '/tests', '/tests/Sandbox', '/vendor', '/home'] as $sub) {
+            mkdir($dir . $sub, 0o700);
+        }
+        foreach (['src', 'public'] as $link) {
+            symlink($real . '/' . $link, $dir . '/' . $link);
+        }
+        foreach (glob($real . '/tests/Sandbox/*.php') ?: [] as $file) {
+            copy($file, $dir . '/tests/Sandbox/' . basename($file));
+        }
+        foreach (['composer.json', 'composer.lock', 'vendor/autoload.php'] as $file) {
+            copy($real . '/' . $file, $dir . '/' . $file);
+        }
+        mkdir($dir . '/vendor/composer', 0o700);
+        foreach (glob($real . '/vendor/composer/*') ?: [] as $file) {
+            is_file($file) ? copy($file, $dir . '/vendor/composer/' . basename($file)) : symlink($file, $dir . '/vendor/composer/' . basename($file));
+        }
+        foreach (scandir($real . '/vendor') ?: [] as $entry) {
+            if (!in_array($entry, ['.', '..', 'autoload.php', 'composer'], true)) {
+                symlink($real . '/vendor/' . $entry, $dir . '/vendor/' . $entry);
+            }
+        }
+
+        $process = proc_open(
+            ['composer', 'dump-autoload', '--no-dev', '--no-plugins', '--no-scripts', '--no-interaction'],
+            [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $dir,
+            ['PATH' => (string) getenv('PATH'), 'HOME' => $dir . '/home', 'COMPOSER_HOME' => $dir . '/home'],
+        );
+        self::assertIsResource($process);
+        $output = stream_get_contents($pipes[1]) . stream_get_contents($pipes[2]);
+        self::assertSame(0, proc_close($process), 'composer dump-autoload failed: ' . $output);
+
+        return $dir;
+    }
+
     private function tempDir(): string
     {
         $dir = sys_get_temp_dir() . '/cps-router-test-' . bin2hex(random_bytes(6));
@@ -228,17 +314,19 @@ final class RouterTest extends TestCase
      *
      * @param array<string, string> $env the complete environment of the server process
      * @param string $authorization the value of an Authorization header to send, '' for none
+     * @param string|null $routerPath the router to start, null for the real one
      * @return array{int, string, string} the status, everything the server wrote to stderr and the body
      */
-    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = ''): array
+    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = '', ?string $routerPath = null): array
     {
         $root = dirname(__DIR__, 3);
+        $routerPath ??= $root . '/tests/Sandbox/router.php';
         $errors = (string) tempnam(sys_get_temp_dir(), 'cps-router-stderr-');
         $process = proc_open(
-            [PHP_BINARY, '-S', '127.0.0.1:0', $root . '/tests/Sandbox/router.php'],
+            [PHP_BINARY, '-S', '127.0.0.1:0', $routerPath],
             [0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', $errors, 'w']],
             $pipes,
-            $root . '/public',
+            dirname($routerPath, 3) . '/public',
             $env,
         );
         self::assertIsResource($process);

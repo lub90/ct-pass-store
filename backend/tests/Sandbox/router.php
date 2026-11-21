@@ -26,6 +26,7 @@ if (!is_string($cache) || $cache === '') {
 }
 
 require $backend . '/vendor/autoload.php';
+require __DIR__ . '/autoload.php';
 
 $logFile = dirname($cache) . '/logs/app.log';
 
