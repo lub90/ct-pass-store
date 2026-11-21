@@ -313,7 +313,7 @@ on (Playwright turns it off by default), so a popup outside a click is blocked a
 | `admin.spec.ts` | An admin sets someone else's password: banner, confirm dialog naming the person with the „ID n“ line; focus trap, Escape, focus back on the opener; the dialog above a stand-in top bar (z-index 1040); one `main` landmark |
 | `controls.spec.ts` | Toggle: Space and Enter, a click on its text flips it once and focuses the switch (fixme in WebKit, see item 6 below), a tap |
 | `layout.spec.ts` | Every route of spec 4.1 and the main form states: no horizontal scrolling, every button, input and standalone link at least 44 px high with touch (Toggle and ChoiceCard through their label), 16 px input text and full-width form buttons at 375 px |
-| `renewal.spec.ts` | The session renewal popup (spec 7.2) from a click, and from the confirm dialog's click when the request after it answers `token-expired`; a control shows the same renewal without a click is blocked. The popup tests are fixme in WebKit until a first run. Also, in the demo app, a token one minute before its end: the submit click renews first and keeps everything typed |
+| `renewal.spec.ts` | The session renewal popup (spec 7.2) from a click, and from the confirm dialog's click when the request after it answers `token-expired`; a control shows the same renewal without a click is blocked (Chromium only: WebKit's popup blocker is off under Playwright, so in WebKit the popup tests show the login works, not the activation). Also, in the demo app, a token one minute before its end: the submit click renews first and keeps everything typed |
 | `docs-screenshots.spec.ts` | The user-guide pictures in `docs/images/` (Chromium only, `*-desktop.png` and `*-phone.png`); only with `npm run docs:screenshots`, skipped otherwise |
 
 **Not part of `npm run check`.** The browser tests need the Playwright browsers (and WebKit its system libraries),
@@ -370,14 +370,14 @@ ask the maintainer first) and a test account; never a production instance.
    Within the remaining minute, click „Neues Passwort festlegen“. Expected: a ChurchTools login popup opens (and closes
    by itself while ChurchTools still has a session), the form opens, and no „Sitzung erneuern“ banner appears. Repeat
    in Firefox and Safari. The other path, a `token-expired` answer after the confirm dialog's click, can't be provoked by hand
-   reliably; `renewal.spec.ts` covers it (Chromium; WebKit where its libraries are installed).
+   reliably; `renewal.spec.ts` covers it (the activation in Chromium only, see item 6).
 6. **WebKit run and Safari details** (if WebKit couldn't run locally): `npm run test:browser` on a machine with the
    WebKit libraries, or the checks by hand in Safari on macOS/iOS: the Toggle's text click (Safari does not focus
    buttons on a click; the focus test is fixme there until decided), the copy feedback, and 16 px fields without zoom
    on an iPhone. Safari's activation after a click is short: in the path where the request after the confirm dialog
    answers `token-expired`, Safari may block the renewal popup. The expected fallback is the „Sitzung erneuern“
-   banner, with everything typed kept; a click on its button opens the popup. The renewal popup tests are fixme in
-   WebKit until a first WebKit run shows its popup-blocker default.
+   banner, with everything typed kept; a click on its button opens the popup. The browser tests can't show this:
+   WebKit's popup blocker is off under Playwright (first WebKit run, 2026-11-21), so only a real Safari tells.
 
 ## CI and releases
 

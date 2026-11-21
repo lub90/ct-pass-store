@@ -15,8 +15,9 @@
  * same renewal started from a timer, after any earlier activation has run out and with no Playwright call meanwhile,
  * is blocked (Chromium's popup blocker is on in `playwright.config.ts`).
  *
- * WebKit: whether its popup blocker is on under Playwright and how long its activation lasts is not known yet (no
- * WebKit run so far); the popup tests are marked fixme there until a first run decides.
+ * WebKit (first run 2026-11-21): the positive tests pass there too. Its popup blocker is off under Playwright, with no
+ * switch to turn it on: a renewal from a timer opens the popup as well, so the control test runs in Chromium only, and
+ * in WebKit the positive tests show only that the popup login works, not the activation.
  */
 import { expect, test, type Page } from '@playwright/test';
 import { openDemo } from './demo';
@@ -42,7 +43,9 @@ async function fakeAuthorize(page: Page): Promise<void> {
         const back = new URL(url.searchParams.get('redirect_uri')!);
         back.searchParams.set('code', 'e2e-code');
         back.searchParams.set('state', url.searchParams.get('state')!);
-        await route.fulfill({ status: 302, headers: { location: back.href } });
+        // A page that moves on instead of a 302: Playwright's WebKit can't fulfill a route with a redirect status.
+        const html = `<!doctype html><script>location.replace(${JSON.stringify(back.href)})</script>`;
+        await route.fulfill({ status: 200, contentType: 'text/html', body: html });
     });
 }
 
@@ -117,11 +120,7 @@ async function addButton(page: Page, id: string, action: string): Promise<void> 
 const results = (page: Page) => page.evaluate(() => (window as unknown as E2eWindow).e2e.results);
 
 test.describe('renewal popup', () => {
-    test.beforeEach(async ({ page, browserName }) => {
-        test.fixme(
-            browserName === 'webkit',
-            "WebKit's popup blocker default under Playwright and its activation lifetime are unknown (never run here); a first WebKit run decides",
-        );
+    test.beforeEach(async ({ page }) => {
         await openDemo(page, 'user');
         await fakeAuthorize(page);
     });
@@ -184,7 +183,10 @@ test.describe('renewal popup', () => {
     });
 
     test('control: the same renewal without a click is blocked', async ({ page, browserName }) => {
-        test.skip(browserName !== 'chromium', "the popup blocker is switched on for Chromium only; WebKit's default is not known here");
+        test.skip(
+            browserName !== 'chromium',
+            'WebKit under Playwright opens a popup without a user activation (first WebKit run, 2026-11-21), so there is nothing to control',
+        );
         await installHarness(page, 60_000);
         let popups = 0;
         page.on('popup', () => popups++);
