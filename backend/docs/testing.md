@@ -168,8 +168,8 @@ The extension's and ct-radius's contract tests start the backend locally on PHP'
 `backend/tests/Sandbox/router.php`. It starts the backend through `Kernel::bootstrap()` as `public/index.php` does and
 passes in a ChurchTools client wrapped in `SandboxChurchTools`; the settings variant, admin group and machine clients
 of the sandbox replace the instance's values in what the backend reads, never in ChurchTools. Test code only: nothing
-in `src/` or `public/` knows it, and the release zip doesn't contain it. The sandbox classes are autoloaded through
-`autoload-dev`, so the backend needs its dev packages (`composer install` without `--no-dev`). The sandbox's own
+in `src/` or `public/` knows it, and the release zip doesn't contain it. The router loads its sandbox classes itself
+through `tests/Sandbox/autoload.php`, so the backend needs only `composer install --no-dev`. The sandbox's own
 checks are `tests/Unit/Sandbox/` (run by `composer test`). `tests/Sandbox/` is not the backend's own contract-test
 server (`tests/Contract/Helpers/BackendSandboxManager`); that one is separate.
 
@@ -193,9 +193,9 @@ are extension-only and not part of the interface.
 "ct-radius's contract tests start this sandbox; renaming or removing any of these breaks them. Mention such a change in
 the CHANGELOG." That CHANGELOG is `backend/CHANGELOG.md`.
 
-- **Install advice:** run `composer install` (with the dev packages; the sandbox is `autoload-dev`) in a step that has
-  no `CT_API_TOKEN` in its environment, or with `--no-plugins --no-scripts`, so a compromised dev package cannot read
-  the test instance's token.
+- **Install advice:** run `composer install --no-dev --no-plugins --no-scripts` in a step that has no `CT_API_TOKEN` in
+  its environment. The reason: with dev packages installed, `vendor/autoload.php` runs their autoload files on every
+  request, inside the process that holds the token.
 - **Test instance only:** run it only against a dedicated ChurchTools TEST instance, never production. Through the
   sandbox, a listed machine client reads every `passwordStore` entry of the instance.
 - **Caller duties for `CPS_SANDBOX_MACHINE_CLIENTS`:** generate the key pair fresh for every run and keep it in memory
@@ -208,6 +208,15 @@ the CHANGELOG." That CHANGELOG is `backend/CHANGELOG.md`.
   show the previous run's machine-client list for up to 5 minutes.
 - **Refusals:** an empty or invalid `CPS_SANDBOX_CT_API_TOKEN` makes the router answer 500 itself (message on stderr,
   never the value) before the kernel starts. A malformed override is refused before the kernel's configuration check.
+
+Also used by ct-radius (renaming any of these breaks ct-radius; mention it in `backend/CHANGELOG.md`):
+
+- `PHP_CLI_SERVER_WORKERS` may be set in the sandbox's environment.
+- The parity run uses `CtPassStore\Infrastructure\Crypto\RsaPasswordCipher`,
+  `CtPassStore\Infrastructure\Kv\KvSettingsRepository`, `CtPassStore\Infrastructure\Kv\ExtensionData`,
+  `CtPassStore\Infrastructure\Kv\KvSchema`, `CtPassStore\Tests\Support\FakeChurchToolsClient` and
+  `shared/password-policy-cases.json`.
+- `FakeChurchToolsClient` is `autoload-dev` only: with `--no-dev`, the caller loads it itself.
 
 ## Manual OAuth check before each release
 

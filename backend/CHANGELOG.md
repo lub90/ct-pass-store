@@ -41,8 +41,8 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
   `500 misconfigured` until a new key pair is made. Every key made by the extension's setup assistant and by the old
   setup uses 65537, so this affects only a key made by hand.
 - **For ct-radius's contract tests:** the sandbox router moved to `backend/tests/Sandbox/router.php`;
-  `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's location). The backend needs its dev packages
-  (`composer install` without `--no-dev`), because the sandbox classes are autoloaded via `autoload-dev`.
+  `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's location). `composer install --no-dev` is enough and
+  recommended; the router loads the sandbox classes itself.
   Start contract and install advice: `backend/docs/testing.md`.
 
 ### Added
