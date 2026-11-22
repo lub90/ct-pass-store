@@ -26,7 +26,7 @@ An update replaces the backend's code and keeps its configuration.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
 
 **`config/credentials.php` is gone after the update** (deleted or not uploaded back): the backend is in setup mode
-again and **accepts the first valid setup from anyone** who finds its address. Act at once: upload your copy of
+again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, for example `chmod 700 config`): upload your copy of
 `credentials.php` from the server backup (below), or, without a copy, [reconnect](#reconnect) right away.
 
 **The backend answers `500 misconfigured` after the update.** `config/credentials.php` exists but can't be read or is
@@ -52,7 +52,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by FTP. The backend then waits for its setup again; until the next
+1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config`). The backend then waits for its setup again; until the next
    step is done, it accepts the first valid setup from anyone, so continue at once.
 2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check
