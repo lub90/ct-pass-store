@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync, execFileSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, mkdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, mkdirSync, rmSync, symlinkSync } from 'node:fs';
 import { tmpdir, devNull } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -203,7 +203,106 @@ test('output is sorted by path and line; --root checks another directory', (t) =
   );
 });
 
-test('an unknown option is a usage error (exit 2)', (t) => {
+test('an unknown option is a usage error (exit 2), usage on stderr only', (t) => {
   const repo = makeRepo(t, { 'a.md': '# A\n' });
-  assert.equal(check(repo, ['--bogus']).code, 2);
+  const r = check(repo, ['--bogus']);
+  assert.equal(r.code, 2);
+  assert.equal(r.out, '');
+  assert.match(r.err, /^usage: /);
+});
+
+test('a broken link after fenced blocks reports its own line', (t) => {
+  const repo = makeRepo(t, { 'a.md': '# A\n```\nx\n```\n\n~~~\ny\n~~~\n[x](nope.md)\n' });
+  assert.equal(check(repo).out, 'a.md:9: broken link: nope.md\n');
+});
+
+test('every history keyword is reported', (t) => {
+  const words = ['New', 'Updated', 'Resolved', 'Correction', 'Approved', 'Proposed'];
+  const repo = makeRepo(t, { 'a.md': words.map((w) => `${w} 2026-01-02`).join('\n') + '\n' });
+  assert.equal(check(repo).out, words.map((w, i) => `a.md:${i + 1}: history marker: ${w} 2026-01-02\n`).join(''));
+});
+
+test('a heading inside a code fence is not an anchor', (t) => {
+  const repo = makeRepo(t, { 'a.md': '# A\n\n```\n# Hidden\n```\n\n[x](#hidden)\n' });
+  assert.equal(check(repo).out, 'a.md:7: broken anchor: #hidden\n');
+});
+
+for (const [name, open, other, close] of [
+  ['tilde line inside a backtick fence', '```', '~~~', '```'],
+  ['backtick line inside a tilde fence', '~~~', '```', '~~~'],
+  ['shorter fence inside a longer fence', '````', '```', '````'],
+]) {
+  test(`a ${name} does not close it`, (t) => {
+    const repo = makeRepo(t, { 'a.md': `# A\n${open}\n${other}\n[x](nope.md)\nformerly\n${close}\n[y](nope2.md)\n` });
+    assert.equal(check(repo).out, 'a.md:7: broken link: nope2.md\n');
+  });
+}
+
+test('a double-backtick span containing a backtick is ignored', (t) => {
+  const repo = makeRepo(t, { 'a.md': 'Use ``a ` [x](nope.md) formerly`` here.\n' });
+  const r = check(repo);
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
+});
+
+test('only files directly in docs/specs are exempt from history markers', (t) => {
+  const repo = makeRepo(t, { 'docs/specs/sub/x-design.md': 'formerly\n' });
+  assert.equal(check(repo).out, 'docs/specs/sub/x-design.md:1: history marker: formerly\n');
+});
+
+test('a link starting with / is relative to the repository root', (t) => {
+  const repo = makeRepo(t, { 'docs/sub/a.md': '[x](/README.md) [y](/nope.md)\n', 'README.md': '# R\n' });
+  assert.equal(check(repo).out, 'docs/sub/a.md:1: broken link: /nope.md\n');
+});
+
+test('percent-encoded paths and angle-bracket targets resolve', (t) => {
+  const repo = makeRepo(t, { 'a.md': '[x](my%20file.md) [y](<a b.md>) [z](<c d.md>)\n', 'my file.md': '# M\n', 'a b.md': '# AB\n' });
+  assert.equal(check(repo).out, 'a.md:1: broken link: c d.md\n');
+});
+
+test('link syntax in a heading counts as its text for the slug', (t) => {
+  const repo = makeRepo(t, { 'a.md': '## See [x](a.md)\n\n[a](#see-x) [b](#see-xa)\n' });
+  assert.equal(check(repo).out, 'a.md:3: broken anchor: #see-xa\n');
+});
+
+test('untracked Markdown files are not scanned', (t) => {
+  const repo = makeRepo(t, { 'a.md': '# A\n' });
+  write(repo, 'b.md', '[x](nope.md)\n');
+  assert.equal(check(repo).code, 0);
+});
+
+test('tracked symlinked Markdown files are skipped', (t) => {
+  const repo = makeRepo(t, { 'real.md': '# R\n' });
+  symlinkSync('real.md', join(repo, 'link.md'));
+  write(repo, 'real.md', '# R\n\n[x](nope.md)\n');
+  git(repo, 'add', '.');
+  git(repo, 'commit', '-q', '-m', 'link');
+  assert.equal(check(repo).out, 'real.md:3: broken link: nope.md\n');
+});
+
+test('a link escaping the repository root is reported', (t) => {
+  const repo = makeRepo(t, { 'a.md': '[x](../outside.md) [y](docs/../../outside.md)\n' });
+  assert.equal(check(repo).out, 'a.md:1: broken link: ../outside.md\na.md:1: broken link: docs/../../outside.md\n');
+});
+
+test('--root on a folder that is not a git repository exits 2', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'check-docs-nogit-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const r = check(dir, ['--root', dir]);
+  assert.equal(r.code, 2);
+  assert.equal(r.out, '');
+  assert.match(r.err, /git ls-files failed/);
+});
+
+test('formerly only counts as a whole word', (t) => {
+  const repo = makeRepo(t, { 'a.md': 'informerly formerlyx _formerly\nA formerly.\n' });
+  assert.equal(check(repo).out, 'a.md:2: history marker: formerly\n');
+});
+
+test('markers on one line are sorted by column', (t) => {
+  const repo = makeRepo(t, { 'a.md': 'formerly, then New 2026-11-15, then formerly\n' });
+  assert.equal(
+    check(repo).out,
+    'a.md:1: history marker: formerly\na.md:1: history marker: New 2026-11-15\na.md:1: history marker: formerly\n',
+  );
 });
