@@ -1,14 +1,13 @@
 # CtPassStore Backend – Tuning File (Design)
 
-> **Status: Draft, 2026-11-13.** Agreed in conversation: approach B (separate optional tuning file, bounded
-> allowlist, security values locked). Points marked *(builder's call)* or *(Claude's call)* were not decided by the
-> maintainer and may be corrected.
-
-> **Needs revision before implementation.** The settings cache (`SETTINGS_CACHE_SECONDS`) also holds `access`: the
-> admin group and the machine clients with their keys. With the range up to 3600 s, removing a machine client or one of
-> its keys, or changing the admin group, could take up to an hour instead of 5 minutes (backend spec 4.4a
-> "Revocation", 6.1). Before building it, either cap `SETTINGS_CACHE_SECONDS` at 300 s, or give `access` its own
-> fixed cache time of at most 300 s.
+> **Status: Implemented (approved 2026-11-13, revised 2026-11-22).** Agreed in conversation: approach B (separate optional tuning
+> file, bounded allowlist, security values locked). Points marked *(builder's call)* or *(Claude's call)* were not
+> decided by the maintainer and may be corrected.
+>
+> **Revision 2026-11-22.** Since the admin-group work the settings cache also holds `access` (the admin group and the
+> machine clients with their keys). The maintainer decided to cap `SETTINGS_CACHE_SECONDS` at 300 s, so it can only be
+> lowered (4.1). Also new since the first draft and covered here: setup mode, the wizard's self-check run and the
+> contract sandbox (4.4, 4.5).
 
 ## 1. Intent
 
@@ -64,7 +63,7 @@ All values are whole seconds (integers). Ranges are inclusive. The default is to
 | Key | Default | Allowed | Today in | What it trades off |
 | --- | --- | --- | --- | --- |
 | `CT_TIMEOUT_SECONDS` | 5 | 2–15 | `GuzzleChurchToolsClient::DEFAULT_TIMEOUT_SECONDS` | Patience with a slow ChurchTools instance vs. how long a request can hang and hold a PHP worker. Applies to both connect and total timeout, as today. Capped at 15 so a web-cron run stays bounded (4.1.1). |
-| `SETTINGS_CACHE_SECONDS` | 300 | 30–3600 | `KvSettingsRepository::SETTINGS_TTL` | How fast changed extension settings (admins, password length, machine clients) reach the backend vs. ChurchTools load. |
+| `SETTINGS_CACHE_SECONDS` | 300 | 30–300 | `KvSettingsRepository::SETTINGS_TTL` | How fast changed settings and `access` reach the backend vs. ChurchTools load. Covers every record that uses this TTL today: `settings`, `access`, the "access missing" record and the public key. **Can only be lowered:** 300 is the spec's promise that removing a machine client or one of its keys takes effect within 5 minutes (spec 4.4a "Revocation", 6.1), and it bounds accepted risk #2 (admin-group change). |
 | `KV_IDS_CACHE_SECONDS` | 3600 | 300–86400 | `ExtensionData::IDS_TTL` | Same, for the extension's module and category IDs, which practically never change. |
 | `PERSON_CACHE_SECONDS` | 600 | 60–600 | `CachedPersonDirectory::TTL_SECONDS` | Fewer ChurchTools calls for RADIUS reads vs. how fast a deleted person is locked out. **Can only be lowered:** 600 is the spec's "within 10 minutes" promise (spec 4.11, design C8). |
 | `CLEANUP_DEADLINE_SECONDS` | 20 | 5–20 | `CleanupController::DEADLINE_SECONDS` | Work per web-cron call vs. the host's PHP time limit and the web-cron service's timeout. **Can only be lowered:** it bounds the ChurchTools calls a stolen `CLEANUP_TOKEN` can cause per run. CLI runs stay without a deadline. |
@@ -74,7 +73,8 @@ The `cleanup-too-soon` row in the spec's problem table (which says "600 seconds"
 (default and minimum 600 seconds)". Spec 4.12 item 9 stays true as written.
 
 **Rule behind the ranges** (*Claude's call*, following the maintainer's choice that tuning never loosens security):
-a value that backs a security promise of the spec can only move in the stricter direction from its default.
+a value that backs a security promise of the spec can only move in the stricter direction from its default. That
+applies to four of the six keys; only `CT_TIMEOUT_SECONDS` and `KV_IDS_CACHE_SECONDS` can move both ways.
 
 #### 4.1.1 Combined worst case
 
@@ -130,17 +130,27 @@ return [
   - unknown key → `ConfigurationException` naming the key (catches typos)
   - value not an `int` → `ConfigurationException` naming the key (no strings like `"300"`, no floats)
   - value outside its range → `ConfigurationException` naming the key and the range
+  - the file has a syntax or runtime error → `ConfigurationException` that names `tuning.php` but nothing of the
+    parser's message (it could quote a line), the way `bootstrap` already treats `credentials.php`
+  - anything the file prints is discarded
 - Errors behave like `credentials.php` errors: web → misconfigured app plus `error_log`; CLI → exit code 2 with the
   message.
+- **Setup mode** (no `credentials.php`, spec 4.10.1) does not read `tuning.php`; the wizard runs with the defaults
+  *(Claude's call: tuning is for a running installation, and a broken tuning file must not block the wizard)*.
+- **Contract sandbox** (`tests/Sandbox/SandboxApp.php`) calls `bootstrap` without a tuning path and gets the
+  defaults. It is test code for the test instance, so nothing changes there.
 - `Kernel::create` and `Kernel::cleanupServices` take a `Tuning` (default `Tuning::defaults()`, so existing tests stay
   as they are) and pass each value through the constructor of the class that uses it. The constants named in 4.1 go
   away or become the default in `Tuning`. *(builder's call: exact constructor signatures.)*
 
 ### 4.5 Self-check
 
-A new check, `TuningCheck`, is always `ok`. Its message lists the keys whose value differs from the default, e.g.
-`PERSON_CACHE_SECONDS=300 (default 600)`, or says "all defaults". Only admins see `/v1/test`, and these values aren't
-secret.
+A new check, `TuningCheck`, is always `ok`, listed last (after `OPcache`). Its message lists the keys whose value
+differs from the default, e.g. `PERSON_CACHE_SECONDS=300 (default 600)`, or says "all defaults". Only admins see
+`/v1/test`, and these values aren't secret.
+
+`Kernel::selfCheck` is also run by `POST /v1/setup` with the new values (spec 4.10.8). There the check is left out,
+because setup mode doesn't read `tuning.php` and "all defaults" could be wrong *(Claude's call)*.
 
 ### 4.6 Documentation
 
@@ -160,8 +170,8 @@ secret.
 - API tests: a broken `tuning.php` gives `500 misconfigured` on every route; a missing one gives today's behaviour.
 - CLI test: a broken `tuning.php` gives exit code 2.
 - Self-check test for the overrides message.
-- Tasks touching `PERSON_CACHE_SECONDS`, `CLEANUP_DEADLINE_SECONDS`, `CLEANUP_COOLDOWN_SECONDS` and the validator are
-  security-critical (they guard spec promises).
+- Tasks touching `SETTINGS_CACHE_SECONDS`, `PERSON_CACHE_SECONDS`, `CLEANUP_DEADLINE_SECONDS`,
+  `CLEANUP_COOLDOWN_SECONDS` and the validator are security-critical (they guard spec promises).
 
 ## 6. Left to the builder
 

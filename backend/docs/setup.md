@@ -41,7 +41,7 @@ backend checks everything against ChurchTools, generates `JWT_SECRET` and the `C
 secret. The wizard shows the web-cron URL with the `CLEANUP_TOKEN` **once**; save it right away (see
 [step 7](#7-clean-up-entries-of-gone-persons-optional)). When the wizard is done, call `GET /v1/test` (step 6).
 
-**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. It sets a new
+**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)). It sets a new
 password for the service user (which invalidates the old token), creates a new OAuth client, and the backend generates
 a new `JWT_SECRET` and `CLEANUP_TOKEN`.
 
@@ -165,6 +165,54 @@ A missing or invalid key never fails silently: every request answers `500 miscon
 value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file
 that doesn't exist at all starts setup mode.
 
+## Tuning (optional)
+
+The defaults suit most installations. Only if yours needs different timings, copy `config/tuning-example.php` to
+`config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
+everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds. If you
+took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself
+write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
+again afterwards.
+
+A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
+`500 misconfigured` (naming the key and its range, never the value). The setup mode ignores the file: a fresh
+installation and the setup wizard always run with the defaults. `GET /v1/test` (section 6) shows the check "Tuning"
+and lists the values that differ from the default.
+
+| Key | Default | Allowed | What it trades off |
+| --- | --- | --- | --- |
+| `CT_TIMEOUT_SECONDS` | 5 | 2–15 | Patience with a slow ChurchTools vs. how long a request can hang and hold a PHP worker. Raise it for a slow or distant ChurchTools; see the worst case below. |
+| `SETTINGS_CACHE_SECONDS` | 300 | 30–300 | How fast changed settings, the admin group and machine clients (also their removal) reach the backend vs. ChurchTools load. **Can only be lowered:** removing a machine client takes effect within 5 minutes. |
+| `KV_IDS_CACHE_SECONDS` | 3600 | 300–86400 | How long the extension's module and category IDs are remembered. They hardly ever change. |
+| `PERSON_CACHE_SECONDS` | 600 | 60–600 | Fewer ChurchTools calls for RADIUS reads vs. how fast a deleted person is locked out. **Can only be lowered:** a deleted or archived person is locked out within 10 minutes. |
+| `CLEANUP_DEADLINE_SECONDS` | 20 | 5–20 | Work per web-cron call vs. the host's PHP time limit and the web-cron service's timeout. **Can only be lowered.** The server cron (CLI) has no deadline. |
+| `CLEANUP_COOLDOWN_SECONDS` | 600 | 600–3600 | How often a web-cron call may start a cleanup. **Can only be raised:** a stolen token starts a cleanup at most once per cooldown (10 minutes by default). |
+
+Values that back a security promise can only move in the stricter direction, so tuning can't weaken the backend.
+
+**Worst case of a web-cron run.** A run starts lookups only in the first half of the deadline (at most 10 seconds)
+and deletes until the deadline (at most 20 seconds). A lookup or delete that starts just before then can take as long
+as the timeout (at most 15 seconds). One run can therefore take about 35 seconds, plus a little overhead for the
+preparatory ChurchTools calls. If you raise `CT_TIMEOUT_SECONDS`, make sure the host's `max_execution_time` and the
+web-cron service's timeout allow for that.
+
+**Ordinary requests too.** A request with a cold cache makes several ChurchTools calls in a row, each of which can
+take up to `CT_TIMEOUT_SECONDS` when ChurchTools hangs. Such a request can hold a PHP worker for several times the
+timeout, so raise it only as far as you need.
+
+### Fixed values
+
+These can't be changed. Each protects a promise of the backend or a limit of ChurchTools.
+
+| Value | Why fixed |
+| --- | --- |
+| Primary-password lockout: 5 failures in 900 s, then a 900 s block | Brute-force protection of the primary password |
+| Per-address limits: 30 logins and 60 rejected tokens per address per 60 s; 100 logins per 60 s in total | Abuse protection; the total keeps logins below half of ChurchTools' budget. Reads with valid machine tokens aren't counted, so 200–500 Wi-Fi logins in 10 minutes are unaffected. |
+| User token lifetime 900 s, machine token lifetime at most 300 s, clock leeway 30 s | How long a stolen token is useful |
+| Minimum wait after a ChurchTools `429` (60 s), minimum failure memory (10 s) | Respecting ChurchTools' rate limit |
+| RSA of at least 4096 bits, password policy bounds, request body 16 KB and depth 32, field length 2048, token length 8192 | Input and crypto bounds |
+| Batch size 100, address buckets 256, cache folder limit 10 000 files | ChurchTools API limit or bounded storage |
+
 ## 5. Upload and set permissions
 
 Upload the folder's contents to your hosting and make **`public/`** the web root. Everything outside `public/` must
@@ -181,6 +229,21 @@ if you write `credentials.php` by hand, set them on the server. Which modes are 
 | --- | --- | --- | --- |
 | PHP runs as your hosting user (PHP-FPM, suPHP; most shared hosts) | `600` | `700` | `700` |
 | PHP runs as the web server user (e.g. `mod_php`) | `640`, group = the web server's group | `750`, same group | `770`, same group |
+
+With `mod_php` the `750` on `config/` already withholds write permission from PHP. The wizard then needs write
+permission on `config/` granted temporarily (for example `chmod 770 config`, and back to `750` afterwards), or you write
+`credentials.php` by hand. You, as the owner, can already write to `config/` with `750`: don't run `chmod 700 config` there, it removes the
+web server group's read access and the backend answers `500 misconfigured`.
+
+**After the setup is done,** take the PHP user's write permission on `config/` away again (for example `chmod 500
+config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
+code that runs on every request, so nobody who can write there should be able to replace them. Only the wizard
+needs to write `config/`; to run it again, give the permission back first.
+
+Under `mod_php` the wizard writes `credentials.php` as the web server user, with mode `600`. That file then stays
+writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over FTP.
+So under `mod_php` write `credentials.php` by hand instead: copy `credentials-example.php`, fill it in, and set mode
+`640`, your hosting user as owner and the web server's group as group.
 
 The other files and folders can stay `640` and `750`. Under `mod_php` all files must belong to the web server's group
 (e.g. `chgrp -R <webserver-group> .`), otherwise PHP cannot read them.
@@ -293,7 +356,7 @@ endpoint is **off** until you set `CLEANUP_TOKEN` in `credentials.php`.
    | URL | `https://<backend>/v1/cleanup?apply=1` |
    | Method | `POST` |
    | Header | `Authorization: Bearer <token>` |
-   | Schedule | every 10 minutes to once a day |
+   | Schedule | no more often than the cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), up to once a day |
 
    Leave out `?apply=1` for a dry run. Never put the token in the URL; the backend refuses it there.
 
@@ -306,14 +369,14 @@ The answer is `200` with counts only (no person IDs; those are in `logs/`):
 | Field | Meaning |
 | --- | --- |
 | `applied` | `false` for a dry run |
-| `complete` | `false` if the 20-second budget ran out; the next call continues |
+| `complete` | `false` if the time budget (20 seconds unless [tuned](#tuning-optional)) ran out; the next call continues |
 | `checked` | Persons with entries that were looked at |
 | `gone` | Gone persons found |
 | `deleted` | Entries deleted (always `0` in a dry run) |
-| `failedDeletes` | Deletes that failed; the next run (after the 600-second cooldown) retries them |
+| `failedDeletes` | Deletes that failed; the next run (after the cooldown, 600 seconds unless [tuned](#tuning-optional)) retries them |
 
 Problems the service may report: `401 invalid-token` (wrong or missing token), `429 cleanup-too-soon` (a run starts at
-most every 600 seconds; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
+most every 600 seconds by default; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
 `500`/`502`/`503` if ChurchTools or the rights are the problem (see [problems.md](./problems.md)).
 
 **Security notes.**
@@ -392,7 +455,7 @@ from a public authority such as Let's Encrypt.
 
 The backend already has a `config/credentials.php`. If you ran the wizard before and it timed out, log in again: the
 wizard tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over FTP and run the wizard again.
+over (new secrets), delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)).
 
 ### The wizard reports failed checks (`422 setup-check-failed`)
 

@@ -214,10 +214,10 @@ Too many wrong ChurchTools passwords in a short time, or too many logins or reje
 - **Status:** 429
 - **Title:** Cleanup ran recently
 
-`POST /v1/cleanup` starts a run at most once every 600 seconds, counted from the start of the last run, also one that
+`POST /v1/cleanup` starts a run at most once per cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), counted from the start of the last run, also one that
 failed. The `Retry-After` header and the member `retryAfter` say how many seconds are left.
 
-**What to do:** Let the web-cron service call at most every 10 minutes.
+**What to do:** Let the web-cron service call no more often than the cooldown.
 
 ## already-configured
 
@@ -228,7 +228,7 @@ failed. The `Retry-After` header and the member `retryAfter` say how many second
 backend without one, and the answer says nothing else about the instance.
 
 **What to do:** If you want to run the setup wizard again, delete `config/credentials.php` over FTP and start the wizard
-again. Otherwise there's nothing to do: the backend is set up.
+again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)). Otherwise there's nothing to do: the backend is set up.
 
 ## setup-check-failed
 

@@ -29,8 +29,8 @@ use Psr\Log\LoggerInterface;
  */
 final class CleanupController
 {
-    /** The run stops starting lookups this many seconds after the request came in (design 5.3, C9). */
-    public const DEADLINE_SECONDS = 20;
+    /** The longest a run may take: it stops starting lookups after half of `$deadlineSeconds`, see {@see CleanupOrphans::run()} (design 5.3, C9). A higher value is refused. */
+    public const MAX_DEADLINE_SECONDS = 20;
 
     public function __construct(
         #[\SensitiveParameter]
@@ -41,11 +41,16 @@ final class CleanupController
         private readonly AddressLimiter $limiter,
         private readonly Clock $clock,
         private readonly LoggerInterface $logger,
-    ) {}
+        private readonly int $deadlineSeconds = self::MAX_DEADLINE_SECONDS,
+    ) {
+        if ($deadlineSeconds < 1 || $deadlineSeconds > self::MAX_DEADLINE_SECONDS) {
+            throw new \InvalidArgumentException('The cleanup deadline must be between 1 and ' . self::MAX_DEADLINE_SECONDS . ' seconds.');
+        }
+    }
 
     public function run(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
-        $deadline = $this->clock->now()->modify('+' . self::DEADLINE_SECONDS . ' seconds');
+        $deadline = $this->clock->now()->modify('+' . $this->deadlineSeconds . ' seconds');
 
         $query = $request->getQueryParams();
         if (array_key_exists('token', $query)) {

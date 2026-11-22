@@ -8,20 +8,40 @@
 
 Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
-> **Status 2026-11-15 (merged review): designed, not built; the plan needs revision before implementation.** The
-> design allows `SETTINGS_CACHE_SECONDS` up to 3600, but the same TTL (`KvSettingsRepository::SETTINGS_TTL`, used for
-> `settings`, `access` and the "access missing" record, `KvSettingsRepository.php:37,130,214,231`) now also caches
-> `access`: the admin group ID and the machine clients. 3600 would stretch machine-client revocation ("within 5
-> minutes", `specs/backend-spec.md` machine-client "Revocation" rule, about line 448) to about 1 h, and accepted risk #2 (admin-group change up to 20 min)
-> to about 75 min. Before implementation: cap the settings/access cache at 300 s (can only be lowered), or give
-> `access` its own locked TTL of at most 300 s. The scenarios and accepted risks below are **not** approved for the
-> built feature until that revision; the earlier "approved with the design" note applies only to the draft.
+> **Status 2026-11-22: built.** (Design revised the same day.) The 2026-11-15 finding is resolved in the design:
+> `SETTINGS_CACHE_SECONDS` is capped at 300 s and can only be lowered. The same TTL caches `settings`, `access` (admin
+> group, machine clients and their keys) and the "access missing" record, so machine-client revocation stays "within
+> 5 minutes" (backend spec 4.4a) and accepted risk #2 can't get longer than today.
+>
+> **2026-11-22, Task 3 and 4 built:** the four promise-backing values are guarded constructor parameters, and the
+> Kernel passes the `Tuning` values to every `KvSettingsRepository`, `CachedPersonDirectory`, `CleanupController` and
+> `CleanupCooldown` it builds (web and CLI path) without catching the classes' `InvalidArgumentException` into a
+> silent fallback.
+>
+> **2026-11-22, point B security review (bc4f984..110650e): done.** Task 4 passes the `Tuning` values to every
+> instance on the web path (`Kernel::bootstrap` → `create` → `cleanupServices`) and the CLI path (`runCleanup`); no
+> `InvalidArgumentException` is caught; setup mode returns before `tuning.php` is read and its self-check has no
+> tuning. A broken file is `500 misconfigured` (web) or exit 2 (CLI), naming key and range only. No CRITICAL or
+> IMPORTANT finding; the new rows below are MINOR or accepted.
+>
+> **2026-11-22, point B security review round 2 (fix range 1cc8d95..be10be8): done.** S-m1 to S-m4 are resolved. The
+> test seam can't be reached from production, and with a handler the client still gets every TLS and timeout option.
+> The hardened loader (`is_file`, unwinding to the caller's buffer level, stopping at an unremovable buffer) is sound.
+> No CRITICAL or IMPORTANT finding; two new MINOR rows on the `config/` permission advice.
+>
+> **2026-11-22, point B security review round 3 (fix range be10be8..4faf35c): done.** S2-m1, S2-m2 and the NAN nit
+> are resolved. The constructor's test-only `$handler` is appended with `+`, so it can only add the `handler` key
+> (which `guzzleOptions()` never sets) and can't replace `verify`, redirects, cookies, the timeout or the pin options;
+> production never passes it (the setup path at `Kernel.php:427` neither). The single guard `!($timeoutSeconds > 0)`
+> in `guzzleOptions()` covers every path without `$http` and rejects `NAN`. No CRITICAL or IMPORTANT finding; one new
+> MINOR row (`INF`) and one doc nit (`chmod 700` under `mod_php`).
 
 ### Assets
 
 - The spec's security promises that depend on timing values:
   - A deleted or archived person's secondary password stops working within 10 minutes (person cache).
   - A stolen `CLEANUP_TOKEN` starts a cleanup at most once per 10 minutes, and each web run is time-bounded.
+  - Removing a machine client or one of its keys takes effect within 5 minutes (settings/access cache).
   - Brute-force, per-address and token-lifetime limits.
 - The availability of the backend and the ChurchTools API budget.
 
@@ -38,18 +58,34 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
 | Scenario | Mitigation |
 | --- | --- |
-| An operator unknowingly weakens a security promise through tuning | Security values are locked; values that back a promise (person cache, cleanup cooldown and deadline) can only move in the stricter direction. |
+| An operator unknowingly weakens a security promise through tuning | Security values are locked; values that back a promise (settings/access cache, person cache, cleanup cooldown and deadline) can only move in the stricter direction. |
 | A typo or wrong type makes the operator believe a value is active | Unknown keys, non-integers and out-of-range values stop the backend with `500 misconfigured`, naming the key and range. |
 | A stolen cleanup token is used to load ChurchTools | Cooldown ≥ 600 s, web deadline ≤ 20 s, ChurchTools timeout ≤ 15 s. |
 | A slow or hanging ChurchTools ties up PHP workers | ChurchTools timeout ≤ 15 s. |
+| A broken `tuning.php` blocks a fresh installation | Setup mode doesn't read `tuning.php`; the wizard always runs with the defaults. |
+| A future caller or test helper constructs a class with an unsafe value, bypassing `Tuning` (**new 2026-11-22**, Task 3 review) | Each class guards its own bound: `KvSettingsRepository` 1–300, `CachedPersonDirectory` 1–600, `CleanupController` deadline 1–20, `CleanupCooldown` ≥ 600; a lower guard than `Tuning` (e.g. 1 vs. 30) is only stricter. Tested per class and by `TuningTest::testRangesMatchTheGuardsOfTheClasses`. Resolved in code (663c97b). |
+| The server clock goes back, or `SETTINGS_CACHE_SECONDS` is lowered, while a settings/access record is cached (**new 2026-11-22**, Task 3 review) | `SignedFileCache` stores an absolute expiry, and `KvSettingsRepository` doesn't bound it by `$cacheSeconds` on read (the person cache does: an expiry beyond `now + ttl` is not trusted). Lowering the value therefore takes effect only after the old record expires (still ≤ 300 s, within the promise); a backward clock jump can keep a removed machine client usable for longer than 5 minutes. Pre-existing, not introduced by tuning; MINOR. Still open at point B (2026-11-22). |
+| A caller builds `new Tuning(...)` directly and skips `fromArray()` (**new 2026-11-22**, point B) | The four promise-backing classes guard themselves (row above). `CT_TIMEOUT_SECONDS` and `KV_IDS_CACHE_SECONDS` have no guard of their own: `new Tuning(0, …)` would give Guzzle `timeout => 0`, i.e. no timeout at all. Only tests call the constructor today. MINOR: validate in the constructor (or make it private and use a named test factory), or guard `timeoutSeconds > 0` in `GuzzleChurchToolsClient`. Resolved 2026-11-22 (Task 8, 13b943c): the constructor is private (`defaults()` goes through `fromArray()`), and `GuzzleChurchToolsClient` rejects a timeout ≤ 0 in its constructor and in `guzzleOptions()`; both tested. *Round 3 (8409c96):* one guard only, `!($timeoutSeconds > 0)` in `guzzleOptions()`, which the constructor always calls without `$http`; also rejects `NAN`; tested through both entry points. |
+| An operator raises `CT_TIMEOUT_SECONDS` to 15, and ChurchTools hangs (**new 2026-11-22**, point B) | A normal request with a cold cache makes several ChurchTools calls in a row (IDs, settings, access, public key, entry, person), so one request can hold a PHP worker for several times the timeout; waiting on the network doesn't count towards `max_execution_time` on Linux. The failure memory (≥ 10 s) shortens it for the following requests. Within the documented range and the operator's choice (accepted risk "stricter values can hurt availability" read broadly); MINOR: `docs/setup.md` "Worst case" covers only the web cron, add a sentence on ordinary requests. Resolved 2026-11-22 (Task 9, c4b951d). |
+| `500 misconfigured` tells any visitor that `tuning.php` is broken and which key (**new 2026-11-22**, point B) | Same pattern as `credentials.php` (spec 3.1): key names and ranges are public anyway (`tuning-example.php`), no value and nothing the file says is shown; a key that isn't `[A-Z_]{1,64}` isn't echoed. No finding. |
+| A `tuning.php` opens an output buffer that can't be removed (**new 2026-11-22**, Task 8 re-review) | The loader leaves its own buffer open (caller level + 2), so later output in that request is captured. Covered by accepted risk "Operators are trusted"; the loader neither hangs nor throws (tested). |
+| Whoever can create files in `config/` gets code run on every request through `tuning.php` (**new 2026-11-22**, point B) | Not a new class of attack: the same holds for replacing `credentials.php`. But the wizard needs `config/` writable for the PHP user, so a future file-write bug in the backend (or another site under the same PHP user) could drop a `tuning.php`. Covered by accepted risk "operators are trusted" for operators; MINOR hardening: `docs/setup.md` could advise taking write permission on `config/` away from the PHP user once setup is done. Resolved 2026-11-22 (Task 9, c4b951d): `docs/setup.md` step 5 gives that advice. *Point B round 2 (2026-11-22):* complete where PHP runs as the hosting user (`chmod 500 config`, `400` on the files). Under `mod_php`, `750` on `config/` stops PHP from creating a `tuning.php`, but a `credentials.php` written by the wizard belongs to the web server user with mode `600`, so PHP can still rewrite it in place and the hosting user can't `chmod` it. MINOR (S2-m1). Resolved 2026-11-22 (Task 11): `docs/setup.md` step 5 recommends writing `credentials.php` by hand under `mod_php` (`640`, hosting user as owner). |
+| A test-only seam reaches production: the `$httpHandler` parameter of `Kernel::bootstrap`/`runCleanup` or `Kernel::churchToolsClient()` swaps the ChurchTools transport (**new 2026-11-22**, point B round 2) | Only PHP code can pass it; `public/index.php` and `bin/cleanup.php` don't (asserted by `EntryScriptsTest`), and no request value reaches it. With a handler, the client still gets all of `guzzleOptions()` (`verify => true`, no redirects, no cookies, the timeout); only the transport changes. Normal mode had no address pin before either. No finding. *Round 3 (8409c96):* the seam now goes through the `GuzzleChurchToolsClient` constructor's `?callable $handler`, merged as `guzzleOptions(...) + ['handler' => $handler]`: `+` keeps every left-hand key, and `guzzleOptions()` sets no `handler`, so the handler can't override `verify`, `allow_redirects`, `cookies`, the timeouts or the pin's `curl`/`proxy`/`progress` options. Ignored when `$http` is given. Still no finding. |
+| An operator who took write permission away can't update or re-tune (**new 2026-11-22**, point B round 2) | With `config/` at `500` and the files at `400`, uploading a changed `tuning.php` or the release ZIP's new `config/*-example.php` fails over FTP. The docs only say this for the wizard. Usability, not security: the operator gets an error, and nothing weakens. MINOR (S2-m2). Resolved 2026-11-22 (Task 11, 4faf35c): `setup.md` "Tuning (optional)" and `operations.md` update step 4 say to grant write permission first and take it away again. |
+| PHP code passes `INF` as the ChurchTools timeout (**new 2026-11-22**, point B round 3) | `INF > 0` passes the guard; Guzzle multiplies by 1000 for `CURLOPT_TIMEOUT_MS`, and a non-finite float becomes `0` as a curl long, i.e. no timeout. Not reachable from configuration: `Tuning` holds an `int` limited to 2–15, and every production caller uses it or the default. Nit/MINOR: `!($timeoutSeconds > 0) \|\| !is_finite($timeoutSeconds)` (or an upper bound) would close it. Resolved 2026-11-22 (Task 12, 2a0e47e). |
+| A `mod_php` operator follows the generic "`chmod 700 config`" advice to upload (**new 2026-11-22**, point B round 3) | Under `mod_php` `config/` is `750` with owner write already, so the hint isn't needed there; `700` would drop the web server group's read access and answer `500 misconfigured` until restored. Availability only, nothing weakens. Doc nit: say the hint is for "PHP runs as your hosting user" (`setup.md:44,174,457`, `operations.md:24,31,57`, `problems.md:231`). Resolved 2026-11-22 (Task 12, 2a0e47e). |
 
 ### Accepted risks
 
-- **Operators are trusted.** Anyone who can write `config/` can also change `credentials.php` or the code, so the
-  tuning file isn't defended against them. Its ranges protect against mistakes, not against malice.
-- **Stricter values can hurt availability.** A short person cache or settings cache means more ChurchTools calls, and
-  a short ChurchTools timeout means more `502` answers. That is within the documented ranges and is the operator's
-  choice.
+- **Approved 2026-11-22: operators are trusted.** Anyone who can write `config/` can also change `credentials.php` or
+  the code, so the tuning file isn't defended against them. Its ranges protect against mistakes, not against malice.
+- **Approved 2026-11-22: stricter values can hurt availability.** A short person cache or settings cache means more
+  ChurchTools calls, a short ChurchTools timeout means more `502` answers, and a long ChurchTools timeout lets a
+  request hold a PHP worker longer while ChurchTools hangs. That is within the documented ranges and is the
+  operator's choice.
+- *Review history:* the point B security reviews of 2026-11-22 (rounds 1–3) recommended both; the maintainer approved
+  them on 2026-11-22, the second with the wording addition on long timeouts. The maintainer also waived Claude Code's
+  `/security-review` for this branch.
 
 ## Whole system and admin role from a ChurchTools group
 
@@ -725,8 +761,8 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 > **New 2026-11-15** (security review of the merged result `main..47c296e`). Covers what the per-branch reviews didn't
 > see: the optional OPcache `php.ini` template and its denial in `public/`, the web-server rules of the release folder,
 > the load-test suite and its HTTPS router, the Claude Code review workflow (`.claude/`), and how they meet the
-> admin-group backend and the extension. The tuning file (first section) is **designed, not built**; nothing of it is
-> in the code yet.
+> admin-group backend and the extension. The tuning file (first section) was **designed, not built** at that time
+> (built 2026-11-22 on `feature/backend-tuning`).
 
 ### Assets
 
@@ -1018,8 +1054,9 @@ section covers what the move adds.
 
 Every risk marked **Proposed** above, in one place (this is the only index; section lists above are the details).
 Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **#53–#60** (setup, migration, backup, wizard spec) were approved with the design on 2026-11-15; they apply once it is built. **#61–#64** (part A as built and point B) were approved by the maintainer on 2026-11-16. **The tuning-file risks are not
-approved for the built feature:** the tuning design is "designed, not built" and its plan needs revision first
-(settings/access cache max 300 s or a separate `access` TTL, see the tuning section); only the draft was discussed.
+approved for the built feature yet.** Update 2026-11-22: the feature is built with the settings/access cache capped at
+300 s (point B review of `feature/backend-tuning`, bc4f984..110650e); the two risks are recommended for approval as
+written, awaiting the maintainer.
 **Merged review 2026-11-15 (47c296e):** #49–#52 new; no open IMPORTANT or CRITICAL scenario. **Point B round 2 on the merged branch (fdf67e6):** no new accepted risk; hosting/tooling rows re-checked and marked resolved; two new scenarios (privacy check self-leak, resolved by design; `--range=` argument injection, MINOR); no open IMPORTANT or CRITICAL scenario. **Point B round 3 on the merged branch (d587c60):** no new accepted risk; code-owner, self-leak test gap and binary-content rows updated (resolved / documented in `CONTRIBUTING.md`); one new scenario (merge lines from a parent outside the range, no finding); no open IMPORTANT or CRITICAL scenario. **Scoped point B round 4 (Task M6, f411527..fix/merged-m6):** no new accepted risk; two new scenarios (paths of empty/binary/renamed files, worktree credential sources), both resolved with MINOR residuals; no open IMPORTANT or CRITICAL scenario. Status after point B round 3 (ebc3fa1): no open IMPORTANT or CRITICAL scenario; #11 withdrawn; #47 and
 #48 new in round 2; nothing new in round 3. **Not recommended for
 confirmation:** "the extension and the backend read duplicates differently" (KV section), because of the cross-site
@@ -1098,3 +1135,5 @@ a8b95a3):** #11 is withdrawn.
 | 68 | Setup, migration, backup (parts B and C as built) | **Approved 2026-11-21.** Backup and restore grant the operator `view custom data` on every module category and never take it back |
 | 69 | Setup, migration, backup (parts B and C as built) | **Approved 2026-11-16.** The migration's rights cleanup misses grants nobody holds right now (unheld statuses, roles of empty groups) |
 | 70 | Contract harness (feature/sandbox-no-dev) | **Approved 2026-11-22** (test instance only; proposed 2026-11-22). Callers that still install dev packages (today the extension's own contract harness, which runs from the developer checkout, and ct-radius's parity run) run dev package autoload files next to the test instance's API token. Test instance only; mitigation: the `--no-dev` install in `backend/docs/testing.md` |
+| 71 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Operators are trusted: the tuning file's ranges protect against mistakes, not against whoever can write `config/` |
+| 72 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Stricter values can hurt availability: more ChurchTools calls or `502` answers, and a long timeout holds a PHP worker longer while ChurchTools hangs |

@@ -65,7 +65,7 @@ Data lives in three KV categories of the `ctpassstore` module:
 
 ## 3. Configuration
 
-### 3.1 Local configuration (`config/credentials.php`)
+### 3.1 Local configuration (`config/credentials.php`, optional `config/tuning.php`)
 
 | Key | Required | Meaning |
 | --- | --- | --- |
@@ -97,6 +97,14 @@ Data lives in three KV categories of the `ctpassstore` module:
   - **Exists and is valid:** the normal backend.
   - **Exists but is unreadable, invalid or has a syntax error:** `500 misconfigured` as above. This **never** falls back to setup mode,
     so a lost read permission or a broken upload can't reopen the setup.
+- **Optional `config/tuning.php`** (design: `backend-tuning-design.md`; template `config/tuning-example.php`; operator
+  guide: `docs/setup.md`, "Tuning"). It overrides six timing values in whole seconds: the ChurchTools timeout, the
+  settings/`access` cache, the cache of the extension's IDs, the person cache, the web-cleanup deadline and the
+  cleanup cooldown (defaults and ranges as in the design; values that back a promise of this spec can only move in the
+  stricter direction). Without the file every value has its default. A file that PHP can't load, a key that isn't
+  known or a value outside its range is `500 misconfigured` (CLI: `Configuration error: …`, exit 2), exactly like
+  `credentials.php` errors: the message names the key and the range, never a value or anything the file says. The file
+  is **ignored in setup mode** (4.10): a broken `tuning.php` never blocks the setup.
 
 ### 3.2 Settings from ChurchTools
 
@@ -446,7 +454,8 @@ key and send it as `Authorization: Bearer <jwt>`. The backend only knows the pub
 6. The client's `permissions` decide what it may do (4.3 matrix).
 
 **Revocation:** remove the client or one of its keys from `access`. This takes effect within the settings cache
-TTL (6.1), so within 5 minutes.
+TTL (6.1, default 300 seconds, `SETTINGS_CACHE_SECONDS` in `config/tuning.php` can only lower it), so within at most
+5 minutes.
 
 ### 4.5 `GET /v1/entries/{id}`
 
@@ -470,7 +479,7 @@ Returns the encrypted secondary password of person `{id}`.
   archived.") and nothing is read.
   - The order is authorization → existence check → read. A caller who may not read the entry gets `403` before any
     lookup, so they learn nothing about which persons exist.
-  - "Exists" is cached for 10 minutes, "gone" never (6.1). A deleted or archived person's password therefore stops
+  - "Exists" is cached for at most 10 minutes (default; `PERSON_CACHE_SECONDS` can only lower it), "gone" never (6.1). A deleted or archived person's password therefore stops
     working within 10 minutes, whether or not the cleanup (4.11) has run.
   - A failed lookup gives the usual upstream problems (`502 upstream-unavailable`, `502 upstream-invalid`,
     `503 upstream-rate-limited`); a service user without the persons right gives `500 misconfigured`.
@@ -588,6 +597,9 @@ Deletes the entry of person `{id}`.
     (Q11). The test value uses the **reserved `personId` `0`** (5.3.11), which can never belong to a real person (4.1).
     Before writing, the self-test removes test values left over from an earlier run (e.g. after a timeout); after
     writing, it deletes its value again even if a step in between fails.
+  - `Tuning` (the last of the read checks; the `?write=1` checks run after it): always `ok`; lists the values of `config/tuning.php` that differ from their default
+    (3.1), or says that all values are defaults. (A broken file never gets here: it is `500 misconfigured`.) The
+    check is absent from the setup wizard's self-check run (setup mode never reads `tuning.php`).
 - Response: `200` if all checks pass, otherwise `207`. Body: `{"version": "...", "summary": "...", "tests": [...]}`
   (`version`, 6.5).
 - The checks must not reveal secrets, file paths outside the project, or other users' data.
@@ -640,7 +652,7 @@ Deletes the entry of person `{id}`.
 | 415 | `unsupported-media-type` | Non-empty body without `Content-Type: application/json` |
 | 422 | `setup-check-failed` | A check of `POST /v1/setup` failed; `tests` lists all checks (4.10) |
 | 429 | `too-many-attempts` | Too many primary-password attempts, or too many logins or rejected tokens from one address (see 6.3); with `Retry-After` |
-| 429 | `cleanup-too-soon` | `POST /v1/cleanup` less than 600 seconds after the last start (4.12); with `Retry-After` |
+| 429 | `cleanup-too-soon` | `POST /v1/cleanup` less than the configured cooldown (default and minimum 600 seconds) after the last start (4.12); with `Retry-After` |
 | 500 | `misconfigured` | Configuration, settings, OAuth setup or service-user rights are missing or wrong. `detail` says exactly what. |
 | 500 | `internal-error` | Anything unexpected. Generic `detail`; details only go to the log. |
 | 502 | `upstream-unavailable` | ChurchTools unreachable, timed out or answered `5xx` |
@@ -824,12 +836,12 @@ Authorization: Bearer <CLEANUP_TOKEN>
      right token still gets `200`. This is deliberate: a shared cron-service address can't be locked out by someone else's
      wrong tokens. The security rests on the 256-bit random token, which is why the setup docs tell admins to generate it
      with the documented command and not to choose one.
-   - **Cooldown:** a run may start at most once per **600 seconds**. An earlier call gets `429 cleanup-too-soon` with
+   - **Cooldown:** a run may start at most once per **600 seconds** (default and minimum; `CLEANUP_COOLDOWN_SECONDS` can only raise it). An earlier call gets `429 cleanup-too-soon` with
      `Retry-After`. The start time is kept in a security store (6.1, fail closed) and is set **before** the lock check,
      so a call that finds the lock held (`409`) or that fails also starts the period.
    - **Lock** (5.8.8): a call during a run gets `409 cleanup-running`. A lock file that can't be opened is a generic
      `500 internal-error`.
-6. **Run:** `CleanupOrphans` (5.8.6) with a deadline of **20 seconds** after the request came in (5.8.4). `200`:
+6. **Run:** `CleanupOrphans` (5.8.6) with a deadline of **20 seconds** (default and maximum; `CLEANUP_DEADLINE_SECONDS` can only lower it) after the request came in (5.8.4). `200`:
 
    ```json
    {"applied": true, "complete": true, "checked": 143, "gone": 1, "deleted": 1, "failedDeletes": 0}
@@ -1014,7 +1026,7 @@ ChurchTools communication goes through it.
 3. **Stateless:** no cookie jar and no sessions are kept between calls.
 4. **URLs:** the base URL is normalized to end with `/`, and relative paths never start with `/`. This prevents the
    usual URL-joining mistake where `/api` gets dropped.
-5. **Timeouts:** one central connect/request timeout for all calls (default 5 s).
+5. **Timeouts:** one central connect/request timeout for all calls (default 5 s, `CT_TIMEOUT_SECONDS` in `config/tuning.php`, 2–15 s).
 6. **Transport security:** TLS certificate verification is always on (Guzzle's `verify` is never disabled), and
    redirects aren't followed, so credentials never go to another host.
 7. **Error mapping:**
@@ -1075,10 +1087,10 @@ ChurchTools communication goes through it.
    `confirmedActive()` chunks into calls of 100; `assertReadable()` checks the service user's permissions and the
    department list (4.8) and names the missing parts: `The service user can't read persons (missing: …); see docs/setup.md.`
 3. **`CachedPersonDirectory`** wraps another directory for the existence checks of 4.5 and 4.6 (not for the cleanup).
-   `exists()` answers true from the cache if the person was confirmed within the last **600 seconds**; otherwise it asks
+   `exists()` answers true from the cache if the person was confirmed within the last **600 seconds** (default and maximum; `PERSON_CACHE_SECONDS` can only lower it); otherwise it asks
    the inner directory and caches a true answer. **False is never cached.** The other two methods pass through. The
    cache is one record (`persons-active`) in the signed file cache (6.1, fail open): a map from person ID to expiry, with
-   expired IDs dropped on every write. An expiry is only trusted if it lies within the next 600 seconds; a record
+   expired IDs dropped on every write. An expiry is only trusted if it lies within the next configured person-cache time (default 600 seconds); a record
    claiming more is a miss for that person. A broken record is a miss. Concurrent writers may lose an update, which costs one
    more lookup.
 4. **`GonePersons::find(list<PersonId>, ?DateTimeImmutable $deadline): GoneResult`** is the only code that decides who is
@@ -1137,9 +1149,9 @@ The security stores (`jti` replay cache, rate-limit counters;
 
   | Data | Proposed TTL | Effect |
   | --- | --- | --- |
-  | Module ID, category IDs | 1 hour | These only change on reinstall |
-  | Persons confirmed active | 10 minutes | A deleted or archived person is locked out of `GET` and `PUT` of their entry within 10 minutes (D7, 5.8.3). Only "exists" is cached, never "gone". |
-| Settings, `access`, public key | 5 minutes | Changes to machine clients and their keys and to the public key take up to 5 minutes to apply. For admins: a new member is admin at their next login; a removed one stays admin until their token expires (up to 15 minutes); a changed `groupId` applies after up to 5 minutes (cache) plus a new login. Chosen 2026-11-11 over 60 s so that steady RADIUS traffic reloads the settings only once every 5 minutes. |
+  | Module ID, category IDs | 1 hour (default, 300 s to 24 h, see `config/tuning.php`) | These only change on reinstall |
+  | Persons confirmed active | 10 minutes (default and maximum, see `config/tuning.php`) | A deleted or archived person is locked out of `GET` and `PUT` of their entry within 10 minutes (D7, 5.8.3). Only "exists" is cached, never "gone". |
+| Settings, `access`, public key | 5 minutes (default and maximum, see `config/tuning.php`) | Changes to machine clients and their keys and to the public key take up to 5 minutes to apply. For admins: a new member is admin at their next login; a removed one stays admin until their token expires (up to 15 minutes); a changed `groupId` applies after up to 5 minutes (cache) plus a new login. Chosen 2026-11-11 over 60 s so that steady RADIUS traffic reloads the settings only once every 5 minutes. |
 
 - `passwordStore` values are **never** cached. Reads must always see the latest write.
 - **Cache backend:** a file cache outside the web root. No APCu, to keep the backend lean (Q3).
@@ -1549,7 +1561,7 @@ person gone (5.8.4).
 
 **Why:** a single lookup takes about 230 ms (measured), so 300 persons would take 70 seconds, too long for a web call. A
 batch of 100 takes about 0.5 s. A batch can't tell "deleted" from "filtered" or "invisible", so it never decides
-"gone": an unclear answer never deletes anything. The web run stops starting single lookups after 20 seconds (4.12) and
+"gone": an unclear answer never deletes anything. The web run stops starting single lookups after 20 seconds (default and maximum, 4.12) and
 the next run continues; the CLI has no deadline. (Refined 2026-11-12: single lookups only start in the first half of the
 20 seconds, and no delete starts after them, 5.8.6.)
 

@@ -11,4 +11,6 @@ CtPassStore\Kernel::bootstrap(
     __DIR__ . '/../config/credentials.php',
     __DIR__ . '/../cache',
     __DIR__ . '/../logs/app.log',
+    null,
+    __DIR__ . '/../config/tuning.php',
 )->run();

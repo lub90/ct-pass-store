@@ -21,7 +21,7 @@ use Psr\Log\LoggerInterface;
  * The extension's settings and public key from the KV store, validated when loaded and then kept for the request
  * (spec 3.2, 5.4).
  *
- * Across requests, the decoded JSON of both values is cached for SETTINGS_TTL seconds (spec 6.1): the raw object,
+ * Across requests, the decoded JSON of both values is cached for `$cacheSeconds` (at most MAX_CACHE_SECONDS; spec 6.1): the raw object,
  * before SettingsParser, so validation and its findings run on every request exactly as without the cache. Only a
  * value that passed the structural check (exactly one value, a JSON object) is cached.
  *
@@ -33,8 +33,11 @@ use Psr\Log\LoggerInterface;
  */
 final class KvSettingsRepository implements SettingsRepository
 {
-    /** Admin changes apply within this many seconds (spec 6.1). */
-    public const SETTINGS_TTL = 300;
+    /**
+     * The longest the settings, access and public key are cached: admin changes, and with them the revocation of a
+     * machine client or key, apply within this many seconds (spec 6.1). A higher `$cacheSeconds` is refused.
+     */
+    public const MAX_CACHE_SECONDS = 300;
 
     /** How long an outage of ChurchTools is remembered at least (spec 6.2). */
     public const FAILURE_MIN_SECONDS = 10;
@@ -71,7 +74,12 @@ final class KvSettingsRepository implements SettingsRepository
         private readonly ?SignedFileCache $cache = null,
         private readonly Clock $clock = new SystemClock(),
         private readonly ?SettingsChangeLog $changeLog = null,
-    ) {}
+        private readonly int $cacheSeconds = self::MAX_CACHE_SECONDS,
+    ) {
+        if ($cacheSeconds < 1 || $cacheSeconds > self::MAX_CACHE_SECONDS) {
+            throw new \InvalidArgumentException('The settings cache time must be between 1 and ' . self::MAX_CACHE_SECONDS . ' seconds.');
+        }
+    }
 
     public function settings(): Settings
     {
@@ -85,13 +93,13 @@ final class KvSettingsRepository implements SettingsRepository
         $access = $this->access();
         $findings = [...$parsed->findings, ...$access->findings];
         // A disabled client only sees 401 invalid-token, like an unknown one; the log tells the admin why. A missing or
-        // unreadable access is logged once per TTL, when it's remembered, not on every request.
+        // unreadable access is logged once per cache time, when it's remembered, not on every request.
         foreach ($this->accessUnusable ? $parsed->findings : $findings as $finding) {
             $this->logger->warning($finding);
         }
         $this->findings = $findings;
         $settings = $parsed->settings->withAccess($access->adminGroupId, $access->machineClients);
-        // Compared only when something came from ChurchTools (about once per TTL), not on every request (spec 6.4).
+        // Compared only when something came from ChurchTools (about once per cache time), not on every request (spec 6.4).
         if ($this->loadedFresh) {
             $this->loadedFresh = false;
             $this->changeLog?->observe($settings);
@@ -128,7 +136,7 @@ final class KvSettingsRepository implements SettingsRepository
 
     private function rememberNoAccess(string $finding): ParsedAccess
     {
-        $this->cache?->put(self::CACHE_ACCESS_MISSING, ['finding' => $finding], self::SETTINGS_TTL);
+        $this->cache?->put(self::CACHE_ACCESS_MISSING, ['finding' => $finding], $this->cacheSeconds);
         $this->loadedFresh = true;
         $this->logger->warning($finding);
         $this->accessUnusable = true;
@@ -212,7 +220,7 @@ final class KvSettingsRepository implements SettingsRepository
 
         /** @var array<string, mixed> $decoded */
         $decoded = json_decode($this->loadValue($cacheName, $category, $what, $fix), true);
-        $this->cache?->put($cacheName, $decoded, self::SETTINGS_TTL);
+        $this->cache?->put($cacheName, $decoded, $this->cacheSeconds);
 
         return $decoded;
     }
@@ -229,7 +237,7 @@ final class KvSettingsRepository implements SettingsRepository
         }
 
         $json = $this->loadValue($cacheName, $category, $what, $fix);
-        $this->cache?->put($cacheName, ['json' => $json], self::SETTINGS_TTL);
+        $this->cache?->put($cacheName, ['json' => $json], $this->cacheSeconds);
 
         return $json;
     }

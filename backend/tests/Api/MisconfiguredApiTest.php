@@ -73,6 +73,141 @@ final class MisconfiguredApiTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string}>
+     */
+    public static function brokenTuningFiles(): iterable
+    {
+        yield 'value out of range' => ["<?php return ['PERSON_CACHE_SECONDS' => 601];"];
+        yield 'unknown key' => ["<?php return ['FOO' => 1];"];
+        yield 'parse error' => ['<?php return ['];
+    }
+
+    #[DataProvider('brokenTuningFiles')]
+    public function testABrokenTuningFileIsMisconfigured(string $tuningSource): void
+    {
+        $credentials = $this->validCredentials();
+        $tuning = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-');
+        file_put_contents($tuning, $tuningSource);
+        $previous = ini_set('error_log', '/dev/null');
+        try {
+            $app = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning);
+            foreach (self::requests() as [$method, $path]) {
+                $response = $app->handle((new ServerRequestFactory())->createServerRequest($method, 'https://backend.example.org' . $path)
+                    ->withHeader('Origin', 'https://example.church.tools')
+                    ->withHeader('Access-Control-Request-Method', 'PUT'));
+
+                self::assertSame(500, $response->getStatusCode(), $method . ' ' . $path);
+                $body = json_decode((string) $response->getBody(), true);
+                self::assertIsArray($body);
+                self::assertSame(ProblemType::Misconfigured->uri(), $body['type']);
+                self::assertStringContainsString('tuning.php', (string) $body['detail']);
+                self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
+            }
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($credentials);
+            unlink($tuning);
+        }
+    }
+
+    public function testAParseErrorInTuningDoesNotLeakTheParserMessage(): void
+    {
+        $credentials = $this->validCredentials();
+        $tuning = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-');
+        file_put_contents($tuning, '<?php return [');
+        $previous = ini_set('error_log', '/dev/null');
+        try {
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($credentials);
+            unlink($tuning);
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $body['detail']);
+        self::assertStringNotContainsString('syntax error', (string) $response->getBody());
+        self::assertStringNotContainsString('unexpected', (string) $response->getBody());
+    }
+
+    public function testATuningLoadFailureIsLoggedWithoutTheParserMessage(): void
+    {
+        $credentials = $this->validCredentials();
+        $tuning = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-');
+        $log = (string) tempnam(sys_get_temp_dir(), 'ctps-errlog-');
+        file_put_contents($tuning, '<?php return [');
+        $previous = ini_set('error_log', $log);
+        try {
+            Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            $logged = (string) file_get_contents($log);
+            unlink($credentials);
+            unlink($tuning);
+            unlink($log);
+        }
+
+        self::assertStringContainsString("can't be loaded", $logged);
+        self::assertStringNotContainsString('syntax error', $logged);
+        self::assertStringNotContainsString('unexpected', $logged);
+    }
+
+    public function testAMissingTuningFileIsFine(): void
+    {
+        $credentials = $this->validCredentials();
+        try {
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $credentials . '.no-tuning')
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/nothing', ['HTTPS' => 'on']));
+        } finally {
+            unlink($credentials);
+        }
+
+        self::assertSame(404, $response->getStatusCode());
+    }
+
+    public function testABrokenTuningFileDoesNotBlockSetupMode(): void
+    {
+        $dir = sys_get_temp_dir() . '/ctps-nocred-' . bin2hex(random_bytes(6));
+        mkdir($dir);
+        $tuning = $dir . '/tuning.php';
+        file_put_contents($tuning, "<?php return ['FOO' => 1];");
+        try {
+            $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log', null, $tuning)
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/setup', ['HTTPS' => 'on']));
+        } finally {
+            unlink($tuning);
+            @unlink($dir . '/logs/app.log');
+            @rmdir($dir . '/logs');
+            @rmdir($dir);
+        }
+
+        self::assertSame(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertSame('unconfigured', $body['state']);
+        self::assertArrayHasKey('version', $body);
+        self::assertArrayHasKey('tests', $body);
+    }
+
+    private function validCredentials(): string
+    {
+        $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-valid-');
+        file_put_contents($credentials, "<?php\nreturn " . var_export([
+            'CT_API_URL' => 'https://example.church.tools/api',
+            'CT_API_TOKEN' => 'service-token',
+            'CORS' => ['https://example.church.tools'],
+            'OAUTH_CLIENT_ID' => 'client',
+            'OAUTH_CLIENT_SECRET' => 'secret',
+            'JWT_SECRET' => str_repeat('s', 40),
+        ], true) . ";\n");
+
+        return $credentials;
+    }
+
+    /**
      * CF-02: each required key missing or empty → every request is 500 misconfigured naming the key, never its value.
      *
      * @return iterable<string, array{string, string}>

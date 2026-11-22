@@ -63,7 +63,7 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame('0.1.0+test', $body['version']);
         self::assertIsString($body['summary']);
         self::assertSame(
-            ['Credentials file', 'Log folder', 'Cache folder', 'OAuth and token configuration', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'Service user write rights', 'OAuth client', 'Web cron token', 'OPcache'],
+            ['Credentials file', 'Log folder', 'Cache folder', 'OAuth and token configuration', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'Service user write rights', 'OAuth client', 'Web cron token', 'OPcache', 'Tuning'],
             array_keys($this->checks($response)),
         );
         foreach ($this->checks($response) as $name => $test) {
@@ -414,6 +414,24 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame('ok', $check['status'], 'OPcache is optional, so the check never fails.');
         self::assertContains($check['message'], \CtPassStore\Tests\Unit\Infrastructure\SelfCheck\OpcacheCheckTest::MESSAGES);
         self::assertSame(['name', 'status', 'message'], array_keys($check));
+    }
+
+    public function testTuningCheckSaysAllDefaults(): void
+    {
+        $check = $this->checks($this->request('GET', '/v1/test', self::ADMIN))['Tuning'];
+
+        self::assertSame('ok', $check['status']);
+        self::assertSame('All values are defaults.', $check['message']);
+    }
+
+    public function testTuningCheckListsOverrides(): void
+    {
+        $this->tuning = \CtPassStore\Config\Tuning::fromArray(['CT_TIMEOUT_SECONDS' => 10, 'PERSON_CACHE_SECONDS' => 300]);
+
+        $check = $this->checks($this->request('GET', '/v1/test', self::ADMIN))['Tuning'];
+
+        self::assertSame('ok', $check['status']);
+        self::assertSame('Changed in config/tuning.php: CT_TIMEOUT_SECONDS=10 (default 5), PERSON_CACHE_SECONDS=300 (default 600).', $check['message']);
     }
 
     /** Security M3: the OPcache status is for admins only. */

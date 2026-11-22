@@ -140,8 +140,8 @@ final class CachedPersonDirectoryTest extends TestCase
     {
         $now = $this->clock->timestamp();
         /** @var array<string, mixed> $record */
-        $record = json_decode(sprintf('{"10": %d, "11": %d}', $now + 86_400, $now + CachedPersonDirectory::TTL_SECONDS), true, 4, JSON_THROW_ON_ERROR);
-        $this->cache->put('persons-active', $record, CachedPersonDirectory::TTL_SECONDS);
+        $record = json_decode(sprintf('{"10": %d, "11": %d}', $now + 86_400, $now + CachedPersonDirectory::MAX_TTL_SECONDS), true, 4, JSON_THROW_ON_ERROR);
+        $this->cache->put('persons-active', $record, CachedPersonDirectory::MAX_TTL_SECONDS);
 
         self::assertFalse($this->directory->exists(new PersonId(10)), 'person 10 is gone in ChurchTools');
         self::assertSame(1, $this->fake->countCalls(['personStatus']));
@@ -149,6 +149,54 @@ final class CachedPersonDirectoryTest extends TestCase
         $this->fake->addPerson(11);
         self::assertTrue($this->directory->exists(new PersonId(11)));
         self::assertSame(1, $this->fake->countCalls(['personStatus']), 'an expiry exactly TTL ahead is still trusted');
+    }
+
+    public function testTheDefaultTtlIsTenMinutes(): void
+    {
+        self::assertSame(600, CachedPersonDirectory::MAX_TTL_SECONDS);
+    }
+
+    public function testAConfiguredTtlIsUsed(): void
+    {
+        $directory = new CachedPersonDirectory(new ChurchToolsPersonDirectory($this->fake), $this->cache, $this->clock, 120);
+        $this->fake->addPerson(10);
+
+        self::assertTrue($directory->exists(new PersonId(10)));
+        $this->clock->advance(119);
+        self::assertTrue($directory->exists(new PersonId(10)));
+        self::assertSame(1, $this->fake->countCalls(['personStatus']), 'Within the TTL the cache answers.');
+
+        $this->clock->advance(2);
+        self::assertTrue($directory->exists(new PersonId(10)));
+        self::assertSame(2, $this->fake->countCalls(['personStatus']), 'After the TTL the inner directory is asked again.');
+    }
+
+    public function testARecordBeyondTheConfiguredTtlIsIgnored(): void
+    {
+        $directory = new CachedPersonDirectory(new ChurchToolsPersonDirectory($this->fake), $this->cache, $this->clock, 120);
+        $now = $this->clock->timestamp();
+        /** @var array<string, mixed> $record */
+        $record = json_decode(sprintf('{"10": %d, "11": %d}', $now + 121, $now + 120), true, 4, JSON_THROW_ON_ERROR);
+        $this->cache->put('persons-active', $record, 120);
+
+        self::assertFalse($directory->exists(new PersonId(10)), 'An expiry beyond the configured TTL is not trusted.');
+        self::assertSame(1, $this->fake->countCalls(['personStatus']));
+
+        $this->fake->addPerson(11);
+        self::assertTrue($directory->exists(new PersonId(11)));
+        self::assertSame(1, $this->fake->countCalls(['personStatus']), 'An expiry exactly the TTL ahead is trusted.');
+    }
+
+    public function testTtlAboveTheSpecPromiseIsRejected(): void
+    {
+        foreach ([601, 0, -1] as $seconds) {
+            try {
+                new CachedPersonDirectory(new ChurchToolsPersonDirectory($this->fake), $this->cache, $this->clock, $seconds);
+                self::fail("Expected an InvalidArgumentException for $seconds.");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
     }
 
     public function testConfirmedActiveAndAssertReadablePassThrough(): void

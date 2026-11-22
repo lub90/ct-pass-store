@@ -7,13 +7,16 @@
 4. Do not change or replace the Superpowers process itself. The additional reviews below are extra steps around it, never instead of its own reviews.
 
 ### Marking security-critical tasks
-When writing the plan, mark every task that touches cryptography, authentication, authorization, secret storage, or handling of untrusted input as "[security-critical]".
+When writing the plan, mark every task that touches cryptography, authentication, authorization, secret storage, or handling of untrusted input as "[security-critical: <area>]", e.g. "[security-critical: auth]". Mark the tasks that get review point A with "(point A)": those touching authentication, authorization, tokens, cryptography, or a trust boundary.
 
-### Review point A: after security-critical tasks
-For a task marked [security-critical]: once Superpowers' own reviews for that task have approved it, dispatch the `test-reviewer` and `security-reviewer` subagents on that task's diff before moving on.
-- If either returns CHANGES_REQUIRED, send the CRITICAL and IMPORTANT findings back to an implementer subagent as a fix, following TDD, and let Superpowers' own reviews check the fix as usual.
-- Then the reviewer(s) that requested changes review again, until they return APPROVED.
+### Review point A: after "(point A)" tasks
+For a task marked "(point A)": once Superpowers' own reviews for that task have approved it, dispatch the `security-reviewer` subagent on that task's diff before moving on. The `test-reviewer` does not run at point A; it runs at review point B.
+- If it returns CHANGES_REQUIRED, send the CRITICAL and IMPORTANT findings back to an implementer subagent as a fix, following TDD, and let Superpowers' own reviews check the fix as usual.
+- Then the security-reviewer reviews again, until it returns APPROVED.
 - Only then continue with the next task.
+- Other [security-critical] tasks get no point A review; review point B covers them.
+
+(Since 2026-11-22, run 2 of the review-strategy comparison. Before that, both reviewers ran after every [security-critical] task.)
 
 ### Review point B: at the end of the branch (always)
 When all tasks of the plan are done and before finishing the development branch:
@@ -33,4 +36,4 @@ The `security-reviewer` always runs in standard mode within this workflow (revie
 - If reviewers contradict each other, security wins; if unclear, ask the maintainer.
 
 ### Final report
-For the maintainer at the end: the verdicts of both extra reviewers per review point, the number of rounds, and any open MINOR findings.
+For the maintainer at the end: the verdicts of the extra reviewers per review point, the number of rounds, and any open MINOR findings.

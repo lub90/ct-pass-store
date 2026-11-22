@@ -83,6 +83,64 @@ final class GuzzleChurchToolsClientTest extends TestCase
         return $this->history[array_key_last($this->history)]['request'];
     }
 
+    /**
+     * @return iterable<string, array{float}>
+     */
+    public static function nonPositiveTimeouts(): iterable
+    {
+        yield 'zero (no timeout in Guzzle)' => [0.0];
+        yield 'negative' => [-1.0];
+        yield 'NAN' => [NAN];
+        yield 'INF' => [INF];
+    }
+
+    #[DataProvider('nonPositiveTimeouts')]
+    public function testGuzzleOptionsRejectANonPositiveTimeout(float $timeout): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api', $timeout);
+    }
+
+    #[DataProvider('nonPositiveTimeouts')]
+    public function testTheConstructorRejectsANonPositiveTimeout(float $timeout): void
+    {
+        $this->expectException(\InvalidArgumentException::class);
+        new GuzzleChurchToolsClient('https://example.church.tools/api', Credential::loginToken(self::SERVICE_TOKEN), $timeout);
+    }
+
+    public function testTheConstructorBuildsItsClientWithTheGivenTimeout(): void
+    {
+        $client = $this->constructedClient(9.0);
+        $client->getCategories(7);
+
+        self::assertCount(1, $this->history);
+        self::assertSame(9.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(9.0, $this->history[0]['options'][RequestOptions::CONNECT_TIMEOUT]);
+    }
+
+    public function testTheConstructorsDefaultTimeoutIsFiveSeconds(): void
+    {
+        $client = $this->constructedClient(null);
+        $client->getCategories(7);
+
+        self::assertCount(1, $this->history);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::CONNECT_TIMEOUT]);
+    }
+
+    private function constructedClient(?float $timeout): GuzzleChurchToolsClient
+    {
+        $this->history = [];
+        $mock = new MockHandler([new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}')]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($this->history));
+        $credential = Credential::loginToken(self::SERVICE_TOKEN);
+
+        return $timeout === null
+            ? new GuzzleChurchToolsClient('https://example.church.tools/api', $credential, handler: $stack)
+            : new GuzzleChurchToolsClient('https://example.church.tools/api', $credential, $timeout, handler: $stack);
+    }
+
     // ---------------------------------------------------------------- CC-01 URLs
 
     /**
@@ -937,6 +995,17 @@ final class GuzzleChurchToolsClientTest extends TestCase
         self::assertSame(3.5, $options[RequestOptions::CONNECT_TIMEOUT]);
     }
 
+    public function testGuzzleOptionsUseTheGivenTimeout(): void
+    {
+        $given = GuzzleChurchToolsClient::guzzleOptions('https://x.example/api', 12.0);
+        self::assertSame(12.0, $given[RequestOptions::TIMEOUT]);
+        self::assertSame(12.0, $given[RequestOptions::CONNECT_TIMEOUT]);
+
+        $default = GuzzleChurchToolsClient::guzzleOptions('https://x.example/api');
+        self::assertSame(5.0, $default[RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $default[RequestOptions::CONNECT_TIMEOUT]);
+    }
+
     public function testTimeoutReachesTheRequest(): void
     {
         $client = $this->client();
@@ -944,7 +1013,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
 
         $client->getCategories(7);
 
-        self::assertSame(GuzzleChurchToolsClient::DEFAULT_TIMEOUT_SECONDS, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
     }
 
     public function testCookiesAreNeitherStoredNorSent(): void

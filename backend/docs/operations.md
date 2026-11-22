@@ -20,13 +20,15 @@ An update replaces the backend's code and keeps its configuration.
 3. Download the new release ZIP `ctpassstore-backend-x.y.z.zip` and unpack it.
 4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
    `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
-   Delete files of the old version that the new ZIP no longer has.
+   Delete files of the old version that the new ZIP no longer has. If you took write permission on `config/` away
+   after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)) before you upload a changed
+   `tuning.php` or new example files, and take it away again afterwards.
 5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see `setup.md`, „Rotating
    secrets“), so the new code is served.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
 
 **`config/credentials.php` is gone after the update** (deleted or not uploaded back): the backend is in setup mode
-again and **accepts the first valid setup from anyone** who finds its address. Act at once: upload your copy of
+again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)): upload your copy of
 `credentials.php` from the server backup (below), or, without a copy, [reconnect](#reconnect) right away.
 
 **The backend answers `500 misconfigured` after the update.** `config/credentials.php` exists but can't be read or is
@@ -52,7 +54,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by FTP. The backend then waits for its setup again; until the next
+1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)). The backend then waits for its setup again; until the next
    step is done, it accepts the first valid setup from anyone, so continue at once.
 2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check

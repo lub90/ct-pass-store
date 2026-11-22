@@ -138,7 +138,7 @@ final class PhpIniTemplateTest extends TestCase
     {
         $lines = file(self::BACKEND . '/setup/setup.sh', FILE_IGNORE_NEW_LINES) ?: [];
 
-        $copiesTemplate = preg_grep('~^cp "\$BACKEND_DIR/config/credentials-example\.php" "\$BACKEND_DIR/config/php\.ini-example" "\$BUILD_DIR/config"/$~', $lines);
+        $copiesTemplate = preg_grep('~^cp "\$BACKEND_DIR/config/credentials-example\.php" "\$BACKEND_DIR/config/tuning-example\.php" "\$BACKEND_DIR/config/php\.ini-example" "\$BUILD_DIR/config"/$~', $lines);
         $shipsConfig = preg_grep('~^cp -r .*"\$BUILD_DIR/config" .*"\$TARGET_DIR"/$~', $lines);
 
         self::assertCount(1, $copiesTemplate ?: [], 'setup.sh must copy config/php.ini-example into the build.');

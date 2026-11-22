@@ -180,6 +180,7 @@ final class SetupApiTest extends ApiTestCase
         self::assertSame(self::OAUTH_CLIENT_ID, $body['oauthClientId']);
         self::assertSame('1.2.3', $body['version']);
         self::assertContains('Service user rights', array_column($body['tests'], 'name'), 'The tests of the self-check (spec 4.8).');
+        self::assertNotContains('Tuning', array_column($body['tests'], 'name'), 'Setup mode does not read tuning.php.');
         self::assertFileExists($this->credentials);
 
         // The next request finds credentials.php: the normal app.
