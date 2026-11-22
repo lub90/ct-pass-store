@@ -15,6 +15,9 @@ on:
       # The parity fixtures the backend tests read too (shared/*.json).
       - 'shared/**'
       - '.github/workflows/backend.yml'
+  # Weekly as well, so the dependency audit also runs when nothing changed.
+  schedule:
+    - cron: '17 5 * * 1'
 
 # Read only, explicitly.
 permissions:

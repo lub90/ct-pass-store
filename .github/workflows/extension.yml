@@ -12,12 +12,19 @@ on:
     paths:
       - 'extension/**'
       - 'shared/**'
+      # Read by guards/problem-coverage.test.ts.
+      - 'backend/docs/problems.md'
       - '.github/workflows/extension.yml'
   pull_request:
     paths:
       - 'extension/**'
       - 'shared/**'
+      # Read by guards/problem-coverage.test.ts.
+      - 'backend/docs/problems.md'
       - '.github/workflows/extension.yml'
+  # Weekly as well, so the dependency audit also runs when nothing changed.
+  schedule:
+    - cron: '17 5 * * 1'
 
 # Read only, explicitly.
 permissions:

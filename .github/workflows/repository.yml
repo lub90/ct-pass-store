@@ -62,6 +62,9 @@ jobs:
       - name: Tests of the check and the hook
         run: node --test 'scripts/*.test.mjs'
 
+      - name: Docs check
+        run: node scripts/check-docs.mjs
+
       - name: Tests of the security-reviewer write guard
         run: bash .claude/hooks/only-threat-model-writes.test.sh
 
