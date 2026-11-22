@@ -19,7 +19,7 @@ this way. **What** each part does in detail is in the specs; this page explains 
 | **Extension** (`extension/`, Vue 3) | In the ChurchTools page, as a custom module (`/ccm/ctpassstore/`), with the user's ChurchTools session | The UI: a person's own password, admins managing others, the settings, and the operator's wizards (setup, reconnect, migration, backup and restore). Reads `settings` and `access` from the KV store; never sees a stored password in plaintext. |
 | **Backend** (`backend/`, PHP, Slim) | On ordinary shared PHP hosting | Encrypts secondary passwords with the public key and stores the ciphertext in the KV category `passwordStore`. Of the roles, only its service user writes it in normal operation; the operator also holds write rights on it (O1, wizard spec 3.2) for backup and restore. Hands ciphertexts to the person, to admins and to registered machine clients. |
 | **ChurchTools** | The church's instance | Identity (OAuth server, `whoami`), rights, group memberships, and storage (the extension's KV categories). |
-| **Machine clients** (e.g. ct-radius) | The church's own systems | Fetch ciphertexts through the backend and decrypt them with the private key, which only they and the operator's offline copy hold (the operator downloads it at setup). |
+| **Machine clients** (e.g. ct-radius) | The church's own systems | Fetch ciphertexts through the backend and decrypt them with the private key, which only they and the operator (from the setup download) hold. |
 | **Shared libraries** (`ct-utils`, `ct-extension-utils`) | Dependencies of the extension (and of ct-radius) | The ChurchTools layer, the generic KV store and its fake; the design system. |
 
 Data lives in four KV categories of the module `ctpassstore`: `settings` (policy, `backendUrl`, `oauthClientId`,
@@ -116,7 +116,7 @@ backend (person and group lookups for ct-radius, an APCu cache) are deferred for
 
 ### Encryption with a public key only
 
-**Decision:** RSA-4096 with OAEP and SHA-256. The backend and ChurchTools hold only the public key; the private key
+**Decision:** RSA (at least 4096 bits) with OAEP and SHA-256. The backend and ChurchTools hold only the public key; the private key
 is held by the machine clients and, as an offline copy from the setup, by the operator (backend spec 5.2, wizard spec
 5 step 4).
 
@@ -230,7 +230,7 @@ Node); the design system is in `ct-extension-utils` (CSS prefix `ceu`). The exte
 
 **Reasons:** a second project (ct-radius) uses the same pieces, and its needs shape them. Semantic versions make
 „non-breaking, update when the maintainer chooses“ visible: in `0.x` a minor step is breaking, a patch isn't, and a
-consumer never gets a change it didn't pin.
+consumer never gets a change it didn't pin. Release tags are never moved.
 
 - The libraries know no consumer: no `cps`, no extension key, no ct-pass-store schemas. `ct-utils` and
   `ct-extension-utils` don't import each other. Views that belong to ct-pass-store keep the `cps-` prefix.

@@ -1386,7 +1386,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   says not to upload it. Uncommitted or untracked changes give a warning naming the built commit. The `Build` suite pins the layout, including that `public/` holds only `index.php` and `.htaccess`. There
   is no content scan of the built folder: gitleaks and `scripts/check-private.mjs` scan the tracked content (accepted
   risk #73 in the threat model).
-- **A release workflow on tags `vX.Y.Z`:** a release check verifies that the tag, the version and a dated CHANGELOG
+- **A release workflow on tags `backend-vX.Y.Z`:** a release check verifies that the tag, the version and a dated CHANGELOG
   section agree; the CHANGELOG section becomes the release notes.
 - The contract suite isn't part of the default test run or the CI. Run without its configuration (`phpunit.xml`,
   fixtures), it aborts with a clear message naming what's missing. It's never reported as passed.

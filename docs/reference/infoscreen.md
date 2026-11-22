@@ -1,7 +1,7 @@
 # Reference project: churchtools-infoscreen
 
 **Repository:** https://github.com/wirsindcgks/churchtools-infoscreen
-**Analyzed:** version 0.49.2, commit `ba6b64d`, 2026-11-01
+**Analyzed:** version 0.49.2, commit `ba6b64d`
 
 This project is our **benchmark for the Vue part** of ct-pass-store: architecture, design and UX. For the PHP backend
 it's only useful for its general engineering practices (section 5).
@@ -113,15 +113,15 @@ The most valuable part to copy.
 - **`checks.ts`:** pure traffic-light checks (ok/warn/fail/info) over the loaded rights.
 - **`abilities.ts`:** decides which setup buttons work and names the missing rights.
 - **`designer/rights.ts`:** missing rights are shown as a banner listing them, instead of an empty list or a `403`.
-- **Copy the shape plan → execute → check, with an injected API.** It solves our TODO item "assign the permissions
-  ourselves".
+- **Copy the shape plan → execute → check, with an injected API.** ct-pass-store's setup uses it to assign the permissions
+  itself (wizard spec).
 
 ### Texts (`src/i18n/`)
 
 - No library: nested `const` objects (`designer.ts`, `player.ts`) with English keys and German values. Texts with
   parameters are functions.
 - `no-bare-text.test.ts` parses every `.vue` file and fails on hard-coded text in templates.
-- Cheap and type-safe. Copy it unless we need several languages.
+- Cheap and type-safe. ct-pass-store needs two languages and uses `vue-i18n` instead (extension spec E10).
 
 ### Configuration and dev setup
 
@@ -231,21 +231,11 @@ Every token reads a ChurchTools host variable, with the light-mode value as fall
 - `prefers-reduced-motion` turns off transitions.
 - Contrast is documented in code comments.
 
-### What this means for our Vuetify-based extension
+### What ct-pass-store takes from it
 
-ct-pass-store uses Vuetify (Material look, MDI icon font). Before reworking our UI we need to decide between two paths:
-
-1. **Keep Vuetify, but restyle it heavily:**
-   - one root class
-   - point Vuetify's theme colors at the ChurchTools tokens (`--color-accent-bright`, `--color-basic-*`, …)
-   - flat variants, 8px radius, no elevation except a soft card shadow, 40px controls
-   - no uppercase buttons, `font-family: var(--font-sans)`, `v-alert variant="tonal" border="start"`
-
-   Risk: Vuetify's global `:root` theme and reset can collide with the host page.
-2. **Replace Vuetify with a small `theme.css` like theirs:** lighter and closer to the host. That's realistic, because
-   our extension has only three pages (password, settings, setup).
-
-Either way, adopt:
+ct-pass-store has its own small design system (`ct-extension-utils`: a `theme.css` plus a few components) instead of
+Vuetify, because restyling Vuetify heavily would mean maintaining overrides against its internals, and its global
+`:root` theme and reset can collide with the host page (extension spec E1). It adopts:
 - the token mapping to host variables
 - a test against Tailwind class names
 - `useConfirm`
@@ -255,8 +245,7 @@ Either way, adopt:
 - the loading/empty/error rules
 - the wording rules
 
-Our MDI icon font is bundled under `/ccm/…`, so the CSP allows it. Inline SVGs or `@mdi/js` paths would still be
-lighter.
+Icons come from `@mdi/js` paths (inline SVG), which are lighter than a bundled icon font.
 
 ## 4. Engineering process
 

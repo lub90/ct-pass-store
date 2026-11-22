@@ -1,6 +1,6 @@
 # CtPassStore – Versioning and Compatibility
 
-> **Status: decided 2026-11-12.** This rule applies to the PHP backend (`backend/`) and the ChurchTools extension
+> This rule applies to the PHP backend (`backend/`) and the ChurchTools extension
 > (`extension/`). Both specs link here instead of repeating it: [`backend-spec.md`](backend-spec.md) section 6.5 and
 > [`extension-spec.md`](extension-spec.md) section 13.
 
@@ -23,8 +23,7 @@
 | Backend | `backend-vX.Y.Z` | `backend/VERSION` | `backend/CHANGELOG.md` |
 | Extension | `extension-vX.Y.Z` | `extension/package.json` (and `package-lock.json`) | `extension/CHANGELOG.md` |
 
-- The backend's first release (`0.1.0`) isn't published yet, so the old tag pattern `v*.*.*` is replaced by
-  `backend-v*.*.*` before it is. Its release workflow changes accordingly.
+- The backend's release workflow runs on the tags `backend-v*.*.*`, the extension's on `extension-v*.*.*`.
 - Each release check verifies, besides tag = version = dated CHANGELOG section:
   - **Backend:** its `MAJOR.MINOR` equals that of `extension/package.json` on the same commit.
   - **Extension:** its `MAJOR.MINOR` equals that of `backend/VERSION` on the same commit.
@@ -34,14 +33,14 @@
 
 ## 3. At runtime
 
-- The backend reports its version (`x.y.z` or `x.y.z+sha`, backend spec 6.5; older builds may still report `x.y.z+sha-dirty`) in the answer of
+- The backend reports its version (`x.y.z` or `x.y.z+sha`, backend spec 6.5) in the answer of
   `POST /v1/auth/token` as `version`, besides `/v1/test` and `/v1/setup`.
 - After login, the extension compares `MAJOR.MINOR` of its own version with the backend's:
   - **Equal:** normal operation.
   - **Different:** admins see an error banner naming both versions and saying to update both parts to the same
     `MAJOR.MINOR`. Users see a short notice that the service is being updated, and no form. Nothing is sent to the
     backend except the login.
-- Build metadata (`+sha`, and `-dirty` of older builds) is ignored in the comparison.
+- Build metadata (`+sha`, `-dirty`) is ignored in the comparison.
 
 ## 4. What users see
 

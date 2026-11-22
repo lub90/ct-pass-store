@@ -31,7 +31,7 @@ may change between versions, so verify anything critical against your own instan
 - Managing extensions requires the separate permission **"administer custom modules"**. "administer settings" or
   "administer persons" isn't enough (`POST /custommodules` then returns `401`).
 - **Update = Edit + upload the new ZIP to the existing module.** This keeps all data.
-  - Over the API (measured 2026-11-14; not in the OpenAPI document): the admin page does `PUT /api/custommodules/{id}`
+  - Over the API (measured; not in the OpenAPI document): the admin page does `PUT /api/custommodules/{id}`
     with the module JSON (only needed when name, shorty etc. change), then `POST /api/files/custom_module/{id}` with the
     ZIP as multipart field `files[]` (plus `CSRF-Token`). That answers `200` with the stored file; the module serves the
     new build at once, with its data kept.
@@ -85,7 +85,7 @@ may change between versions, so verify anything critical against your own instan
   - Add a catch-all route that shows a proper error page; otherwise an unknown path renders an empty content area.
   - An unknown extension key (`/ccm/<unknown>/`) returns `404`.
   - Without the module's `view` permission, the page is served **without the extension's script**.
-  - **Static files from the ZIP are served as files** (measured 2026-11-14): `/ccm/<key>/THIRD-PARTY-LICENSES.txt`
+  - **Static files from the ZIP are served as files** (measured): `/ccm/<key>/THIRD-PARTY-LICENSES.txt`
     answered `200 text/plain` with the file's content for a logged-in user. Anonymous requests got `200` with
     ChurchTools' login page (`index.html`) instead, so static files of an extension aren't public.
 - **The page embeds settings** as JSON in `<script type="application/json" id="ct-settings-json">`: `base_url`,
@@ -149,12 +149,12 @@ may change between versions, so verify anything critical against your own instan
   - For other REST write requests it's currently optional. The JS client sends it when `setLoadCSRFForAPI()` is
     enabled (since client version 1.7.1). The instance configuration has a `csrf_enabled` flag. Be prepared for
     ChurchTools to start requiring CSRF tokens for REST writes.
-  - **Measured 2026-11-14 (extension contract test):** with `Authorization: Login <token>` and **no cookie at all**,
+  - **Measured (extension contract test):** with `Authorization: Login <token>` and **no cookie at all**,
     `POST`, `PUT` and `DELETE` on `customdatavalues` answer `201`/`200`/`204` without a `CSRF-Token` header and with a
     bogus one alike; `GET /api/csrftoken` without a cookie answers `200` and sets cookies. So a proxy that drops the
     browser's cookies and adds the login token (the real-mode dev proxy) can write; nothing ties the CSRF token to a
     session for REST writes today.
-  - **Measured 2026-11-14 (cookie-only cross-site writes, Chromium, test instance, a throwaway category only):**
+  - **Measured (cookie-only cross-site writes, Chromium, test instance, a throwaway category only):**
     - The session cookies are `SameSite=None; Secure; HttpOnly`, so the browser may send them on cross-site requests.
     - Same-origin JSON writes with the session cookie succeed **without** a `CSRF-Token` header (`201`); same-origin
       `text/plain` bodies answer `500`.
@@ -220,15 +220,15 @@ seeing their password or login token. Observed behavior:
   (e.g. about 10 minutes for authorization codes) probably apply.
 - **Redirect into an extension:** the registered redirect URI can be the extension's page (`/ccm/<key>/`). ChurchTools
   serves the extension for any sub-path, and the query parameters (`code`, `state`) survive client-side routing.
-- **No Cross-Origin-Opener-Policy (measured 2026-11-14):** ChurchTools sends no COOP, COEP or CORP header on
+- **No Cross-Origin-Opener-Policy (measured):** ChurchTools sends no COOP, COEP or CORP header on
   `/oauth/authorize` (consent page logged in and anonymous) nor on `/ccm/<key>/…`. The CSP has `connect-src *` and
   `frame-ancestors 'self'`, plus `X-Frame-Options: SAMEORIGIN`. So an OAuth popup keeps `window.opener` and can hand
   the code back to the extension page; an iframe for silent renewal is not an option.
-- **Deep redirect URI and consent (measured 2026-11-13, contract test `AdminGroupContractTest`):**
+- **Deep redirect URI and consent (measured, contract test `AdminGroupContractTest`):**
   - `POST /api/oauthclients` accepts the `redirectUri` string `https://<instance>/ccm/ctpassstore/auth/callback` (`200`;
     the answer holds `data.identifier`, `data.clientSecret` and `redirectUri` as a list) and `DELETE
     /api/oauthclients/{identifier}` removes it.
-  - **Client names are unique** (measured 2026-11-15, extension contract run): while a client named `X` exists, a
+  - **Client names are unique** (measured, extension contract run): while a client named `X` exists, a
     second `POST /api/oauthclients` with the name `X` (and another `redirectUri`) answers `400 There are validation
     errors`. A setup that creates a client under a fixed name fails while an older client of that name is left.
   - `GET /oauth/authorize` with a session cookie answers `200` with the consent page on the first use of a client
@@ -245,7 +245,7 @@ seeing their password or login token. Observed behavior:
     list removes only those entries). `/permissions/global` showed the client at once.
   - `POST /oauth/access_token` with the code, the `code_verifier`, `client_id`, `client_secret` and `redirect_uri` as
     form fields answers `200` with an `access_token`.
-  - **The secret is required (measured 2026-11-14, extension contract test):** for a confidential client, the same
+  - **The secret is required (measured, extension contract test):** for a confidential client, the same
     request **without** `client_secret` answers `400 {"error": "invalid_request", "hint": "Check the `client_secret`
     parameter"}`, and with a wrong secret `401 {"error": "invalid_client"}`; no token in either case. So a code that
     leaks from the browser (URL, history, Referer) is useless without the backend's secret.
@@ -309,7 +309,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     case-sensitive (`ID` doesn't clash with `id`).
 - **Limits:** 10,000 characters per value, 2,000 characters for a category's `data`. Check sizes before saving.
   Binary data (images as data URIs) doesn't fit.
-  - **How the 10,000 are counted (measured 2026-11-14, contract case in `ct-utils/testing` (`defineCtContract`)):** in characters
+  - **How the 10,000 are counted (measured, contract case in `ct-utils/testing` (`defineCtContract`)):** in characters
     (code points), not bytes or UTF-16 units. 10,000 × `ä` (20,000 bytes), 10,000 × `€` (30,000 bytes) and 10,000 × `😀`
     (20,000 UTF-16 units, 40,000 bytes) are stored and read back unchanged (emoji survive, so the database is
     4-byte-safe); 10,001 characters of any of them answer `400 validation.error` („Die Länge der Eingabe muss zwischen
@@ -361,11 +361,10 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
   of relying on manual configuration. It should then re-check them and warn about over-privileged groups.
   - Role permissions are identified by **numeric auth IDs** (e.g. `GET /api/permissions/group_role/{id}`,
     `GET /api/groups/{id}/roles`, `PUT/DELETE /permissions/person/{id}` with `{authId}`).
-  - The catalog that maps IDs to names comes from REST: `GET /api/permissions/definitions?scope=global` (measured
-    2026-11-15, see "Granting and checking rights through REST only" below). The legacy AJAX `getMasterData`
+  - The catalog that maps IDs to names comes from REST: `GET /api/permissions/definitions?scope=global` (measured, see "Granting and checking rights through REST only" below). The legacy AJAX `getMasterData`
     (`POST ?q=churchauth/ajax`) has it too, but is legacy: don't use it.
   - **ChurchTools will soon switch off all legacy AJAX functions** (`?q=<module>/ajax`, e.g. `getMasterData` and
-    `setPersonPassword`; maintainer's information, 2026-11-15). Don't build on them; use only REST `/api` endpoints,
+    `setPersonPassword`; maintainer's information). Don't build on them; use only REST `/api` endpoints,
     and look for the REST replacement on a test instance when a design names an AJAX function.
   - Module permission IDs are assigned at install time; don't hard-code them across instances.
 - `/permissions/global` may be cached briefly after changes. Other lists (e.g. `GET /groups`) can also be stale for a
@@ -376,7 +375,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
 - `GET /persons/{id}/groups` returns the group ID as a **string** in `group.domainIdentifier`.
 - **The server enforces permissions**; the UI should only hide what would fail anyway. Show users which permissions
   they're missing.
-- **Reading the rights of others** (measured 2026-11-12, ChurchTools 3.136):
+- **Reading the rights of others** (measured, ChurchTools 3.136):
   - `GET /api/permissions/{domainType}/{id}` with `domainType` `person`, `status` or `group_role` returns the rights
     granted to that one domain (`authId`, `dataId`, `isInherited`, `type`). `GET /api/permissions/group_role/{id}` for a
     role without rights answers `200` with an empty list.
@@ -388,21 +387,21 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     answerable completely, without one request per person.
   - System admins (`churchauth.admins`) don't get module rights implicitly (see above), so the list has no hidden
     holders.
-- **Granting rights through the API** (measured 2026-11-12): `PUT /api/permissions/person/{id}` with
+- **Granting rights through the API** (measured): `PUT /api/permissions/person/{id}` with
   `{"authId": <id>, "dataId": [<ids>]}` (`dataId` must be a **list**, also for a single ID) answers `204`;
   `DELETE /api/permissions/person/{id}` with `{"authId": <id>}` removes the right (`204`). Both need the CSRF token.
   `/permissions/global` of the affected person reflected the change on the next request.
-- **Reading a category needs both rights** (measured 2026-11-12): with only `view custom data` on a category, its
+- **Reading a category needs both rights** (measured): with only `view custom data` on a category, its
   values can be read (`GET …/customdatacategories/{id}/customdatavalues` → `200`), but the category is **missing from
   the category list**, so it can't be found by name. With only `view custom category`, it's listed, but reading its
   values gives `403`. An extension that looks its categories up by name needs both. (`GET
   …/customdatacategories/{id}` for a single category doesn't exist: `405`.)
-- **Seeing persons and groups** (measured 2026-11-12):
+- **Seeing persons and groups** (measured):
   - Person search (`GET /api/search?query=…&domainTypes[]=person`, `GET /api/persons?query=…`) needs only `churchdb`
     `view`, but finds only the persons the searcher may see (on the test instance a normal user saw 229 of 625).
   - A member of a group can read that group and its members (`GET /groups/{id}`, `/groups/{id}/members`); other groups
     answer `403 Forbidden to see group`.
-  - **Membership without a role** (measured 2026-11-14 while building the extension contract test): active members
+  - **Membership without a role** (measured while building the extension contract test): active members
     added to a new distribution list (`groupTypeId` 4) through `PUT /groups/{id}/members/{personId}` with only
     `groupMemberStatus` (no `groupTypeRoleId`) could not read it (`403` for over 30 s). Members added to a new team
     (`groupTypeId` 2) with the type's default role (`GET /group/roles`, `isDefault`) read it at once. Whether the role or
@@ -411,7 +410,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     (filter for `active`). An archived person can be added (`200`), but ChurchTools leaves it out of the member list
     itself.
   - `GET /persons/{id}` of a person the caller may not see answers `403`; of a deleted person `404`.
-  - **Telling deleted, archived and active persons apart** (measured for the gone-persons cleanup, Nov 2026):
+  - **Telling deleted, archived and active persons apart** (measured for the gone-persons cleanup):
     - A deleted person: `GET /persons/{id}` answers `404` with a JSON body whose `message` is exactly
       `Person [<id>] not found.` (`messageKey` `error.notfound`, content type `application/json`). Other `404`
       answers (a proxy or maintenance page, an HTML body, another message) are not proof that the person is gone.
@@ -432,7 +431,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     `GET /persons/{id}`, `/persons?query=` and `/search`. That's a far narrower way to let someone find a known set of
     persons than `view alldata`.
 
-- **Granting and checking rights through REST only** (measured 2026-11-15 on the test instance; answers wizard spec
+- **Granting and checking rights through REST only** (measured on the test instance; answers wizard spec
   14.1–14.3; the shared contract cases (`defineCtContract` in `ct-utils/testing`, `defineAppCtContract` in `extension/src/setup/ct-contract-cases.ts`) run against it):
   - **Catalog:** `GET /api/permissions/definitions?scope=global` → `data.modules[].permissions[]` with `authId`,
     `key`. The module's rights are `view` 2050, `view custom category` 2051, `create custom category` 2052,
@@ -457,8 +456,8 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     validation errors`) and the valid one is not applied. **A non-existing person or group role ID is accepted
     (`204`) without any visible effect**, so the caller must pass real IDs. A person who may not administer persons
     gets `403` (`Forbidden to update permission of type: person[<id>]`).
-  - **`save` adds, `replace` replaces** (measured 2026-11-15 on the test instance, contract cases `bulk save adds …`
-    and `the group change's revoke (W24)`): an assignment that holds `[a]` reads back `[a, b]` in
+  - **`save` adds, `replace` replaces** (measured on the test instance, contract cases `bulk save adds …`
+    and the group change's revoke case, `replace` with the rest): an assignment that holds `[a]` reads back `[a, b]` in
     `GET /api/permissions/{domainType}/{id}` after a `save` with `dataId: [b]`; the selection already assigned is kept.
     Measured on a group role and on a person with `view custom data` (category IDs), and on a group role with
     `churchcore:login to external system` (the numeric IDs of two throwaway OAuth clients). `replace` with `[b]` sets
@@ -477,7 +476,7 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     given `data_id`; `dataId: null` for boolean rights) and `data.meta {total, page, limit}`; `total` counts persons.
     A group-role grant is reported as `{type: 'groupRole', groupId, groupRoleId, groupTypeRoleId, inherited,
     value: [<categoryId>], revokedByGroupRoleId: null}`; the same origin shows in the person's own origins list.
-- **The service user: creating it, its rights and its password** (measured 2026-11-15 on the test instance for the
+- **The service user: creating it, its rights and its password** (measured on the test instance for the
   wizard's service-user step; the shared contract cases `create and delete a person` and `setPersonPassword answers
   status` in `ct-utils/testing` (`defineCtContract`) and `S1–S4 on a new person` in
   `extension/src/setup/ct-contract-cases.ts` (`defineAppCtContract`) run against it):
@@ -500,9 +499,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     unique. `DELETE /persons/{id}` → `204`.
   - **`setPersonPassword` (wizard spec 14.5):** no password was refused: an empty one and one containing
     `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
-    "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before
-    (2026-11-15): `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is
-    invalid`; without "simulate persons" `200` with `status: 'fail'` (2026-11-11). The JS client's
+    "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before:
+    `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is
+    invalid`; without "simulate persons" `200` with `status: 'fail'`. The JS client's
     `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to `/?q=churchdb/ajax`, CSRF token from
     `GET /csrftoken`) sets the password just like the form-encoded call to `/index.php?q=churchdb/ajax`: the person
     could log in with it right after either.
