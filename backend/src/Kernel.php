@@ -74,6 +74,7 @@ use CtPassStore\Infrastructure\SelfCheck\PublicKeyCheck;
 use CtPassStore\Infrastructure\SelfCheck\ServiceUserRightsCheck;
 use CtPassStore\Infrastructure\SelfCheck\ServiceUserWriteRightsCheck;
 use CtPassStore\Infrastructure\SelfCheck\SettingsCheck;
+use CtPassStore\Infrastructure\SelfCheck\TuningCheck;
 use CtPassStore\Infrastructure\SelfCheck\WriteRoundTripCheck;
 use CtPassStore\Infrastructure\Setup\CredentialsWriter;
 use CtPassStore\Infrastructure\Setup\FileInstaller;
@@ -140,7 +141,7 @@ final class Kernel
             new DeletePassword($guard, $passwords, $logger),
             $logger,
         );
-        $selfCheck = new SelfCheckController(self::selfCheck($config, $churchTools, $logger, $clock, $shared), $version);
+        $selfCheck = new SelfCheckController(self::selfCheck($config, $churchTools, $logger, $clock, $shared, $tuning), $version);
         $login = new AuthController(new Login(
             $config->instanceOrigin(),
             new ChurchToolsIdentityProvider($churchTools, $config->oauthClientId, $config->oauthClientSecret, $logger),
@@ -205,15 +206,16 @@ final class Kernel
      *
      * @param array{extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore}|null $shared
      *        the services of {@see cleanupServices()} to reuse; built anew if null
+     * @param Tuning|null $tuning the operator's tuning, listed by a check; null (setup mode never reads it) leaves the check out
      */
-    public static function selfCheck(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?array $shared = null): SelfCheck
+    public static function selfCheck(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?array $shared = null, ?Tuning $tuning = null): SelfCheck
     {
         $shared ??= self::cleanupServices($config, $churchTools, $logger, $clock);
         $extensionData = $shared['extensionData'];
         $settings = $shared['settings'];
 
         // The log folder is `logs/` next to the cache folder, as `public/index.php` lays them out (spec 3.1).
-        return new SelfCheck([
+        $checks = [
             new CredentialsFileCheck($config->credentialsPath),
             new LogFolderCheck(dirname($config->cacheDir) . '/logs'),
             new CacheFolderCheck($config->cacheDir, $shared['securityStore']),
@@ -227,7 +229,12 @@ final class Kernel
             new OAuthClientCheck($churchTools, $config),
             new CleanupTokenCheck($config),
             new OpcacheCheck(),
-        ], $logger, [
+        ];
+        if ($tuning !== null) {
+            $checks[] = new TuningCheck($tuning);
+        }
+
+        return new SelfCheck($checks, $logger, [
             new WriteRoundTripCheck($shared['passwords'], new RsaPasswordCipher($settings)),
         ]);
     }
