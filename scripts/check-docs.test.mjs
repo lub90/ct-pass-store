@@ -70,6 +70,13 @@ test('missing reference definition target is reported', (t) => {
   assert.match(check(repo).out, /a\.md:3: broken link: nope\.md/);
 });
 
+test('footnote definitions are not links', (t) => {
+  const repo = makeRepo(t, { 'a.md': '# A\n\nText[^1]\n\n[^1]: Some note\n' });
+  const r = check(repo);
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
+});
+
 test('untracked target counts as missing', (t) => {
   const repo = makeRepo(t, { 'a.md': '[x](b.md)\n' });
   write(repo, 'b.md', '# B\n');

@@ -117,7 +117,7 @@ function main() {
     for (const { n, text } of lines) {
       const targets = [];
       for (const m of text.matchAll(/\[[^\]]*\]\(\s*(<[^>]*>|[^)\s]*)[^)]*\)/g)) targets.push(m[1].replace(/^<|>$/g, ''));
-      const def = /^ {0,3}\[[^\]]+\]:\s*(<[^>]*>|\S+)/.exec(text);
+      const def = /^ {0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]*>|\S+)/.exec(text);
       if (def) targets.push(def[1].replace(/^<|>$/g, ''));
 
       for (const target of targets) {
