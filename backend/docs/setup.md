@@ -41,7 +41,7 @@ backend checks everything against ChurchTools, generates `JWT_SECRET` and the `C
 secret. The wizard shows the web-cron URL with the `CLEANUP_TOKEN` **once**; save it right away (see
 [step 7](#7-clean-up-entries-of-gone-persons-optional)). When the wizard is done, call `GET /v1/test` (step 6).
 
-**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself write permission first (for example `chmod 700 config`). It sets a new
+**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)). It sets a new
 password for the service user (which invalidates the old token), creates a new OAuth client, and the backend generates
 a new `JWT_SECRET` and `CLEANUP_TOKEN`.
 
@@ -171,7 +171,7 @@ The defaults suit most installations. Only if yours needs different timings, cop
 `config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
 everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds. If you
 took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself
-write permission first (for example `chmod 700 config`) before you upload a changed `tuning.php`, and take it away
+write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
 again afterwards.
 
 A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
@@ -232,7 +232,8 @@ if you write `credentials.php` by hand, set them on the server. Which modes are 
 
 With `mod_php` the `750` on `config/` already withholds write permission from PHP. The wizard then needs write
 permission on `config/` granted temporarily (for example `chmod 770 config`, and back to `750` afterwards), or you write
-`credentials.php` by hand.
+`credentials.php` by hand. You, as the owner, can already write to `config/` with `750`: don't run `chmod 700 config` there, it removes the
+web server group's read access and the backend answers `500 misconfigured`.
 
 **After the setup is done,** take the PHP user's write permission on `config/` away again (for example `chmod 500
 config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
@@ -454,7 +455,7 @@ from a public authority such as Let's Encrypt.
 
 The backend already has a `config/credentials.php`. If you ran the wizard before and it timed out, log in again: the
 wizard tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config`; see [step 5](#5-upload-and-set-permissions)).
+over (new secrets), delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)).
 
 ### The wizard reports failed checks (`422 setup-check-failed`)
 

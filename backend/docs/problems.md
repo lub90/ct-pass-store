@@ -228,7 +228,7 @@ failed. The `Retry-After` header and the member `retryAfter` say how many second
 backend without one, and the answer says nothing else about the instance.
 
 **What to do:** If you want to run the setup wizard again, delete `config/credentials.php` over FTP and start the wizard
-again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config`). Otherwise there's nothing to do: the backend is set up.
+again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)). Otherwise there's nothing to do: the backend is set up.
 
 ## setup-check-failed
 

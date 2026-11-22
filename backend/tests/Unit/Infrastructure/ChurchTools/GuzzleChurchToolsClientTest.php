@@ -91,6 +91,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
         yield 'zero (no timeout in Guzzle)' => [0.0];
         yield 'negative' => [-1.0];
         yield 'NAN' => [NAN];
+        yield 'INF' => [INF];
     }
 
     #[DataProvider('nonPositiveTimeouts')]
