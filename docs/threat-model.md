@@ -17,6 +17,12 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 > Kernel still passes the defaults. Task 4 must pass the `Tuning` values to every `KvSettingsRepository`,
 > `CachedPersonDirectory`, `CleanupController` and `CleanupCooldown` it builds, and must not catch the classes'
 > `InvalidArgumentException` into a silent fallback.
+>
+> **2026-11-22, point B security review (bc4f984..110650e): done.** Task 4 passes the `Tuning` values to every
+> instance on the web path (`Kernel::bootstrap` → `create` → `cleanupServices`) and the CLI path (`runCleanup`); no
+> `InvalidArgumentException` is caught; setup mode returns before `tuning.php` is read and its self-check has no
+> tuning. A broken file is `500 misconfigured` (web) or exit 2 (CLI), naming key and range only. No CRITICAL or
+> IMPORTANT finding; the new rows below are MINOR or accepted.
 
 ### Assets
 
@@ -46,7 +52,11 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 | A slow or hanging ChurchTools ties up PHP workers | ChurchTools timeout ≤ 15 s. |
 | A broken `tuning.php` blocks a fresh installation | Setup mode doesn't read `tuning.php`; the wizard always runs with the defaults. |
 | A future caller or test helper constructs a class with an unsafe value, bypassing `Tuning` (**new 2026-11-22**, Task 3 review) | Each class guards its own bound: `KvSettingsRepository` 1–300, `CachedPersonDirectory` 1–600, `CleanupController` deadline 1–20, `CleanupCooldown` ≥ 600; a lower guard than `Tuning` (e.g. 1 vs. 30) is only stricter. Tested per class and by `TuningTest::testRangesMatchTheGuardsOfTheClasses`. Resolved in code (663c97b). |
-| The server clock goes back, or `SETTINGS_CACHE_SECONDS` is lowered, while a settings/access record is cached (**new 2026-11-22**, Task 3 review) | `SignedFileCache` stores an absolute expiry, and `KvSettingsRepository` doesn't bound it by `$cacheSeconds` on read (the person cache does: an expiry beyond `now + ttl` is not trusted). Lowering the value therefore takes effect only after the old record expires (still ≤ 300 s, within the promise); a backward clock jump can keep a removed machine client usable for longer than 5 minutes. Pre-existing, not introduced by tuning; MINOR. |
+| The server clock goes back, or `SETTINGS_CACHE_SECONDS` is lowered, while a settings/access record is cached (**new 2026-11-22**, Task 3 review) | `SignedFileCache` stores an absolute expiry, and `KvSettingsRepository` doesn't bound it by `$cacheSeconds` on read (the person cache does: an expiry beyond `now + ttl` is not trusted). Lowering the value therefore takes effect only after the old record expires (still ≤ 300 s, within the promise); a backward clock jump can keep a removed machine client usable for longer than 5 minutes. Pre-existing, not introduced by tuning; MINOR. Still open at point B (2026-11-22). |
+| A caller builds `new Tuning(...)` directly and skips `fromArray()` (**new 2026-11-22**, point B) | The four promise-backing classes guard themselves (row above). `CT_TIMEOUT_SECONDS` and `KV_IDS_CACHE_SECONDS` have no guard of their own: `new Tuning(0, …)` would give Guzzle `timeout => 0`, i.e. no timeout at all. Only tests call the constructor today. MINOR: validate in the constructor (or make it private and use a named test factory), or guard `timeoutSeconds > 0` in `GuzzleChurchToolsClient`. |
+| An operator raises `CT_TIMEOUT_SECONDS` to 15, and ChurchTools hangs (**new 2026-11-22**, point B) | A normal request with a cold cache makes several ChurchTools calls in a row (IDs, settings, access, public key, entry, person), so one request can hold a PHP worker for several times the timeout; waiting on the network doesn't count towards `max_execution_time` on Linux. The failure memory (≥ 10 s) shortens it for the following requests. Within the documented range and the operator's choice (accepted risk "stricter values can hurt availability" read broadly); MINOR: `docs/setup.md` "Worst case" covers only the web cron, add a sentence on ordinary requests. |
+| `500 misconfigured` tells any visitor that `tuning.php` is broken and which key (**new 2026-11-22**, point B) | Same pattern as `credentials.php` (spec 3.1): key names and ranges are public anyway (`tuning-example.php`), no value and nothing the file says is shown; a key that isn't `[A-Z_]{1,64}` isn't echoed. No finding. |
+| Whoever can create files in `config/` gets code run on every request through `tuning.php` (**new 2026-11-22**, point B) | Not a new class of attack: the same holds for replacing `credentials.php`. But the wizard needs `config/` writable for the PHP user, so a future file-write bug in the backend (or another site under the same PHP user) could drop a `tuning.php`. Covered by accepted risk "operators are trusted" for operators; MINOR hardening: `docs/setup.md` could advise taking write permission on `config/` away from the PHP user once setup is done. |
 
 ### Accepted risks
 
@@ -55,6 +65,9 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 - **Stricter values can hurt availability.** A short person cache or settings cache means more ChurchTools calls, and
   a short ChurchTools timeout means more `502` answers. That is within the documented ranges and is the operator's
   choice.
+- *Point B review 2026-11-22:* both risks above match the built code and are recommended for approval as written
+  (still **proposed** until the maintainer confirms). Suggested wording addition for the second: "…and a long
+  ChurchTools timeout lets a request hold a PHP worker longer while ChurchTools hangs."
 
 ## Whole system and admin role from a ChurchTools group
 
@@ -730,8 +743,8 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 > **New 2026-11-15** (security review of the merged result `main..47c296e`). Covers what the per-branch reviews didn't
 > see: the optional OPcache `php.ini` template and its denial in `public/`, the web-server rules of the release folder,
 > the load-test suite and its HTTPS router, the Claude Code review workflow (`.claude/`), and how they meet the
-> admin-group backend and the extension. The tuning file (first section) is **designed, not built**; nothing of it is
-> in the code yet.
+> admin-group backend and the extension. The tuning file (first section) was **designed, not built** at that time
+> (built 2026-11-22 on `feature/backend-tuning`).
 
 ### Assets
 
@@ -1023,8 +1036,9 @@ section covers what the move adds.
 
 Every risk marked **Proposed** above, in one place (this is the only index; section lists above are the details).
 Only E15 (`backendUrl` trust, „Backend channel“) is confirmed by the maintainer. **#53–#60** (setup, migration, backup, wizard spec) were approved with the design on 2026-11-15; they apply once it is built. **#61–#64** (part A as built and point B) were approved by the maintainer on 2026-11-16. **The tuning-file risks are not
-approved for the built feature:** the tuning design is "designed, not built" and its plan needs revision first
-(settings/access cache max 300 s or a separate `access` TTL, see the tuning section); only the draft was discussed.
+approved for the built feature yet.** Update 2026-11-22: the feature is built with the settings/access cache capped at
+300 s (point B review of `feature/backend-tuning`, bc4f984..110650e); the two risks are recommended for approval as
+written, awaiting the maintainer.
 **Merged review 2026-11-15 (47c296e):** #49–#52 new; no open IMPORTANT or CRITICAL scenario. **Point B round 2 on the merged branch (fdf67e6):** no new accepted risk; hosting/tooling rows re-checked and marked resolved; two new scenarios (privacy check self-leak, resolved by design; `--range=` argument injection, MINOR); no open IMPORTANT or CRITICAL scenario. **Point B round 3 on the merged branch (d587c60):** no new accepted risk; code-owner, self-leak test gap and binary-content rows updated (resolved / documented in `CONTRIBUTING.md`); one new scenario (merge lines from a parent outside the range, no finding); no open IMPORTANT or CRITICAL scenario. **Scoped point B round 4 (Task M6, f411527..fix/merged-m6):** no new accepted risk; two new scenarios (paths of empty/binary/renamed files, worktree credential sources), both resolved with MINOR residuals; no open IMPORTANT or CRITICAL scenario. Status after point B round 3 (ebc3fa1): no open IMPORTANT or CRITICAL scenario; #11 withdrawn; #47 and
 #48 new in round 2; nothing new in round 3. **Not recommended for
 confirmation:** "the extension and the backend read duplicates differently" (KV section), because of the cross-site
