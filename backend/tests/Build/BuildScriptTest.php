@@ -27,6 +27,7 @@ final class BuildScriptTest extends TestCase
         try {
             self::$backend = self::$root . '/repo/backend';
             mkdir(self::$root . '/home', 0o700, true);
+            mkdir(self::$root . '/tmp', 0o700);
             mkdir(self::$backend, 0o700, true);
             self::copyTrackedFiles(dirname(__DIR__, 2), self::$backend);
             self::git(['init', '-q']);
@@ -76,8 +77,7 @@ final class BuildScriptTest extends TestCase
         self::assertFileDoesNotExist(self::$target . '/public/probe.php');
         self::assertFileDoesNotExist(self::$target . '/config/credentials.php');
         self::assertStringNotContainsString('UNCOMMITTED-MARKER', (string) file_get_contents(self::$target . '/src/Kernel.php'));
-        self::assertStringContainsString('uncommitted', self::$output);
-        self::assertStringContainsString(self::$sha, self::$output);
+        self::assertMatchesRegularExpression('/^Warning: building HEAD \(' . self::$sha . '\); uncommitted or untracked changes are not included\.$/m', self::$output);
     }
 
     public function testVendorHasNoDevTools(): void
@@ -142,16 +142,16 @@ final class BuildScriptTest extends TestCase
     {
         $file = self::$backend . '/VERSION';
         $committed = (string) file_get_contents($file);
-        file_put_contents($file, "9.9.9\n");
-        self::git(['tag', 'backend-v9.9.9']);
 
         try {
+            file_put_contents($file, "9.9.9\n");
+            self::git(['tag', 'backend-v9.9.9']);
             $target = self::$root . '/out-version-edit';
             [$exit, $output] = self::build($target);
             self::assertSame(0, $exit, $output);
             self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
         } finally {
-            self::git(['tag', '-d', 'backend-v9.9.9']);
+            self::gitQuietly(['tag', '-d', 'backend-v9.9.9']);
             file_put_contents($file, $committed);
         }
     }
@@ -176,17 +176,183 @@ final class BuildScriptTest extends TestCase
         self::assertStringContainsString('bin/build.sh <target>', $output);
     }
 
+    public function testATagOnAnOlderCommitDoesNotCount(): void
+    {
+        $old = self::git(['rev-parse', 'HEAD']);
+
+        try {
+            self::git(['tag', 'backend-v' . self::$version]);
+            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'y']);
+            $new = self::git(['rev-parse', '--short=7', 'HEAD']);
+            $target = self::$root . '/out-older-tag';
+            [$exit, $output] = self::build($target);
+            self::assertSame(0, $exit, $output);
+            self::assertSame(self::$version . '+' . $new . "\n", file_get_contents($target . '/version.txt'));
+        } finally {
+            self::git(['reset', '-q', $old]);
+            self::gitQuietly(['tag', '-d', 'backend-v' . self::$version]);
+        }
+    }
+
+    public function testOnlyTheExactTagNameCounts(): void
+    {
+        try {
+            self::git(['tag', 'backend-v' . self::$version . '-rc1']);
+            $target = self::$root . '/out-rc';
+            [$exit, $output] = self::build($target);
+            self::assertSame(0, $exit, $output);
+            self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
+        } finally {
+            self::gitQuietly(['tag', '-d', 'backend-v' . self::$version . '-rc1']);
+        }
+    }
+
+    public function testACleanTreePrintsNoWarning(): void
+    {
+        try {
+            self::git(['stash', '-u', '-q']);
+            self::assertSame('', self::git(['status', '--porcelain']));
+            [$exit, $output] = self::build(self::$root . '/out-clean', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+            self::assertSame(0, $exit, $output);
+            self::assertStringNotContainsString('Warning:', $output);
+        } finally {
+            self::git(['stash', 'pop', '-q']);
+        }
+    }
+
+    public function testAnExistingEmptyTargetIsAccepted(): void
+    {
+        $target = self::$root . '/out-empty';
+        mkdir($target);
+
+        [$exit, $output] = self::build($target, self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+
+        self::assertSame(0, $exit, $output);
+        self::assertFileExists($target . '/version.txt');
+    }
+
+    public function testATargetThatIsAFileIsRefused(): void
+    {
+        $target = self::$root . '/out-file';
+        file_put_contents($target, 'keep');
+
+        [$exit, $output] = self::build($target);
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString('is not a folder', $output);
+        self::assertSame('keep', file_get_contents($target));
+    }
+
+    public function testTwoArgumentsAreRefused(): void
+    {
+        $first = self::$root . '/out-two-a';
+        $second = self::$root . '/out-two-b';
+
+        [$exit, $output] = self::runBuild([$first, $second], self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString('Usage:', $output);
+        self::assertFileDoesNotExist($first);
+        self::assertFileDoesNotExist($second);
+    }
+
+    public function testAnEmptyArgumentIsRefused(): void
+    {
+        [$exit, $output] = self::runBuild([''], self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString('Usage:', $output);
+        self::assertSame([], self::entries(self::$root . '/tmp'));
+    }
+
+    public function testWithoutGitTheBuildFails(): void
+    {
+        $bin = self::$root . '/nogit-bin';
+        mkdir($bin);
+        foreach (['bash', 'php', 'composer', 'dirname', 'mktemp', 'rm', 'ls', 'mkdir', 'tr', 'tar', 'cp', 'find', 'chmod'] as $tool) {
+            $found = self::which($tool);
+            if ($found !== null) {
+                symlink($found, $bin . '/' . $tool);
+            }
+        }
+        $target = self::$root . '/out-nogit';
+
+        [$exit, $output] = self::build($target, ['PATH' => $bin]);
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString('git not found', $output);
+        self::assertFileDoesNotExist($target);
+    }
+
+    public function testTheBuildLeavesNoTraces(): void
+    {
+        self::assertDirectoryDoesNotExist(self::$backend . '/vendor');
+        self::assertSame([], self::entries(self::$root . '/tmp'));
+    }
+
+    public function testASymlinkInAShippedPathFailsTheBuild(): void
+    {
+        $old = self::git(['rev-parse', 'HEAD']);
+        $link = self::$backend . '/public/link.php';
+
+        try {
+            symlink('index.php', $link);
+            self::git(['add', 'backend/public/link.php']);
+            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'link']);
+            [$exit, $output] = self::build(self::$root . '/out-link', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+            self::assertNotSame(0, $exit);
+            self::assertStringContainsString('public/link.php', $output);
+            self::assertStringContainsString('Do not upload', $output);
+        } finally {
+            self::git(['reset', '-q', $old]);
+            if (is_link($link)) {
+                unlink($link);
+            }
+        }
+    }
+
     /**
+     * @return array<string, array{string, string}> stub composer body, path the output must name
+     */
+    public static function postBuildFailures(): array
+    {
+        return [
+            'phpunit' => ['mkdir -p vendor/phpunit && touch vendor/autoload.php', 'vendor/phpunit'],
+            'phpstan' => ['mkdir -p vendor/phpstan && touch vendor/autoload.php', 'vendor/phpstan'],
+            'friendsofphp' => ['mkdir -p vendor/friendsofphp && touch vendor/autoload.php', 'vendor/friendsofphp'],
+            'no autoload' => ['mkdir -p vendor', 'vendor/autoload.php'],
+        ];
+    }
+
+    #[\PHPUnit\Framework\Attributes\DataProvider('postBuildFailures')]
+    public function testAPostBuildCheckFailureFailsTheBuild(string $composerBody, string $path): void
+    {
+        [$exit, $output] = self::build(self::$root . '/out-check-' . bin2hex(random_bytes(4)), self::stubEnvironment($composerBody));
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString($path, $output);
+        self::assertStringContainsString('Do not upload', $output);
+    }
+
+    /**
+     * @param array<string, string> $environment replaces entries of environment()
      * @return array{0: int, 1: string} exit code, standard output and standard error
      */
-    private static function build(?string $target): array
+    private static function build(?string $target, array $environment = []): array
+    {
+        return self::runBuild($target === null ? [] : [$target], $environment);
+    }
+
+    /**
+     * @param list<string> $arguments
+     * @param array<string, string> $environment replaces entries of environment()
+     * @return array{0: int, 1: string} exit code, standard output and standard error
+     */
+    private static function runBuild(array $arguments, array $environment = []): array
     {
         $errors = (string) tempnam(sys_get_temp_dir(), 'ctps-stderr-');
-        $command = ['bash', self::$backend . '/bin/build.sh'];
-        if ($target !== null) {
-            $command[] = $target;
-        }
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $errors, 'w']], $pipes, self::$root . '/repo', self::environment());
+        $command = ['bash', self::$backend . '/bin/build.sh', ...$arguments];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $errors, 'w']], $pipes, self::$root . '/repo', [...self::environment(), ...$environment]);
         self::assertIsResource($process);
         $output = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
@@ -207,6 +373,7 @@ final class BuildScriptTest extends TestCase
         $environment = [
             'PATH' => (string) getenv('PATH'),
             'HOME' => self::$root . '/home',
+            'TMPDIR' => self::$root . '/tmp',
             'GIT_CONFIG_NOSYSTEM' => '1',
             'GIT_AUTHOR_NAME' => 't',
             'GIT_AUTHOR_EMAIL' => 't@example.com',
@@ -221,6 +388,45 @@ final class BuildScriptTest extends TestCase
         }
 
         return $environment;
+    }
+
+    /**
+     * A PATH with a stub `composer` first: a bash script that runs in the build folder and does what the body says.
+     *
+     * @return array<string, string>
+     */
+    private static function stubEnvironment(string $composerBody): array
+    {
+        $folder = self::$root . '/stub-' . bin2hex(random_bytes(4));
+        mkdir($folder);
+        file_put_contents($folder . '/composer', "#!/bin/bash\nset -e\n" . $composerBody . "\n");
+        chmod($folder . '/composer', 0o700);
+
+        return ['PATH' => $folder . ':' . (string) getenv('PATH')];
+    }
+
+    private static function which(string $tool): ?string
+    {
+        foreach (explode(':', (string) getenv('PATH')) as $folder) {
+            if ($folder !== '' && is_file($folder . '/' . $tool) && is_executable($folder . '/' . $tool)) {
+                return $folder . '/' . $tool;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Like git(), but a failing command is fine (clean-up).
+     *
+     * @param list<string> $arguments
+     */
+    private static function gitQuietly(array $arguments): void
+    {
+        $process = proc_open(['git', ...$arguments], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, self::$root . '/repo', self::environment());
+        if (is_resource($process)) {
+            proc_close($process);
+        }
     }
 
     /**
@@ -243,7 +449,7 @@ final class BuildScriptTest extends TestCase
      */
     private static function copyTrackedFiles(string $from, string $to): void
     {
-        $process = proc_open(['git', 'ls-files', '-z'], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $from);
+        $process = proc_open(['git', 'ls-files', '-z'], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $from, self::environment());
         self::assertIsResource($process);
         $listed = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);

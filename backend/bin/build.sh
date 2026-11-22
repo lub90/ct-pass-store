@@ -48,17 +48,17 @@ TARGET_DIR="$1"
 if [ -e "$TARGET_DIR" ] && [ ! -d "$TARGET_DIR" ]; then
   fail "$TARGET_DIR is not a folder."
 fi
-if [ -d "$TARGET_DIR" ] && [ -n "$(ls -A "$TARGET_DIR")" ]; then
+if [ -d "$TARGET_DIR" ] && [ -n "$(ls -A -- "$TARGET_DIR")" ]; then
   fail "the target folder is not empty."
 fi
-mkdir -p "$TARGET_DIR"
-TARGET_DIR="$(cd "$TARGET_DIR" && pwd)"
+mkdir -p -- "$TARGET_DIR"
+TARGET_DIR="$(cd -- "$TARGET_DIR" && pwd)"
 
 cd "$BACKEND_DIR"
 SHA="$(git rev-parse --short=7 HEAD)" || fail "git could not read HEAD."
 
 if [ -n "$(git status --porcelain -- .)" ]; then
-  echo "Warning: building HEAD ($SHA); uncommitted changes are not included." >&2
+  echo "Warning: building HEAD ($SHA); uncommitted or untracked changes are not included." >&2
 fi
 
 BUILD_DIR="$(mktemp -d)"
@@ -93,11 +93,16 @@ find "$TARGET_DIR" -type f -exec chmod 640 {} +
 find "$TARGET_DIR" -type d -exec chmod 750 {} +
 chmod 700 "$TARGET_DIR/config" "$TARGET_DIR/cache" "$TARGET_DIR/logs"
 
-# Check the result.
-[ -f "$TARGET_DIR/vendor/autoload.php" ] || fail "vendor/autoload.php is missing in $TARGET_DIR."
-[ -f "$TARGET_DIR/version.txt" ] || fail "version.txt is missing in $TARGET_DIR."
+# Check the result. From here on the target is assembled, so every failure says not to upload it.
+reject() {
+  fail "$1 Do not upload $TARGET_DIR."
+}
+[ -f "$TARGET_DIR/vendor/autoload.php" ] || reject "vendor/autoload.php is missing in $TARGET_DIR."
+[ -f "$TARGET_DIR/version.txt" ] || reject "version.txt is missing in $TARGET_DIR."
 for dev in phpunit phpstan friendsofphp; do
-  [ ! -e "$TARGET_DIR/vendor/$dev" ] || fail "vendor/$dev is in $TARGET_DIR; dev tools must not ship."
+  [ ! -e "$TARGET_DIR/vendor/$dev" ] || reject "vendor/$dev is in $TARGET_DIR; dev tools must not ship."
 done
+LINKS="$(find "$TARGET_DIR" -type l)"
+[ -z "$LINKS" ] || reject "symbolic links must not ship: $LINKS"
 
 echo "Built $TARGET_DIR (version $VERSION)"
