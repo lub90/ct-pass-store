@@ -4,6 +4,36 @@ Developer notes for working on this repository. For what CtPassStore is and how 
 [`README.md`](README.md); for the extension's development setup, see
 [`extension/docs/development.md`](extension/docs/development.md).
 
+## Building the backend
+
+Admins normally use the release zip. The release workflow and developers build the upload-ready folder with
+`backend/bin/build.sh`. You need PHP 8.3 or newer, [Composer](https://getcomposer.org/) and git on your machine, not on
+the webserver.
+
+```sh
+bash backend/bin/build.sh /path/to/an/empty/folder
+```
+
+The script builds the **committed `HEAD` only**. Commit first (or `git stash`); it warns when uncommitted changes in
+`backend/` are left out. Untracked and ignored files never ship. What it does:
+
+- It takes a fixed list of tracked paths from `git archive HEAD`: `public/`, `src/`, `bin/cleanup.php`, the three config
+  examples, `composer.json`, `composer.lock`, `VERSION` and `.htaccess`.
+- It runs `composer install --no-dev --optimize-autoloader` in a temporary folder. Your own `backend/vendor` stays
+  untouched.
+- It writes `version.txt`: `x.y.z` (from `VERSION`) on a commit tagged `backend-vx.y.z`, else `x.y.z+<7-char sha>`.
+- It sets the permissions: files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`.
+- It fails if `vendor/autoload.php` or `version.txt` is missing, or if `vendor/phpunit`, `vendor/phpstan` or
+  `vendor/friendsofphp` exists.
+
+The `Build` test suite runs the real build on a throwaway git repository and checks the folder it builds:
+
+```sh
+cd backend && composer test:build
+```
+
+It needs git and Composer (with network or cache). CI runs it on every push (PHP 8.3).
+
 ## Pre-commit check (secrets and private terms)
 
 A repository hook refuses commits that add private or secret values. Enable it once per clone (no npm or composer

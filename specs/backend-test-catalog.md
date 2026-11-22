@@ -767,10 +767,9 @@ tester has; it's documented in `backend/docs/testing.md`.
 
 ## 15. Deployment and build (spec 6.5, 6.6)
 
-- [x] **DP-01** (! · U) The deploy check fails if the deploy folder contains a real `credentials.php`, `phpunit.xml`,
-  fixtures, tests or an instance URL, or anything in `public/` besides `index.php`, `.htaccess` and `php.ini` (also
-  a link or folder with an allowed name); the shipped `public/` passes — 6.6
-- [x] **DP-02** (N · U) The version string is `x.y.z`, `x.y.z+<sha>` or `x.y.z+<sha>-dirty` as appropriate — 6.5
+- [x] **DP-01** (! · U) The build ships only the listed tracked paths of `HEAD`: untracked, ignored and uncommitted
+  files don't ship; `vendor/` has no dev tools; `public/` holds only `index.php` and `.htaccess` (`BuildScriptTest`) — 6.6
+- [x] **DP-02** (N · U) The version string is `x.y.z` for a commit tagged `backend-v<VERSION>` on `HEAD`, else `x.y.z+<sha>` (`BuildScriptTest`) — 6.5
 - [x] **DP-03** (N · U) The release check fails if tag, version and dated CHANGELOG section disagree — 6.6
 
 ## 16. Migration of the existing end-to-end tests

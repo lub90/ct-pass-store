@@ -107,27 +107,13 @@ Users log in through ChurchTools' OAuth server. Each ChurchTools instance needs:
    ChurchTools-Benutzerkonto einloggen" (`login to external system`, a data permission per client). Without it users
    see "Du bist nicht berechtigt dich bei ... einzuloggen". The wizard grants it together with the module rights.
 
-## 3. Build the backend files
-
-This step is for developers and for building the zip yourself; admins use the release zip. You need PHP 8.3 or newer
-and [Composer](https://getcomposer.org/) on your machine, not on the webserver.
+## 3. PHP requirements and building the zip yourself
 
 The webserver needs PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and `sodium` (all are
 part of most hosting PHPs; `composer.json` requires them, so `composer install` refuses a PHP without them).
 
-```bash
-git clone https://github.com/lub90/ct-pass-store
-cd ct-pass-store/backend
-bash setup/setup.sh /path/to/an/empty/folder
-```
-
-Without the argument the script asks for the folder. It installs the dependencies **without dev tools in a temporary
-copy** (your own `backend/vendor` stays untouched), assembles the upload-ready folder, writes `version.txt`, sets the
-permissions (files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`) and runs the deploy check. The check
-(`php bin/check-deploy.php <folder>`) refuses a folder with a real `credentials.php`, dev files, a ChurchTools
-instance URL or something that looks like a login token, with anything in `public/` besides `index.php`,
-`.htaccess` and an optional `php.ini`, or with parts of the layout missing. It also works on any folder you built
-another way. Don't add other files to `public/` after the check: everything there can be served.
+Admins use the release zip. If you want to build the upload folder yourself, see "Building the backend" in
+[`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
 ## 4. Configure `config/credentials.php` by hand
 

@@ -98,8 +98,8 @@ Open issues and planned improvements, roughly ordered by severity.
 
   Set them to `600`, and mention that in the testing docs.
 
-- [x] **Backend: set and check file permissions on the server** (done: `setup.sh` sets files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`, and reminds the admin to check them after uploading; [`backend/docs/setup.md`](backend/docs/setup.md) step 5 has the target values for both cases; `/v1/test` accepts `0600` or `0640` for `credentials.php`, checks that `cache/` is closed to other users and that PHP can write `logs/`; spec 3.1)
-  Local permissions don't survive deployment. FTP/SFTP uploads get the server's defaults (usually `644`/`755`), and [`backend/setup/setup.sh`](backend/setup/setup.sh) copied files without setting any permissions. The right values depend on which user PHP runs as:
+- [x] **Backend: set and check file permissions on the server** (done: `bin/build.sh` sets files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`, and reminds the admin to check them after uploading; [`backend/docs/setup.md`](backend/docs/setup.md) step 5 has the target values for both cases; `/v1/test` accepts `0600` or `0640` for `credentials.php`, checks that `cache/` is closed to other users and that PHP can write `logs/`; spec 3.1)
+  Local permissions don't survive deployment. FTP/SFTP uploads get the server's defaults (usually `644`/`755`), and the old `setup.sh` copied files without setting any permissions. The right values depend on which user PHP runs as:
   - **PHP runs as the hosting user** (PHP-FPM, suPHP; most shared hosts): `credentials.php` → `600`.
   - **PHP runs as the web server user** (e.g. `www-data` with `mod_php`): `600` owned by the hosting user would make the file unreadable for PHP and break the backend. Use e.g. `640` with the web server's group instead.
 
@@ -108,7 +108,7 @@ Open issues and planned improvements, roughly ordered by severity.
     - `config/credentials.php` not readable by others
     - `logs/` writable by PHP but not readable by others
     - code and directories not writable by the web server where possible
-  - Let `setup.sh` set sensible defaults in the deploy folder, and remind the admin to check them again after uploading.
+  - Let the build script set sensible defaults in the deploy folder, and remind the admin to check them again after uploading.
   - Fix the `/test` self-check. It currently requires `0600` or stricter, which can never pass on hosts of the second kind. It should instead check that `credentials.php` is readable by PHP but not by others, and that `logs/` is writable.
   - Update section 4.7 of [`specs/backend-spec.md`](specs/backend-spec.md) accordingly.
 

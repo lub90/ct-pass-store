@@ -768,7 +768,7 @@ php bin/cleanup.php --apply    # deletes the entries of gone persons
 ```
 
 1. **Dry run by default.** Only `--apply` deletes. Any other argument prints `Usage: php bin/cleanup.php [--apply]` on
-   stderr and ends with exit code 2. Outside the CLI the script answers `404` and stops, like `bin/check-deploy.php`.
+   stderr and ends with exit code 2. Outside the CLI the script answers `404` and stops, like the entry points of the web app.
 2. **Order of steps:**
    1. Load `config/credentials.php`. Missing or broken → `Configuration error: …` on stderr, exit 2.
    2. Take the lock (5.8.8). The lock file can't be opened → `Cannot open the lock file cache/cleanup.lock; check that
@@ -807,7 +807,7 @@ php bin/cleanup.php --apply    # deletes the entries of gone persons
 5. **Cron line**, in `backend/docs/setup.md`: `0 3 * * * php /path/to/backend/bin/cleanup.php --apply`. It must run as
    the same operating-system user as PHP; otherwise the script creates `logs/` and `cache/` files (mode `600`) that
    the web app can't write, and requests fail.
-6. The CLI ignores the web cooldown (4.12). `setup/setup.sh` ships `bin/cleanup.php` and no other script of `bin/`.
+6. The CLI ignores the web cooldown (4.12). `bin/build.sh` ships `bin/cleanup.php` and no other script of `bin/`.
 
 ### 4.12 Web cron: `POST /v1/cleanup`
 
@@ -1302,13 +1302,15 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **PHP:** `^8.3`; tested with 8.3, 8.4 and 8.5 (D3).
 - Runs on ordinary shared hosting with Apache and `.htaccess`. No daemon, no database, no shell access needed at
   runtime.
-- The `setup/setup.sh` build script produces an upload-ready folder. It sets sensible permissions
-  there, and the setup docs list the target permissions for both hosting cases (3.1), because uploads don't keep them.
+- The `bin/build.sh <target>` build script produces an upload-ready folder from the committed files of git `HEAD`
+  (only a fixed list of tracked paths; untracked, ignored and uncommitted files never ship). It sets sensible
+  permissions there, and the setup docs list the target permissions for both hosting cases (3.1), because uploads don't
+  keep them.
 - Installation without a shell (D6):
-  - `setup/setup.sh` **stays** as the build script: the release workflow (plan, phase-4 Task 14) and developers use
-    it. Admins no longer run it. The release workflow builds an upload-ready zip,
-    `ctpassstore-backend-x.y.z.zip`, with `vendor/` installed `--no-dev`, and without `credentials.php` or dev files.
-    The deploy-folder check of 4.4 runs on that zip.
+  - `bin/build.sh` is the build script: the release workflow and developers use it. Admins don't run it. The release
+    workflow builds an upload-ready zip, `ctpassstore-backend-x.y.z.zip`, with `vendor/` installed `--no-dev`, and
+    without `credentials.php` or dev files. The build ships only tracked files, and fails if `vendor/` holds dev tools
+    (6.6).
   - The admin uploads the zip's contents by FTP, sets `public/` as the web root and **right away** runs the extension's
     setup wizard, which configures the backend through `/v1/setup` (4.10). The backend sets its own file modes
     (3.1), because uploads don't keep them.
@@ -1316,19 +1318,21 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **Versioning** follows [`versioning.md`](versioning.md): backend and extension share `MAJOR.MINOR`; tags are
   `backend-v*.*.*`. The release check fails if the backend's `MAJOR.MINOR` differs from `extension/package.json`. The
   login answer (4.4) carries the version so the extension can compare.
-- The backend reports its version in the `/v1/test` response and in every `error` log entry: `x.y.z` for a tagged
-  release, `x.y.z+<sha>` for other commits, `x.y.z+<sha>-dirty` for uncommitted changes.
+- The backend reports its version in the `/v1/test` response and in every `error` log entry: `x.y.z` for a commit
+  tagged `backend-vx.y.z`, `x.y.z+<sha>` (7-character sha) for other commits. There is no `-dirty` form: the build
+  uses the committed `HEAD` only.
 
 ### 6.6 Quality gates
 
 - PHPStan at an agreed level. Start with a baseline, then raise the level step by step.
 - A code-style check.
-- **Four test layers**, each its own PHPUnit suite and folder:
+- **Five test layers**, each its own PHPUnit suite and folder:
 
   | Layer | Suite / folder | What it tests | Runs |
   | --- | --- | --- | --- |
   | Unit | `Unit` / `tests/Unit` | Single classes in isolation (validator, encryption, store logic, token checks, error mapping) | CI, every push |
   | API | `Api` / `tests/Api` | The complete Slim app in-process: real HTTP requests and responses, ChurchTools replaced by a fake implementation of the client interface (5.6). The whole authorization matrix, every status code and every problem type are covered here. | CI, every push |
+  | Build | `Build` / `tests/Build` | The real `bin/build.sh` on a throwaway git repository: what ships, what doesn't, the version string, the permissions, the `vendor/` check. | CI, every push (PHP 8.3) |
   | Contract | `Contract` / `tests/Contract` | Only what a fake can't prove: that ChurchTools really behaves as assumed (KV read/write and `meta.count`, service-user permissions, primary password check, OAuth code exchange errors), plus a few smoke tests against the running backend. Needs a test instance. | By hand, before each release |
   | Load | `Load` / `tests/Load` | The backend under realistic data sizes (up to 500 entries): response times of reads and writes, and the gone-persons cleanup. Needs a test instance and an admin token. | By hand, on demand (about 15 minutes) |
 
@@ -1346,9 +1350,12 @@ The security stores (`jti` replay cache, rate-limit counters;
   - PHPStan
   - unit and API tests
 - **An architecture test:** `Domain` and `Application` import nothing from `Infrastructure`, `Http` or `Config`.
-- **A post-build check of the deploy folder** (`bin/check-deploy.php`): no real `credentials.php`, no instance URL or token, no dev files
-  (tests, `phpunit.xml`, fixtures), nothing in `public/` (the web root) besides `index.php`, `.htaccess` and an
-  optional `php.ini` (regular files, no links or folders), and the expected layout.
+- **The build from the commit** (`bin/build.sh`, 6.5): it ships only a fixed list of tracked paths of `HEAD`, so no
+  real `credentials.php`, no dev files (tests, `phpunit.xml`, fixtures) and nothing untracked or ignored reaches the
+  folder. It fails if `vendor/` holds PHPUnit, PHPStan or PHP-CS-Fixer, or if `vendor/autoload.php` or `version.txt` is
+  missing. The `Build` suite pins the layout, including that `public/` holds only `index.php` and `.htaccess`. There
+  is no content scan of the built folder: gitleaks and `scripts/check-private.mjs` scan the tracked content (accepted
+  risk #73 in the threat model).
 - **A release workflow on tags `vX.Y.Z`:** a release check verifies that the tag, the version and a dated CHANGELOG
   section agree; the CHANGELOG section becomes the release notes.
 - The contract suite isn't part of the default test run or the CI. Run without its configuration (`phpunit.xml`,
