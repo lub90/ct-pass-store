@@ -10,7 +10,7 @@ use CtPassStore\Domain\PersonId;
 use CtPassStore\Infrastructure\Store\SignedFileCache;
 
 /**
- * Positive-only cache in front of {@see PersonDirectory::exists()} (cleanup design 3.2, C8).
+ * Positive-only cache in front of {@see PersonDirectory::exists()} (spec 5.8.3, 6.1).
  *
  * "Exists" is remembered for `$ttlSeconds` (at most {@see self::MAX_TTL_SECONDS}); "gone" is never cached, so a deleted
  * person is locked out within that time. One record `persons-active` maps person ID to its expiry time; expired IDs are dropped on every write.

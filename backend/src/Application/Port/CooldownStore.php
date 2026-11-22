@@ -7,7 +7,7 @@ namespace CtPassStore\Application\Port;
 use CtPassStore\Application\Exception\ConfigurationException;
 
 /**
- * Remembers when something last started, so it can start at most once per period (cleanup design 5.2).
+ * Remembers when something last started, so it can start at most once per period (spec 4.12).
  */
 interface CooldownStore
 {

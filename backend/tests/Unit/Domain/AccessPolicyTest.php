@@ -56,7 +56,7 @@ final class AccessPolicyTest extends TestCase
 
     public function testAnUnknownKindOfPrincipalGetsNothing(): void
     {
-        // Machine clients (plan item 3.3) must be granted explicitly; nothing falls through to them by default.
+        // Machine clients (spec 4.4a) must be granted explicitly; nothing falls through to them by default.
         $machine = new class implements Principal {
             public function describe(): string
             {

@@ -9,7 +9,7 @@ use CtPassStore\Application\SelfCheck\CheckOutcome;
 use CtPassStore\Config\BackendConfig;
 
 /**
- * `CLEANUP_TOKEN` is absent (the web-cron endpoint is off), usable, or too short (cleanup design 5.1). Never prints it.
+ * `CLEANUP_TOKEN` is absent (the web-cron endpoint is off), usable, or too short (spec 3.1, 4.8, 4.12). Never prints it.
  */
 final class CleanupTokenCheck implements Check
 {

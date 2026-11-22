@@ -14,7 +14,7 @@ use CtPassStore\Domain\Principal;
 use Psr\Log\LoggerInterface;
 
 /**
- * Reads a person's encrypted secondary password (spec 4.5). Deleted and archived persons have none (cleanup design 3.6).
+ * Reads a person's encrypted secondary password (spec 4.5). Deleted and archived persons have none (spec 4.5, D7).
  */
 final class GetPassword
 {

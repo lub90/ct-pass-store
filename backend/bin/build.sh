@@ -75,7 +75,7 @@ ARCHIVED_LINKS="$(cd "$BUILD_DIR" && find . -type l | sed 's|^\./|  |')"
 [ -z "$ARCHIVED_LINKS" ] || fail "symbolic links must not ship:
 $ARCHIVED_LINKS"
 
-# The version comes from the archived VERSION of HEAD, never from the working tree (design 4): the bare VERSION
+# The version comes from the archived VERSION of HEAD, never from the working tree (backend spec 6.5): the bare VERSION
 # only on a commit tagged backend-v<VERSION>.
 BASE="$(tr -d '[:space:]' < "$BUILD_DIR/VERSION")"
 if git describe --exact-match --tags --match "backend-v$BASE" HEAD > /dev/null 2>&1; then

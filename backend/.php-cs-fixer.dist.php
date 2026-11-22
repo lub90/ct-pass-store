@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// Code style configuration (see specs/backend-plan.md, item 0.3).
+// Code style configuration (backend spec 6.6).
 // Check with `composer cs`, fix with `composer cs:fix`.
 
 $finder = (new PhpCsFixer\Finder())

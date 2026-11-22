@@ -27,7 +27,7 @@ interface PasswordRepository
     public function delete(PersonId $person): void;
 
     /**
-     * Removes every entry of each person, working from **one** listing of the store (cleanup design 3.5). The persons
+     * Removes every entry of each person, working from **one** listing of the store (spec 5.3.13). The persons
      * are handled one after another; `$mayStart` is asked before each, and once it answers false, no further person is
      * started (a started one is finished). A person whose delete fails is reported and the others continue. If the
      * listing fails, the exception propagates and nothing is deleted.

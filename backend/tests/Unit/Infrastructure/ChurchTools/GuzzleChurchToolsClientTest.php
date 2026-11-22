@@ -1171,7 +1171,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
     public function testPersonStatusIsGoneOn404(): void
     {
         $client = $this->client();
-        // The shape measured on the test instance (design 9.1).
+        // The shape measured on the test instance (spec 5.6.11).
         $this->respond(404, [
             'message' => 'Person [7] not found.',
             'translatedMessage' => 'Person [7] nicht gefunden.',

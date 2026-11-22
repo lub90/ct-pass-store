@@ -1,4 +1,4 @@
-# Banned calls (spec 6.6, plan item 2.6, catalog IJ-06, PG-05, TR-01).
+# Banned calls (spec 6.6, catalog IJ-06, PG-05, TR-01).
 # Enforced by spaze/phpstan-disallowed-calls. tests/Unit/Security/BannedCallsTest.php checks that the rules are active.
 includes:
     - vendor/spaze/phpstan-disallowed-calls/extension.neon

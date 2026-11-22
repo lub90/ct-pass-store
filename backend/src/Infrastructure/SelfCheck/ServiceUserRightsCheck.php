@@ -23,7 +23,7 @@ use CtPassStore\Infrastructure\Kv\KvSchema;
  * isn't exactly `false` or `[]`, or a category list that isn't a list of IDs within `passwordStore`. For the persons
  * right, anything unexpected counts as **missing**. Messages name rights, never the person.
  *
- * The `churchdb` part is a deny-list on purpose (cleanup design 9.1): ChurchTools gives every user default read values
+ * The `churchdb` part is a deny-list on purpose (spec 4.8): ChurchTools gives every user default read values
  * there (e.g. `security level view own data`, `view group`), which an allow-list would reject.
  */
 final class ServiceUserRightsCheck implements Check

@@ -1,13 +1,13 @@
 # CtPassStore Backend – Specification
 
 > **Status: DRAFT.** This document describes how the PHP backend behaves. It is the reference for the unit, API and
-> contract tests ([`backend-test-catalog.md`](backend-test-catalog.md)) and for the plan
-> ([`backend-plan.md`](backend-plan.md)). It was derived from the old code, [`backend/README.md`](../backend/README.md),
+> contract tests ([`backend-test-catalog.md`](backend-test-catalog.md)). The reasons behind its shape are in
+> [`docs/architecture.md`](../docs/architecture.md). It was derived from the old code, [`backend/README.md`](../backend/README.md),
 > the old end-to-end tests, the consumers of the API (the extension and ct-radius) and measurements on a ChurchTools
 > test instance.
 >
 > **This is a breaking redesign.** The API, its error format and its authentication changed. The extension and
-> ct-radius are adapted to it (plan phase 5, and the ct-radius section in [`TODO.md`](../TODO.md)).
+> ct-radius are adapted to it (the ct-radius section in [`TODO.md`](../TODO.md)).
 > [Section 10](#10-changes-from-the-old-backend) lists what changed compared with the old backend.
 >
 > **Section numbers are stable.** Code, tests and the test catalog cite them (e.g. "spec 5.3.11" = section 5.3, rule
@@ -17,8 +17,7 @@
 
 | Marker | Meaning |
 | --- | --- |
-| *(no marker)* | Target behavior, implemented (plan phases 0–3). |
-| **⏳ n.n** | Target behavior, **not implemented yet**. `n.n` is the item in [`backend-plan.md`](backend-plan.md) that implements it. |
+| *(no marker)* | Target behavior, implemented. |
 | **❓ Qn** | Open question, collected in [section 7](#7-open-questions). Each has a proposal. |
 | **Dn** | Decision, documented in [section 8](#8-decisions). |
 
@@ -97,14 +96,34 @@ Data lives in three KV categories of the `ctpassstore` module:
   - **Exists and is valid:** the normal backend.
   - **Exists but is unreadable, invalid or has a syntax error:** `500 misconfigured` as above. This **never** falls back to setup mode,
     so a lost read permission or a broken upload can't reopen the setup.
-- **Optional `config/tuning.php`** (design: `backend-tuning-design.md`; template `config/tuning-example.php`; operator
-  guide: `docs/setup.md`, "Tuning"). It overrides six timing values in whole seconds: the ChurchTools timeout, the
-  settings/`access` cache, the cache of the extension's IDs, the person cache, the web-cleanup deadline and the
-  cleanup cooldown (defaults and ranges as in the design; values that back a promise of this spec can only move in the
-  stricter direction). Without the file every value has its default. A file that PHP can't load, a key that isn't
-  known or a value outside its range is `500 misconfigured` (CLI: `Configuration error: …`, exit 2), exactly like
-  `credentials.php` errors: the message names the key and the range, never a value or anything the file says. The file
-  is **ignored in setup mode** (4.10): a broken `tuning.php` never blocks the setup.
+- **Optional `config/tuning.php`** (template `config/tuning-example.php`; operator guide: `docs/setup.md`, "Tuning";
+  reasons: [`docs/architecture.md`](../docs/architecture.md), "Tuning file with locked security values"). It
+  overrides six timing values in whole seconds (`src/Config/Tuning.php`). Without the file every value has its
+  default. A file that PHP can't load, a key that isn't known, a value that isn't an integer (no `"300"`, no float) or
+  a value outside its range is `500 misconfigured` (CLI: `Configuration error: …`, exit 2), exactly like
+  `credentials.php` errors: the message names the key and the range, never a value or anything the file says. Anything
+  the file prints is discarded. The file holds no secrets and isn't committed. It is **ignored in setup mode** (4.10):
+  a broken `tuning.php` never blocks the setup.
+
+  | Key | Default | Allowed | What it trades off |
+  | --- | --- | --- | --- |
+  | `CT_TIMEOUT_SECONDS` | 5 | 2–15 | Patience with a slow ChurchTools vs. how long a request holds a PHP worker (connect and total timeout, 5.6.5) |
+  | `SETTINGS_CACHE_SECONDS` | 300 | 30–300 | How fast `settings`, `access` and the public key reach the backend vs. ChurchTools load (6.1). **Only lower:** 300 backs the 5-minute revocation of machine clients and keys (4.4a) and bounds an admin-group change |
+  | `KV_IDS_CACHE_SECONDS` | 3600 | 300–86400 | The same for the module and category IDs, which practically never change |
+  | `PERSON_CACHE_SECONDS` | 600 | 60–600 | Fewer lookups for RADIUS reads vs. how fast a gone person is locked out. **Only lower:** 600 backs „within 10 minutes“ (4.5, 5.8.3) |
+  | `CLEANUP_DEADLINE_SECONDS` | 20 | 5–20 | Work per web-cron call vs. the host's and the cron service's time limits. **Only lower:** it bounds the ChurchTools calls a stolen `CLEANUP_TOKEN` can cause per run (4.12) |
+  | `CLEANUP_COOLDOWN_SECONDS` | 600 | 600–3600 | How often a web-cron call may start a cleanup. **Only higher:** 600 backs „at most once per 10 minutes“ (4.12 rule 9) |
+
+  Keys are checked one by one, without cross-key rules. The ranges keep the worst combination bounded: a web run stops
+  starting lookups after at most 20 seconds and the last lookup takes at most 15, so a run ends within about 35
+  seconds plus overhead.
+
+  **Not tunable**, constants in their classes: the primary-password lockout (5 failures in 900 s, then a 900 s block),
+  the per-address limits (30 logins and 60 rejected tokens per address per 60 s, 100 logins per 60 s in total), the
+  token lifetimes and leeway (900 s, at most 300 s, 30 s), the minimum wait after a ChurchTools `429` (60 s) and the
+  minimum failure memory (10 s), the RSA and password-policy bounds, the request limits (16 KB body, depth 32, field
+  length 2048, token length 8192), the batch size 100, the 256 address buckets and the cache folder limit of 10,000
+  files.
 
 ### 3.2 Settings from ChurchTools
 
@@ -672,7 +691,7 @@ real bugs are `internal-error`.
 ### 4.10 `/v1/setup` (first configuration)
 
 **D6.** The backend configures itself from a request of the extension's setup wizard. The admin needs only FTP:
-no shell, no build script, no copying secrets. The extension side is in the plan (5.1).
+no shell, no build script, no copying secrets. The extension side is section 5 of [`wizard-spec.md`](wizard-spec.md).
 
 1. **Setup mode.** It exists only while `config/credentials.php` doesn't exist (3.1). Then:
    - `GET /v1/setup` and `POST /v1/setup` work, with the CORS rules of 4.2 for this route.
@@ -696,7 +715,7 @@ no shell, no build script, no copying secrets. The extension side is in the plan
    body rules apply (4.1: 16 KB, JSON, `Content-Type`).
    - `serviceLogin` and `servicePassword` are the service user's login name and the random password the extension's
      wizard set for it. The backend fetches the service user's login token itself, because the wizard can't do it
-     without replacing the admin's session (measured 2026-11-11, see the plan, 4.6).
+     without replacing the admin's session (measured 2026-11-11, D6).
    - The backend uses the password only for that: it isn't stored, logged or returned, and it's discarded after the
      request. The backend never receives admin credentials.
    - The instance comes from the request's **`Origin` header**, not from the body: `CT_API_URL = <Origin>/api`,
@@ -706,8 +725,10 @@ no shell, no build script, no copying secrets. The extension side is in the plan
    - `JWT_SECRET` is generated by the backend (48 random bytes, base64url) and never leaves the server.
 5. **Checks, in this order.** All of them run before anything is written. If one fails, the answer is
    `422 setup-check-failed` with all checks in `tests` (names and messages, never a secret), and nothing is written.
-   1. The `Origin` header: present, `https://`, a host name (no IP literal), no path. The host must not resolve to a
-      loopback, private, link-local or otherwise reserved address (IPv4 and IPv6). So a self-hosted ChurchTools that
+   1. The `Origin` header: present, `https://`, a host name (no IP literal), no path, and in its canonical form
+      (lowercase host, no `:443`, no trailing dot or slash), because it goes into `CORS` as received and must later
+      equal the browser's `Origin` exactly. The host must not resolve to a loopback, private, link-local or otherwise
+      reserved address (IPv4 and IPv6). So a self-hosted ChurchTools that
       is reachable only on an internal network can't be set up this way; its admin writes `credentials.php` by hand
       (3.1).
    2. The checks of `GET /v1/setup`.
@@ -725,7 +746,8 @@ no shell, no build script, no copying secrets. The extension side is in the plan
    - only to the address checked in rule 5, check 1, pinned for the request, so DNS can't change it in between;
    - no redirects;
    - the timeouts of 5.6;
-   - the response size is limited.
+   - the response body is limited to 1 MiB;
+   - no proxy is used.
 
    ChurchTools being unreachable gives `502 upstream-unavailable`, like everywhere else.
 7. **Writing:**
@@ -1051,7 +1073,7 @@ ChurchTools communication goes through it.
 
     | ChurchTools answer | Result |
     | --- | --- |
-    | `404` that is ChurchTools' JSON error for **this** person: JSON content type, an object whose `message` is exactly `Person [<id>] not found.` (measured, cleanup design 9.1) | `Gone` (a deleted person and a never-used ID look the same) |
+    | `404` that is ChurchTools' JSON error for **this** person: JSON content type, an object whose `message` is exactly `Person [<id>] not found.` (measured) | `Gone` (a deleted person and a never-used ID look the same) |
     | Any other `404` (an HTML page of a proxy, firewall or maintenance page, another ID, no `message`) | `InvalidResponseException` (`upstream-invalid`): `Gone` deletes for good, so only ChurchTools' own answer counts |
     | `200`, `data.id` is the requested ID and `data.isArchived` is `true` | `Archived` |
     | `200`, `data.id` is the requested ID and `data.isArchived` is `false` | `Active` |
@@ -1198,6 +1220,17 @@ The security stores (`jti` replay cache, rate-limit counters;
   - `/v1/test` reports the number of files in the cache folder and fails above **10,000** (4.8).
 - Consumers matter too: ct-radius starts a new process per RADIUS request and has no cache of its own, so every login
   reaches the backend.
+- **Store size.** The KV store has no read of a single value (`GET …/customdatavalues/{valueId}` answers `405`) and
+  ignores every query parameter of the list, so every read and write lists the whole `passwordStore` (about 0.8 KB per
+  entry, 400 KB at 500 entries). Measured with the `Load` suite (6.6) against the test instance, up to 500 entries:
+  - From a hosted server (a shared web host in a data centre), reads are fast enough at every size: about 0.13 s
+    cached and 0.19 s uncached at 500 entries (median); ChurchTools answers the list in about 55 ms at every size, and
+    decoding it in PHP takes a few milliseconds. The list grows by about 9 ms per 100 entries.
+  - From a slow connection (a home or mobile network), the download dominates: above about 50 entries a read takes
+    more than the targets below.
+  - Targets: a machine read below 1 s (p95) uncached and 0.5 s cached, a `PUT` below 3 s, the self-check below 10 s,
+    a web-cron cleanup call within its budget and a CLI run below 5 minutes. All are met at 500 entries from a hosted
+    server; the cleanup of 20 gone persons among 500 entries took one web call.
 
 ### 6.2 ChurchTools rate limit and availability
 
@@ -1352,8 +1385,9 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **An architecture test:** `Domain` and `Application` import nothing from `Infrastructure`, `Http` or `Config`.
 - **The build from the commit** (`bin/build.sh`, 6.5): it ships only a fixed list of tracked paths of `HEAD`, so no
   real `credentials.php`, no dev files (tests, `phpunit.xml`, fixtures) and nothing untracked or ignored reaches the
-  folder. It fails if `vendor/` holds PHPUnit, PHPStan or PHP-CS-Fixer, or if `vendor/autoload.php` or `version.txt` is
-  missing. The `Build` suite pins the layout, including that `public/` holds only `index.php` and `.htaccess`. There
+  folder. It fails if `vendor/` holds PHPUnit, PHPStan or PHP-CS-Fixer, if `vendor/autoload.php` or `version.txt` is
+  missing, or if the archive or the built folder holds a symbolic link; once the folder is assembled, every failure
+  says not to upload it. Uncommitted or untracked changes give a warning naming the built commit. The `Build` suite pins the layout, including that `public/` holds only `index.php` and `.htaccess`. There
   is no content scan of the built folder: gitleaks and `scripts/check-private.mjs` scan the tracked content (accepted
   risk #73 in the threat model).
 - **A release workflow on tags `vX.Y.Z`:** a release check verifies that the tag, the version and a dated CHANGELOG
@@ -1390,7 +1424,7 @@ from generated passwords; security comes first, the full character set stays).
 
 ### D1. Own ChurchTools client instead of `churchtools/php-client`
 
-**Decided 2026-09-30, done in plan phase 1.** The backend dropped the `churchtools/php-client` library (it was taken
+**Decided 2026-09-30.** The backend dropped the `churchtools/php-client` library (it was taken
 from the fork `lub90/ct-php-client`, branch `dev-version/3.126.2`). It uses its own thin client instead, as described in
 [5.6](#56-churchtools-client-churchtoolsclient).
 
@@ -1537,7 +1571,7 @@ with the setup.
 
 ### D7. The service user reads persons; deleted and archived persons are gone
 
-**Decided 2026-11-12** (cleanup design C1, C2). The service user gets the persons right (4.8): `churchdb` `view`,
+**Decided 2026-11-12.** The service user gets the persons right (4.8): `churchdb` `view`,
 `view alldata` for every department, `view archive` and `view hidden persons`. Deleted **and archived** persons count as
 gone: archiving means the person has left, and their secondary password should stop working. If an archived person is
 restored, they or an admin set a new password.
@@ -1562,7 +1596,7 @@ another person's entry fails with `500 misconfigured` (RADIUS logins included).
 
 ### D8. Batch pre-filter, single confirmation
 
-**Decided 2026-11-12** (cleanup design C5, C9). A batch query (`GET /persons?ids[]=…`) only ever *confirms* persons as
+**Decided 2026-11-12.** A batch query (`GET /persons?ids[]=…`) only ever *confirms* persons as
 active. Every person it doesn't confirm is looked up on its own (`GET /persons/{id}`), and only that answer can make a
 person gone (5.8.4).
 
@@ -1626,7 +1660,7 @@ migrate `adminUsers` and `machineClients` into `access` (the extension's migrati
 
 ## 10. Changes from the old backend
 
-For consumers migrating from the old API (the extension and ct-radius, plan phase 5), and as a record of the bugs the
+For consumers migrating from the old API (the extension and ct-radius), and as a record of the bugs the
 redesign fixed. The rules above are authoritative; this section only says what was different before.
 
 **Breaking changes in the API:**

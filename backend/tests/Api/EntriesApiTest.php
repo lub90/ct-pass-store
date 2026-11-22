@@ -10,7 +10,7 @@ use CtPassStore\Infrastructure\Kv\KvSchema;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * Today's behavior of `/entries/{id}` (plan item 2.0).
+ * The behavior of `/entries/{id}` (spec 4.5–4.7).
  *
  * These tests pin the current behavior before phase 2 and 3 change it on purpose. When an item changes the
  * behavior (e.g. Problem Details in 2.1, bearer tokens in 3.4), the affected assertions change with it.

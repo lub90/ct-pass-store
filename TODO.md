@@ -4,7 +4,7 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Bugs & Robustness
 
-- [x] **Race condition creates duplicate password entries** (plan 2.3 and 2.7: duplicates heal, vanished values are tolerated; tested with interleaved and parallel requests)
+- [x] **Race condition creates duplicate password entries** (backend spec 5.3: duplicates heal, vanished values are tolerated; tested with interleaved and parallel requests)
   [`KvPasswordRepository.php`](backend/src/Infrastructure/Kv/KvPasswordRepository.php) (formerly `ChurchToolsStore.php`) does read-all → filter → create without any locking. Two concurrent PUTs for the same person (e.g. a double-click) can create two entries. After that, `getPwd()` returns `null` (it requires exactly one match) and `putPwd()` throws on every call, so the user is locked out until the data is cleaned up by hand.
   - Make PUT tolerate existing duplicates (keep the newest entry, delete the rest).
   - Unify the ID comparison: `getPwd()` uses `==`, while `putPwd()`/`deletePwd()` use `===`. An entry stored with a string `personId` is found by one and missed by the other.
@@ -25,29 +25,24 @@ Open issues and planned improvements, roughly ordered by severity.
 ## Performance
 
 - [ ] **Every request loads every user's password entry** (low priority: measured fast enough up to 500 entries)
-  Reads and writes fetch the whole `passwordStore` category and filter it in PHP, because the ChurchTools KV store has no read of a single value and no filter. Measured from a hosted server (see [`specs/backend-load-test-2026-11-13.md`](specs/backend-load-test-2026-11-13.md), "Follow-up"), a read at 500 entries takes about 0.13 s cached and 0.19 s uncached, so this matters only for stores far beyond 500 entries.
+  Reads and writes fetch the whole `passwordStore` category and filter it in PHP, because the ChurchTools KV store has no read of a single value and no filter. Measured from a hosted server (see [`specs/backend-spec.md`](specs/backend-spec.md) 6.1, "Store size"), a read at 500 entries takes about 0.13 s cached and 0.19 s uncached, so this matters only for stores far beyond 500 entries.
   - If needed: split `passwordStore` into a fixed number of categories (e.g. by `personId mod 16`), so a read lists only one small category. This changes the backend and the extension.
   - Re-check when ChurchTools' reworked KV store arrives; it may offer reads by key.
 
 - [x] **Timing issues caused by the many backend calls to ChurchTools** (done: backend tokens replace the per-request `whoami` and permission calls; settings, `access` and the public key are cached for 5 minutes, module and category IDs for 1 hour, active persons for 10 minutes, spec 6.1)
   A single request made about 5–7 round trips to ChurchTools (whoami, permissions, module ID, categories, settings, data), none of them cached. This caused noticeable latency and could run into timeouts.
 
-- [ ] **Backend tuning file: revise design and plan before building it**
-  [`specs/backend-tuning-design.md`](specs/backend-tuning-design.md) (Draft) and [`specs/backend-tuning-implementation-plan.md`](specs/backend-tuning-implementation-plan.md) (approved 2026-11-13, needs revision) let `SETTINGS_CACHE_SECONDS` go up to 3600 s. That cache also holds `access`, so revoking a machine client or key, or changing the admin group, could take up to an hour instead of 5 minutes.
-  - Either cap `SETTINGS_CACHE_SECONDS` at 300 s, or give `access` its own fixed cache time of at most 300 s.
-  - Not built; there is no installation asking for it.
-
 ## Security
 
 - [ ] **ChurchTools connections time out under parallel load**
-  With 10 parallel PUTs through the local backend (plan 2.7, `LiveEntriesTest`), several `whoami` calls failed with a
+  With 10 parallel PUTs through the local backend (`LiveEntriesTest`), several `whoami` calls failed with a
   connect timeout after 5 s (cURL error 28) and the backend answered `502 upstream-unavailable`. With 5 parallel PUTs
   it happens in roughly one of five runs, sometimes on a sequential request right after the burst. The backend fails
   closed and no data was damaged.
   - Checked: the instance has three IPv4 addresses and no IPv6; each answers in ~40 ms on its own.
   - Unclear: connection limiting at the ChurchTools edge, or the local DNS resolver (cURL counts DNS toward the connect
     timeout). Check from the production web host; the log now names the cURL error number.
-  - Relevant for bursts (e.g. ct-radius) and another reason for the cache in plan 4.1.
+  - Relevant for bursts (e.g. ct-radius) and another reason for the cache of backend spec 6.1.
 
 - [ ] **Security store on shared hosting: check `flock` and keep an eye on the replay file**
   The `jti` replay cache and the primary-password counters (`backend/src/Infrastructure/Store/SignedFileStore.php`)
@@ -168,9 +163,9 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
   - [x] ct-pass-store: the subtree directories and the git remotes `ct-utils` and `ct-extension-utils` are gone (2026-11-16).
   - ct-radius: replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their remotes.
 
-- [x] **Bring the shared libraries out of prototype state** (done 2026-11-16, v0.1.0: real READMEs and `.gitignore` files; the `ExtensionData` rewrite is resolved by the new KV store, design section 1)
+- [x] **Bring the shared libraries out of prototype state** (done 2026-11-16, v0.1.0: real READMEs and `.gitignore` files; the `ExtensionData` rewrite is resolved by the new KV store)
 
-- [x] **Define the boundary between `ct-utils` and `ct-extension-utils`** (done 2026-11-16: the "Boundary" section in both READMEs; design: [`specs/shared-libraries-design.md`](specs/shared-libraries-design.md))
+- [x] **Define the boundary between `ct-utils` and `ct-extension-utils`** (done 2026-11-16: the "Boundary" section in both READMEs; reasons: [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag")
 
 - [ ] **Shared libraries v0.1.1 (final review of feature/shared-libraries, deferred by the maintainer 2026-11-16)**
   - ct-utils: comments still point to ct-pass-store specs and name ct-radius (`src/api.ts`, `src/client.ts`, `src/types.ts`, the W24 test title in `src/testing/ct-contract.ts`); state the facts inline.
@@ -228,6 +223,7 @@ These items belong to the separate repository [lub90/ct-radius](https://github.c
   The only backend call is in `typescript/src/core/modules/ct-groups/CtPasswordService.ts` (`getEncryptedPwd`).
   - Today every `404` counts as "user has no password", so a wrong backend URL or route silently rejects every login. With the new error format, check the problem `type` and treat everything except "no entry" as an error.
   - Log `title`/`detail` of problem responses instead of the raw body.
+  - Treat `person-not-found` (the person is deleted or archived in ChurchTools) as "reject the login", like `entry-not-found` (backend spec 4.5).
   - Switch to the new authentication scheme. The ct-radius account no longer needs to be a "Read Access User" in the ct-pass-store settings (`readAccessUsers` is removed); it's registered as a machine client instead (update ct-radius' `docs/setup.md`). Use the new paths under `/v1/`. The header is built in one place (line ~56), but the token is currently the same `CT_API_TOKEN` that's used for ChurchTools itself. Separate the two.
   - ct-radius starts a new Node process for every RADIUS request, so in-memory caches don't survive. If the new scheme uses short-lived tokens, persist them (e.g. in the existing SQLite cache) instead of fetching a new one per login.
   - Update the tests that assert the exact request and the `404` handling (`tests/core/modules/ct-groups/CtPasswordService.test.ts`).

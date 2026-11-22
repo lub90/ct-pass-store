@@ -50,7 +50,7 @@ abstract class ChurchToolsClientContractTestCase extends TestCase
     abstract protected function oauthClient(): ?array;
 
     /**
-     * Three persons the service user may see: an active one, an archived one and a deleted one (design 9.1).
+     * Three persons the service user may see: an active one, an archived one and a deleted one (spec D7).
      *
      * @return array{active: int, archived: int, deleted: int}
      */
@@ -389,7 +389,7 @@ abstract class ChurchToolsClientContractTestCase extends TestCase
         self::assertNotEmpty($this->client()->personDepartmentIds());
     }
 
-    /** CT-11: the service user's persons right is the narrow one of design 9.1, and it suffices for archived persons. */
+    /** CT-11: the service user's persons right is the narrow one of spec 4.8 and D7, and it suffices for archived persons. */
     public function testServiceUserHasTheNarrowPersonsRight(): void
     {
         $missing = ServiceUserPersonsRight::missingIn($this->client()->serviceUserGlobalPermissions(), $this->client()->personDepartmentIds());

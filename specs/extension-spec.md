@@ -14,9 +14,8 @@
 >
 > **Related documents:**
 > - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists the backend changes this
->   rework needs; they're carried into `backend-spec.md` by the implementation plan, not by this document.
-> - [`backend-plan.md`](backend-plan.md) item 5.1: the extension's part of the backend plan, including the decisions
->   for the setup, migration, backup and restore wizards.
+>   rework needs; `backend-spec.md` holds them.
+> - [`docs/architecture.md`](../docs/architecture.md): how extension, backend and ChurchTools fit together, and why.
 > - [`versioning.md`](versioning.md): versioning and compatibility of backend and extension.
 > - [`reference-infoscreen.md`](reference-infoscreen.md): the reference project for design and structure.
 > - [`ct-extension-info.md`](ct-extension-info.md): measured ChurchTools behavior.
@@ -50,7 +49,7 @@
 | # | Decision | Why |
 | --- | --- | --- |
 | E1 | **Own design system instead of Vuetify** (`src/ui/`, a small `theme.css` plus about 12 components, icons from `@mdi/js`). | Native look, no collisions with ChurchTools' Tailwind, small bundle, no third-party churn across several extensions. Restyling Vuetify would mean maintaining overrides against its internals. |
-| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see `shared-libraries-design.md`. | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
+| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see [`docs/architecture.md`](../docs/architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
 | E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a dropdown on phones). | Most people only ever see their own password. |
 | E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy no longer implies controlling access. |
 | E5 | **Admin role from a ChurchTools group** (`groups.admins`), checked by the backend at login; replaces `adminUsers` completely. | Membership is managed in ChurchTools, visible only as ChurchTools allows. Answers backend Q22 (backend decision D9). |
@@ -150,7 +149,8 @@ The card's header shows the **title** and **explanation** from the settings text
 - `ChoiceCard`s: „Zufällig erzeugen“ (default, „Empfohlen. Wir zeigen es dir einmal an.“) and „Selbst wählen“. The
   second appears **only** if `allowCustomPassword` is `true`; without it there's no choice, only the generate path.
 - „Selbst wählen“ shows a `SecretField` (eye on the right edge) and the rule list below it, ticked off live
-  (`aria-live="polite"`). The rules mirror backend spec 5.1:
+  (`aria-live="polite"`). Nothing is trimmed or normalized: a space or newline pasted with the password (from a
+  password manager or a mail) counts as a forbidden character. The rules mirror backend spec 5.1:
   1. at least `passwordLength` characters (the list also says: at most 128)
   2. at least one letter
   3. at least one digit
@@ -168,7 +168,10 @@ The card's header shows the **title** and **explanation** from the settings text
 - Chosen (`204`): „✓ Gespeichert“ inline (`role="status"`), back to state 1.
 
 **Problems:** specific texts at the field or above the button (section 8). If renewing the session needs a popup and
-it's blocked, a banner „Deine Sitzung ist abgelaufen. Sitzung erneuern“ appears; everything typed stays.
+it's blocked, a banner „Deine Sitzung ist abgelaufen. Sitzung erneuern“ appears; everything typed stays. If the request
+may have reached the backend but its answer was lost (network error, timeout, an answer that isn't Problem Details), the
+outcome is unknown: the page says „Es ist unklar, ob das neue Passwort gespeichert wurde. Leg sicherheitshalber noch
+eins fest.“ and reads the status again, so nobody believes the old password still works when a new one may be stored.
 
 ### 4.3 Passwörter verwalten (admins)
 
@@ -480,7 +483,8 @@ A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` an
    store the token, remove `state` and verifier, and replace the URL with the remembered path.
 3. **`/auth/callback` as a popup** (`window.opener` present): post `code` and `state` to the opener
    (`postMessage`, target origin = own origin) and close. The opener keeps `state` and verifier in memory, checks
-   `event.origin` and `state`, and exchanges the code itself (backend plan 5.1).
+   `event.origin` and `state`, and exchanges the code itself (`sessionStorage` isn't shared between the opener and the
+   popup).
 4. The login answer gives `accessToken`, `expiresIn`, `admin` and `version` (section 11).
 
 ### 7.2 Keeping the session alive
@@ -493,6 +497,8 @@ A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` an
 - No hidden iframe.
 - `401 invalid-token` or `missing-token`: drop the token and start a full login (state 1 of 7.1) only if no form has
   unsaved input; otherwise the banner.
+- Every renewal is a `POST /v1/auth/token` and counts against its per-address limit (backend spec 6.3: 30 per address
+  and minute), which leaves room for a parish behind one address renewing at the same time.
 
 ### 7.3 Calls
 
@@ -620,8 +626,8 @@ to the default of section 4.6. They're plain text (escaped, never HTML).
 
 ## 11. Backend changes this rework needs
 
-To be carried into [`backend-spec.md`](backend-spec.md), the test catalog and the backend code by the implementation
-plan. Section numbers refer to `backend-spec.md`.
+All of them are in [`backend-spec.md`](backend-spec.md), the test catalog and the backend code. Section numbers refer
+to `backend-spec.md`.
 
 1. **Section 2, 3.2:** new category `access` with `groups` (6.1; the backend reads only `groups.admins.groupId`) and
    `machineClients` (moved from

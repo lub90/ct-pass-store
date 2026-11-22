@@ -7,13 +7,13 @@ namespace CtPassStore\Config;
 use CtPassStore\Application\Exception\ConfigurationException;
 
 /**
- * The operator's optional timing values from `config/tuning.php`, validated (tuning design 4.1, 4.4).
+ * The operator's optional timing values from `config/tuning.php`, validated (spec 3.1).
  *
  * Every value is a whole number of seconds within an inclusive range; the default is the value the backend has
  * always used. Values that back a promise of the spec can only move in the stricter direction. Error messages name
  * the key and the range, never a value or anything the file says.
  *
- * Not overridable, and staying constants in their classes (design 4.2):
+ * Not overridable, and staying constants in their classes (spec 3.1):
  * - the primary-password lockout and the per-address limits: {@see \CtPassStore\Infrastructure\Auth\FileAttemptLimiter},
  *   {@see \CtPassStore\Application\Auth\AddressLimit}
  * - token lifetimes and clock leeway: {@see \CtPassStore\Application\Auth\UserTokens},

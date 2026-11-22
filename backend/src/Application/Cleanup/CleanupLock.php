@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Application\Cleanup;
 
 /**
- * Keeps two cleanups from running at once (cleanup design 6.3): an exclusive, non-blocking `flock` on a file in the
+ * Keeps two cleanups from running at once (spec 5.8.8): an exclusive, non-blocking `flock` on a file in the
  * cache folder. The operating system drops the lock when the process ends, so a crash can't leave it stuck.
  */
 final class CleanupLock

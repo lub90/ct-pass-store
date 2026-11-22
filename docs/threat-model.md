@@ -6,7 +6,7 @@
 
 ## Backend build (`bin/build.sh`)
 
-Design: [`specs/backend-build-from-git-design.md`](../specs/backend-build-from-git-design.md).
+Reasons: [architecture, „The backend is built from the commit“](architecture.md#the-backend-is-built-from-the-commit); behaviour: backend spec 6.5, 6.6.
 
 > **Status 2026-11-22: built** (commits 2deca17..a5699d9: Task 1 5adc0fe, 4be975c; Task 2 a5699d9). Replaces `setup/setup.sh`, `bin/version.php` and `bin/check-deploy.php`.
 > The hosting rows below that name `setup.sh` or `check-deploy.php` carry an update note pointing here.
@@ -61,7 +61,7 @@ Design: [`specs/backend-build-from-git-design.md`](../specs/backend-build-from-g
 
 ## Backend tuning file (`config/tuning.php`)
 
-Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
+Reasons: [architecture, „Tuning file with locked security values“](architecture.md#tuning-file-with-locked-security-values); behaviour: backend spec 3.1.
 
 > **Status 2026-11-22: built.** (Design revised the same day.) The 2026-11-15 finding is resolved in the design:
 > `SETTINGS_CACHE_SECONDS` is capped at 300 s and can only be lowered. The same TTL caches `settings`, `access` (admin
@@ -1066,7 +1066,7 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
-Design: [`specs/shared-libraries-design.md`](../specs/shared-libraries-design.md). **New 2026-11-16, drafted during
+Reasons: [architecture, „Shared libraries by Git tag“](architecture.md#shared-libraries-by-git-tag). **New 2026-11-16, drafted during
 brainstorming; built 2026-11-16 (`feature/shared-libraries`).** The extension's ChurchTools layer, KV store, fake and design system move into
 `lub90/ct-utils` and `lub90/ct-extension-utils`, consumed by Git tag. ct-radius's extension and Node server will use
 them too. The scenarios of "Extension (frontend): ChurchTools layer and KV store" still apply to the moved code; this

@@ -1,10 +1,8 @@
 # CtPassStore – Setup, migration, backup and restore (wizard spec)
 
 > **Status 2026-11-16: parts A (setup, reconnect), B (migration) and C (backup and restore) built.** Approved in brainstorming. This is the "wizard spec" that
-> [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) and [`backend-plan.md`](backend-plan.md) (5.1) refer
-> to. It is built in three parts, one after another, each with its own implementation plan: **A** setup (together
-> with backend item 4.6, [`backend-setup-implementation-plan.md`](backend-setup-implementation-plan.md)), **B**
-> migration, **C** backup and restore. Part B reuses A's provisioning modules; C reuses A's and B's.
+> [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) refers to. It has three parts: **A** setup (with
+> the backend's `/v1/setup`, backend spec 4.10), **B** migration, **C** backup and restore. Part B reuses A's provisioning modules; C reuses A's and B's.
 >
 > Threat model: [`docs/threat-model.md`](../docs/threat-model.md), section „Setup, migration, backup and restore“.
 > Changes this spec makes to other documents are listed in section 12; where they disagree, this spec wins until those
@@ -124,7 +122,7 @@ All calls go through the extension's ChurchTools client with the CSRF token (`se
 | Holders of a right | `GET /api/permissions/global/auths/{authId}/persons?include=origins` | paginated with `include`; `data_id` required for category rights |
 | Categories | `POST`/`GET …/custommodules/{moduleId}/customdatacategories` | as `ct-extension-info.md` 5 |
 | Groups | `POST /api/groups` (`force: true`), `PUT /groups/{id}/members/{personId}` with the default role (`GET /group/roles`, `isDefault`), `GET /groups/{id}/roles` | as the contract helpers in `extension/tests/contract/instance.ts` |
-| Person | `GET /api/person/masterdata`, `GET /api/config` (`privacy_policy_fields_mandatory`), `POST /api/persons`, `DELETE /api/persons/{id}` | backend plan 5.1 "ChurchTools API facts for the wizard" |
+| Person | `GET /api/person/masterdata`, `GET /api/config` (`privacy_policy_fields_mandatory`), `POST /api/persons`, `DELETE /api/persons/{id}` | step 6 of section 5; `ct-extension-info.md` 6 („The service user“) |
 | Service-user password | `setPersonPassword` through the ChurchTools client's legacy call (`oldApi`: JSON to `/?q=churchdb/ajax`), not a form post to `/index.php` | W8; never `PUT /persons/{id}/password` |
 | OAuth client | `POST /api/oauthclients`, `DELETE /api/oauthclients/{identifier}` | secret only in the create answer |
 
@@ -169,6 +167,17 @@ starts; the OAuth secret and the service-user password exist only in memory.
 7. **`settings` defaults:** `requirePasswordForPasswordChange: true`, `allowCustomPassword: false`, `passwordLength:
    12`, no `texts` (maintainer, 2026-11-15). The operator changes them later on
    „Passwortregeln“.
+8. **A stored service user is reused only when it is ours.** `access` may be written by others, so a stored
+   `access.serviceUser` would otherwise turn any person into a grant of S1–S4 and a password reset. It is reused
+   automatically only when its login is one the wizard creates (`ctpassstore-api`, `ctpassstore-api-2` …
+   `ctpassstore-api-9`). Any other person is shown with name, login and ID and reused only after the operator
+   confirms it; the default is to create a new one. A person that already holds rights the backend refuses (backend
+   spec 4.8) is refused before any grant or password change. The restore (8.2, step 6) follows the same rule.
+9. **A stored object that is gone is created again:** a group or service user whose stored ID ChurchTools no longer
+   knows leads back to its step, which creates it anew.
+10. **Rights are written only with `POST /api/permissions/bulk`,** at most 100 changes per call, and are read back
+    before a step counts as done; right after a grant ChurchTools may still answer `403` for a few seconds, so the
+    read-back waits and retries instead of reporting a missing right.
 
 ## 6. Reconnect (part A)
 
@@ -205,7 +214,7 @@ by hand, and an old API user, often with administrative rights.
 | 6 | Maschinen-Clients | Valid entries of the old `settings.machineClients` go into `access.machineClients`; invalid ones are listed and dropped. Each valid client is shown with name, ID, permission and key fingerprints, as on the restore page (r3). `readAccessUsers` is dropped, with a note that ct-radius must be registered as a machine client (needs the new ct-radius version). |
 | 7 | Rechte aufräumen | Rights check (section 3.4) over all holders of a `ctpassstore` right. Preselected for removal: every write right and every right on `encryptionSettings` or `passwordStore`, except O1 and S1–S4. View rights are listed, not preselected. One `bulk` call after confirmation. |
 | 8 | Dienstnutzer, OAuth | As setup steps 6 and 7; always a new service user (W10). |
-| 9 | Verbinden | Write `settings` as layout 2: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
+| 9 | Verbinden | Write `settings` as layout 2: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 and at most 64 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
 | 10 | Fertig | Write `backendUrl`, **then delete `setupCompleted`.** Until then the state stays `migration-needed`. |
 | 11 | Alter API-Nutzer | Pick the old API user (person picker); the dialog shows first name, last name, login and ID; confirm by typing the last name; `DELETE /api/persons/{id}`. Refused for the operator, the new service user and members of the users or admins group. Skippable; then a hint to remove its rights. |
 
@@ -298,11 +307,11 @@ Page `/settings/backup`, operators only.
 
 | # | Step | What happens |
 | --- | --- | --- |
-| 1 | Datei lesen | Check `format`, `formatVersion`, the size (at most 20 MB), and every value against its schema (old-layout values against the old schemas). Anything invalid stops the restore before any write. |
+| 1 | Datei lesen | Check `format`, `formatVersion`, the size (at most 20 MB, checked on the file size before reading and on the text length), and every value against its schema (old-layout values against the old schemas): `settings` and `access` against the extension's schemas, `encryptionSettings` as `{publicKey}` with the backend's RSA rule, `passwordStore` as `{personId: positive safe integer, secondaryPwd: non-empty base64}`, and every value's JSON text at most 10,000 characters. Anything invalid stops the restore before any write. |
 | 2 | Vergleich | Show, per category, what exists now and what the file would write, and whether values are converted (8.3). Warn if `instance` differs from the current instance. |
 | 3 | Bestätigen | If anything exists: confirm by typing the instance host. A changed `backendUrl` goes through the existing warning dialog. A `publicKey` different from the stored one needs its own confirmation: every entry written since the backup can no longer be decrypted. |
 | 4 | Vorbereiten | Create missing categories (after a reinstall) and grant O1. |
-| 5 | Schreiben | `encryptionSettings` and `passwordStore` (only both or neither), then `access`, then `settings` (with `backendUrl` last). Each category: delete the existing values, then write the file's. A progress bar; throttled to stay under the ChurchTools rate limit (about 600 requests per minute). |
+| 5 | Schreiben | `encryptionSettings` and `passwordStore` (only both or neither), then `access`, then `settings` (with `backendUrl` last). Each category: delete the existing values, then write the file's. A progress bar; at most 9 ChurchTools calls start per second, under the rate limit of about 600 requests per minute. |
 | 6 | Rechte, Verbindung | After a reinstall the module has new IDs and no module rights; groups, persons, the OAuth client and its login right (churchcore) survive, and the backend is still configured. The page grants the rights of section 3.2 again (groups and service user from the restored `access`, one `bulk` each) and runs the self-check. Only if that fails (e.g. the service user or OAuth client is gone) it offers a reconnect (section 6). |
 
 **Rules**
@@ -385,17 +394,17 @@ status dots on „Zugriff“ (16.4) are enabled with part A.
 ## 12. Changes to other documents
 
 To be made with part A's plan unless noted. Done with part A (2026-11-15): items 1, 3, 5, 7 and 8 (8 with the
-migration section as a placeholder for part B); 2, 4 and 6 were done by the backend plan and earlier tasks.
+migration section as a placeholder for part B); 2, 4 and 6 were done with the backend's `/v1/setup`.
 
 1. `extension-spec.md`: 3.1 → section 3.1 here; 3.2 rows 3 and 5 name operators instead of "setup-capable"; 6.1
    `access` → section 3.3; 12 points here; 16.1 without `service`; 16.2 → section 3.2; 16.4 → section 3.4; 16.5
    without the `service` warning; E15 as section 3.1 rule 4.
 2. `backend-spec.md`: 4.10 rule 8 (`cleanupToken`), the pre-check list (mbstring); 3.1 and 6.5 FTP-only install and
    update (keep `config/` on update); 6.3 accepted risk unchanged.
-3. `backend-plan.md` 5.1: the old rights text (admins write `encryptionSettings`, `adminUsers`) removed; the service
-   group removed; the setup order replaced by a link here; `setPersonPassword` with the fallback (W8).
-4. `backend-setup-implementation-plan.md`: Task 5 adds mbstring; Task 6 generates `CLEANUP_TOKEN` and returns it;
-   Task 7 rewrites `backend/docs/setup.md` (redirect URI `/ccm/ctpassstore/auth/callback`).
+3. The setup order, the rights (no service group; admins write no category) and the service-user password with its
+   fallback (W8) are section 5 and 3.2 here.
+4. `/v1/setup` checks mbstring and returns `CLEANUP_TOKEN` (section 11); `backend/docs/setup.md` names the redirect URI
+   `/ccm/ctpassstore/auth/callback`.
 5. `ct-extension-info.md` 6: the REST rights endpoints of W4 (measured 2026-11-15); `getMasterData` marked as legacy.
 6. `extension/tests/contract/instance.ts`: `loginAuthId` uses `permissions/definitions` (part A).
 7. `TODO.md`: the items for setup, provisioning, backup and the over-privileged old service user point here.
@@ -429,7 +438,7 @@ review point B only (maintainer, 2026-11-15).
 | View tests | Each page: failures, resuming, the manual password step, the binding-check mismatch, the typed confirmations |
 | Guards | i18n parity and `no-bare-text` over the new folders; `src/migration/` imports no setup views; `rights.ts` matches the user-guide table (13.4.6) |
 | Browser (Playwright, demo) | Setup, migration, backup and restore in the demo mode, including the key download and the confirmation dialogs |
-| Manual | One end-to-end setup on a real HTTPS host (backend plan 4.6) |
+| Manual | One end-to-end setup on a real HTTPS host (backend spec 4.10) |
 
 ## 14. To measure before implementation
 

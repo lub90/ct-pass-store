@@ -11,7 +11,7 @@ use CtPassStore\Infrastructure\Store\FileCooldownStore;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The web-cron endpoint `POST /v1/cleanup` (cleanup design 5; catalog WC-01 to WC-16).
+ * The web-cron endpoint `POST /v1/cleanup` (spec 4.12; catalog WC-01 to WC-16).
  */
 final class CleanupApiTest extends ApiTestCase
 {

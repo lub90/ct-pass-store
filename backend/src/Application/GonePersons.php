@@ -9,7 +9,7 @@ use CtPassStore\Application\Port\PersonDirectory;
 use CtPassStore\Domain\PersonId;
 
 /**
- * The only code that decides who is gone (cleanup design 3.4): a batch pre-filter, then single lookups for the rest.
+ * The only code that decides who is gone (spec 5.8.4, D8): a batch pre-filter, then single lookups for the rest.
  * Only the single lookup can make a person gone.
  */
 final class GonePersons

@@ -175,7 +175,7 @@ final class KvSettingsRepository implements SettingsRepository
     }
 
     /**
-     * What was ignored or disabled when the settings were parsed, for `/test` (plan 4.2).
+     * What was ignored or disabled when the settings were parsed, for `/test` (spec 4.8).
      *
      * @return list<string>
      *

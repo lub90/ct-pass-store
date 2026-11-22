@@ -123,6 +123,17 @@ may change between versions, so verify anything critical against your own instan
 - **Sessions last a fixed 24 hours.** Using a session doesn't extend it, and "Remember me" doesn't either.
   Long-running clients must re-authenticate on their own.
 - **A browser holds only one ChurchTools session.** Different accounts need separate browsers or profiles.
+- **Getting another person's login token** (measured on the test instance):
+  - An admin, even with every right, can't read it: `GET /api/persons/{id}/logintoken` answers
+    `403 Forbidden to see Login Token for Person[…]`.
+  - Simulating the person doesn't help: `POST /api/simulate` works, but `GET` and `DELETE …/logintoken` then answer
+    `403 Cannot get login token in simulation`. `DELETE /api/simulate` restores the admin's session.
+  - `POST /api/login` as another person in the same cookie jar replaces the admin's session, and its answer holds no
+    token.
+  - Logging in as that person in a fresh session, then `GET /api/persons/{id}/logintoken`, works. That's why the
+    backend, not the browser, fetches the service user's token during the setup (backend spec D6).
+  - Changing a person's password invalidates their login token at once (`401 No valid token`); the next
+    `GET …/logintoken` returns a new, working one.
 - **A failed or missing login can look like "no data".** Anonymous requests to some endpoints return empty results
   instead of `401`, so check `/whoami` explicitly.
   - Sending the header **`X-OnlyAuthenticated: 1`** makes ChurchTools answer `401` instead of serving anonymous data.
@@ -238,6 +249,10 @@ seeing their password or login token. Observed behavior:
     request **without** `client_secret` answers `400 {"error": "invalid_request", "hint": "Check the `client_secret`
     parameter"}`, and with a wrong secret `401 {"error": "invalid_client"}`; no token in either case. So a code that
     leaks from the browser (URL, history, Referer) is useless without the backend's secret.
+  - **Checking a client without a browser:** `POST /oauth/access_token` with a made-up code answers
+    `400 {"error":"invalid_grant"}` when client ID and secret are right, `401 {"error":"invalid_client"}` when the
+    secret is wrong, and `404` with ChurchTools' own `error.notfound` (not an OAuth error) for an unknown client ID.
+    The backend's setup and self-check test the OAuth client this way.
   - **Groups with the OAuth token:** `GET /api/persons/{id}/groups` with `Authorization: Bearer <token>` (and
     `X-OnlyAuthenticated: 1`) answers `200`. The active memberships are the same as with a session login;
     `group.domainIdentifier` is a string and `groupMemberStatus` is `active` for them.
@@ -491,6 +506,10 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     `oldApi('churchdb/ajax', 'setPersonPassword', {id, password})` (a JSON body to `/?q=churchdb/ajax`, CSRF token from
     `GET /csrftoken`) sets the password just like the form-encoded call to `/index.php?q=churchdb/ajax`: the person
     could log in with it right after either.
+  - **Login name:** a person created with only `cmsUserId` and one created with only `email` could each log in right
+    after `setPersonPassword`, with that value as `username` in `POST /api/login`; no confirmation or invitation step
+    was needed. A login name without an email address means ChurchTools never mails the account.
+  - An additional person like the service user has no licensing or data-protection side effects.
 
 ## 7. API behaviour and limits
 
@@ -505,7 +524,10 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
 - **Response envelope:** REST responses wrap their payload in `{ "data": … }`. Paginated endpoints add
   `meta.pagination` (with `lastPage`) and accept `page` and `limit` parameters.
 - The legacy API returns `200` with `{ "message": "Session expired!" }` instead of `401` when the session is gone.
-- **KV performance at size** (load test 2026-11-13, `specs/backend-load-test-2026-11-13.md`):
+- **KV performance at size** (the backend's load test, backend spec 6.1 „Store size“):
+  - There is no read of a single value: `GET` and `HEAD …/customdatavalues/{valueId}` answer `405`; only `PUT` and
+    `DELETE` take a value ID. The list ignores every query parameter tried (`limit`, `page`, `offset`, `ids[]`, `id`,
+    `value`, `search`, `query`, `filter`, `q`, `personId`) and always returns the whole category.
   - Reading one entry means listing the whole category: at 500 values (about 400 KB) the list grows with every
     entry, and so does the read time.
   - A round trip to ChurchTools took 100–400 ms from a home network, but only about 0.13 s (cached in the backend) and

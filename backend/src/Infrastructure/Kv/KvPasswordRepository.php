@@ -110,7 +110,7 @@ final class KvPasswordRepository implements PasswordRepository
     }
 
     /**
-     * Removes every entry of each person, from one listing of the category (cleanup design 3.5). Entries written after
+     * Removes every entry of each person, from one listing of the category (spec 5.3.13). Entries written after
      * the listing aren't touched.
      */
     public function deleteEntriesOf(array $persons, \Closure $mayStart): BulkDeleteResult

@@ -55,7 +55,7 @@ final class MisconfiguredApiTest extends TestCase
     }
 
     /**
-     * Since plan 4.6 a missing file is no longer misconfigured but the setup mode (catalog SU-01); only a file that
+     * A missing file is not misconfigured but the setup mode (catalog SU-01); only a file that
      * exists and can't be used is.
      */
     public function testAMissingCredentialsFileStartsTheSetupModeNotMisconfigured(): void

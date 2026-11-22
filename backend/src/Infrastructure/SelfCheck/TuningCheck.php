@@ -9,7 +9,7 @@ use CtPassStore\Application\SelfCheck\CheckOutcome;
 use CtPassStore\Config\Tuning;
 
 /**
- * Lists the values `config/tuning.php` changed from their defaults (tuning design 4.3). Informational: never fails.
+ * Lists the values `config/tuning.php` changed from their defaults (spec 3.1, 4.8). Informational: never fails.
  */
 final class TuningCheck implements Check
 {

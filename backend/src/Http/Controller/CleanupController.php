@@ -19,17 +19,17 @@ use Psr\Http\Message\ServerRequestInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * `POST /v1/cleanup`: the web cron (cleanup design 5). Outside the JWT authentication: it accepts only
+ * `POST /v1/cleanup`: the web cron (spec 4.12). Outside the JWT authentication: it accepts only
  * `CLEANUP_TOKEN`, and that token opens nothing else.
  *
- * Registered only when `CLEANUP_TOKEN` is usable; otherwise the path is unknown (`404`, design 5.1).
+ * Registered only when `CLEANUP_TOKEN` is usable; otherwise the path is unknown (`404`, spec 4.12 rule 1).
  *
- * Order of the checks (design 5.3): query → token → address limit (rejected tokens only) → cooldown →
+ * Order of the checks (spec 4.12 rule 5): query → token → address limit (rejected tokens only) → cooldown →
  * lock → run. The response holds counts only; person IDs go to the log.
  */
 final class CleanupController
 {
-    /** The longest a run may take: it stops starting lookups after half of `$deadlineSeconds`, see {@see CleanupOrphans::run()} (design 5.3, C9). A higher value is refused. */
+    /** The longest a run may take: it stops starting lookups after half of `$deadlineSeconds`, see {@see CleanupOrphans::run()} (spec 4.12 rule 6, D8). A higher value is refused. */
     public const MAX_DEADLINE_SECONDS = 20;
 
     public function __construct(

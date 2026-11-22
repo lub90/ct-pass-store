@@ -6,7 +6,7 @@ namespace CtPassStore\Infrastructure\ChurchTools;
 
 /**
  * The persons right the service user needs to tell a deleted person (`404`) from one it can't see (`403`)
- * (cleanup design 9.1). Fail closed like {@see Permissions}: anything but exactly `true` (flags) or a list of
+ * (spec 4.8, D7). Fail closed like {@see Permissions}: anything but exactly `true` (flags) or a list of
  * integers (`view alldata`) counts as missing.
  */
 final class ServiceUserPersonsRight

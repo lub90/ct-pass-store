@@ -11,7 +11,7 @@ use CtPassStore\Tests\Support\FrozenClock;
 use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
- * The operator's `config/tuning.php` values reach the running app (tuning design 4.3).
+ * The operator's `config/tuning.php` values reach the running app (spec 3.1).
  */
 final class TuningApiTest extends ApiTestCase
 {

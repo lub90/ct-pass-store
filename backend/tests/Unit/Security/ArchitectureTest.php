@@ -8,7 +8,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Dependencies point inwards (plan 3.7): Domain knows only itself; Application knows Domain and its own ports;
+ * Dependencies point inwards (docs/architecture.md, "Backend layers and errors"): Domain knows only itself; Application knows Domain and its own ports;
  * Infrastructure and Http don't know each other. Only `src/Kernel.php` (the composition root) knows everything.
  */
 final class ArchitectureTest extends TestCase

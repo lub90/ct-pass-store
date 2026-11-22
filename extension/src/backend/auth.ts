@@ -1,5 +1,5 @@
 /**
- * OAuth login against ChurchTools with PKCE and the backend token (spec 7.1, 7.2, E7, E8; backend plan 5.1).
+ * OAuth login against ChurchTools with PKCE and the backend token (spec 7.1, 7.2, E7, E8).
  *
  * - Page login: `state`, verifier, return path and backend address go to `sessionStorage['cps-login']`, then the page
  *   goes to `/oauth/authorize`. The callback route reads and removes them (always, success or not), checks `state`

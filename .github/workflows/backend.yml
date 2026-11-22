@@ -1,4 +1,4 @@
-# Checks for the PHP backend (see specs/backend-plan.md, item 0.4).
+# Checks for the PHP backend (backend spec 6.6).
 # Runs the unit and API test layers only; the end-to-end tests need a ChurchTools instance and are run by hand.
 name: Backend
 

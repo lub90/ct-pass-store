@@ -25,7 +25,7 @@ use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
 
 /**
- * The cleanup deadline (cleanup design 5.3, C9) as a constructor parameter, bounded by MAX_DEADLINE_SECONDS.
+ * The cleanup deadline (spec 4.12 rule 6, D8) as a constructor parameter, bounded by MAX_DEADLINE_SECONDS.
  */
 final class CleanupControllerTest extends TestCase
 {

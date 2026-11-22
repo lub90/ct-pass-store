@@ -7,7 +7,7 @@ namespace CtPassStore\Application\Exception;
 use CtPassStore\Application\Failure\Reason;
 
 /**
- * The web cron was called while another cleanup holds the lock (cleanup design 5.3, 6.3).
+ * The web cron was called while another cleanup holds the lock (spec 4.12, 5.8.8).
  */
 final class CleanupRunningException extends ApplicationException
 {

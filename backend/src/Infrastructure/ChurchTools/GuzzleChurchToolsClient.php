@@ -241,7 +241,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         $what = 'GET persons/{id}';
         $result = $this->send('GET', 'persons/' . $this->positive($personId), $this->serviceUser, true, returnStatuses: [404]);
         if ($result['response']->getStatusCode() === 404) {
-            // Gone deletes entries for good, so only ChurchTools' own answer for this very person counts (design 9.1).
+            // Gone deletes entries for good, so only ChurchTools' own answer for this very person counts (spec 5.6.11).
             // A 404 from a proxy, a firewall or a maintenance page must never look like a deleted person.
             if (!$this->isPersonNotFound($result['response'], $personId)) {
                 throw new InvalidResponseException($what . ': ChurchTools answered 404, but not with its error for this person.');
@@ -494,7 +494,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
     }
 
     /**
-     * Whether a 404 is ChurchTools' JSON error for the person, as measured (design 9.1):
+     * Whether a 404 is ChurchTools' JSON error for the person, as measured (spec 5.6.11):
      * `{"message": "Person [2855] not found.", "messageKey": "error.notfound", …}` with a JSON content type.
      */
     private function isPersonNotFound(ResponseInterface $response, int $personId): bool

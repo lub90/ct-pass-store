@@ -142,8 +142,8 @@ normal case names it ("→ PV-05").
 - [x] **ST-19** (N · U) The module `ctpassstore` or the `passwordStore`/`settings`/`encryptionSettings` category doesn't
   exist → `500 misconfigured` naming it — 5.3.10
 - [x] **ST-23** (S · U) `personIds()` returns every person with an entry once, ascending: values for `9`, `"5"`, `5`, the
-  reserved `0` and a broken one give `[5, 9]` — cleanup design 3.3
-- [x] **ST-24** (! · U) `deleteEntriesOf()`: removes every entry (duplicates, string IDs, broken ones) of each listed person from **one** listing of the category, never another person's or a self-test value; a person whose delete fails is reported with its message and the others continue; an entry already gone counts as deleted; once `mayStart` answers false, no further person is started (a started one is finished) and the rest is returned as not started; an empty list makes no call — cleanup design 3.5
+  reserved `0` and a broken one give `[5, 9]` — spec 5.3.12
+- [x] **ST-24** (! · U) `deleteEntriesOf()`: removes every entry (duplicates, string IDs, broken ones) of each listed person from **one** listing of the category, never another person's or a self-test value; a person whose delete fails is reported with its message and the others continue; an entry already gone counts as deleted; once `mayStart` answers false, no further person is started (a started one is finished) and the rest is returned as not started; an empty list makes no call — spec 5.8.6
 
 ## 4. Settings and configuration (spec 3)
 
@@ -155,8 +155,8 @@ normal case names it ("→ PV-05").
 - [x] **CF-05** (S · A) The `CORS` key itself is broken → every request, also `OPTIONS`, gets `500 misconfigured`
   without CORS headers — 3.1
 - [x] **CF-06** (E · U) `CLEANUP_TOKEN`: absent or `''` → null; a short string is kept (the endpoint stays off, the
-  configuration is still valid); 43 characters are usable; a non-string → `misconfigured` naming the key — cleanup
-  design 5.1
+  configuration is still valid); 43 characters are usable; a non-string → `misconfigured` naming the key — 3.1,
+  4.12
 - [x] **CF-04** (! · U) Wrong types and formats: `CT_API_URL` not a URL, with `http://`, with a query string or with
   credentials in it; `CORS` not a list or containing non-origins (`*`, a path); keys with wrong types → `misconfigured`
   naming the key — 3.1
@@ -211,20 +211,20 @@ normal case names it ("→ PV-05").
   120, the date's offset, 60 and 60 respectively, never less than 60 — 5.6.7
 - [x] **CC-17** (N · U) Guzzle `personStatus()`: ChurchTools' `404` for the person (CC-20) → `Gone`, `isArchived` `true`/`false` → `Archived`/`Active`; a
   missing or non-boolean `isArchived` (`"false"`, `0`) → `upstream-invalid`; `403` → `ServiceCredentialRejectedException`,
-  never `Gone` — cleanup design 3.1
+  never `Gone` — spec 5.6.11, 5.6.12
 - [x] **CC-18** (N · U) Guzzle `activePersonIds()`: sends `GET …/api/persons?ids[]=7&ids[]=8&limit=2`; a returned
   archived person (or one without a boolean flag) is left out; a truncated answer (`total` 3, two returned), a missing
   `total` and an unasked ID → `upstream-invalid`; 101 IDs → `\InvalidArgumentException`; an empty list → `[]` without
-  a call; `personDepartmentIds()` reads `data.departments[].id` and rejects non-integer IDs — cleanup design 3.1
+  a call; `personDepartmentIds()` reads `data.departments[].id` and rejects non-integer IDs — spec 5.6.11, 5.6.12
 - [x] **CC-19** (! · U) `ServiceUserPersonsRight`: granted gives `[]`; each of `view`, `view archive`,
   `view hidden persons` and a department in `view alldata` missing on its own gives its exact text; `"true"`, `1`, `null`
-  or an absent key count as missing, as does a `view alldata` that isn't a list of integers — cleanup design 9.1
+  or an absent key count as missing, as does a `view alldata` that isn't a list of integers — spec 4.8, D7
 - [x] **CC-20** (! · U) Guzzle `personStatus()`: a `404` is `Gone` only if it is ChurchTools' JSON error for that
   person (JSON content type, an object whose `message` is exactly `Person [<id>] not found.`). An HTML `404` (proxy,
   WAF, maintenance page), a JSON `404` naming another ID, one without `message` or with a non-JSON content type →
-  `upstream-invalid`, never `Gone` — cleanup design 3.1, 9.1
+  `upstream-invalid`, never `Gone` — spec 5.6.11, 5.6.12, D7
 - [x] **CC-21** (! · U) Guzzle `personStatus()`: a `200` whose `data.id` isn't the requested ID (another ID, missing, a
-  string) → `upstream-invalid` — cleanup design 3.1
+  string) → `upstream-invalid` — spec 5.6.11, 5.6.12
 - [ ] **CC-14** (N · C) Counterpart of CC-10: an invalid service token gets `401`, and a missing permission `403`, as the
   error mapping assumes — 5.6.6
 
@@ -432,11 +432,11 @@ normal case names it ("→ PV-05").
 - [x] **EG-02** (N · A) No entry → `404 entry-not-found` — 4.5
 - [x] **EG-03** (! · A) The response never contains plaintext, only the stored ciphertext — 4.5
 - [x] **EG-04** (S · A) Duplicates → `200` with the newest — 4.5
-- [x] **EG-05** (! · A) A machine client reads a deleted or archived person → `404 person-not-found` with detail `Person {id} doesn't exist in ChurchTools or is archived.`, no entry returned — cleanup design 3.6
-- [x] **EG-06** (N · A) Own entry: no lookup in ChurchTools — cleanup design 3.6
-- [x] **EG-07** (! · A) Unauthorized caller → `403` (never "gone"), no lookup — cleanup design 3.6
-- [x] **EG-08** (S · A) Repeated reads of an active person within 600 s both answer `200` and make one lookup — cleanup design 3.6
-- [x] **EG-09** (! · A) The lookup gets a `404` that isn't ChurchTools' error for the person (CC-20) → `502 upstream-invalid`, never `person-not-found` — cleanup design 3.6, 9.1
+- [x] **EG-05** (! · A) A machine client reads a deleted or archived person → `404 person-not-found` with detail `Person {id} doesn't exist in ChurchTools or is archived.`, no entry returned — spec 4.5, 4.6
+- [x] **EG-06** (N · A) Own entry: no lookup in ChurchTools — spec 4.5, 4.6
+- [x] **EG-07** (! · A) Unauthorized caller → `403` (never "gone"), no lookup — spec 4.5, 4.6
+- [x] **EG-08** (S · A) Repeated reads of an active person within 600 s both answer `200` and make one lookup — spec 4.5, 4.6
+- [x] **EG-09** (! · A) The lookup gets a `404` that isn't ChurchTools' error for the person (CC-20) → `502 upstream-invalid`, never `person-not-found` — spec 4.5, 4.6, 5.6.11
 
 ### `PUT /v1/entries/{id}` (4.6)
 
@@ -459,13 +459,13 @@ normal case names it ("→ PV-05").
   password is the one read afterwards, and a `warning` is logged — 4.6.5
 - [x] **EP-11** (N · A) Counterparts of EP-02 for each violation of the policy (PV-03a, PV-05, PV-13–16): each gives
   `400 password-invalid` with the matching `violations`, and nothing is stored — 4.6.3
-- [x] **EP-14** (! · A) An admin changes a deleted person → `404 person-not-found`, nothing stored — cleanup design 3.6
-- [x] **EP-15** (! · A) The same for an archived person — cleanup design 3.6
-- [x] **EP-16** (N · A) Own entry: no lookup — cleanup design 3.6
-- [x] **EP-17** (! · A) Unauthorized caller or wrong primary password → `403`, no lookup — cleanup design 3.6
-- [x] **EP-18** (! · A) The lookup fails → `502`/`503`, nothing stored — cleanup design 3.6
-- [x] **EP-19** (N · A) An admin changes an active other person → stored — cleanup design 3.6
-- [x] **EP-20** (! · A) The same as EG-09 for `PUT`: `502 upstream-invalid`, nothing stored — cleanup design 3.6, 9.1
+- [x] **EP-14** (! · A) An admin changes a deleted person → `404 person-not-found`, nothing stored — spec 4.5, 4.6
+- [x] **EP-15** (! · A) The same for an archived person — spec 4.5, 4.6
+- [x] **EP-16** (N · A) Own entry: no lookup — spec 4.5, 4.6
+- [x] **EP-17** (! · A) Unauthorized caller or wrong primary password → `403`, no lookup — spec 4.5, 4.6
+- [x] **EP-18** (! · A) The lookup fails → `502`/`503`, nothing stored — spec 4.5, 4.6
+- [x] **EP-19** (N · A) An admin changes an active other person → stored — spec 4.5, 4.6
+- [x] **EP-20** (! · A) The same as EG-09 for `PUT`: `502 upstream-invalid`, nothing stored — spec 4.5, 4.6, 5.6.11
 
 ### `DELETE /v1/entries/{id}` (4.7)
 
@@ -498,14 +498,14 @@ normal case names it ("→ PV-05").
   `?write=1` run, and until then disturbs neither reads nor writes for persons (with ST-22) — 4.8, 5.3.11
 - [x] **TS-08** (! · A) Service user without the persons right → "Service user rights" `fail`, message lists the missing
   parts (also a department without `view alldata`); together with administrative rights both are in one message; a
-  failure to read the departments fails the check — cleanup design 3.7
+  failure to read the departments fails the check — spec 4.8
 - [-] **TS-09** **Removed (AG, 2026-11-13):** (was) (N · A) A gone (archived or unknown) admin in `adminUsers` → "Admin users" `fail` naming person IDs
-  only, singular and plural wording; all active → `ok` — cleanup design 3.7
+  only, singular and plural wording; all active → `ok` — spec 4.8
 - [-] **TS-10** **Removed (AG, 2026-11-13):** (was) (E · A) The admin lookup fails → "Admin users" `fail` with a generic message, no exception detail in
-  the response; the class and the (log-safe) message in the log, never a token — cleanup design 3.7
+  the response; the class and the (log-safe) message in the log, never a token — spec 4.8
 - [x] **TS-11** (! · A) "Web cron token": absent → `ok` (off); shorter than 43 → `fail`, token not printed; usable →
-  `ok` (on) — cleanup design 3.7, 5.1
-- [x] **TS-12** (! · U) "Service user rights" keeps `churchdb` narrow: each writing, creating, deleting, exporting or administering `churchdb` right (`create person`, `write access`, … `edit group memberships`, design 9.1) that isn't exactly `false` or `[]` (`true`, `[3]`, `"false"`, `null`, `0`) is listed as excess; `security level person` with a value above 1 is excess, `[1]` and the default read values of the minimal user are not — spec 4.8, cleanup design 9.1
+  `ok` (on) — spec 4.8, 4.12
+- [x] **TS-12** (! · U) "Service user rights" keeps `churchdb` narrow: each writing, creating, deleting, exporting or administering `churchdb` right (`create person`, `write access`, … `edit group memberships`, spec 4.8) that isn't exactly `false` or `[]` (`true`, `[3]`, `"false"`, `null`, `0`) is listed as excess; `security level person` with a value above 1 is excess, `[1]` and the default read values of the minimal user are not — spec 4.8, D7
 - [x] **TS-13** (! · U, A) "OPcache": on, off or not readable (no status, no `opcache_enabled` key) and
   `validate_timestamps` on (`1`, `On`), off (`0`, `Off`, empty) or unknown, always `ok`; the message holds
   only these two values (no path, memory or statistics from the status); admins only, a user, a token with
@@ -674,7 +674,7 @@ general rules of spec 4.1, 4.3 and 6.3 hold under hostile input.
   generator allocates anything — 3.2
 - [x] **RX-04** (! · U) Integer overflow: IDs, `exp` and counters above `PHP_INT_MAX` or as floats (`1e30`) never wrap
   around or turn into `0`/negative values that pass a check — 4.1, 4.4
-- [x] **RX-06** (! · A) ChurchTools call budget for requests that aren't authenticated (plan 4.1a): a missing or forged
+- [x] **RX-06** (! · A) ChurchTools call budget for requests that aren't authenticated : a missing or forged
   token, a forged machine token with any `kid`, and `POST /v1/auth/token` beyond the per-IP limit cost no ChurchTools
   call (counted on the fake). Below the limit a login costs at most its 3 calls — 6.2
 - [x] **RX-05** (S · U) The `jti` replay cache and the rate-limit counters stay bounded: expired entries are removed,
@@ -690,7 +690,7 @@ general rules of spec 4.1, 4.3 and 6.3 hold under hostile input.
   a test; it's part of the review checklist — 6.3, 6.6
 
   *Review note (not a test):* reviewers also confirm that no secret is compared with `==` or `===`. This is part of the
-  pull request checklist in the plan (item 2.6).
+  pull request checklist (`.github/pull_request_template.md`).
 - [x] **TR-02** (S · A) Two concurrent `PUT`s for the same person may create a duplicate, but the next read gives one
   of the two passwords and the next write heals it (with ST-05/06) — 5.3.6
 - [x] **TR-02a** (S · A) Two concurrent `PUT`s on an existing entry leave one entry; the last write wins — 5.3.6
@@ -740,7 +740,7 @@ tester has; it's documented in `backend/docs/testing.md`.
 
 - [x] **CT-01** (S · C) New KV values get higher value IDs than existing ones. "Highest = newest" (Q9) depends on it — 5.3.3
 - [ ] **CT-02** (N · C) A successful OAuth code exchange gives a token as measured: RS256, `aud` = client ID, `scopes`
-  an array containing `api`, `sub` = person ID. Part of the manual OAuth checklist (plan 3.6), because it needs a
+  an array containing `api`, `sub` = person ID. Part of the manual OAuth checklist (`backend/docs/testing.md`), because it needs a
   browser — 4.4.3
 - [ ] **CT-03** (N · C) `whoami` and `permissions/global` with `Authorization: Bearer` and `X-OnlyAuthenticated: 1` work
   and have the shape the backend reads (`data.id`, `data.cmsUserId`, `data.ctpassstore.view` as a boolean) — 4.4.4
@@ -753,12 +753,12 @@ tester has; it's documented in `backend/docs/testing.md`.
 - [x] **CT-06a** (! · U) **The fake stays honest, fake side:** the same shared test class runs against the fake in the
   unit layer, so the fake can't drift from real ChurchTools — 6.6
 - [x] **CT-09** (N · C) Single person lookups as the service user: active → `Active`, archived → `Archived`, deleted
-  and a never-used ID (`2147483647`) → `Gone` — cleanup design 3.1, 9.1
+  and a never-used ID (`2147483647`) → `Gone` — spec 5.6.11, 5.6.12, D7
 - [x] **CT-10** (N · C) The batch of the active, the archived, the deleted and an unused ID confirms exactly the active
-  one; the instance's departments are listed as integers — cleanup design 3.1, 9.1
+  one; the instance's departments are listed as integers — spec 5.6.11, 5.6.12, D7
 - [x] **CT-11** (! · C) The service user holds exactly the narrow persons right (`ServiceUserPersonsRight` finds
-  nothing missing), and that suffices to see the archived person (`Archived`, not `403`) — cleanup design 9.1
-- [x] **CT-12** (! · C) The real minimal service user passes the whole "Service user rights" check of `/v1/test` (`ok`), including the `churchdb` deny-list of TS-12 — spec 4.8, cleanup design 9.1
+  nothing missing), and that suffices to see the archived person (`Archived`, not `403`) — spec 5.6.11, D7
+- [x] **CT-12** (! · C) The real minimal service user passes the whole "Service user rights" check of `/v1/test` (`ok`), including the `churchdb` deny-list of TS-12 — spec 4.8, D7
 - [x] **CT-08** (S · C) Updating a value that was deleted gives `404` and doesn't bring the value back. TR-02b relies on
   it — 5.3.6
 - [x] **CT-07** (N · U) The contract suite run without its configuration aborts with a message naming what's missing
@@ -774,8 +774,9 @@ tester has; it's documented in `backend/docs/testing.md`.
 
 ## 16. Migration of the existing end-to-end tests
 
-Where the cases of the former `tests/EndToEnd` suite went, so nothing is lost silently. **Done in plan 3.6:** the old
-tests are removed; the suite is now `tests/Contract`. Still open from this table: SM-05 (deployed backend, plan 4), CT-03 (manual OAuth checklist in `backend/docs/testing.md`).
+Where the cases of the former `tests/EndToEnd` suite went, so nothing is lost silently. The old tests are removed; the
+suite is now `tests/Contract`. Still open from this table: SM-05 (deployed backend), CT-03 (manual OAuth checklist in
+`backend/docs/testing.md`).
 
 | Today's test | What it checks | New cases | Note |
 | --- | --- | --- | --- |
@@ -794,7 +795,7 @@ tests are removed; the suite is now `tests/Contract`. Still open from this table
 
 ## 17. Setup (spec 4.10)
 
-Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the plan add the installer cases).
+Cases for the setup mode (`SetupModesApiTest`) and the installer.
 
 - [x] **SU-01** (! · A) Mode selection: no `credentials.php` → setup app (`GET /v1/setup` is `200 unconfigured`); an unreadable
   file, a file returning a non-array, or a file with a syntax error (`\ParseError`) → `500 misconfigured`, never setup — 3.1, 4.10
@@ -851,62 +852,62 @@ Cases for the setup mode of plan 4.6 (`SetupModesApiTest`; later tasks of the pl
   `link()`) and leaves no probe file; the setup logger falls back to PHP's error log when `logs/` is missing or
   unwritable and never throws: a `POST` whose writing fails with `logs/` unwritable still answers `500 misconfigured` — 4.10.7, 4.10.9
 
-## 18. Gone persons (design 3–5)
+## 18. Gone persons (spec 4.5, 4.6, 4.11, 4.12, 5.8)
 
 - [x] **GP-01** (N · U) `ChurchToolsPersonDirectory`: `exists()` is true for an active person, false for an archived
   and an unknown one; a `RateLimitedException` propagates; `confirmedActive()` of 250 IDs makes 3 batch calls (100,
   100, 50); `assertReadable()` passes with the persons right and throws `PersonsNotReadableException` naming the
-  missing parts without it — cleanup design 3.2
+  missing parts without it — spec 5.8.2
 - [x] **GP-02** (! · U) `GonePersons::find()`: persons the batch confirms get no single lookup; the others are looked
   up one after another, and unknown and archived ones are gone; a failure of the batch or of a lookup propagates; once
-  the deadline has passed the rest is `unchecked`; an empty input makes no call — cleanup design 3.4
+  the deadline has passed the rest is `unchecked`; an empty input makes no call — spec 5.8.4
 - [-] **GP-03** **Removed (AG, 2026-11-13):** (was) (N · U) `GoneAdmins::find()` returns the gone persons among `adminUsers` in their order, and `[]` if
-  all are active — cleanup design 3.4
+  all are active — spec 5.8.4
 - [x] **GP-04** (N · U) `CachedPersonDirectory`: a person found active is cached for 600 s (a second `exists()` makes
   no call, after 600 s it does); "gone" is never cached; expired IDs are dropped when the record is written; a broken
-  record is a miss; `confirmedActive()` and `assertReadable()` pass through without touching the cache — cleanup
-  design 3.2, C8
-- [x] **GP-05** (! · U) `CleanupOrphans::run(false)` deletes nothing (no write) and reports the gone persons (unknown, archived) — cleanup design 3.5
-- [x] **GP-06** (! · U) `run(true)` deletes the entries of the gone persons only and logs each deletion — cleanup design 3.5
-- [x] **GP-07** (! · U) a failed batch lookup or a failed single lookup propagates and nothing is deleted — cleanup design 3.5
-- [x] **GP-08** (! · U) a `RateLimitedException` at the 3rd of 4 single lookups propagates and nothing is deleted — cleanup design 3.5
-- [x] **GP-09** (! · U) a failed delete is recorded and logged, the other persons are still deleted, `exitCode()` is 1 — cleanup design 3.5
-- [-] **GP-10** **Removed (AG, 2026-11-13):** (was) (! · U) a gone admin with an entry is deleted and reported in `goneAdmins`, `exitCode()` is 1 — cleanup design 3.5
-- [x] **GP-11** (N · U) person ID 0 (self-test) is ignored: no lookup, no delete — cleanup design 3.5
-- [x] **GP-12** (! · U) entries with string IDs and duplicates of a gone person are all removed — cleanup design 3.5
-- [x] **GP-13** (! · U) invalid settings throw `ConfigurationException` and nothing is deleted — cleanup design 3.5
-- [x] **GP-14** (! · U) a missing persons right throws `PersonsNotReadableException` before any person call — cleanup design 3.5
-- [x] **GP-15** (! · U) a passed deadline leaves the rest `unchecked` (`isComplete()` false); a second run without a deadline deletes them — cleanup design 3.5
-- [x] **GP-16** (! · U) `CleanupCommand`: exit codes 0 (clean), 1 (failed delete; **gone admin removed, AG, 2026-11-13**) and 2 (failed lookup, missing right, held lock, unknown argument), the exact output lines, and output that names person IDs only — cleanup design 4
-- [x] **GP-17** (! · U) dry run is the default and deletes nothing; `--apply` deletes — cleanup design 4
-- [x] **GP-18** (! · U) a held `cache/cleanup.lock` makes the run exit 2 with `Another cleanup is running.`; the lock is released after a run — cleanup design 6.3
-- [x] **GP-19** (! · U) `bin/cleanup.php`: unknown argument exits 2 with the usage, missing `credentials.php` exits 2 with `Configuration error:`, and `.htaccess` denies `bin/`, `cache/` and `setup/` — cleanup design 4
-- [x] **GP-20** (! · U) an unexpected error in the CLI is logged by class only, prints `Aborted with an unexpected error; see the log.` and exits 2; an unopenable lock file exits 2 with its own message (not "Another cleanup is running.") — cleanup design 4
-- [x] **GP-21** (! · U) a single lookup gets a `404` that isn't ChurchTools' error for the person (CC-20) → the run aborts and nothing is deleted — cleanup design 3.5, 9.1
-- [-] **GP-22** **Removed (AG, 2026-11-13):** (was) (! · U) the main lookups succeed and find a gone person, then the lookup of `adminUsers` fails (its single lookup or its batch) → the failure propagates and nothing is deleted — cleanup design 3.5
-- [x] **GP-23** (N · U) `run(true)` with N gone persons lists the `passwordStore` category once for all deletes (plus once for `personIds()`) — cleanup design 3.5
-- [x] **GP-24** (! · U) the deadline passes during the deletes → no further delete starts, the person being deleted is finished, the rest goes to `unchecked` (`isComplete()` false, not counted as deleted) and the next run deletes them — cleanup design 3.5, 5.3
-- [x] **GP-25** (! · U) `CachedPersonDirectory` trusts a cached expiry only if it lies within the next 600 s: a record whose expiry is far in the future is a miss and leads to a lookup — cleanup design 3.2
-- [x] **GP-26** (! · U) `cache/cleanup.lock` is created with mode `600`, also under a permissive umask — cleanup design 6.3
+  record is a miss; `confirmedActive()` and `assertReadable()` pass through without touching the cache — spec
+  5.8.3, 6.1
+- [x] **GP-05** (! · U) `CleanupOrphans::run(false)` deletes nothing (no write) and reports the gone persons (unknown, archived) — spec 5.8.6
+- [x] **GP-06** (! · U) `run(true)` deletes the entries of the gone persons only and logs each deletion — spec 5.8.6
+- [x] **GP-07** (! · U) a failed batch lookup or a failed single lookup propagates and nothing is deleted — spec 5.8.6
+- [x] **GP-08** (! · U) a `RateLimitedException` at the 3rd of 4 single lookups propagates and nothing is deleted — spec 5.8.6
+- [x] **GP-09** (! · U) a failed delete is recorded and logged, the other persons are still deleted, `exitCode()` is 1 — spec 5.8.6
+- [-] **GP-10** **Removed (AG, 2026-11-13):** (was) (! · U) a gone admin with an entry is deleted and reported in `goneAdmins`, `exitCode()` is 1 — spec 5.8.6
+- [x] **GP-11** (N · U) person ID 0 (self-test) is ignored: no lookup, no delete — spec 5.8.6
+- [x] **GP-12** (! · U) entries with string IDs and duplicates of a gone person are all removed — spec 5.8.6
+- [x] **GP-13** (! · U) invalid settings throw `ConfigurationException` and nothing is deleted — spec 5.8.6
+- [x] **GP-14** (! · U) a missing persons right throws `PersonsNotReadableException` before any person call — spec 5.8.6
+- [x] **GP-15** (! · U) a passed deadline leaves the rest `unchecked` (`isComplete()` false); a second run without a deadline deletes them — spec 5.8.6
+- [x] **GP-16** (! · U) `CleanupCommand`: exit codes 0 (clean), 1 (failed delete; **gone admin removed, AG, 2026-11-13**) and 2 (failed lookup, missing right, held lock, unknown argument), the exact output lines, and output that names person IDs only — spec 4.11
+- [x] **GP-17** (! · U) dry run is the default and deletes nothing; `--apply` deletes — spec 4.11
+- [x] **GP-18** (! · U) a held `cache/cleanup.lock` makes the run exit 2 with `Another cleanup is running.`; the lock is released after a run — spec 5.8.8
+- [x] **GP-19** (! · U) `bin/cleanup.php`: unknown argument exits 2 with the usage, missing `credentials.php` exits 2 with `Configuration error:`, and `.htaccess` denies `bin/`, `cache/` and `setup/` — spec 4.11
+- [x] **GP-20** (! · U) an unexpected error in the CLI is logged by class only, prints `Aborted with an unexpected error; see the log.` and exits 2; an unopenable lock file exits 2 with its own message (not "Another cleanup is running.") — spec 4.11
+- [x] **GP-21** (! · U) a single lookup gets a `404` that isn't ChurchTools' error for the person (CC-20) → the run aborts and nothing is deleted — spec 5.8.6, 5.6.11
+- [-] **GP-22** **Removed (AG, 2026-11-13):** (was) (! · U) the main lookups succeed and find a gone person, then the lookup of `adminUsers` fails (its single lookup or its batch) → the failure propagates and nothing is deleted — spec 5.8.6
+- [x] **GP-23** (N · U) `run(true)` with N gone persons lists the `passwordStore` category once for all deletes (plus once for `personIds()`) — spec 5.8.6
+- [x] **GP-24** (! · U) the deadline passes during the deletes → no further delete starts, the person being deleted is finished, the rest goes to `unchecked` (`isComplete()` false, not counted as deleted) and the next run deletes them — spec 5.8.6, 4.12
+- [x] **GP-25** (! · U) `CachedPersonDirectory` trusts a cached expiry only if it lies within the next 600 s: a record whose expiry is far in the future is a miss and leads to a lookup — spec 5.8.3
+- [x] **GP-26** (! · U) `cache/cleanup.lock` is created with mode `600`, also under a permissive umask — spec 5.8.8
 
-### Web cron (design 5)
+### Web cron (spec 4.12)
 
-- [x] **WC-01** (! · A) without `CLEANUP_TOKEN`, and with a 42-character one, `POST`, `GET`, `PUT`, `DELETE` and `HEAD` on `/v1/cleanup` answer `404` with the same status, headers and body as the same method on an unknown path (the route isn't registered) — cleanup design 5.1
-- [x] **WC-02** (! · A) a missing, malformed or wrong bearer token gives `401 invalid-token`, runs nothing and logs no token — cleanup design 5.2
-- [x] **WC-03** (! · A) enough wrong tokens from one address give `429 too-many-attempts` (rejected-token limit of spec 6.3); the right token still gets `200` from the blocked address, another address isn't blocked — cleanup design 5.2
-- [x] **WC-04** (! · A) an admin's backend token and a machine token are not accepted (`401`) — cleanup design 5.1
-- [x] **WC-05** (! · A) a `token` query parameter is refused with `400 invalid-body`, even together with the right header — cleanup design 5.1
-- [x] **WC-06** (! · A) `apply` other than absent or `1` (`0`, `true`, empty, an array) is refused with `400 invalid-body` and runs nothing — cleanup design 5.1
-- [x] **WC-07** (! · A) the dry run answers `200` with the body of design 5.3 (`applied: false`, `deleted: 0`) and writes nothing — cleanup design 5.3
-- [x] **WC-08** (! · A) `?apply=1` deletes the entries of gone persons only and reports the counts — cleanup design 5.3
-- [x] **WC-09** (! · A) the body contains counts only, none of the person IDs involved (gone, active; **gone admin removed, AG, 2026-11-13**) — cleanup design 5.2
-- [x] **WC-10** (! · A) a second call within 600 s gets `429 cleanup-too-soon` with `Retry-After` and makes no ChurchTools call; after 600 s it runs — cleanup design 5.2
-- [x] **WC-11** (! · A) a run that fails (`502`) still starts the cooldown: the next call gets `429` and makes no ChurchTools call — cleanup design 5.3
-- [x] **WC-12** (! · A) a held `cache/cleanup.lock` gives `409 cleanup-running`; that call started the cooldown, so the next one gets `429` — cleanup design 5.3, 6.3
-- [x] **WC-13** (N · A) a run that passes the 20-second deadline answers `200` with `complete: false` — cleanup design 5.3
-- [x] **WC-14** (! · A) a lock file that can't be opened gives `500 internal-error` without the path in the body, and the lock is released after every run — cleanup design 6.3
-- [x] **WC-15** (N · A) with the endpoint on, other methods than `POST` get `405` (`Allow: POST` for GET, PUT, DELETE); off, see WC-01 — cleanup design 5.1
-- [x] **WC-16** (! · A) a tampered cooldown record fails closed with `500 misconfigured` and runs nothing — cleanup design 5.2
+- [x] **WC-01** (! · A) without `CLEANUP_TOKEN`, and with a 42-character one, `POST`, `GET`, `PUT`, `DELETE` and `HEAD` on `/v1/cleanup` answer `404` with the same status, headers and body as the same method on an unknown path (the route isn't registered) — spec 4.12
+- [x] **WC-02** (! · A) a missing, malformed or wrong bearer token gives `401 invalid-token`, runs nothing and logs no token — spec 4.12
+- [x] **WC-03** (! · A) enough wrong tokens from one address give `429 too-many-attempts` (rejected-token limit of spec 6.3); the right token still gets `200` from the blocked address, another address isn't blocked — spec 4.12
+- [x] **WC-04** (! · A) an admin's backend token and a machine token are not accepted (`401`) — spec 4.12
+- [x] **WC-05** (! · A) a `token` query parameter is refused with `400 invalid-body`, even together with the right header — spec 4.12
+- [x] **WC-06** (! · A) `apply` other than absent or `1` (`0`, `true`, empty, an array) is refused with `400 invalid-body` and runs nothing — spec 4.12
+- [x] **WC-07** (! · A) the dry run answers `200` with the body of spec 4.12 rule 6 (`applied: false`, `deleted: 0`) and writes nothing — spec 4.12
+- [x] **WC-08** (! · A) `?apply=1` deletes the entries of gone persons only and reports the counts — spec 4.12
+- [x] **WC-09** (! · A) the body contains counts only, none of the person IDs involved (gone, active; **gone admin removed, AG, 2026-11-13**) — spec 4.12
+- [x] **WC-10** (! · A) a second call within 600 s gets `429 cleanup-too-soon` with `Retry-After` and makes no ChurchTools call; after 600 s it runs — spec 4.12
+- [x] **WC-11** (! · A) a run that fails (`502`) still starts the cooldown: the next call gets `429` and makes no ChurchTools call — spec 4.12
+- [x] **WC-12** (! · A) a held `cache/cleanup.lock` gives `409 cleanup-running`; that call started the cooldown, so the next one gets `429` — spec 4.12, 5.8.8
+- [x] **WC-13** (N · A) a run that passes the 20-second deadline answers `200` with `complete: false` — spec 4.12
+- [x] **WC-14** (! · A) a lock file that can't be opened gives `500 internal-error` without the path in the body, and the lock is released after every run — spec 5.8.8
+- [x] **WC-15** (N · A) with the endpoint on, other methods than `POST` get `405` (`Allow: POST` for GET, PUT, DELETE); off, see WC-01 — spec 4.12
+- [x] **WC-16** (! · A) a tampered cooldown record fails closed with `500 misconfigured` and runs nothing — spec 4.12
 
 ## 19. Admin group and `access` category (spec 3.2, 4.3, 4.4, 4.8, 6.5, D9)
 

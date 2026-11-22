@@ -1,6 +1,6 @@
 ## What and why
 
-<!-- What does this change, and why? Link the plan item (specs/backend-plan.md) or issue. -->
+<!-- What does this change, and why? Link the spec section or issue. -->
 
 ## Tests
 

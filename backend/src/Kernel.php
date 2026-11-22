@@ -105,7 +105,7 @@ use Slim\Interfaces\RouteCollectorProxyInterface;
  * Builds the Slim app. The only place where the layers are wired together (composition root).
  *
  * Configuration, the ChurchTools client and the logger are passed in, so `public/index.php` can use the real ones
- * and the API tests a fake ChurchTools (spec 6.6, plan item 2.0).
+ * and the API tests a fake ChurchTools (spec 6.6).
  */
 final class Kernel
 {
@@ -155,7 +155,7 @@ final class Kernel
         // Every path lives under /v1 (Q20); the old paths without prefix are unknown routes (404).
         // The only routes without a backend access token (spec 4.1):
         $app->post('/v1/auth/token', [$login, 'token']);
-        // The web cron checks its own token, CLEANUP_TOKEN, and accepts nothing else (cleanup design 5.1). Without a
+        // The web cron checks its own token, CLEANUP_TOKEN, and accepts nothing else (spec 4.12). Without a
         // usable token the route doesn't exist, so every method answers exactly like an unknown path.
         $cleanupToken = $config->cleanupTokenIfUsable();
         if ($cleanupToken !== null) {
@@ -241,7 +241,7 @@ final class Kernel
 
     /**
      * The wiring shared by the web app, `bin/cleanup.php` and the web-cron endpoint: cache, KV access, repositories and
-     * the cleanup with its lock (cleanup design 3.5, 6.3). The person lookups here are never cached: a cached "active"
+     * the cleanup with its lock (spec 5.8.6, 5.8.8). The person lookups here are never cached: a cached "active"
      * would hide a person who was deleted minutes ago. The web app puts its own cached directory in front of GET and PUT.
      *
      * @return array{cleanup: CleanupOrphans, lock: CleanupLock, cache: SignedFileCache, extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore}

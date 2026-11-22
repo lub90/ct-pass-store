@@ -13,7 +13,7 @@ use CtPassStore\Domain\PersonId;
 use Psr\Log\LoggerInterface;
 
 /**
- * Deletes the password entries of persons who are deleted or archived in ChurchTools (cleanup design 3.5).
+ * Deletes the password entries of persons who are deleted or archived in ChurchTools (spec 5.8.6).
  *
  * Nothing is deleted unless every lookup of the run succeeded: a failure before the first delete propagates.
  */

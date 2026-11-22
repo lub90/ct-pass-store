@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 final class ServiceUserRightsCheckTest extends TestCase
 {
     /**
-     * The `churchdb` permissions of the minimal service user as measured on the test instance (design 9.1): the four
+     * The `churchdb` permissions of the minimal service user as measured on the test instance (spec 4.8): the four
      * granted rights plus ChurchTools' default read values.
      */
     private const PERSONS_RIGHT = ['churchdb' => [

@@ -250,7 +250,7 @@ final class LoadTest extends TestCase
     }
 
     /**
-     * The first valid option of each privacy field named in a 400, and today's date (specs/backend-plan.md).
+     * The first valid option of each privacy field named in a 400, and today's date (wizard spec 5, step 6).
      *
      * @param array<mixed> $body
      * @return array<string, int|string>

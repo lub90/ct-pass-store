@@ -8,9 +8,9 @@ use CtPassStore\Application\Exception\CleanupTooSoonException;
 use CtPassStore\Application\Port\CooldownStore;
 
 /**
- * The web cron starts a cleanup at most once per `$seconds` (at least MIN_SECONDS; cleanup design 5.2), so a stolen `CLEANUP_TOKEN` can't hammer
+ * The web cron starts a cleanup at most once per `$seconds` (at least MIN_SECONDS; spec 4.12), so a stolen `CLEANUP_TOKEN` can't hammer
  * ChurchTools or the backend. The period counts from the start of a run, also one that later fails or finds the lock
- * held. The CLI ignores it (design 6.3).
+ * held. The CLI ignores it (spec 4.11).
  */
 final class CleanupCooldown
 {
