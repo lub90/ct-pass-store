@@ -279,7 +279,7 @@ final class SelfCheckApiTest extends ApiTestCase
 
         $this->assertFails('Service user rights', $response);
         self::assertSame(
-            "The service user can't read persons (missing: churchdb view, churchdb view archive, churchdb view hidden persons, churchdb view alldata for department 1); the cleanup job and the existence checks need it (see docs/setup.md).",
+            "The service user can't read persons (missing: churchdb view, churchdb view archive, churchdb view hidden persons, churchdb view alldata for department 1); the cleanup job and the existence checks need it (see docs/configuration.md).",
             $this->checks($response)['Service user rights']['message'],
         );
     }

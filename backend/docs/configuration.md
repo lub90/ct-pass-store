@@ -1,56 +1,28 @@
-# PHP Backend Setup
+# Configure the CtPassStore backend
 
-This guide installs the PHP backend. You need FTP access to a web server and no shell: you upload a release zip, and
-the CtPassStore extension's setup wizard configures the backend for you. It assumes that the extension is installed in
-your ChurchTools instance. Writing `config/credentials.php` by hand stays possible; the sections from
-[step 1](#1-create-the-service-user) on describe that manual path and the background.
+This guide is for the people who set up or tune the backend's configuration: the service user, the OAuth application,
+`config/credentials.php`, the tuning values, the file modes, the logs and the secrets. The normal installation needs
+none of the manual steps: the extension's setup assistant does them, see [`docs/setup.md`](../../docs/setup.md). Read on
+to configure the backend by hand (for example for a self-hosted ChurchTools that is reachable only on an internal
+network, see [Troubleshooting](#troubleshooting)) or to know what the backend expects. Updating the backend,
+reconnecting it, what to back up on the server and moving it to another server are described in
+[`operations.md`](operations.md).
 
-**Where to host it.** Every request calls ChurchTools at least once, so the backend's network path to ChurchTools
-decides how fast it is. Run it on a web server in a data centre, ideally close to your ChurchTools instance (for a
-German instance, a German host). On such a host a password read takes about 0.1–0.2 s even with 500 users. Behind a
-home or mobile internet connection, the same read took 1–2.5 s in tests.
+## OPcache
 
-**Turn on OPcache if your host offers it.** Without it, PHP compiles the backend's files on every request, which adds
+Turn on OPcache if your host offers it. Without it, PHP compiles the backend's files on every request, which adds
 roughly 30–40 ms. Some hosts have a switch for it in the PHP settings of the hosting control panel. Others read a
 `php.ini` from the folder of the running script (common with PHP as CGI/FastCGI): there, copy
 `config/php.ini-example` to `public/php.ini` and follow the steps in the file. It explains what to do if the host
 rejects the file. Because a folder `php.ini` can replace the host's whole configuration, the template also keeps
 error messages out of responses (`display_errors` and `display_startup_errors` off, `log_errors` on) and hides the PHP
-version (`expose_php` off). The check "OPcache" in `GET /v1/test` (section 6) shows whether OPcache runs; you don't
+version (`expose_php` off). The check "OPcache" in `GET /v1/test` (see [Test the backend](#test-the-backend)) shows whether OPcache runs; you don't
 need a `phpinfo()` page for that. `public/.htaccess` keeps that `php.ini` from being served. Hosts with PHP-FPM or
 `mod_php` ignore a folder `php.ini`.
 
-## Install with the setup wizard
+## Create the service user
 
-1. **Download** the release zip `ctpassstore-backend-x.y.z.zip` from the
-   [releases page](https://github.com/lub90/ct-pass-store/releases) and unpack it. It contains everything the backend
-   needs, including its libraries, and no `credentials.php`.
-2. **Upload** the unpacked contents to your web hosting by FTP.
-3. **Make `public/` the web root** (see [step 5](#5-upload-and-set-permissions) for what the web server must allow).
-   The backend must be served over HTTPS.
-4. **Continue in the extension's setup wizard right after the upload, without a break.** Until the wizard has run,
-   the backend is in setup mode and accepts the first valid setup from anyone who finds its URL. Such a person can
-   only block your setup (they can't take it over unnoticed: the wizard checks that the backend belongs to your
-   instance and tells you otherwise), but you avoid even that by running the wizard at once.
-
-The wizard checks the server first (PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and
-`sodium`; the `config/`, `cache/` and `logs/` folders; file locking), then creates the service user, the OAuth
-application and the groups in ChurchTools and sends the service user's login and the OAuth client to the backend. The
-backend checks everything against ChurchTools, generates `JWT_SECRET` and the `CLEANUP_TOKEN` and writes
-`config/credentials.php` itself, with mode `600`, and creates `cache/` and `logs/` with mode `700`. Nobody copies a
-secret. The wizard shows the web-cron URL with the `CLEANUP_TOKEN` **once**; save it right away (see
-[step 7](#7-clean-up-entries-of-gone-persons-optional)). When the wizard is done, call `GET /v1/test` (step 6).
-
-**Replacing the secrets later:** delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)). It sets a new
-password for the service user (which invalidates the old token), creates a new OAuth client, and the backend generates
-a new `JWT_SECRET` and `CLEANUP_TOKEN`.
-
-Updating the backend, reconnecting it, what to back up on the server and moving it to another server are described in
-[`operations.md`](operations.md).
-
-## 1. Create the service user
-
-The setup wizard creates this user and grants the rights below to the person (not to a group). Read on to do it by
+The setup assistant creates this user and grants the rights below to the person (not to a group). Read on to do it by
 hand or to know what the backend expects.
 
 The backend needs its own ChurchTools account, the **service user**. It is the only account that may write to
@@ -88,26 +60,26 @@ the role with the extension rights) to the service user. In `churchdb` the servi
 fails if it may create, change, delete, archive or export persons, edit groups or group memberships, send SMS, or has a
 person security level above 1. ChurchTools' default read values (e.g. "security level view own data") are fine.
 
-**Upgrading an existing installation:** grant the persons rights before you update the backend. Without them
+**Updating a backend that doesn't have these rights yet:** grant the persons rights before you update it. Without them
 `/v1/test` fails, and every read of another person's entry (RADIUS logins included) fails with `500 misconfigured`. If
 you add a department to ChurchTools later, give the service user `view alldata` for it too.
 
 Then fetch its login token: log in as the service user, open the profile, **Permissions**, **Login token**, and copy
 the token. It goes into `credentials.php` as `CT_API_TOKEN`.
 
-## 2. Create the OAuth application and the login right
+## Create the OAuth application and the login right
 
 Users log in through ChurchTools' OAuth server. Each ChurchTools instance needs:
 
 1. **An OAuth application** for the backend, confidential (with client secret), with the redirect URI
-   `https://<your instance>/ccm/ctpassstore/auth/callback`. The extension's setup wizard can create it for you (it needs the
+   `https://<your instance>/ccm/ctpassstore/auth/callback`. The extension's setup assistant can create it for you (it needs the
    right "administer settings"). ChurchTools shows the client secret **only once**, so copy the client ID and the
    secret right away.
 2. **The right to use it** for every user of the extension: `churchcore` "Bei Drittsystem via
    ChurchTools-Benutzerkonto einloggen" (`login to external system`, a data permission per client). Without it users
-   see "Du bist nicht berechtigt dich bei ... einzuloggen". The wizard grants it together with the module rights.
+   see "Du bist nicht berechtigt dich bei ... einzuloggen". The assistant grants it together with the module rights.
 
-## 3. PHP requirements and building the zip yourself
+## PHP requirements and building the zip yourself
 
 The webserver needs PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and `sodium` (all are
 part of most hosting PHPs; `composer.json` requires them, so `composer install` refuses a PHP without them).
@@ -115,9 +87,9 @@ part of most hosting PHPs; `composer.json` requires them, so `composer install` 
 Admins use the release zip. If you want to build the upload folder yourself, see "Building the backend" in
 [`CONTRIBUTING.md`](../../CONTRIBUTING.md).
 
-## 4. Configure `config/credentials.php` by hand
+## Configure `config/credentials.php` by hand
 
-Only needed without the setup wizard (for example for a self-hosted ChurchTools that is reachable only on an internal
+Only needed without the setup assistant (for example for a self-hosted ChurchTools that is reachable only on an internal
 network, see the troubleshooting section). While `config/credentials.php` doesn't exist, the backend is in setup mode.
 
 Copy `config/credentials-example.php` to `config/credentials.php` in the new folder and fill in:
@@ -140,11 +112,11 @@ return [
 | Key | Meaning |
 | --- | --- |
 | `CT_API_URL` | The API base URL of your instance, `https://...`, including the trailing `/api`, without credentials, query or fragment. |
-| `CT_API_TOKEN` | Login token of the service user (step 1). |
+| `CT_API_TOKEN` | Login token of the service user (see [Create the service user](#create-the-service-user)). |
 | `CORS` | Allowed origins, a non-empty list like `https://host[:port]`, no path, no `*`. It must include your ChurchTools instance, or the extension cannot reach the backend. |
-| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | From the OAuth application (step 2). |
+| `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | From the OAuth application (see [Create the OAuth application and the login right](#create-the-oauth-application-and-the-login-right)). |
 | `JWT_SECRET` | Signs the backend's own access tokens. Generate it, at least 32 bytes: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` |
-| `CLEANUP_TOKEN` | Optional. Turns on the web-cron endpoint `POST /v1/cleanup` (step 7). At least 43 characters; generate it, do not choose it. |
+| `CLEANUP_TOKEN` | Optional. Turns on the web-cron endpoint `POST /v1/cleanup` (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)). At least 43 characters; generate it, do not choose it. |
 | `LOG_LEVEL` | Optional. `debug`, `info` (default), `notice`, `warning` or `error`. Anything else makes the backend answer `500 misconfigured`. Keep `info`: `notice` or higher hides the `info` audit lines (who set or deleted whose password, machine-client usage summaries; see [Logs and personal data](#logs-and-personal-data)). |
 
 A missing or invalid key never fails silently: every request answers `500 misconfigured` and names the key (never its
@@ -156,13 +128,13 @@ that doesn't exist at all starts setup mode.
 The defaults suit most installations. Only if yours needs different timings, copy `config/tuning-example.php` to
 `config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
 everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds. If you
-took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself
-write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
+took write permission on `config/` away after the setup (see [Upload and set permissions](#upload-and-set-permissions)), give yourself
+write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](#upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
 again afterwards.
 
 A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
 `500 misconfigured` (naming the key and its range, never the value). The setup mode ignores the file: a fresh
-installation and the setup wizard always run with the defaults. `GET /v1/test` (section 6) shows the check "Tuning"
+installation and the setup assistant always run with the defaults. `GET /v1/test` (see [Test the backend](#test-the-backend)) shows the check "Tuning"
 and lists the values that differ from the default.
 
 | Key | Default | Allowed | What it trades off |
@@ -199,7 +171,7 @@ These can't be changed. Each protects a promise of the backend or a limit of Chu
 | RSA of at least 4096 bits, password policy bounds, request body 16 KB and depth 32, field length 2048, token length 8192 | Input and crypto bounds |
 | Batch size 100, address buckets 256, cache folder limit 10 000 files | ChurchTools API limit or bounded storage |
 
-## 5. Upload and set permissions
+## Upload and set permissions
 
 Upload the folder's contents to your hosting and make **`public/`** the web root. Everything outside `public/` must
 not be readable over HTTP; the `.htaccess` file takes care of that on Apache. `public/.htaccess` denies hidden files
@@ -211,7 +183,7 @@ shows. Nginx needs its own rules (not yet tested).
 Put no other files into `public/`: everything there can be served. The `php.ini` from the template is the only
 exception.
 
-**Uploads do not keep file modes.** The setup wizard sets the modes of `credentials.php`, `cache/` and `logs/` itself;
+**Uploads do not keep file modes.** The setup assistant sets the modes of `credentials.php`, `cache/` and `logs/` itself;
 if you write `credentials.php` by hand, set them on the server. Which modes are right depends on who runs PHP:
 
 | Hosting | `config/credentials.php` | `config/` | `cache/` and `logs/` |
@@ -219,17 +191,17 @@ if you write `credentials.php` by hand, set them on the server. Which modes are 
 | PHP runs as your hosting user (PHP-FPM, suPHP; most shared hosts) | `600` | `700` | `700` |
 | PHP runs as the web server user (e.g. `mod_php`) | `640`, group = the web server's group | `750`, same group | `770`, same group |
 
-With `mod_php` the `750` on `config/` already withholds write permission from PHP. The wizard then needs write
+With `mod_php` the `750` on `config/` already withholds write permission from PHP. The assistant then needs write
 permission on `config/` granted temporarily (for example `chmod 770 config`, and back to `750` afterwards), or you write
 `credentials.php` by hand. You, as the owner, can already write to `config/` with `750`: don't run `chmod 700 config` there, it removes the
 web server group's read access and the backend answers `500 misconfigured`.
 
 **After the setup is done,** take the PHP user's write permission on `config/` away again (for example `chmod 500
 config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
-code that runs on every request, so nobody who can write there should be able to replace them. Only the wizard
+code that runs on every request, so nobody who can write there should be able to replace them. Only the assistant
 needs to write `config/`; to run it again, give the permission back first.
 
-Under `mod_php` the wizard writes `credentials.php` as the web server user, with mode `600`. That file then stays
+Under `mod_php` the assistant writes `credentials.php` as the web server user, with mode `600`. That file then stays
 writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over FTP.
 So under `mod_php` write `credentials.php` by hand instead: copy `credentials-example.php`, fill it in, and set mode
 `640`, your hosting user as owner and the web server's group as group.
@@ -259,12 +231,12 @@ become admin at their next login. Use a group whose membership only the intended
 - Few people hold the ChurchTools rights `edit group memberships`, `edit group memberships of group` or `of grouptype`,
   `administer groups` and `administer persons`; each of them can make themselves admin.
 
-Once the setup assistant exists, the extension's rights check will warn about these cases (extension spec 16.4,
-rule 6). Until then, check them yourself in ChurchTools, in the group's settings: the membership and sign-up settings
-and the group roles (leader roles with rights to edit members). The backend logs `User <id> logged in as admin.` at
+The extension's rights check warns about these cases. You can also check them yourself in ChurchTools, in the
+group's settings: the membership and sign-up settings and the group roles (leader roles with rights to edit
+members). The backend logs `User <id> logged in as admin.` at
 every admin login.
 
-## 6. Test the backend
+## Test the backend
 
 Log in to the extension as a member of the admin group (admins are the active members of the group named in the
 `access` category) and call `GET /v1/test` with that user's backend token (others get `403`). A healthy installation answers `200`:
@@ -287,95 +259,6 @@ The check "OPcache" only reports whether OPcache is on and whether it checks for
 (`validate_timestamps`); it never fails, since OPcache is optional. With `validate_timestamps` off, uploaded updates
 take effect only after an OPcache reset or a PHP restart. "Off or its status is not readable" also appears when the
 host restricts the OPcache functions (`opcache.restrict_api`); OPcache may still run then.
-
-## 7. Clean up entries of gone persons (optional)
-
-Entries remain in `passwordStore` after a person has been deleted or archived in ChurchTools. Their password already
-stops working within 10 minutes (`GET` and `PUT` answer `404 person-not-found`), but the cleanup removes the entry
-itself. It needs the persons rights of step 1. It checks every person with an entry in ChurchTools, and it deletes an
-entry only after ChurchTools confirmed for that person that they are deleted or archived. An unclear answer never deletes
-anything.
-
-**Dry run or apply.** Without `--apply` (CLI) or `?apply=1` (web) the cleanup only reports what it would delete. Try a
-dry run first.
-
-### Server cron (CLI)
-
-```bash
-php /path/to/backend/bin/cleanup.php            # dry run
-php /path/to/backend/bin/cleanup.php --apply    # deletes
-```
-
-Cron line, every night at 03:00:
-
-```
-0 3 * * * php /path/to/backend/bin/cleanup.php --apply
-```
-
-The cron job **must run as the same operating-system user as PHP**. Otherwise the script creates files in `logs/` and
-`cache/` (mode `600`) that the web app can't write, and requests start to fail.
-
-Output names person IDs only. Warnings go to stderr, so cron mails them to you. Cron mails stdout and stderr, so the
-IDs of gone persons also end up in your mailbox, outside the 14-day log retention (see "Logs and personal data"):
-delete those mails accordingly, or redirect stdout to `/dev/null` to get mail only for warnings. Exit codes:
-
-| Code | Meaning |
-| --- | --- |
-| 0 | Done: nothing to do, or everything was deleted (in a dry run: would have been). |
-| 1 | Done, but a delete failed. |
-| 2 | Aborted, nothing was deleted: wrong argument, broken `credentials.php`, another cleanup is running, the lock file can't be opened, missing persons rights or a failed ChurchTools lookup. |
-
-### Web cron (no server cron)
-
-If your hosting has no cron, a web-cron service such as [cron-job.org](https://cron-job.org) can call the backend. The
-endpoint is **off** until you set `CLEANUP_TOKEN` in `credentials.php`.
-
-1. Generate the token. Do not choose one yourself: the security rests on its randomness.
-
-   ```bash
-   php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
-   ```
-
-2. Put it into `credentials.php` as `'CLEANUP_TOKEN' => '...'` (at least 43 characters; a shorter one keeps the endpoint
-   off and fails `/v1/test`).
-3. Create a job at the service:
-
-   | Setting | Value |
-   | --- | --- |
-   | URL | `https://<backend>/v1/cleanup?apply=1` |
-   | Method | `POST` |
-   | Header | `Authorization: Bearer <token>` |
-   | Schedule | no more often than the cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), up to once a day |
-
-   Leave out `?apply=1` for a dry run. Never put the token in the URL; the backend refuses it there.
-
-The answer is `200` with counts only (no person IDs; those are in `logs/`):
-
-```json
-{"applied": true, "complete": true, "checked": 143, "gone": 1, "deleted": 1, "failedDeletes": 0}
-```
-
-| Field | Meaning |
-| --- | --- |
-| `applied` | `false` for a dry run |
-| `complete` | `false` if the time budget (20 seconds unless [tuned](#tuning-optional)) ran out; the next call continues |
-| `checked` | Persons with entries that were looked at |
-| `gone` | Gone persons found |
-| `deleted` | Entries deleted (always `0` in a dry run) |
-| `failedDeletes` | Deletes that failed; the next run (after the cooldown, 600 seconds unless [tuned](#tuning-optional)) retries them |
-
-Problems the service may report: `401 invalid-token` (wrong or missing token), `429 cleanup-too-soon` (a run starts at
-most every 600 seconds by default; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
-`500`/`502`/`503` if ChurchTools or the rights are the problem (see [problems.md](./problems.md)).
-
-**Security notes.**
-
-- The limit per address only throttles noise from wrong tokens. It does not slow down guessing of the right token, and a
-  call with the right token passes even from a blocked address (so a shared service address can't be locked out). That
-  is why the token must be random and long.
-- **Rotate `CLEANUP_TOKEN` if it may have leaked:** generate a new one and change it in `credentials.php` and at the
-  service. A holder of the token can start only the same harmless cleanup, but could keep your `?apply=1` runs from
-  running by sending dry runs inside the 10-minute cooldown.
 
 ## Logs and personal data
 
@@ -408,11 +291,11 @@ format characters (such as bidi overrides) in logged values appear escaped as `\
 
 | Secret | Where | How to rotate |
 | --- | --- | --- |
-| Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once), fetch the new login token, update `credentials.php`. `CT_API_TOKEN` can read the basic data of **every person** (persons rights of step 1), so rotate it at once if it may have leaked. |
+| Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once), fetch the new login token, update `credentials.php`. `CT_API_TOKEN` can read the basic data of **every person** (the persons rights, see [Create the service user](#create-the-service-user)), so rotate it at once if it may have leaked. |
 | OAuth client secret | `credentials.php` | ChurchTools cannot rotate it: delete and recreate the OAuth application, update `credentials.php` and the users' login right. |
 | `JWT_SECRET` | `credentials.php` | Replace it. All backend tokens become invalid and users log in again silently. |
 | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one. |
-| `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one (step 7) and change it in both places. Do it if it may have leaked. |
+| `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)) and change it in both places. Do it if it may have leaked. |
 
 **After changing `credentials.php`, reset OPcache or restart PHP.** The backend loads `credentials.php` with
 `require`, so OPcache may keep serving the old values. PHP notices a changed file only if OPcache checks timestamps
@@ -440,38 +323,38 @@ add your certificate authority to the trusted certificates of the server the bac
 `update-ca-certificates` on Debian or Ubuntu, or through your hosting provider), or give ChurchTools a certificate
 from a public authority such as Let's Encrypt.
 
-### The wizard answers `409 already-configured`
+### The assistant answers `409 already-configured`
 
-The backend already has a `config/credentials.php`. If you ran the wizard before and it timed out, log in again: the
+The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
 wizard tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over FTP and run the wizard again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](#5-upload-and-set-permissions)).
+over (new secrets), delete `config/credentials.php` over FTP and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](#upload-and-set-permissions)).
 
-### The wizard reports failed checks (`422 setup-check-failed`)
+### The assistant reports failed checks (`422 setup-check-failed`)
 
-Nothing was written. The wizard lists every check with its message; fix what it names and run the wizard again.
+Nothing was written. The assistant lists every check with its message; fix what it names and run the assistant again.
 Frequent causes:
 
 - **`Config folder writable` fails:** PHP can't write `config/`, or the folder doesn't support hard links (the
   backend publishes `credentials.php` with a hard link so it never overwrites an existing file). Make `config/`
-  writable for the PHP user, or write `credentials.php` by hand (step 4).
+  writable for the PHP user, or write `credentials.php` by hand (see [Configure `config/credentials.php` by hand](#configure-configcredentialsphp-by-hand)).
 - **`Cache folder`, `Log folder`, `File locking`:** `cache/` and `logs/` must be writable and on a local disk.
 - **The service user can't log in with a password only:** ChurchTools must not ask it for a second factor. The
   backend can't answer one, so exempt this person from it, or write `credentials.php` by hand.
 - **`Service user write rights` fails:** the service user lacks create, edit or delete rights for `passwordStore`
-  (step 1). The wizard grants them; check the person's rights if you changed them.
+  (see [Create the service user](#create-the-service-user)). The assistant grants them; check the person's rights if you changed them.
 
-### The wizard can't reach the backend
+### The assistant can't reach the backend
 
-If the wizard shows a network or CORS error instead of a list of checks, the request never got a proper answer from
+If the assistant shows a network or CORS error instead of a list of checks, the request never got a proper answer from
 the backend:
 
 - **HTTPS or certificate errors:** the backend must be served over HTTPS with a valid certificate, or the browser
   refuses the connection. (A certificate error of the *ChurchTools* side is the first troubleshooting entry.)
 - **The web root ignores `.htaccess`:** the backend answers `400 https-required` for plain HTTP, or a request ends in
-  an error page of the web server instead of the backend's answer. Check `AllowOverride` (step 5) or ask your host.
+  an error page of the web server instead of the backend's answer. Check `AllowOverride` (see [Upload and set permissions](#upload-and-set-permissions)) or ask your host.
 
 ### A self-hosted ChurchTools that is reachable only internally
 
 The setup refuses an instance whose address resolves to a loopback, private or link-local address (protection against
-request forgery), so the wizard can't set such a backend up. Create the service user and the OAuth application as in
-steps 1 and 2 and write `credentials.php` by hand (step 4).
+request forgery), so the assistant can't set such a backend up. Create the service user and the OAuth application as described in
+[Create the service user](#create-the-service-user) and [Create the OAuth application](#create-the-oauth-application-and-the-login-right), and write `credentials.php` by hand (see [Configure `config/credentials.php` by hand](#configure-configcredentialsphp-by-hand)).

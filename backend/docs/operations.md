@@ -1,12 +1,12 @@
 # Running the CtPassStore backend
 
 This guide is for the people who run the backend's server: what to do on an update, when and how to reconnect the
-backend, what to back up on the server, and how to move the backend to another server. Installing it the first time is
-described in [`setup.md`](setup.md); the extension side in
-[`extension/docs/setup.md`](../../extension/docs/setup.md).
+backend, how to clean up the entries of gone persons, what to back up on the server, and how to move the backend to another server. Installing it the first time, and
+migrating an installation of the old CtPassStore, is described in [`docs/setup.md`](../../docs/setup.md); configuring
+it by hand is in [`configuration.md`](configuration.md).
 
 Most tasks here need the **operator**: a ChurchTools super admin who has given themselves the extension's rights
-„Ansehen“ and „Eigene Kategorien erstellen“ (see the extension setup guide). Everything on the server is done by FTP;
+„Ansehen“ and „Eigene Kategorien erstellen“ (see the [setup guide](../../docs/setup.md#give-yourself-the-operators-rights)). Everything on the server is done by FTP;
 no shell is needed.
 
 ## Update
@@ -21,14 +21,13 @@ An update replaces the backend's code and keeps its configuration.
 4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
    `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
    Delete files of the old version that the new ZIP no longer has. If you took write permission on `config/` away
-   after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)) before you upload a changed
+   after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)) before you upload a changed
    `tuning.php` or new example files, and take it away again afterwards.
-5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see `setup.md`, „Rotating
-   secrets“), so the new code is served.
+5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see [Rotating secrets](configuration.md#rotating-secrets)), so the new code is served.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
 
 **`config/credentials.php` is gone after the update** (deleted or not uploaded back): the backend is in setup mode
-again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)): upload your copy of
+again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)): upload your copy of
 `credentials.php` from the server backup (below), or, without a copy, [reconnect](#reconnect) right away.
 
 **The backend answers `500 misconfigured` after the update.** `config/credentials.php` exists but can't be read or is
@@ -54,7 +53,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [step 5](setup.md#5-upload-and-set-permissions)). The backend then waits for its setup again; until the next
+1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup again; until the next
    step is done, it accepts the first valid setup from anyone, so continue at once.
 2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check
@@ -67,37 +66,94 @@ Everyone's login to the backend ends with the new `JWT_SECRET`; users have to lo
 next page load). If the reconnect is interrupted after the backend was connected but before the last step, delete
 `config/credentials.php` again before you repeat it.
 
-## Migration from the old CtPassStore
+## Clean up entries of gone persons (optional)
 
-The data of an old installation (settings, key, stored passwords) stays in ChurchTools; the **migration assistant** in
-the extension moves it to the new layout. Plan it for a time when nobody needs the WiFi: ct-radius stops working from the
-moment the old backend is replaced until ct-radius is updated and registered as a machine client.
+Entries remain in `passwordStore` after a person has been deleted or archived in ChurchTools. Their password already
+stops working within 10 minutes (`GET` and `PUT` answer `404 person-not-found`), but the cleanup removes the entry
+itself. It needs the persons rights of the service user (see [Create the service user](configuration.md#create-the-service-user)). It checks every person with an entry in ChurchTools, and it deletes an
+entry only after ChurchTools confirmed for that person that they are deleted or archived. An unclear answer never deletes
+anything.
 
-1. Update the extension in ChurchTools (upload the new ZIP under the key `ctpassstore`; the stored data stays). As
-   operator (a super admin with „Ansehen“ and „Eigene Kategorien erstellen“ for CtPassStore) you now see the
-   „Datenumstellung“ assistant; everyone else sees „Die Erweiterung wird gerade eingerichtet“. If the assistant isn't
-   offered right after the upload (e.g. you get the setup assistant, or the extension runs as if set up), **stop**:
-   check what the category `settings` holds and who may write it in ChurchTools; someone may have planted a value.
-2. Step 2 creates the backup of everything the old installation stores and offers it for download. Download it and
-   tick the confirmation; the assistant continues only then. To undo the migration later, restore this file under
-   „Einstellungen“ → „Sicherung“.
-3. Step 3: **delete all files of the old backend on the server by FTP** (also `config/credentials.php`), upload the new
-   backend ([`setup.md`](setup.md)) and continue right away. The old backend address is prefilled.
-4. Steps 4 to 9 create the new category, groups (the admin group is prefilled with the old admins who still exist), move
-   the valid machine clients, offer the rights cleanup, create a **new** service user and OAuth client and connect the
-   backend. The old `settings` value is converted in place: `adminUsers`, `readAccessUsers` and `machineClients` are
-   dropped and `passwordLength` is at least 12. The key and the stored passwords aren't touched. If the extension finds
-   no key but stored passwords, the assistant stops: restore the backup.
-5. Step 10 saves the backend address and then deletes the old marker `setupCompleted`; only then is the migration
-   complete. If you reload before that, the assistant resumes where it stopped. After step 10 a reload doesn't bring
-   step 11 back (the extension is no longer in the migration state): then delete the old API user by hand in the
-   ChurchTools person administration.
-6. Step 11: delete the old API user (type its last name to confirm), or skip it and remove its rights by hand.
-7. Update ct-radius to the new version and register it as a machine client („Einstellungen“ → „Zugriff“).
-8. The new web-cron address with the **new** `CLEANUP_TOKEN` is shown once; change it at your web-cron service.
+**Dry run or apply.** Without `--apply` (CLI) or `?apply=1` (web) the cleanup only reports what it would delete. Try a
+dry run first.
 
-Everyone logs in again after the migration (new `JWT_SECRET`). More in the extension's
-[setup guide](../../extension/docs/setup.md#migrate-an-installation-of-the-old-ctpassstore).
+### Server cron (CLI)
+
+```bash
+php /path/to/backend/bin/cleanup.php            # dry run
+php /path/to/backend/bin/cleanup.php --apply    # deletes
+```
+
+Cron line, every night at 03:00:
+
+```
+0 3 * * * php /path/to/backend/bin/cleanup.php --apply
+```
+
+The cron job **must run as the same operating-system user as PHP**. Otherwise the script creates files in `logs/` and
+`cache/` (mode `600`) that the web app can't write, and requests start to fail.
+
+Output names person IDs only. Warnings go to stderr, so cron mails them to you. Cron mails stdout and stderr, so the
+IDs of gone persons also end up in your mailbox, outside the 14-day log retention (see [Logs and personal data](configuration.md#logs-and-personal-data)):
+delete those mails accordingly, or redirect stdout to `/dev/null` to get mail only for warnings. Exit codes:
+
+| Code | Meaning |
+| --- | --- |
+| 0 | Done: nothing to do, or everything was deleted (in a dry run: would have been). |
+| 1 | Done, but a delete failed. |
+| 2 | Aborted, nothing was deleted: wrong argument, broken `credentials.php`, another cleanup is running, the lock file can't be opened, missing persons rights or a failed ChurchTools lookup. |
+
+### Web cron (no server cron)
+
+If your hosting has no cron, a web-cron service such as [cron-job.org](https://cron-job.org) can call the backend. The
+endpoint is **off** until you set `CLEANUP_TOKEN` in `credentials.php`.
+
+1. Generate the token. Do not choose one yourself: the security rests on its randomness.
+
+   ```bash
+   php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
+   ```
+
+2. Put it into `credentials.php` as `'CLEANUP_TOKEN' => '...'` (at least 43 characters; a shorter one keeps the endpoint
+   off and fails `/v1/test`).
+3. Create a job at the service:
+
+   | Setting | Value |
+   | --- | --- |
+   | URL | `https://<backend>/v1/cleanup?apply=1` |
+   | Method | `POST` |
+   | Header | `Authorization: Bearer <token>` |
+   | Schedule | no more often than the cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), up to once a day |
+
+   Leave out `?apply=1` for a dry run. Never put the token in the URL; the backend refuses it there.
+
+The answer is `200` with counts only (no person IDs; those are in `logs/`):
+
+```json
+{"applied": true, "complete": true, "checked": 143, "gone": 1, "deleted": 1, "failedDeletes": 0}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `applied` | `false` for a dry run |
+| `complete` | `false` if the time budget (20 seconds unless [tuned](configuration.md#tuning-optional)) ran out; the next call continues |
+| `checked` | Persons with entries that were looked at |
+| `gone` | Gone persons found |
+| `deleted` | Entries deleted (always `0` in a dry run) |
+| `failedDeletes` | Deletes that failed; the next run (after the cooldown, 600 seconds unless [tuned](configuration.md#tuning-optional)) retries them |
+
+Problems the service may report: `401 invalid-token` (wrong or missing token), `429 cleanup-too-soon` (a run starts at
+most every 600 seconds by default; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
+`500`/`502`/`503` if ChurchTools or the rights are the problem (see [problems.md](problems.md)).
+
+**Security notes.**
+
+- The limit per address only throttles noise from wrong tokens. It does not slow down guessing of the right token, and a
+  call with the right token passes even from a blocked address (so a shared service address can't be locked out). That
+  is why the token must be random and long.
+- **Rotate `CLEANUP_TOKEN` if it may have leaked:** generate a new one and change it in `credentials.php` and at the
+  service. A holder of the token can start only the same harmless cleanup, but could keep your `?apply=1` runs from
+  running by sending dry runs inside the 10-minute cooldown.
 
 ## Backup of the server
 
@@ -114,7 +170,7 @@ On the server there is:
 | --- | --- | --- |
 | `config/credentials.php` | The service user's login token, the OAuth client secret, `JWT_SECRET`, `CLEANUP_TOKEN` and your instance's address | Yes, the only file worth keeping |
 | `cache/` | Caches and signed records, worthless without the `JWT_SECRET` they were signed with | No: rebuilt automatically |
-| `logs/` | The backend's logs (IP addresses and person IDs, never passwords or tokens) | Only as long as `setup.md`, „Logs and personal data“, allows (14 days) |
+| `logs/` | The backend's logs (IP addresses and person IDs, never passwords or tokens) | Only as long as [Logs and personal data](configuration.md#logs-and-personal-data) allows (14 days) |
 | everything else | The backend's code | No: it's in the release ZIP |
 
 `config/credentials.php` holds secrets that give access to ChurchTools data. **Store a copy like a password**: in a
@@ -124,8 +180,7 @@ backend gets new secrets.
 
 ## Moving the backend to another server
 
-1. Upload the backend to the new server as for a new installation (`setup.md`, „Install with the setup wizard“,
-   steps 1–3), with HTTPS. Don't copy `config/credentials.php` from the old server.
+1. Upload the backend to the new server as for a new installation ([Upload the backend](../../docs/setup.md#upload-the-backend)), with HTTPS. Don't copy `config/credentials.php` from the old server.
 2. [Reconnect](#reconnect) with the new server's address in the assistant's step „Backend“. The reconnect's step 1
    is about the **new** server: it has no `config/credentials.php` yet; if you repeat an interrupted move, delete it
    there, not on the old server. The last step saves the new address together with the new OAuth client, but the old

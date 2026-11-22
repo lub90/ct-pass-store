@@ -52,7 +52,7 @@ const TEXT = {
     restart: 'Mit Schritt 2 neu beginnen',
     finish: 'Einrichtung abschließen',
     cronOnce: 'Diese Adresse wird nur jetzt angezeigt.',
-    cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/setup.md, Schritt 7).',
+    cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/operations.md, „Clean up entries of gone persons“).',
 };
 
 /** A fresh instance: the operator, no settings value, the backend waiting for the setup. */

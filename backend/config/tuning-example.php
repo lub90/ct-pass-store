@@ -1,7 +1,7 @@
 <?php
 
 // Optional. Copy to tuning.php only if this installation needs different values; leave out what you don't change.
-// All values are whole seconds. Allowed keys and ranges: docs/setup.md, "Tuning".
+// All values are whole seconds. Allowed keys and ranges: docs/configuration.md, "Tuning".
 // Unknown keys or values outside the range stop the backend.
 return [
     // Patience with a slow ChurchTools vs. how long a request can hang (default 5, allowed 2–15).

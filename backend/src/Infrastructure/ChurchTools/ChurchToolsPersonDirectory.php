@@ -43,7 +43,7 @@ final class ChurchToolsPersonDirectory implements PersonDirectory
         );
         if ($missing !== []) {
             throw new PersonsNotReadableException(sprintf(
-                "The service user can't read persons (missing: %s); see docs/setup.md.",
+                "The service user can't read persons (missing: %s); see docs/configuration.md.",
                 implode(', ', $missing),
             ));
         }

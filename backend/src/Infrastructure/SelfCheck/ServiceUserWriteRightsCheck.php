@@ -49,7 +49,7 @@ final class ServiceUserWriteRightsCheck implements Check
             }
         }
         if ($missing !== []) {
-            return CheckOutcome::fail('The service user can\'t write to passwordStore (missing: ' . implode(', ', $missing) . '); see docs/setup.md.');
+            return CheckOutcome::fail('The service user can\'t write to passwordStore (missing: ' . implode(', ', $missing) . '); see docs/configuration.md.');
         }
 
         return CheckOutcome::ok('The service user may create, edit and delete values in passwordStore.');

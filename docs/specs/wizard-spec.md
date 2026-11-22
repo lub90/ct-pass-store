@@ -362,7 +362,7 @@ existing `version-mismatch` state.
    are examples; `extension/src/i18n/de.ts` and `en.ts` hold the keys.
 2. The guard tests `no-bare-text` and the key parity check cover `src/setup/`, `src/wizard/`, `src/migration/` and the backup page.
 3. Guide texts in the wizard (FTP steps, the manual password step, ct-radius) come in both languages; the user guides
-   (`extension/docs/setup.md`, `backend/docs/setup.md`, `extension/docs/user-guide.md`) stay in English.
+   (`docs/setup.md`, `backend/docs/configuration.md`, `extension/docs/user-guide.md`) stay in English.
 
 ## 10. Architecture (extension)
 
@@ -402,12 +402,12 @@ on „Zugriff“ (16.4) are available.
    update (keep `config/` on update); 6.3 accepted risk.
 3. The setup order, the rights (no service group; admins write no category) and the service-user password with its
    fallback (W8) are section 5 and 3.2 here.
-4. `/v1/setup` checks mbstring and returns `CLEANUP_TOKEN` (section 11); `backend/docs/setup.md` names the redirect URI
+4. `/v1/setup` checks mbstring and returns `CLEANUP_TOKEN` (section 11); `backend/docs/configuration.md` names the redirect URI
    `/ccm/ctpassstore/auth/callback`.
 5. `churchtools-platform.md` 6: the REST rights endpoints of W4; `getMasterData` is legacy.
 6. `extension/tests/contract/instance.ts`: `loginAuthId` uses `permissions/definitions`.
 7. `TODO.md`: the items for setup, provisioning, backup and the over-privileged old service user point here.
-8. `backend/docs/operations.md` (English, for the people who run the server; the README and `backend/docs/setup.md`
+8. `backend/docs/operations.md` (English, for the people who run the server; the README and `docs/setup.md`
    link to it) holds, for these wizards:
    - **Update:** replace the code by FTP and keep `config/` (and optionally `cache/` and `logs/`); check `MAJOR.MINOR`
      against the extension (versioning); what to do if the backend answers `500 misconfigured` after an update; how to

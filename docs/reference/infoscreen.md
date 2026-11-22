@@ -321,7 +321,7 @@ Only the practices that don't depend on the language:
   - `markTestSkipped` when they're missing
   - test data built from types
   - the HTTP client injected so tests can replace it (matches decision D1 in `backend-spec.md`)
-- **Tests that keep docs honest,** e.g. the permission table in `backend/docs/setup.md` versus the code.
+- **Tests that keep docs honest,** e.g. the permission table in `backend/docs/configuration.md` versus the code.
 - **`composer audit` as a CI step.** Better than their manual approach.
 - **Keep a Changelog, SemVer, protected tags and squash merges.**
 

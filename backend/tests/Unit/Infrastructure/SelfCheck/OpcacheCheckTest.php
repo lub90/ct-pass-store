@@ -14,7 +14,7 @@ use PHPUnit\Framework\TestCase;
  */
 final class OpcacheCheckTest extends TestCase
 {
-    private const OFF = 'OPcache is off or its status is not readable (see docs/setup.md to turn it on).';
+    private const OFF = 'OPcache is off or its status is not readable (see docs/configuration.md to turn it on).';
     private const ON = 'OPcache is on; validate_timestamps is on.';
     private const NO_VALIDATE = 'OPcache is on; validate_timestamps is off, so uploaded updates and a changed config/credentials.php take effect only after an OPcache reset or a PHP restart.';
     private const UNKNOWN = 'OPcache is on; validate_timestamps is unknown.';

@@ -114,7 +114,7 @@ final class ServiceUserRightsCheck implements Check
 
         $problems = [];
         if ($missingPersonsRight !== []) {
-            $problems[] = 'The service user can\'t read persons (missing: ' . implode(', ', $missingPersonsRight) . '); the cleanup job and the existence checks need it (see docs/setup.md).';
+            $problems[] = 'The service user can\'t read persons (missing: ' . implode(', ', $missingPersonsRight) . '); the cleanup job and the existence checks need it (see docs/configuration.md).';
         }
         if ($excess !== []) {
             $problems[] = 'The service user has more rights than needed: ' . implode(', ', $excess) . '. Remove them from its role in ChurchTools.';

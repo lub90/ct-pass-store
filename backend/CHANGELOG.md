@@ -11,7 +11,7 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 ### Changed
 
 - **Breaking for existing installations:** the service user needs the persons right (`churchdb` `view`, `view alldata` for
-  every department, `view archive` and `view hidden persons`; see `docs/setup.md`). Without it `GET /v1/test` fails and
+  every department, `view archive` and `view hidden persons`; see `docs/configuration.md`). Without it `GET /v1/test` fails and
   every read of another person's entry fails with `500 misconfigured`, RADIUS logins included.
 - All routes live under `/v1/`; the old paths `/entries/{id}` and `/test` answer `404 not-found`.
 - Users log in once with ChurchTools OAuth (`POST /v1/auth/token`) and get a 15-minute backend token. The backend no
@@ -47,7 +47,7 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Added
 
-- Optional `config/tuning.php` (template `config/tuning-example.php`, guide in `docs/setup.md`, "Tuning"): the
+- Optional `config/tuning.php` (template `config/tuning-example.php`, guide in `docs/configuration.md`, "Tuning"): the
   ChurchTools timeout, the settings/`access` cache, the cache of the extension's IDs, the person cache, the web-cleanup
   deadline and the cleanup cooldown can be changed within fixed ranges. Values that back a security promise (cache
   times, deadline, cooldown) can only move in the stricter direction. Unknown keys or values out of range answer

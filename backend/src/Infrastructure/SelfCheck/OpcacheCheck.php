@@ -41,7 +41,7 @@ final class OpcacheCheck implements Check
     {
         $status = ($this->status)();
         if (!is_array($status) || ($status['opcache_enabled'] ?? false) !== true) {
-            return CheckOutcome::ok('OPcache is off or its status is not readable (see docs/setup.md to turn it on).');
+            return CheckOutcome::ok('OPcache is off or its status is not readable (see docs/configuration.md to turn it on).');
         }
 
         $validate = ($this->ini)('opcache.validate_timestamps');

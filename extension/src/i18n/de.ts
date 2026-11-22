@@ -737,7 +737,7 @@ const de = {
             backup: 'Lade unter „Einstellungen“ → „Sicherung“ jetzt eine Sicherung herunter.',
             leftOver: 'Der alte OAuth-Client {id} konnte nicht gelöscht werden. Lösch ihn in ChurchTools unter Administration → OAuth-Clients.',
             reload: 'Zur Erweiterung',
-            cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/setup.md, Schritt 7).',
+            cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/operations.md, „Clean up entries of gone persons“).',
         },
         reconnect: {
             intro: 'Der Assistent verbindet das Backend neu: Der Dienstnutzer bekommt ein neues Passwort, und es gibt einen neuen OAuth-Client. Schlüssel, Kategorien, Gruppen und Daten bleiben.',

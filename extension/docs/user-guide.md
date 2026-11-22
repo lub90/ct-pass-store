@@ -15,7 +15,7 @@ language setting: it shows German or English, whichever your browser lists first
 - The **operator** is a ChurchTools super admin who has given themselves two rights of the extension („Ansehen“ and
   „Eigene Kategorien erstellen“). Only the operator runs the setup („Einrichtung“), reconnects the backend and changes
   the settings. The operator is always also a member of the admin group. How to become operator and run the setup is
-  described in the [setup guide](setup.md).
+  described in the [setup guide](../../docs/setup.md).
 
 **Versions:** Install backend and extension with the same first two version numbers. (Extension `0.1.x` works with
 backend `0.1.x`; the third number may differ.) If they don't match, the extension says so and shows both versions.
@@ -122,7 +122,7 @@ An installation of the old CtPassStore is converted by the operator with the mig
 a ticked confirmation), converts the settings in place, creates the new groups, service user and OAuth client, offers to
 remove the old rights and to delete the old API user, and deletes the old marker `setupCompleted` last. The key and the
 stored passwords stay. ct-radius stops working until it is updated and registered as a machine client. The steps are
-described in the [setup guide](setup.md#migrate-an-installation-of-the-old-ctpassstore).
+described in the [setup guide](../../docs/setup.md#migrate-an-installation-of-the-old-ctpassstore).
 
 ### Who must be trusted with the backend address
 

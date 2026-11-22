@@ -76,7 +76,7 @@ department, `view archive` and `view hidden persons`. Without it the person case
 
 ### Configuration
 
-1. Create `config/credentials.php` as described in the [setup guide](./setup.md), including `OAUTH_CLIENT_ID`,
+1. Create `config/credentials.php` as described in the [configuration guide](./configuration.md), including `OAUTH_CLIENT_ID`,
    `OAUTH_CLIENT_SECRET` and `JWT_SECRET`.
 2. Copy `phpunit-example.xml` to `phpunit.xml` and fill in `CT_API_URL` and `CT_API_TOKEN`.
 

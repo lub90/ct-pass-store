@@ -91,7 +91,7 @@ Data lives in three KV categories of the `ctpassstore` module:
   - **Exists and is valid:** the normal backend.
   - **Exists but is unreadable, invalid or has a syntax error:** `500 misconfigured` as above. This **never** falls back to setup mode,
     so a lost read permission or a broken upload can't reopen the setup.
-- **Optional `config/tuning.php`** (template `config/tuning-example.php`; operator guide: `docs/setup.md`, "Tuning";
+- **Optional `config/tuning.php`** (template `config/tuning-example.php`; operator guide: `docs/configuration.md`, "Tuning";
   reasons: [`docs/architecture.md`](../architecture.md), "Tuning file with locked security values"). It
   overrides six timing values in whole seconds (`src/Config/Tuning.php`). Without the file every value has its
   default. A file that PHP can't load, a key that isn't known, a value that isn't an integer (no `"300"`, no float) or
@@ -593,7 +593,7 @@ Deletes the entry of person `{id}`.
     instance (from `GET /person/masterdata`), `view archive` and `view hidden persons`. Anything but exactly `true`
     (or, for `view alldata`, a list of integers containing the department) counts as missing. The check fails with
     "The service user can't read persons (missing: …); the cleanup job and the existence checks need it (see
-    docs/setup.md).", naming the missing parts (e.g. `churchdb view archive`, `churchdb view alldata for department 3`).
+    docs/configuration.md).", naming the missing parts (e.g. `churchdb view archive`, `churchdb view alldata for department 3`).
     The administrative rights stay forbidden. The service user also needs `view custom category` on the
     extension's categories; without it ChurchTools lists no category and the check can't find `passwordStore`.
   - the service user may **create, edit and delete values in `passwordStore`** (`ServiceUserWriteRightsCheck`):
@@ -605,7 +605,7 @@ Deletes the entry of person `{id}`.
     characters → fail, and the endpoint stays off (4.12); otherwise ok. The token is never printed.
   - OPcache (`OpcacheCheck`): whether OPcache is on and, if so, whether `opcache.validate_timestamps` is on (from
     `opcache_get_status(false)` and `ini_get`). A status that can't be read (no extension, `opcache.restrict_api`, no
-    `opcache_enabled` key) reads as "off or not readable". Always ok, since OPcache is optional (setup.md). It replaces a
+    `opcache_enabled` key) reads as "off or not readable". Always ok, since OPcache is optional (configuration.md). It replaces a
     `phpinfo()` page and reports these two values only: no paths, memory figures, versions or other host details.
   - only with `?write=1`: the service user can create, read and delete a test value in `passwordStore`
     (Q11). The test value uses the **reserved `personId` `0`** (5.3.11), which can never belong to a real person (4.1).
@@ -791,7 +791,7 @@ php bin/cleanup.php --apply    # deletes the entries of gone persons
    2. Take the lock (5.8.8). The lock file can't be opened → `Cannot open the lock file cache/cleanup.lock; check that
       cache/ exists and is writable by this user.`, exit 2. The lock is held → `Another cleanup is running.`, exit 2.
    3. Run `CleanupOrphans` (5.8.6) without a deadline. The service user can't read persons →
-      `The service user can't read persons (missing: …); see docs/setup.md.`, exit 2. Another failure →
+      `The service user can't read persons (missing: …); see docs/configuration.md.`, exit 2. Another failure →
       `Aborted, nothing was deleted: <message>`, exit 2. An unexpected error → `Aborted with an unexpected error; see the
       log.`, exit 2 (the log has the class only).
    4. Print the report and exit with the code of rule 4.
@@ -821,7 +821,7 @@ php bin/cleanup.php --apply    # deletes the entries of gone persons
    | 1 | Done with findings: a delete failed. |
    | 2 | Aborted before deleting anything: wrong arguments, configuration, lock held or unavailable, missing persons right, failed lookup, unexpected error. |
 
-5. **Cron line**, in `backend/docs/setup.md`: `0 3 * * * php /path/to/backend/bin/cleanup.php --apply`. It must run as
+5. **Cron line**, in `backend/docs/operations.md`: `0 3 * * * php /path/to/backend/bin/cleanup.php --apply`. It must run as
    the same operating-system user as PHP; otherwise the script creates `logs/` and `cache/` files (mode `600`) that
    the web app can't write, and requests fail.
 6. The CLI ignores the web cooldown (4.12). `bin/build.sh` ships `bin/cleanup.php` and no other script of `bin/`.
@@ -1103,7 +1103,7 @@ ChurchTools communication goes through it.
    service user lacks the persons right). The application knows only "exists or not"; archiving stays behind the port.
 2. **`ChurchToolsPersonDirectory`** implements it on the client (5.6): `exists()` is true only for `Active`;
    `confirmedActive()` chunks into calls of 100; `assertReadable()` checks the service user's permissions and the
-   department list (4.8) and names the missing parts: `The service user can't read persons (missing: …); see docs/setup.md.`
+   department list (4.8) and names the missing parts: `The service user can't read persons (missing: …); see docs/configuration.md.`
 3. **`CachedPersonDirectory`** wraps another directory for the existence checks of 4.5 and 4.6 (not for the cleanup).
    `exists()` answers true from the cache if the person was confirmed within the last **600 seconds** (default and maximum; `PERSON_CACHE_SECONDS` can only lower it); otherwise it asks
    the inner directory and caches a true answer. **False is never cached.** The other two methods pass through. The
@@ -1623,7 +1623,7 @@ group `access.groups.admins.groupId`. At login the backend asks ChurchTools with
 leaders whose group role may edit members, holders of `edit group memberships` (also `of group` or `of grouptype`),
 `administer groups` or `administer persons`, and anyone who can join an open, auto-accepting or dynamic group. They
 become admin at their next login. The backend can't check this; the extension's rights check does (extension spec 16.4,
-rule 6) and `backend/docs/setup.md` tells the admin how to choose the group.
+rule 6) and `backend/docs/configuration.md` tells the admin how to choose the group.
 
 **Fail closed:** a missing or invalid group ID means no admins; `404` or `403` for the groups means `admin: false`; a
 `5xx` or timeout refuses the login (`502`) rather than issue a token with a guessed role.

@@ -36,9 +36,9 @@ CtPassStore consists of:
 ### Setup Procedure
 > **Version 0.1.0 is not released yet.** The setup assistant, the migration of an existing installation and backup and restore are built; the release waits for ct-radius and the final reviews. Keep running your current version until then.
 
-- **Extension:** get the release ZIP (or build it yourself) and upload it to ChurchTools under the key `ctpassstore`, as described in the [extension setup guide](./extension/docs/setup.md).
-- **PHP backend:** upload it by FTP as described in the [backend setup guide](./backend/docs/setup.md).
-- **Connecting both:** a ChurchTools super admin runs the extension's setup assistant, which creates the groups, rights, service user and OAuth client in ChurchTools and configures the backend ([extension setup guide](./extension/docs/setup.md)).
+- **Extension:** get the release ZIP (or build it yourself) and upload it to ChurchTools under the key `ctpassstore`, as described in the [setup guide](./docs/setup.md).
+- **PHP backend:** upload it by FTP as described in the [setup guide](./docs/setup.md).
+- **Connecting both:** a ChurchTools super admin runs the extension's setup assistant, which creates the groups, rights, service user and OAuth client in ChurchTools and configures the backend ([setup guide](./docs/setup.md)).
 - **Running it:** updates, reconnecting the backend, backing up the server and moving the backend are described in the [operations guide](./backend/docs/operations.md).
 
 Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [docs/specs/versioning.md](./docs/specs/versioning.md)). Releases are tagged `extension-vX.Y.Z` and `backend-vX.Y.Z`.

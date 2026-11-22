@@ -26,7 +26,7 @@ All routes live under `/v1/` and need HTTPS. Bodies are JSON (`Content-Type: app
 Entries of deleted and archived persons are removed by `php bin/cleanup.php [--apply]` (server cron; a dry run without
 `--apply`) or by a web-cron service calling `POST /v1/cleanup?apply=1` with the header
 `Authorization: Bearer <CLEANUP_TOKEN>`. Until then, `GET` and `PUT` already refuse such persons. The service user needs
-the persons right for this. See the [setup guide](./docs/setup.md#7-clean-up-entries-of-gone-persons-optional) and spec 4.11 and 4.12.
+the persons right for this. See [Clean up entries of gone persons](./docs/operations.md#clean-up-entries-of-gone-persons-optional) and spec 4.11 and 4.12.
 
 ### Authentication
 
@@ -51,5 +51,5 @@ listed in [docs/problems.md](./docs/problems.md).
 ## Setup
 
 Setting up the backend is tied to configuring the CtPassStore extension in ChurchTools; see the
-[extension setup guide](../extension/docs/setup.md). The standalone instructions for the backend are in the
-[PHP Backend Setup Guide](./docs/setup.md). Tests are described in [docs/testing.md](./docs/testing.md).
+[setup guide](../docs/setup.md). The manual configuration of the backend is in
+[docs/configuration.md](./docs/configuration.md). Tests are described in [docs/testing.md](./docs/testing.md).

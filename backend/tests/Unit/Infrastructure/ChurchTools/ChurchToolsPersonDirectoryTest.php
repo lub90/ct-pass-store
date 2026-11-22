@@ -84,7 +84,7 @@ final class ChurchToolsPersonDirectoryTest extends TestCase
             self::fail('Expected an exception.');
         } catch (PersonsNotReadableException $e) {
             self::assertSame(
-                "The service user can't read persons (missing: churchdb view hidden persons); see docs/setup.md.",
+                "The service user can't read persons (missing: churchdb view hidden persons); see docs/configuration.md.",
                 $e->getMessage(),
             );
         }

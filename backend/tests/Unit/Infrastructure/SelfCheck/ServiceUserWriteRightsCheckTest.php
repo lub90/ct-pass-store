@@ -78,6 +78,7 @@ final class ServiceUserWriteRightsCheckTest extends TestCase
         self::assertStringContainsString('delete custom data', $result->message);
         self::assertStringNotContainsString('create custom data', $result->message);
         self::assertStringNotContainsString('edit custom data', $result->message);
+        self::assertStringContainsString('see docs/configuration.md.', $result->message);
     }
 
     public function testNoRightsAtAllNamesAllThree(): void
