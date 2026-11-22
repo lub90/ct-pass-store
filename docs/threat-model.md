@@ -13,10 +13,10 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 > group, machine clients and their keys) and the "access missing" record, so machine-client revocation stays "within
 > 5 minutes" (backend spec 4.4a) and accepted risk #2 can't get longer than today.
 >
-> **2026-11-22, Task 3 built (663c97b):** the four promise-backing values are guarded constructor parameters; the
-> Kernel still passes the defaults. Task 4 must pass the `Tuning` values to every `KvSettingsRepository`,
-> `CachedPersonDirectory`, `CleanupController` and `CleanupCooldown` it builds, and must not catch the classes'
-> `InvalidArgumentException` into a silent fallback.
+> **2026-11-22, Task 3 and 4 built:** the four promise-backing values are guarded constructor parameters, and the
+> Kernel passes the `Tuning` values to every `KvSettingsRepository`, `CachedPersonDirectory`, `CleanupController` and
+> `CleanupCooldown` it builds (web and CLI path) without catching the classes' `InvalidArgumentException` into a
+> silent fallback.
 >
 > **2026-11-22, point B security review (bc4f984..110650e): done.** Task 4 passes the `Tuning` values to every
 > instance on the web path (`Kernel::bootstrap` → `create` → `cleanupServices`) and the CLI path (`runCleanup`); no
@@ -56,6 +56,7 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 | A caller builds `new Tuning(...)` directly and skips `fromArray()` (**new 2026-11-22**, point B) | The four promise-backing classes guard themselves (row above). `CT_TIMEOUT_SECONDS` and `KV_IDS_CACHE_SECONDS` have no guard of their own: `new Tuning(0, …)` would give Guzzle `timeout => 0`, i.e. no timeout at all. Only tests call the constructor today. MINOR: validate in the constructor (or make it private and use a named test factory), or guard `timeoutSeconds > 0` in `GuzzleChurchToolsClient`. |
 | An operator raises `CT_TIMEOUT_SECONDS` to 15, and ChurchTools hangs (**new 2026-11-22**, point B) | A normal request with a cold cache makes several ChurchTools calls in a row (IDs, settings, access, public key, entry, person), so one request can hold a PHP worker for several times the timeout; waiting on the network doesn't count towards `max_execution_time` on Linux. The failure memory (≥ 10 s) shortens it for the following requests. Within the documented range and the operator's choice (accepted risk "stricter values can hurt availability" read broadly); MINOR: `docs/setup.md` "Worst case" covers only the web cron, add a sentence on ordinary requests. |
 | `500 misconfigured` tells any visitor that `tuning.php` is broken and which key (**new 2026-11-22**, point B) | Same pattern as `credentials.php` (spec 3.1): key names and ranges are public anyway (`tuning-example.php`), no value and nothing the file says is shown; a key that isn't `[A-Z_]{1,64}` isn't echoed. No finding. |
+| A `tuning.php` opens an output buffer that can't be removed (**new 2026-11-22**, Task 8 re-review) | The loader leaves its own buffer open (caller level + 2), so later output in that request is captured. Covered by accepted risk "Operators are trusted"; the loader neither hangs nor throws (tested). |
 | Whoever can create files in `config/` gets code run on every request through `tuning.php` (**new 2026-11-22**, point B) | Not a new class of attack: the same holds for replacing `credentials.php`. But the wizard needs `config/` writable for the PHP user, so a future file-write bug in the backend (or another site under the same PHP user) could drop a `tuning.php`. Covered by accepted risk "operators are trusted" for operators; MINOR hardening: `docs/setup.md` could advise taking write permission on `config/` away from the PHP user once setup is done. |
 
 ### Accepted risks

@@ -29,7 +29,7 @@ use Psr\Log\LoggerInterface;
  */
 final class CleanupController
 {
-    /** The longest a run may take: it stops starting lookups after half of `$deadlineSeconds` (design 5.3, C9). A higher value is refused. */
+    /** The longest a run may take: it stops starting lookups after half of `$deadlineSeconds`, see {@see CleanupOrphans::run()} (design 5.3, C9). A higher value is refused. */
     public const MAX_DEADLINE_SECONDS = 20;
 
     public function __construct(

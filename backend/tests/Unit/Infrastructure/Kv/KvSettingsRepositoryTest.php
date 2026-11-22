@@ -636,7 +636,8 @@ final class KvSettingsRepositoryTest extends TestCase
 
     /**
      * Spec 6.1: settings and public key are cached for 5 minutes, so steady RADIUS traffic reloads them only once in
-     * that time (decided 2026-11-11, at the price of slower revocation of admins and machine clients).
+     * that time (decided 2026-11-11, at the price of slower revocation of admins and machine clients). The time is a
+     * parameter bounded by `MAX_CACHE_SECONDS`, so no value can exceed 5 minutes.
      */
     public function testTheCacheTimeIsAtMostFiveMinutes(): void
     {

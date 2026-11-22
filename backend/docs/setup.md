@@ -183,13 +183,19 @@ and lists the values that differ from the default.
 | `KV_IDS_CACHE_SECONDS` | 3600 | 300–86400 | How long the extension's module and category IDs are remembered. They hardly ever change. |
 | `PERSON_CACHE_SECONDS` | 600 | 60–600 | Fewer ChurchTools calls for RADIUS reads vs. how fast a deleted person is locked out. **Can only be lowered:** a deleted or archived person is locked out within 10 minutes. |
 | `CLEANUP_DEADLINE_SECONDS` | 20 | 5–20 | Work per web-cron call vs. the host's PHP time limit and the web-cron service's timeout. **Can only be lowered.** The server cron (CLI) has no deadline. |
-| `CLEANUP_COOLDOWN_SECONDS` | 600 | 600–3600 | How often a web-cron call may start a cleanup. **Can only be raised:** a stolen token starts a cleanup at most once per 10 minutes. |
+| `CLEANUP_COOLDOWN_SECONDS` | 600 | 600–3600 | How often a web-cron call may start a cleanup. **Can only be raised:** a stolen token starts a cleanup at most once per cooldown (10 minutes by default). |
 
 Values that back a security promise can only move in the stricter direction, so tuning can't weaken the backend.
 
-**Worst case of a web-cron run.** A run stops starting lookups after the deadline (at most 20 seconds), and the last
-lookup can take as long as the timeout (at most 15 seconds). One run can therefore take about 35 seconds. If you raise
-`CT_TIMEOUT_SECONDS`, make sure the host's `max_execution_time` and the web-cron service's timeout allow for that.
+**Worst case of a web-cron run.** A run starts lookups only in the first half of the deadline (at most 10 seconds)
+and deletes until the deadline (at most 20 seconds). A lookup or delete that starts just before then can take as long
+as the timeout (at most 15 seconds). One run can therefore take about 35 seconds, plus a little overhead for the
+preparatory ChurchTools calls. If you raise `CT_TIMEOUT_SECONDS`, make sure the host's `max_execution_time` and the
+web-cron service's timeout allow for that.
+
+**Ordinary requests too.** A request with a cold cache makes several ChurchTools calls in a row, each of which can
+take up to `CT_TIMEOUT_SECONDS` when ChurchTools hangs. Such a request can hold a PHP worker for several times the
+timeout, so raise it only as far as you need.
 
 ### Fixed values
 
@@ -201,7 +207,7 @@ These can't be changed. Each protects a promise of the backend or a limit of Chu
 | Per-address limits: 30 logins and 60 rejected tokens per address per 60 s; 100 logins per 60 s in total | Abuse protection; the total keeps logins below half of ChurchTools' budget. Reads with valid machine tokens aren't counted, so 200–500 Wi-Fi logins in 10 minutes are unaffected. |
 | User token lifetime 900 s, machine token lifetime at most 300 s, clock leeway 30 s | How long a stolen token is useful |
 | Minimum wait after a ChurchTools `429` (60 s), minimum failure memory (10 s) | Respecting ChurchTools' rate limit |
-| RSA of at least 4096 bits, password policy bounds, request body 16 KB, field length 2048, token length 8192 | Input and crypto bounds |
+| RSA of at least 4096 bits, password policy bounds, request body 16 KB and depth 32, field length 2048, token length 8192 | Input and crypto bounds |
 | Batch size 100, address buckets 256, cache folder limit 10 000 files | ChurchTools API limit or bounded storage |
 
 ## 5. Upload and set permissions
@@ -220,6 +226,11 @@ if you write `credentials.php` by hand, set them on the server. Which modes are 
 | --- | --- | --- | --- |
 | PHP runs as your hosting user (PHP-FPM, suPHP; most shared hosts) | `600` | `700` | `700` |
 | PHP runs as the web server user (e.g. `mod_php`) | `640`, group = the web server's group | `750`, same group | `770`, same group |
+
+**After the setup is done,** take the PHP user's write permission on `config/` away again (for example `chmod 500
+config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
+code that runs on every request, so nobody who can write there should be able to replace them. Only the wizard
+needs to write `config/`; to run it again, give the permission back first.
 
 The other files and folders can stay `640` and `750`. Under `mod_php` all files must belong to the web server's group
 (e.g. `chgrp -R <webserver-group> .`), otherwise PHP cannot read them.
@@ -332,7 +343,7 @@ endpoint is **off** until you set `CLEANUP_TOKEN` in `credentials.php`.
    | URL | `https://<backend>/v1/cleanup?apply=1` |
    | Method | `POST` |
    | Header | `Authorization: Bearer <token>` |
-   | Schedule | every 10 minutes to once a day |
+   | Schedule | no more often than the cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), up to once a day |
 
    Leave out `?apply=1` for a dry run. Never put the token in the URL; the backend refuses it there.
 

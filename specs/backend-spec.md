@@ -549,8 +549,6 @@ Deletes the entry of person `{id}`.
 - It runs these checks and reports each one as `{name, status: "ok"|"fail", message}`:
   - `credentials.php` is readable by PHP but not by other users (3.1, instead of requiring `0600`), and
     `logs/` is writable
-  - `Tuning`: always `ok`; lists the values of `config/tuning.php` that differ from their default (3.1), or says that
-    all values are defaults. (A broken file never gets here: it is `500 misconfigured`.)
   - all settings can be read
   - `access` (check name "access"): the service user can read the category, and `groups.admins.groupId` is a positive
     integer (3.2). Whether the group exists isn't checked here: the extension's rights check does it (extension spec
@@ -599,6 +597,9 @@ Deletes the entry of person `{id}`.
     (Q11). The test value uses the **reserved `personId` `0`** (5.3.11), which can never belong to a real person (4.1).
     Before writing, the self-test removes test values left over from an earlier run (e.g. after a timeout); after
     writing, it deletes its value again even if a step in between fails.
+  - `Tuning` (last in the list): always `ok`; lists the values of `config/tuning.php` that differ from their default
+    (3.1), or says that all values are defaults. (A broken file never gets here: it is `500 misconfigured`.) The
+    check is absent from the setup wizard's self-check run (setup mode never reads `tuning.php`).
 - Response: `200` if all checks pass, otherwise `207`. Body: `{"version": "...", "summary": "...", "tests": [...]}`
   (`version`, 6.5).
 - The checks must not reveal secrets, file paths outside the project, or other users' data.

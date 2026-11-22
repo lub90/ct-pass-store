@@ -214,10 +214,10 @@ Too many wrong ChurchTools passwords in a short time, or too many logins or reje
 - **Status:** 429
 - **Title:** Cleanup ran recently
 
-`POST /v1/cleanup` starts a run at most once every 600 seconds, counted from the start of the last run, also one that
+`POST /v1/cleanup` starts a run at most once per cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`), counted from the start of the last run, also one that
 failed. The `Retry-After` header and the member `retryAfter` say how many seconds are left.
 
-**What to do:** Let the web-cron service call at most every 10 minutes.
+**What to do:** Let the web-cron service call no more often than the cooldown.
 
 ## already-configured
 
