@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Unit\Config;
 
 use CtPassStore\Config\BackendConfig;
-use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -32,29 +31,5 @@ final class CredentialsExampleTest extends TestCase
         $config = BackendConfig::fromArray($example, '/x/config/credentials.php', sys_get_temp_dir());
 
         self::assertInstanceOf(BackendConfig::class, $config);
-    }
-
-    public function testTheExampleStillPassesTheDeployCheck(): void
-    {
-        $folder = sys_get_temp_dir() . '/ctps-example-' . bin2hex(random_bytes(6));
-        foreach (['public', 'src', 'vendor', 'config'] as $d) {
-            mkdir("$folder/$d", 0o700, true);
-        }
-        file_put_contents("$folder/public/index.php", "<?php\n");
-        file_put_contents("$folder/src/Kernel.php", "<?php\n");
-        file_put_contents("$folder/vendor/autoload.php", "<?php\n");
-        file_put_contents("$folder/version.txt", "0.1.0\n");
-        copy(self::EXAMPLE, "$folder/config/credentials-example.php");
-
-        $result = PhpProcess::run([dirname(__DIR__, 3) . '/bin/check-deploy.php', $folder], [], dirname(__DIR__, 3));
-
-        foreach (['public/index.php', 'src/Kernel.php', 'vendor/autoload.php', 'version.txt', 'config/credentials-example.php'] as $f) {
-            @unlink("$folder/$f");
-        }
-        foreach (['public', 'src', 'vendor', 'config'] as $d) {
-            @rmdir("$folder/$d");
-        }
-        @rmdir($folder);
-        self::assertSame(0, $result['exit'], $result['output']);
     }
 }

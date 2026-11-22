@@ -15,10 +15,6 @@ parameters:
               - tests/Contract/Helpers/BackendSandboxManager.php
               - tests/Contract/NodeSignedMachineTokenTest.php
               - tests/Support/PhpProcess.php
-              # asks git for the version at build time; command line only, argument array, no shell (spec 6.5)
-              - bin/version.php
-              # builds a temporary git repository to run bin/version.php in
-              - tests/Unit/Deploy/VersionScriptTest.php
               - tests/Unit/Security/BannedCallsTest.php
               # runs bin/build.sh and git on a throwaway repository (argument arrays, no shell)
               - tests/Build/BuildScriptTest.php

@@ -46,5 +46,5 @@ Desktop.ini
 # Caches and security stores of the running backend
 /cache/
 
-# Written by the build (bin/version.php)
+# Written by the build (bin/build.sh)
 /version.txt

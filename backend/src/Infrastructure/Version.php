@@ -5,23 +5,14 @@ declare(strict_types=1);
 namespace CtPassStore\Infrastructure;
 
 /**
- * The backend version string (spec 6.5): x.y.z, x.y.z+<sha> or x.y.z+<sha>-dirty.
+ * The backend version string (spec 6.5): x.y.z or x.y.z+<sha>, written by bin/build.sh.
  *
- * The web runtime never starts processes: it only reads version.txt, which bin/version.php writes at build time.
+ * The web runtime never starts processes: it only reads version.txt, which bin/build.sh writes at build time.
  */
 final class Version
 {
+    // The optional -dirty suffix is still accepted so that a version.txt from an older build still reads.
     private const PATTERN = '/^\d+\.\d+\.\d+(\+[0-9a-f]{7,40}(-dirty)?)?$/';
-
-    /** Pure formatting: the bare version only for a clean checkout of exactly the tag backend-v<base>. */
-    public static function format(string $base, ?string $exactTag, string $sha, bool $dirty): string
-    {
-        if ($exactTag === 'backend-v' . $base && !$dirty) {
-            return $base;
-        }
-
-        return $base . '+' . $sha . ($dirty ? '-dirty' : '');
-    }
 
     /** The version written by the build into version.txt, or `<base>+unknown`. Never calls git. */
     public static function current(string $backendDir): string
