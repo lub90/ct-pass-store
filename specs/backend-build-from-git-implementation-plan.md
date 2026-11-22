@@ -259,3 +259,81 @@ below refer to its „Design“ list). Threat model: section „Backend build (`
 
 - **#73** (threat model, „Backend build“): no content scan of the built folder any more. **Approved by the maintainer
   2026-11-22.**
+
+---
+
+## Review point B, round 1: fix tasks
+
+Added 2026-11-22 from the point B reviews of `2deca17..31bd54c`: test-reviewer CHANGES_REQUIRED (two IMPORTANT),
+security-reviewer APPROVED (MINOR S1–S4), Superpowers final review „ready to merge“ (MINOR F1–F5). The IMPORTANT
+findings are Task 4's first two steps; the cheap MINORs are folded in so the final report has few open ones.
+
+### Task 4: Pin the build's failure paths and tag rules; harden `build.sh` [security-critical: deploy]
+
+**Files:**
+- Modify: `backend/tests/Build/BuildScriptTest.php`
+- Modify: `backend/bin/build.sh`
+
+**Interfaces:**
+- Consumes: `bash backend/bin/build.sh <target>` (Task 1). Behaviour stays; only the additions below.
+
+- [ ] **Step 1: Write the failing tests** (each restores the shared fixture in `finally`; the fixture's tag/VERSION
+  edits move inside `try`, including the existing `testAnUncommittedVersionEditDoesNotDecideTheVersion`)
+  - `testAPostBuildCheckFailureFailsTheBuild` with a data provider over `vendor/phpunit`, `vendor/phpstan`,
+    `vendor/friendsofphp` and a missing `vendor/autoload.php`: a stub `composer` first on `PATH` (a small bash script
+    in a fixture folder that creates `vendor/autoload.php` and/or the dev folder in its working directory). Assert
+    exit ≠ 0, the output names the offending path, and the output contains `Do not upload`.
+  - `testATagOnAnOlderCommitDoesNotCount` (IMPORTANT, mutant M1): tag `HEAD` `backend-v<VERSION>`, add an empty commit,
+    build; `version.txt` is `"<VERSION>+<new sha7>\n"`. Restore with `git reset --hard <old sha>` and delete the tag.
+  - `testOnlyTheExactTagNameCounts`: tag `backend-v<VERSION>-rc1` on `HEAD`; `version.txt` is `"<VERSION>+<sha7>\n"`.
+  - Warning: `testUntrackedIgnoredAndUncommittedChangesDoNotShip` asserts the line matching
+    `/^Warning: building HEAD \(<sha7>\); uncommitted changes are not included\.$/m` instead of a bare sha;
+    `testACleanTreePrintsNoWarning`: in a second, minimal fixture or after `git stash -u` and restoring, a clean build's
+    output doesn't contain `Warning:`.
+  - Target edge cases: an existing empty folder is accepted (exit 0); a target that is a file, two arguments and an
+    empty-string argument are refused (exit ≠ 0, nothing created or written).
+  - `testWithoutGitTheBuildFails`: `PATH` is a fixture folder with links to only `bash`, `php`, `composer` and the
+    coreutils the script needs, no `git`; exit ≠ 0 and the output contains `git`.
+  - `testTheBuildLeavesNoTraces`: after a build, `<fixture>/backend/vendor` doesn't exist, and `TMPDIR` (pointed to a
+    fixture folder in `environment()`) is empty again.
+  - `testASymlinkInAShippedPathFailsTheBuild` (security S2): commit a symlink `backend/public/link.php` →
+    `index.php` in the fixture (restore afterwards); exit ≠ 0 and the output names `public/link.php`.
+  - `copyTrackedFiles` runs `git ls-files` with the sanitised environment.
+
+- [ ] **Step 2: Run them to verify they fail** — `cd backend && composer test:build`; expected failures for the
+  older-commit tag (if `--exact-match` were missing it would pass — it is present, so expect PASS there: this test pins
+  it and is checked by mutating `--exact-match` away once by hand), the symlink, the target edge cases that the
+  script accepts today, and `Do not upload`.
+
+- [ ] **Step 3: Change `backend/bin/build.sh`**
+  - Exactly one non-empty argument, else usage and exit 1 (`--` before paths in `mkdir`/`cd`).
+  - After the target is assembled, every `fail` adds `Do not upload <target>.` (security S3).
+  - Post-build check also fails when `find "$TARGET_DIR" -type l` finds anything, naming the paths (security S2).
+  - The warning reads as above and appears only for changes git would commit (`--untracked-files=no` is **not**
+    used: an untracked file in `public/` must still warn; reword to „uncommitted or untracked changes are not
+    included“ and update the test regex accordingly — final review F4).
+  - The `version.txt` existence check stays as a defensive line (it is written just before; reviewer noted it is
+    unreachable — kept deliberately, one line).
+
+- [ ] **Step 4: Run** `cd backend && composer check && composer test:build` — expected PASS, output pristine.
+
+- [ ] **Step 5: Commit** — `git commit -m "Backend: build.sh refuses symlinks and bad arguments; Build tests pin failure paths and tag rules"`
+
+### Task 5: Docs and CI follow-ups [security-critical: deploy]
+
+**Files:**
+- Modify: `.github/workflows/backend.yml` „Build test“ step: `env: COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}` (use the existing cache step's id; final review F3).
+- Modify: `.github/workflows/backend-release.yml`: a step `composer test:build` after „Checks“ (security S1: the
+  `public/` and symlink pins then also gate a release).
+- Modify: `backend/docs/setup.md` step 5 (~line 204): one sentence: put no other files into `public/`; everything
+  there can be served; the template `php.ini` is the only exception (security S4).
+- Modify: `TODO.md:101`: drop „reminds the admin to check them after uploading“ (final review F1).
+- Modify: `specs/versioning.md:37,44`: backend versions are `x.y.z` or `x.y.z+sha`; older builds may still report
+  `-dirty` (final review F2).
+- Modify: `specs/backend-build-from-git-design.md` design 8: the `Build` suite needs Composer (network or cache) and
+  fails, not skips, without it; CI runs it on every push and before every release (final review F5, test review 8).
+- Modify: `docs/threat-model.md` „Backend build“ section: the S1/S2/S3/S4 rows get „Resolved 2026-11-22 (point B fix)“
+  with the mitigation and test names from Task 4 and this task.
+
+- [ ] **Step 1:** edit the files; **Step 2:** `cd backend && composer test`, `git grep -n "dirty" specs/versioning.md`
+  shows only the „older builds“ note; **Step 3:** commit `"Docs/CI: Build suite gates releases; build follow-ups"`.
