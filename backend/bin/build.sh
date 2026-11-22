@@ -54,15 +54,8 @@ fi
 mkdir -p "$TARGET_DIR"
 TARGET_DIR="$(cd "$TARGET_DIR" && pwd)"
 
-# HEAD and its version (design 4): the bare VERSION only on a commit tagged backend-v<VERSION>.
 cd "$BACKEND_DIR"
 SHA="$(git rev-parse --short=7 HEAD)" || fail "git could not read HEAD."
-BASE="$(tr -d '[:space:]' < VERSION)"
-if git describe --exact-match --tags --match "backend-v$BASE" HEAD > /dev/null 2>&1; then
-  VERSION="$BASE"
-else
-  VERSION="$BASE+$SHA"
-fi
 
 if [ -n "$(git status --porcelain -- .)" ]; then
   echo "Warning: building HEAD ($SHA); uncommitted changes are not included." >&2
@@ -75,6 +68,15 @@ trap 'rm -rf "$BUILD_DIR"' EXIT
 PREFIX="$(git rev-parse --show-prefix)"
 # (Pathspecs are relative to the current folder, so archive from the top of the repository.)
 (cd "$(git rev-parse --show-toplevel)" && git archive "HEAD:$PREFIX" -- "${SHIPPED[@]}") | tar -x -C "$BUILD_DIR"
+
+# The version comes from the archived VERSION of HEAD, never from the working tree (design 4): the bare VERSION
+# only on a commit tagged backend-v<VERSION>.
+BASE="$(tr -d '[:space:]' < "$BUILD_DIR/VERSION")"
+if git describe --exact-match --tags --match "backend-v$BASE" HEAD > /dev/null 2>&1; then
+  VERSION="$BASE"
+else
+  VERSION="$BASE+$SHA"
+fi
 
 echo "Installing dependencies with Composer (without dev tools)..."
 (cd "$BUILD_DIR" && composer install --no-dev --optimize-autoloader --no-interaction)

@@ -138,6 +138,24 @@ final class BuildScriptTest extends TestCase
         }
     }
 
+    public function testAnUncommittedVersionEditDoesNotDecideTheVersion(): void
+    {
+        $file = self::$backend . '/VERSION';
+        $committed = (string) file_get_contents($file);
+        file_put_contents($file, "9.9.9\n");
+        self::git(['tag', 'backend-v9.9.9']);
+
+        try {
+            $target = self::$root . '/out-version-edit';
+            [$exit, $output] = self::build($target);
+            self::assertSame(0, $exit, $output);
+            self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
+        } finally {
+            self::git(['tag', '-d', 'backend-v9.9.9']);
+            file_put_contents($file, $committed);
+        }
+    }
+
     public function testANonEmptyTargetIsRefused(): void
     {
         $target = self::$root . '/out-full';
