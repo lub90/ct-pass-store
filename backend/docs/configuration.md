@@ -231,9 +231,9 @@ become admin at their next login. Use a group whose membership only the intended
 - Few people hold the ChurchTools rights `edit group memberships`, `edit group memberships of group` or `of grouptype`,
   `administer groups` and `administer persons`; each of them can make themselves admin.
 
-The extension's rights check warns about these cases. You can also check them yourself in ChurchTools, in the
-group's settings: the membership and sign-up settings and the group roles (leader roles with rights to edit
-members). The backend logs `User <id> logged in as admin.` at
+The extension's rights check warns about these cases. For the group roles it can only warn that it could not verify
+the leader roles, so check the group roles in ChurchTools yourself, in the group's settings: the membership and
+sign-up settings and the group roles (leader roles with rights to edit members). The backend logs `User <id> logged in as admin.` at
 every admin login.
 
 ## Test the backend
@@ -326,7 +326,7 @@ from a public authority such as Let's Encrypt.
 ### The assistant answers `409 already-configured`
 
 The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
-wizard tries the login first and carries on if it works. If someone else configured the backend, or you want to start
+assistant tries the login first and carries on if it works. If someone else configured the backend, or you want to start
 over (new secrets), delete `config/credentials.php` over FTP and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](#upload-and-set-permissions)).
 
 ### The assistant reports failed checks (`422 setup-check-failed`)

@@ -54,9 +54,9 @@ New features and larger changes go through these steps:
    `docs/specs/<feature>-plan.md`. They live there only while the feature is in progress. The plan marks every task that
    touches cryptography, authentication, authorization, secret storage or untrusted input as
    `[security-critical: <area>]`, and the tasks that touch authentication, authorization, tokens, cryptography or a
-   trust boundary also as `(point A)`.
-3. **Subagent-driven development.** The plan is carried out task by task, each with TDD and the Superpowers reviews
-   of the task.
+   trust boundary also as `(point A)`. Other `[security-critical]` tasks get no point A review; review point B covers them.
+3. **Subagent-driven development.** Claude proposes it for the implementation. The plan is carried out task by task,
+   each with TDD and the Superpowers reviews of the task.
 4. **Review point A, after each `(point A)` task.** Once the task's own reviews approve it, the `security-reviewer`
    reviews that task's diff. Its CRITICAL and IMPORTANT findings go back to the implementer as a fix (again with TDD and
    the task's own reviews), and the security review repeats until it approves. Only then does the next task start.
@@ -70,6 +70,9 @@ New features and larger changes go through these steps:
    into the specs, shape and reasons into [`docs/architecture.md`](docs/architecture.md), risks into
    [`docs/threat-model.md`](docs/threat-model.md). Then the feature's design and plan files are deleted. The branch is
    finished only after that.
+
+MINOR findings are collected and then fixed or explicitly justified. At the end the maintainer gets a final report: the
+verdicts of the extra reviewers per review point, the number of rounds and any open MINOR findings.
 
 After three review rounds at one review point without approval, the maintainer decides. If reviewers contradict each
 other, the security finding wins; if that is unclear, the maintainer decides. The agents' own instructions are in
@@ -91,7 +94,7 @@ refuse a mismatch. Ask the maintainer before you push a tag.
 ## Checking the documentation
 
 `node scripts/check-docs.mjs` checks the tracked Markdown files: links and anchors must resolve, and history markers
-(dated status notes and the like) don't belong in current docs. It prints one line per problem and nothing when all is well.
+(dated status notes and the like) don't belong in current docs. It prints one line per problem and nothing when all is well. Run it before you commit docs; CI runs it on every push.
 
 ## Pre-commit check (secrets and private terms)
 

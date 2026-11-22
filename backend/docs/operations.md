@@ -42,7 +42,8 @@ Downgrade the extension in ChurchTools too if you updated it.
 
 Reconnecting gives the backend new secrets: the service user gets a new password, there is a new OAuth client, and
 the backend writes a new `config/credentials.php` with a new `JWT_SECRET` and a new `CLEANUP_TOKEN`. The key,
-the categories, the groups and all stored passwords stay.
+the categories, the groups and all stored passwords stay. The service user's new password also invalidates its old
+token.
 
 Reconnect when:
 

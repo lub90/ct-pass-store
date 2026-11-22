@@ -23,7 +23,7 @@ When all tasks of the plan are done and before finishing the development branch:
 3. Work through these tasks with subagent-driven-development exactly like any other task (TDD + Superpowers' own reviews).
 4. Then run both reviewers on the full branch diff again. Repeat until both return APPROVED.
 5. As an independent second check, run Claude Code's built-in `/security-review` on the branch. If you cannot invoke it yourself, ask the maintainer to run it and wait for the result. Treat its CRITICAL and IMPORTANT findings like those of the security-reviewer (new tasks, then re-check). If it contradicts the security-reviewer or flags something listed as an accepted risk, ask the maintainer.
-6. Move the feature's lasting decisions into the living specs (`docs/specs/`), `docs/architecture.md` and the threat model, then delete the feature's design and plan in the same branch. Designs and plans of the feature in progress live in `docs/specs/` as `<topic>-design.md` and `<topic>-plan.md`.
+6. Move the feature's lasting decisions into the living specs (`docs/specs/`), `docs/architecture.md` and the threat model, then delete the feature's design and plan in the same branch. Designs and plans of a feature in progress live in `docs/specs/` as `<topic>-design.md` and `<topic>-plan.md`; these suffixes mark them as work in progress, so they are not mistaken for living specs.
 7. Only then proceed with finishing the development branch.
 
 ### Extended security review

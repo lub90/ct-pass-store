@@ -24,7 +24,7 @@ Check:
 5. Web (if relevant): XSS, CSRF, secure cookies, security headers, session handling.
 6. Availability: rate limits, size limits, expensive operations an attacker can trigger (DoS).
 7. Dependencies: is each new package necessary, maintained, and free of known vulnerabilities?
-8. Invariants: Are all project security invariants upheld, and does each have tests?
+8. Invariants: Are all project security invariants upheld (they are documented in the threat model, `docs/threat-model.md`, and in `docs/architecture.md`), and does each have tests?
 9. Guessing and brute force: Are repeated attempts against anything secret or guessable (logins, unlock, PINs, one-time codes, API keys, invitation or reset tokens) throttled, delayed or locked out? Is this tested?
 10. Timing and side channels: Are secrets (passwords, tokens, MACs, keys) compared in constant time? Do response times or sizes reveal anything sensitive?
 11. Account and access recovery: Can password reset, account recovery, invitations or email/phone changes be abused? Are such links and codes single-use, short-lived and bound to the right account?

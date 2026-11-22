@@ -67,7 +67,7 @@ How the parts fit together and why is described in the [architecture overview](.
 - **Padding:** OAEP
 - **Hash function:** SHA‑256
 
-The **private key is never stored in ChurchTools or in the PHP backend**; the setup assistant generates it in the operator's browser and offers it once as a download. Even if ChurchTools or the backend were compromised, the stored passwords could not be decrypted. Only the external systems holding the private key can read the cleartext secondary password.
+The **private key is never stored in ChurchTools or in the PHP backend**; the setup assistant generates it in the operator's browser and offers it as a download together with a password that is shown once. Even if ChurchTools or the backend were compromised, the stored passwords could not be decrypted. Only the external systems holding the private key can read the cleartext secondary password.
 
 ## 🤝 Contribution
 

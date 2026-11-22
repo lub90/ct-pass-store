@@ -34,9 +34,17 @@ gh attestation verify ctpassstore-extension-X.Y.Z.zip --repo lub90/ct-pass-store
   --source-ref refs/tags/extension-vX.Y.Z
 ```
 
-The backend is the release ZIP `ctpassstore-backend-x.y.z.zip` on the
-[releases page](https://github.com/lub90/ct-pass-store/releases). It contains everything the backend needs, including
-its libraries, and no `credentials.php`. Unpack it.
+The backend is the release `backend-vX.Y.Z` on the same
+[releases page](https://github.com/lub90/ct-pass-store/releases), with `ctpassstore-backend-X.Y.Z.zip` and its
+checksum `ctpassstore-backend-X.Y.Z.zip.sha256`. It contains everything the backend needs, including its libraries,
+and no `credentials.php`. Check it the same way, then unpack it:
+
+```sh
+sha256sum --check ctpassstore-backend-X.Y.Z.zip.sha256
+gh attestation verify ctpassstore-backend-X.Y.Z.zip --repo lub90/ct-pass-store \
+  --signer-workflow lub90/ct-pass-store/.github/workflows/backend-release.yml \
+  --source-ref refs/tags/backend-vX.Y.Z
+```
 
 **Built yourself** (development and test instances): with Node.js 24 and npm,
 
@@ -138,6 +146,10 @@ the extension, or call `GET /v1/test` as an admin (see
 
 Whoever controls the membership of the admin group is an admin. Check that only the intended people can change it (see
 [Choose the admin group](../backend/docs/configuration.md#choose-the-admin-group)).
+
+Take the write permission on `config/` away again now that the setup is done (see
+[Upload and set permissions](../backend/docs/configuration.md#upload-and-set-permissions); under `mod_php` the
+caveat described there applies).
 
 ## Later: use, update, operate
 
