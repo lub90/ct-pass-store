@@ -10,6 +10,7 @@ use CtPassStore\Config\Tuning;
 use CtPassStore\Http\Controller\CleanupController;
 use CtPassStore\Infrastructure\ChurchTools\CachedPersonDirectory;
 use CtPassStore\Infrastructure\Kv\KvSettingsRepository;
+use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -309,6 +310,26 @@ final class TuningTest extends TestCase
         Tuning::load($path);
 
         self::assertSame($level, ob_get_level());
+    }
+
+    public function testAnUnremovableBufferInTheFileDoesNotHangTheLoader(): void
+    {
+        // Runs in a process of its own: a buffer nobody can remove would stay in PHPUnit's process and hang it, and
+        // a loader that loops on it would hang the suite, so the child gets an execution time limit.
+        $path = $this->tempFile('<?php ob_start(null, 0, 0); return [];');
+        $script = $this->tempFile(
+            '<?php require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . ' $level = ob_get_level();'
+            . ' $tuning = \\CtPassStore\\Config\\Tuning::load($argv[1]);'
+            . ' fwrite(STDERR, "loaded " . $tuning->ctTimeoutSeconds . " " . (ob_get_level() - $level));',
+        );
+
+        // max_execution_time stops a looping loader with a fatal error (exit 255) instead of hanging the suite.
+        $result = PhpProcess::run(['-d', 'max_execution_time=5', '-d', 'display_errors=0', $script, $path], [], sys_get_temp_dir());
+
+        // The loader returns (the file's buffer and the loader's own below it stay: two levels above the caller's).
+        self::assertSame(0, $result['exit'], substr($result['output'], 0, 500));
+        self::assertSame('loaded 5 2', $result['output']);
     }
 
     public function testADirectoryAtThePathIsAConfigurationError(): void

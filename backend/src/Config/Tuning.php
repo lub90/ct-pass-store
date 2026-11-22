@@ -76,7 +76,9 @@ final class Tuning
             throw new ConfigurationException("config/tuning.php can't be loaded (a syntax or runtime error in the file).");
         } finally {
             // Whatever buffers the file left open go too; never one at or below the caller's level.
-            while (ob_get_level() > $level) {
+            // A buffer the file made unremovable (ob_start(null, 0, 0)) stays: stop there instead of looping forever.
+            $removable = PHP_OUTPUT_HANDLER_CLEANABLE | PHP_OUTPUT_HANDLER_REMOVABLE;
+            while (ob_get_level() > $level && (ob_get_status()['flags'] & $removable) === $removable) {
                 ob_end_clean();
             }
         }
