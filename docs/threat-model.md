@@ -4,6 +4,45 @@
 > security-relevant features add their own section. The backend's full security rules are in
 > [`specs/backend-spec.md`](../specs/backend-spec.md) (section 6).
 
+## Backend build (`bin/build.sh`)
+
+Design: [`specs/backend-build-from-git-design.md`](../specs/backend-build-from-git-design.md).
+
+> **Status 2026-11-22: designed, not built.** Replaces `setup/setup.sh`, `bin/version.php` and `bin/check-deploy.php`.
+> When built, the hosting rows below that name `setup.sh` or `check-deploy.php` are updated to point here.
+
+### Assets
+
+- The release zip and any developer-built upload folder: everything in it reaches the web server, and everything in
+  `public/` can be served.
+- What must never be in it: `config/credentials.php`, `phpunit.xml`, fixtures, `tests/`, dev tools in `vendor/`, an
+  instance URL or a login token, stray files in `public/` (a `phpinfo` probe, a local `php.ini`).
+
+### Attackers
+
+| Attacker | Can do |
+| --- | --- |
+| Anonymous internet user | Request any path of the deployed folder; read whatever the web server serves |
+| Mistaken developer | Leave untracked or ignored files (credentials, probes, logs) in the working folder and build from it |
+| Contributor with write access to the repo | Commit a file into a shipped path, or change the list of shipped paths in `build.sh` |
+
+### Scenarios and mitigations
+
+| Scenario | Mitigation |
+| --- | --- |
+| An untracked or ignored file (a real `credentials.php`, a `phpinfo` probe in `public/`, a log) ends up in the build | The build takes files only from `git archive HEAD`, limited to a fixed list of paths (design 2); untracked and ignored files can't be in the archive. Behaviour test: an untracked file in `public/` doesn't reach the build (design 8). |
+| An uncommitted edit ships in a build that claims to be a commit | `git archive HEAD` ignores the working folder; `version.txt` names the commit; the script warns that uncommitted changes are left out (design 4, 5). |
+| A new file under a shipped path (`public/`, `src/`) ships unnoticed | It must be committed, so it passes the pre-commit check (if installed), CI's gitleaks and private-terms scans and code review; `public/` and `backend/bin/build.sh` are code-owned. The behaviour test fails on anything in `public/` besides `index.php` and `.htaccess`. |
+| A secret or instance URL is committed into a shipped path | gitleaks (CI, full history; hook if installed) and `scripts/check-private.mjs` scan tracked content. No second scan of the built folder any more (accepted risk #73). |
+| Dev tools (PHPUnit, PHPStan) ship in `vendor/` | `composer install --no-dev`; `build.sh` fails when `vendor/phpunit`, `vendor/phpstan` or `vendor/friendsofphp` exists or `vendor/autoload.php` is missing (design 6). |
+| A change to the shipped-paths list in `build.sh` adds `tests/` or `bin/` scripts | `backend/bin/build.sh` is code-owned; the behaviour test pins the exact top-level layout. |
+
+### Accepted risks
+
+- **Proposed 2026-11-22 (#73): no content scan of the built folder.** The instance-URL and token scan of
+  `check-deploy.php` goes away. A secret committed into a shipped path is caught only by the scans of tracked content
+  (gitleaks in CI, the private-terms check where configured), not again after the build.
+
 ## Backend tuning file (`config/tuning.php`)
 
 Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
@@ -1137,3 +1176,4 @@ a8b95a3):** #11 is withdrawn.
 | 70 | Contract harness (feature/sandbox-no-dev) | **Approved 2026-11-22** (test instance only; proposed 2026-11-22). Callers that still install dev packages (today the extension's own contract harness, which runs from the developer checkout, and ct-radius's parity run) run dev package autoload files next to the test instance's API token. Test instance only; mitigation: the `--no-dev` install in `backend/docs/testing.md` |
 | 71 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Operators are trusted: the tuning file's ranges protect against mistakes, not against whoever can write `config/` |
 | 72 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Stricter values can hurt availability: more ChurchTools calls or `502` answers, and a long timeout holds a PHP worker longer while ChurchTools hangs |
+| 73 | Backend build (`bin/build.sh`) | **Proposed 2026-11-22.** No content scan of the built folder; a secret committed into a shipped path is caught only by the scans of tracked content (gitleaks, private-terms check) |
