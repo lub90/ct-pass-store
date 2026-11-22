@@ -18,6 +18,10 @@ Open issues and planned improvements, roughly ordered by severity.
   - Done in the extension: client `1.7.3` with `setLoadCSRFForAPI()` on, so every REST write sends a `CSRF-Token` (now in `ct-utils`, `src/client.ts`, tested there).
   - Open, backend: decide whether our own ChurchTools client (D1 in [`specs/backend-spec.md`](specs/backend-spec.md)) needs to fetch `GET /api/csrftoken` for writes made with the service user's login token.
 
+- [ ] **Backend: settings/access cache trusts a stored expiry after a backward clock jump** (pre-existing, MINOR, from the tuning branch's security reviews)
+  [`SignedFileCache`](backend/src/Infrastructure/Store/SignedFileCache.php) stores an absolute expiry. If the server clock goes back (NTP correction, VM restore), a cached `access` record can live longer than `SETTINGS_CACHE_SECONDS` (at most 300 s), so removing a machine client or key can take longer than the 5-minute promise (backend spec 4.4a).
+  - Fix: don't trust an expiry later than `now + cacheSeconds` on read in `KvSettingsRepository`, as [`CachedPersonDirectory`](backend/src/Infrastructure/ChurchTools/CachedPersonDirectory.php) already does; test with a record written at a later clock value.
+
 ## Performance
 
 - [ ] **Every request loads every user's password entry** (low priority: measured fast enough up to 500 entries)
