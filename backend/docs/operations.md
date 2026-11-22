@@ -20,7 +20,9 @@ An update replaces the backend's code and keeps its configuration.
 3. Download the new release ZIP `ctpassstore-backend-x.y.z.zip` and unpack it.
 4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
    `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
-   Delete files of the old version that the new ZIP no longer has.
+   Delete files of the old version that the new ZIP no longer has. If you took write permission on `config/` away
+   after the setup, give yourself write permission first (for example `chmod 700 config`) before you upload a changed
+   `tuning.php` or new example files, and take it away again afterwards.
 5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see `setup.md`, „Rotating
    secrets“), so the new code is served.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.

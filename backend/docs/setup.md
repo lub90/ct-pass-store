@@ -169,7 +169,10 @@ that doesn't exist at all starts setup mode.
 
 The defaults suit most installations. Only if yours needs different timings, copy `config/tuning-example.php` to
 `config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
-everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds.
+everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds. If you
+took write permission on `config/` away after the setup (see [step 5](#5-upload-and-set-permissions)), give yourself
+write permission first (for example `chmod 700 config`) before you upload a changed `tuning.php`, and take it away
+again afterwards.
 
 A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
 `500 misconfigured` (naming the key and its range, never the value). The setup mode ignores the file: a fresh
@@ -235,6 +238,11 @@ permission on `config/` granted temporarily (for example `chmod 770 config`, and
 config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
 code that runs on every request, so nobody who can write there should be able to replace them. Only the wizard
 needs to write `config/`; to run it again, give the permission back first.
+
+Under `mod_php` the wizard writes `credentials.php` as the web server user, with mode `600`. That file then stays
+writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over FTP.
+So under `mod_php` write `credentials.php` by hand instead: copy `credentials-example.php`, fill it in, and set mode
+`640`, your hosting user as owner and the web server's group as group.
 
 The other files and folders can stay `640` and `750`. Under `mod_php` all files must belong to the web server's group
 (e.g. `chgrp -R <webserver-group> .`), otherwise PHP cannot read them.
