@@ -3,8 +3,8 @@
 The test cases for the backend, derived from [`backend-spec.md`](backend-spec.md). Tests are written against this
 catalog and checked off when they exist and pass. A case found during implementation goes into the catalog first.
 
-**Notation:** `- [ ] **ID** (Category · Layer) Description — spec reference`. `- [-]` marks a case that was removed
-because the spec dropped the behavior; it stays in the list for the record and isn't run.
+**Notation:** `- [ ] **ID** (Category · Layer) Description — spec reference`. `- [-]` marks an ID that is no
+longer used (the spec has no such behavior); the ID is never reused and the case isn't run.
 
 | Category | Meaning |
 | --- | --- |
@@ -18,8 +18,6 @@ because the spec dropped the behavior; it stays in the list for the record and i
 | **U** | Unit test (`tests/Unit`), one class in isolation |
 | **A** | API test (`tests/Api`), the whole app in-process with a fake ChurchTools client |
 | **C** | Contract or smoke test (`tests/Contract`), against a real ChurchTools test instance or the deployed backend |
-
-Cases marked with ❓ depend on an open question of the spec and are adjusted when it's answered.
 
 **Rule: every normal case has its counterparts.** For each "X works" there are cases for "X fails" in every relevant
 variation: each single condition violated, several at once, the boundary from both sides, and the same input in a
@@ -143,7 +141,7 @@ normal case names it ("→ PV-05").
   exist → `500 misconfigured` naming it — 5.3.10
 - [x] **ST-23** (S · U) `personIds()` returns every person with an entry once, ascending: values for `9`, `"5"`, `5`, the
   reserved `0` and a broken one give `[5, 9]` — spec 5.3.12
-- [x] **ST-24** (! · U) `deleteEntriesOf()`: removes every entry (duplicates, string IDs, broken ones) of each listed person from **one** listing of the category, never another person's or a self-test value; a person whose delete fails is reported with its message and the others continue; an entry already gone counts as deleted; once `mayStart` answers false, no further person is started (a started one is finished) and the rest is returned as not started; an empty list makes no call — spec 5.8.6
+- [x] **ST-24** (! · U) `deleteEntriesOf()`: removes every entry (duplicates, string IDs, broken ones) of each listed person from **one** listing of the category, never another person's or a self-test value; a person whose delete fails is reported with its message and the others continue; an entry already gone counts as deleted; once `mayStart` answers false, no further person is started (a started one is finished) and the rest is returned as not started; an empty list makes no call — spec 5.3.13, 5.8.6
 
 ## 4. Settings and configuration (spec 3)
 
@@ -162,9 +160,8 @@ normal case names it ("→ PV-05").
   naming the key — 3.1
 - [x] **SE-01** (N · U) Valid settings are loaded and typed correctly — 3.2
 - [x] **SE-02** (E · U) Missing `access.machineClients` means an empty list; a leftover `readAccessUsers` grants nothing
-  (Q23). **Amended (AG, 2026-11-13):** `adminUsers` is no longer read (AG-09) — 5.4.4
-- [-] **SE-03** **Removed (AG, 2026-11-13):** Replaced by AG-04 and AG-09. (was) (! · U) `adminUsers` with non-numeric or negative entries (`"1; drop"`, `-1`, `0`, `1.5`, `null`) is a
-  configuration error, not a cast to `0` or `1` — 3.2
+  (Q23); `adminUsers` isn't read (AG-09) — 5.4.4
+- [-] **SE-03** (unused: `adminUsers` isn't read; see AG-04, AG-09)
 - [x] **SE-04** (! · U) `passwordLength`: 12 and 64 are accepted; 11, 65, missing, `0`, negative, a string or a float →
   `misconfigured`, never a silent fallback — 3.2
 - [x] **SE-05** (S · U) Booleans given as `"false"`, `"true"`, `0`, `1` or `null`, or missing, are rejected, not
@@ -278,7 +275,7 @@ normal case names it ("→ PV-05").
 - [x] **AX-11** (N · A) ChurchTools unreachable during the exchange → `502 upstream-unavailable` — 4.4
 - [ ] **AX-12** (N · C) Contract: an invalid or used code gives the error response the backend expects — 4.4.2
 - [x] **AX-20** (! · U, C) An unknown client ID: ChurchTools answers its own `404 error.notfound`, not an OAuth error
-  (measured 2026-11-10); the client maps it to "client rejected", so the login gives `500 misconfigured`, never
+  (measured); the client maps it to "client rejected", so the login gives `500 misconfigured`, never
   `not-found` or `oauth-code-invalid`. The contract case runs against the fake and the real instance — 4.4.2
 - [x] **AX-14** (! · A) `whoami` returns the anonymous person (`-1` or `0`) or a non-integer ID → `502 upstream-invalid`,
   no token issued — 4.4.4
@@ -391,9 +388,8 @@ normal case names it ("→ PV-05").
 - [x] **AZ-12** (! · A) Principal confusion: a machine client with `id` `123` isn't person 123 (no "own" entry, no
   write on entry 123). A user token with `sub` `123` gets none of client `123`'s permissions — 4.3
 - [x] **AZ-03** (! · A) A machine client can't write or delete, even with `entries:read` — 4.3.4
-- [-] **AZ-04** **Removed (AG, 2026-11-13):** Replaced by AG-06. (was) (! · A) Removing a person from `adminUsers` takes away admin rights once the settings cache has expired,
-  even with a still-valid token — 4.3
-- [-] **AZ-05** **Removed (AG, 2026-11-13):** Replaced by AG-06. (was) (N · A) Adding a person to `adminUsers` grants the rights without a new login — 4.3
+- [-] **AZ-04** (unused: the admin role is the token's claim; see AG-06)
+- [-] **AZ-05** (unused: the admin role is the token's claim; see AG-06)
 - [x] **AZ-06a** (N · A) Requests rejected before authentication (missing token, unknown route, wrong method) make no
   ChurchTools call at all. (Regression: the public key used to be loaded on every request.) — 4.1, 6.1
 - [x] **AZ-06** (N · A) Authenticated requests make **no** ChurchTools calls for authentication (counted on the fake) —
@@ -419,7 +415,7 @@ normal case names it ("→ PV-05").
 - [x] **IN-04** (S · A) Body `[]`, `"text"`, `42`, `null`, invalid JSON → `400 invalid-body` — 4.1
 - [x] **IN-05** (S · A) Fields with the wrong type (`secondaryPwd: 123`, `primaryPwd: []`) → `400 invalid-body`, not a
   PHP type error — 4.1
-- [x] **IN-09** (N · A) The old paths without `/v1/` (`/entries/1`, `/auth/token`, `/test`) answer `404 not-found` — 4.1
+- [x] **IN-09** (N · A) Paths without `/v1/` (`/entries/1`, `/auth/token`, `/test`) answer `404 not-found` — 4.1
 - [x] **IN-06** (E · A) Body size limit: exactly 16 KB is accepted (if otherwise valid); 16 KB + 1 byte → `413
   payload-too-large` — 4.1
 - [x] **IN-07** (N · A) Unknown route → `404 not-found`; wrong method on a known route → `405` with an `Allow` header —
@@ -499,10 +495,8 @@ normal case names it ("→ PV-05").
 - [x] **TS-08** (! · A) Service user without the persons right → "Service user rights" `fail`, message lists the missing
   parts (also a department without `view alldata`); together with administrative rights both are in one message; a
   failure to read the departments fails the check — spec 4.8
-- [-] **TS-09** **Removed (AG, 2026-11-13):** (was) (N · A) A gone (archived or unknown) admin in `adminUsers` → "Admin users" `fail` naming person IDs
-  only, singular and plural wording; all active → `ok` — spec 4.8
-- [-] **TS-10** **Removed (AG, 2026-11-13):** (was) (E · A) The admin lookup fails → "Admin users" `fail` with a generic message, no exception detail in
-  the response; the class and the (log-safe) message in the log, never a token — spec 4.8
+- [-] **TS-09** (unused: the self-check has no admin-users check, spec 4.8)
+- [-] **TS-10** (unused: the self-check has no admin-users check, spec 4.8)
 - [x] **TS-11** (! · A) "Web cron token": absent → `ok` (off); shorter than 43 → `fail`, token not printed; usable →
   `ok` (on) — spec 4.8, 4.12
 - [x] **TS-12** (! · U) "Service user rights" keeps `churchdb` narrow: each writing, creating, deleting, exporting or administering `churchdb` right (`create person`, `write access`, … `edit group memberships`, spec 4.8) that isn't exactly `false` or `[]` (`true`, `[3]`, `"false"`, `null`, `0`) is listed as excess; `security level person` with a value above 1 is excess, `[1]` and the default read values of the minimal user are not — spec 4.8, D7
@@ -772,26 +766,7 @@ tester has; it's documented in `backend/docs/testing.md`.
 - [x] **DP-02** (N · U) The version string is `x.y.z` for a commit tagged `backend-v<VERSION>` on `HEAD`, else `x.y.z+<sha>` (`BuildScriptTest`) — 6.5
 - [x] **DP-03** (N · U) The release check fails if tag, version and dated CHANGELOG section disagree — 6.6
 
-## 16. Migration of the existing end-to-end tests
-
-Where the cases of the former `tests/EndToEnd` suite went, so nothing is lost silently. The old tests are removed; the
-suite is now `tests/Contract`. Still open from this table: SM-05 (deployed backend), CT-03 (manual OAuth checklist in
-`backend/docs/testing.md`).
-
-| Today's test | What it checks | New cases | Note |
-| --- | --- | --- | --- |
-| `EntriesGeneralAccessTest::testInvalidAuthHeaderReturns401` | Missing or malformed header → `401`, nothing changed | AZ-08, HP-01a, IN-08 | Now against bearer tokens |
-| `EntriesGeneralAccessTest::testInvalidTokenReturns401` | Invalid tokens from `invalid_tokens.json` → `401` | TK-03–05, TK-11, TK-13 | The fixture is replaced by generated invalid JWTs |
-| `EntriesGeneralAccessTest::testUnauthorizedTokenReturns403` | Users without the extension's `view` right → `403` | AX-08, AX-15, CT-03 | The check moves to the login (4.4) |
-| `EntriesGetTest::testNormalAccess` | `GET` matrix for normal, admin and read-access users, with other entries present | AZ-01, EG-01, ST-08a | Read-access users are dropped (Q23); machine clients take their place |
-| `EntriesGetTest::testMissingEntry` | `GET` without entry → `404` (allowed) or `403` | EG-02, AZ-11 | `403` now also proves there's no existence oracle |
-| `EntriesPut*Test::testNormalSetPwd` / `testNormalUpdatePwd` (4 setting combinations × length 12) | Set and update with and without custom passwords and primary password; the result decrypts correctly | EP-01–03, EP-07, PP-01–03, PP-09, ST-03, ST-04, EN-01 | Parametrized over the 4 combinations in the API layer; the real primary password check stays in PP-10 |
-| `EntriesPutTestPrototype::checkUniqueUsers` | No duplicate entries after `PUT` | EP-08, ST-06 | |
-| `EntriesPutTestPrototype::getAndCheckPwd` | The stored value decrypts to the set password | EP-01, EP-02, SM-05 | |
-| `TestAccessTest::testAuthorizedUsersHaveAccess` | `/test` answers `200`/`207` with the result structure | TS-01, TS-05 | Behavior change: admins only (Q11) |
-| `PersistenceChecker::assertUnchanged` (in every test) | Error responses don't change data | IN-08, AZ-07 | The fake records every write |
-| Fixture `validPwds_12.json` | Valid custom passwords | PV-01–06 | Moved into unit test data |
-| `sleep(1)` after every test | Avoid ChurchTools' rate limit | – | Dropped; only the few contract tests still need pauses |
+## 16. (unused)
 
 ## 17. Setup (spec 4.10)
 
@@ -861,8 +836,7 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
 - [x] **GP-02** (! · U) `GonePersons::find()`: persons the batch confirms get no single lookup; the others are looked
   up one after another, and unknown and archived ones are gone; a failure of the batch or of a lookup propagates; once
   the deadline has passed the rest is `unchecked`; an empty input makes no call — spec 5.8.4
-- [-] **GP-03** **Removed (AG, 2026-11-13):** (was) (N · U) `GoneAdmins::find()` returns the gone persons among `adminUsers` in their order, and `[]` if
-  all are active — spec 5.8.4
+- [-] **GP-03** (unused: the cleanup looks up no admins, spec 5.8.4)
 - [x] **GP-04** (N · U) `CachedPersonDirectory`: a person found active is cached for 600 s (a second `exists()` makes
   no call, after 600 s it does); "gone" is never cached; expired IDs are dropped when the record is written; a broken
   record is a miss; `confirmedActive()` and `assertReadable()` pass through without touching the cache — spec
@@ -872,19 +846,19 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
 - [x] **GP-07** (! · U) a failed batch lookup or a failed single lookup propagates and nothing is deleted — spec 5.8.6
 - [x] **GP-08** (! · U) a `RateLimitedException` at the 3rd of 4 single lookups propagates and nothing is deleted — spec 5.8.6
 - [x] **GP-09** (! · U) a failed delete is recorded and logged, the other persons are still deleted, `exitCode()` is 1 — spec 5.8.6
-- [-] **GP-10** **Removed (AG, 2026-11-13):** (was) (! · U) a gone admin with an entry is deleted and reported in `goneAdmins`, `exitCode()` is 1 — spec 5.8.6
+- [-] **GP-10** (unused: the cleanup looks up no admins, spec 5.8.4)
 - [x] **GP-11** (N · U) person ID 0 (self-test) is ignored: no lookup, no delete — spec 5.8.6
 - [x] **GP-12** (! · U) entries with string IDs and duplicates of a gone person are all removed — spec 5.8.6
 - [x] **GP-13** (! · U) invalid settings throw `ConfigurationException` and nothing is deleted — spec 5.8.6
 - [x] **GP-14** (! · U) a missing persons right throws `PersonsNotReadableException` before any person call — spec 5.8.6
 - [x] **GP-15** (! · U) a passed deadline leaves the rest `unchecked` (`isComplete()` false); a second run without a deadline deletes them — spec 5.8.6
-- [x] **GP-16** (! · U) `CleanupCommand`: exit codes 0 (clean), 1 (failed delete; **gone admin removed, AG, 2026-11-13**) and 2 (failed lookup, missing right, held lock, unknown argument), the exact output lines, and output that names person IDs only — spec 4.11
+- [x] **GP-16** (! · U) `CleanupCommand`: exit codes 0 (clean), 1 (failed delete) and 2 (failed lookup, missing right, held lock, unknown argument), the exact output lines, and output that names person IDs only — spec 4.11
 - [x] **GP-17** (! · U) dry run is the default and deletes nothing; `--apply` deletes — spec 4.11
 - [x] **GP-18** (! · U) a held `cache/cleanup.lock` makes the run exit 2 with `Another cleanup is running.`; the lock is released after a run — spec 5.8.8
 - [x] **GP-19** (! · U) `bin/cleanup.php`: unknown argument exits 2 with the usage, missing `credentials.php` exits 2 with `Configuration error:`, and `.htaccess` denies `bin/`, `cache/` and `setup/` — spec 4.11
 - [x] **GP-20** (! · U) an unexpected error in the CLI is logged by class only, prints `Aborted with an unexpected error; see the log.` and exits 2; an unopenable lock file exits 2 with its own message (not "Another cleanup is running.") — spec 4.11
 - [x] **GP-21** (! · U) a single lookup gets a `404` that isn't ChurchTools' error for the person (CC-20) → the run aborts and nothing is deleted — spec 5.8.6, 5.6.11
-- [-] **GP-22** **Removed (AG, 2026-11-13):** (was) (! · U) the main lookups succeed and find a gone person, then the lookup of `adminUsers` fails (its single lookup or its batch) → the failure propagates and nothing is deleted — spec 5.8.6
+- [-] **GP-22** (unused: the cleanup looks up no admins, spec 5.8.4)
 - [x] **GP-23** (N · U) `run(true)` with N gone persons lists the `passwordStore` category once for all deletes (plus once for `personIds()`) — spec 5.8.6
 - [x] **GP-24** (! · U) the deadline passes during the deletes → no further delete starts, the person being deleted is finished, the rest goes to `unchecked` (`isComplete()` false, not counted as deleted) and the next run deletes them — spec 5.8.6, 4.12
 - [x] **GP-25** (! · U) `CachedPersonDirectory` trusts a cached expiry only if it lies within the next 600 s: a record whose expiry is far in the future is a miss and leads to a lookup — spec 5.8.3
@@ -900,7 +874,7 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
 - [x] **WC-06** (! · A) `apply` other than absent or `1` (`0`, `true`, empty, an array) is refused with `400 invalid-body` and runs nothing — spec 4.12
 - [x] **WC-07** (! · A) the dry run answers `200` with the body of spec 4.12 rule 6 (`applied: false`, `deleted: 0`) and writes nothing — spec 4.12
 - [x] **WC-08** (! · A) `?apply=1` deletes the entries of gone persons only and reports the counts — spec 4.12
-- [x] **WC-09** (! · A) the body contains counts only, none of the person IDs involved (gone, active; **gone admin removed, AG, 2026-11-13**) — spec 4.12
+- [x] **WC-09** (! · A) the body contains counts only, none of the person IDs involved (gone, active) — spec 4.12
 - [x] **WC-10** (! · A) a second call within 600 s gets `429 cleanup-too-soon` with `Retry-After` and makes no ChurchTools call; after 600 s it runs — spec 4.12
 - [x] **WC-11** (! · A) a run that fails (`502`) still starts the cooldown: the next call gets `429` and makes no ChurchTools call — spec 4.12
 - [x] **WC-12** (! · A) a held `cache/cleanup.lock` gives `409 cleanup-running`; that call started the cooldown, so the next one gets `429` — spec 4.12, 5.8.8
@@ -911,8 +885,8 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
 
 ## 19. Admin group and `access` category (spec 3.2, 4.3, 4.4, 4.8, 6.5, D9)
 
-Cases for the admin role from a ChurchTools group, the `access` category and the release check. They replace the
-`adminUsers` cases marked removed above (AZ-04, AZ-05, SE-03, TS-09, TS-10, GP-03, GP-10, GP-22).
+Cases for the admin role from a ChurchTools group, the `access` category and the release check. The
+`adminUsers` cases (AZ-04, AZ-05, SE-03, TS-09, TS-10, GP-03, GP-10, GP-22) are unused.
 
 - [x] **AG-01** (! · U) Group ID matching: `"12"` matches 12; `"012"`, `"12 "`, `"1e1"`, `12.0`, `null` don't — 4.4 step 4
 - [x] **AG-02** (! · A) Admin only with an `active` membership in exactly the configured group; `waiting`, `requested`,
@@ -927,7 +901,7 @@ Cases for the admin role from a ChurchTools group, the `access` category and the
 - [x] **AG-07** (! · U) A token without `admin`, or with `admin` as `"true"`/`1` → `401 invalid-token` — 4.4
 - [x] **AG-08** (N · A) `/v1/test` check "access": ok; fails for unreadable `access`, invalid `groupId` — 4.8
 - [x] **AG-09** (N · U) `settings` with `schema`, `revision`, `oauthClientId`, `texts`, `adminUsers`, `machineClients`
-  parses as before; none of them changes `Settings` — 3.2
+  parses; none of them changes `Settings` — 3.2
 - [x] **AG-10** (! · C) Contract: with a user's OAuth token, `GET /api/persons/{id}/groups` lists the user's own active
   memberships (measures extension spec 14.3) — 4.4 step 4
 - [x] **AG-11** (N · C) Contract: an OAuth client with redirect URI `…/ccm/ctpassstore/auth/callback` is accepted, and

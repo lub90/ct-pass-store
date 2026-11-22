@@ -1,27 +1,24 @@
 # CtPassStore Extension – Specification
 
-> **Status: describes version 0.1.0 as built (2026-11-15).** Agreed in brainstorming on 2026-11-12 and kept in line
-> with the code during the implementation. This document describes the ChurchTools extension (`extension/`) after its
-> rework: new backend API, new design, new architecture and a new rights model. It is the reference for the extension's
-> tests.
+> This document describes the ChurchTools extension (`extension/`): the backend API it uses, its design, its
+> architecture and its rights model. It is the reference for the extension's tests.
 >
-> **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here).
-> Its **part A is built** (2026-11-15): the setup wizard and reconnect (`src/setup/`), the rights table in code, the
-> rights check and the group change (16.3, 16.4, 16.5), the „Einrichtung“ page and the user guide's rights table with
-> its guard test (13.4.6). **Still deferred**, marked „*Deferred*“ where they occur: the migration (`src/migration/`,
-> part B) and „Sicherung“ (part C). The release of 0.1.0 waits for the migration. Also pending: a first run of the browser
-> tests in WebKit (13.1).
+> **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here):
+> the setup wizard and reconnect (`src/setup/`), the migration (`src/migration/`), „Sicherung“ (`src/backup/`), the
+> rights table in code, the rights check and the group change (16.3, 16.4, 16.5), the „Einrichtung“ page and the user
+> guide's rights table with its guard test (13.4.6). Parts that aren't built yet are marked „*not built yet*“ where
+> they occur.
 >
 > **Related documents:**
-> - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists the backend changes this
->   rework needs; `backend-spec.md` holds them.
+> - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists what the extension relies
+>   on; `backend-spec.md` holds it.
 > - [`docs/architecture.md`](../architecture.md): how extension, backend and ChurchTools fit together, and why.
 > - [`versioning.md`](versioning.md): versioning and compatibility of backend and extension.
 > - [`infoscreen.md`](../reference/infoscreen.md): the reference project for design and structure.
 > - [`churchtools-platform.md`](../reference/churchtools-platform.md): measured ChurchTools behavior.
 >
-> **Not in this spec:** the contents of the setup wizard, the migration wizard and backup/restore. They get their own
-> spec together with backend item 4.6 (`/v1/setup`). This spec defines only their boundary (section 12).
+> **Not in this spec:** the contents of the setup wizard, the migration wizard and backup/restore. They are in
+> [`wizard-spec.md`](wizard-spec.md). This spec defines only their boundary (section 12).
 >
 > **Section numbers are stable.** Add new rules at the end of a section; never renumber.
 
@@ -29,7 +26,7 @@
 
 ## 1. Goals and success criteria
 
-1. **New backend API:** the extension uses `/v1/`, logs users in through ChurchTools OAuth and never sends a
+1. **Backend API:** the extension uses `/v1/`, logs users in through ChurchTools OAuth and never sends a
    ChurchTools login token to the backend. It understands every problem type of backend spec 4.9.
 2. **Native look and clear guidance:** it looks like part of ChurchTools (host tokens, Lato, dark mode for free), and
    each page says in one or two sentences what it's for. It reuses ideas of churchtools-infoscreen, not its size.
@@ -37,11 +34,11 @@
 4. **Clean architecture:** organized by domain, thin views, logic in pure modules with tests, one API layer per
    system, no Vuetify.
 5. **Finer rights:** nobody can see who's an admin unless ChurchTools lets them see the admin group; changing the
-   password policy no longer requires the same right as deciding who's an admin.
+   password policy doesn't require the same right as deciding who's an admin.
 6. **Languages:** German and English, chosen by the browser.
 7. **Tested like the backend:** unit and app tests in CI, contract tests against a real ChurchTools instance and the
    real backend that keep the fakes honest.
-8. **Reusable:** the design system (formerly `src/ui/`, now `ct-extension-utils`) serves other extensions
+8. **Reusable:** the design system (`ct-extension-utils`) serves other extensions
    (first: the ct-radius guest management).
 
 ## 2. Decisions
@@ -49,9 +46,9 @@
 | # | Decision | Why |
 | --- | --- | --- |
 | E1 | **Own design system instead of Vuetify** (`src/ui/`, a small `theme.css` plus about 12 components, icons from `@mdi/js`). | Native look, no collisions with ChurchTools' Tailwind, small bundle, no third-party churn across several extensions. Restyling Vuetify would mean maintaining overrides against its internals. |
-| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see [`docs/architecture.md`](../architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
+| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. It lives in `ct-extension-utils` (prefix `ceu`), see [`docs/architecture.md`](../architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
 | E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a dropdown on phones). | Most people only ever see their own password. |
-| E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy no longer implies controlling access. |
+| E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy doesn't imply controlling access. |
 | E5 | **Admin role from a ChurchTools group** (`groups.admins`), checked by the backend at login; replaces `adminUsers` completely. | Membership is managed in ChurchTools, visible only as ChurchTools allows. Answers backend Q22 (backend decision D9). |
 | E6 | **No `setupCompleted` category.** "Set up" means: valid `settings` with `backendUrl`, which the wizard writes last. Admins see the real health from `/v1/test`. | A flag can claim what it doesn't check; one category fewer to grant. |
 | E7 | **OAuth callback route** `/ccm/ctpassstore/auth/callback` is the only registered redirect URI; it forwards to the page remembered with `state`. | Login logic and app pages stay apart; one fixed URI instead of one per page. |
@@ -68,9 +65,9 @@
 
 ### 3.1 Roles
 
-**Replaced by [`wizard-spec.md`](wizard-spec.md) section 3.1** (built with its part A): the roles are user, admin,
+**Defined in [`wizard-spec.md`](wizard-spec.md) section 3.1:** the roles are user, admin,
 settings editor and **operator** (a ChurchTools super admin with the module's `view` and `create custom category`,
-wizard spec W3), who replaces the former "setup-capable" role. Admins see „Zugriff“ and „Backend & Status“ read-only
+wizard spec W3). Admins see „Zugriff“ and „Backend & Status“ read-only
 and write no category (W2); „Sicherung“ and „Einrichtung“ are shown to operators only (3.1 rule 3 there). Which
 ChurchTools rights each group gets, and why, is section 16 with wizard spec 3.2.
 
@@ -82,7 +79,7 @@ The app computes one state at startup (`src/app/`), in this order. The first mat
 | --- | --- | --- | --- |
 | 1 | Still loading | `loading` | Frame with a muted „Lade …“ line |
 | 2 | `whoami` is anonymous, or the extension's `view` permission is missing | `no-access` | „Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.“ |
-| 3 | Old data layout (6.3) | `migration-needed` | Operators: the migration wizard (*deferred to wizard spec part B*: until it exists, the waiting text plus a note that the assistant isn't available yet, 5.2). Others: the waiting text (3.3). |
+| 3 | Old data layout (6.3) | `migration-needed` | Operators: the migration wizard (wizard spec part B). Others: the waiting text (3.3). |
 | 4 | Stored data has a newer `schema` than the code (a single value; a newer value among several is row 4a) | `update-needed` | „Bitte aktualisiere die Erweiterung.“ (admins: with the versions) |
 | 4a | `settings`, or `access` if the person can read it, holds more than one value (6.2), also when one of them has a newer `schema` (it can't be kept) | `backend-error` | Users: as row 7. Settings editors: „In ChurchTools sind mehrere Werte für „{Kategorien}“ gespeichert. Die Erweiterung verwendet keinen davon, bis unter „Einstellungen“ ausgewählt ist, welcher bleibt.“ with a link to „Einstellungen“. No login, nothing is sent to any backend address. |
 | 5 | `settings` missing, invalid, or without `backendUrl` or `oauthClientId` | `setup-needed` | Operators: the setup wizard (wizard spec 5, on every path). Others: the waiting text. |
@@ -211,8 +208,7 @@ eins fest.“ and reads the status again, so nobody believes the old password st
 | Einrichtung | Einrichten oder das Backend neu verbinden | wizard spec |
 
 Cards the person can't use are shown disabled with the missing right, not hidden, except Sicherung and Einrichtung
-(wizard spec 3.1 rule 3): „Einrichtung“ is shown to operators only (built with part A); „Sicherung“ stays hidden until
-wizard spec part C. Sub-pages have a „‹ Einstellungen“ back link.
+(wizard spec 3.1 rule 3): both are shown to operators only. Sub-pages have a „‹ Einstellungen“ back link.
 
 **Saving on every settings page:** Save and Discard are disabled until something changes; success shows as inline
 „Gespeichert“ (`role="status"`). A save compares `revision` (6.1) and reports a conflict instead of overwriting:
@@ -356,12 +352,12 @@ extension/src/
   app/         app state (3.2), useSession, role, version check
   views/       route pages only
   setup/       setup wizard and reconnect, provisioning, rights table and check (wizard spec part A)
-  migration/   migration (wizard spec part B); this spec: only the entry point and the state hook (deferred: not there yet)
+  migration/   migration (wizard spec part B); this spec: only the entry point and the state hook
   dev/         demo mode: FakeBackend for the dev server
 ```
 
-Since 2026-11-16 (v0.1.0) the design system (formerly `ui/`) comes from `ct-extension-utils`, and the ChurchTools layer
-(formerly `ct/`), the KV store (`kv.ts`, `churchtools-kv.ts`, `memory-kv.ts`) and the fake ChurchTools come from `ct-utils`.
+The design system (`ui/` below) comes from `ct-extension-utils`, and the ChurchTools layer
+(`ct/` below), the KV store (`kv.ts`, `churchtools-kv.ts`, `memory-kv.ts`) and the fake ChurchTools come from `ct-utils`.
 The folders above are the app's own.
 
 1. **Views are thin:** they wire composables and components. Logic lives in `.ts` modules with a `*.test.ts` next to
@@ -376,17 +372,14 @@ The folders above are the app's own.
 6. **State:** local `ref`s and the composables `useSession` (token, role, versions), `useAppState`, `useConfirm`. No
    Pinia (E12).
 
-### 5.2 What's removed
+### 5.2 What the extension doesn't contain
 
 - Vuetify, `vite-plugin-vuetify`, `@fontsource/roboto`, `@mdi/font`, `angular-route`, `node-forge` (the key pair is
-  the wizard's business; it reconsiders the library).
-- The subtrees `src/ct-utils/` and `src/ct-extension-utils/` in this repository (ct-radius keeps its copies until it
-  moves to the shared `ui/`).
-- The generated `src/utils/ct-types.d.ts` (33,000 lines) and `src/ct-utils/types/ct-types.ts`; `ct/types.ts` declares
-  only the fields we read.
-- `setupCompleted` and the old setup components (`src/setup/*`, `src/components/Setup*`), replaced by the wizard
-  spec's part A. `setup-needed` shows operators the new setup wizard; `migration-needed` shows the waiting text to
-  everyone, plus a note for operators that the assistant isn't available yet (until part B).
+  the wizard's business).
+- Copies of the shared libraries (`ct-utils`, `ct-extension-utils`): they come in by Git tag (`docs/architecture.md`).
+- Generated ChurchTools types: `ct/types.ts` declares only the fields we read.
+- A `setupCompleted` category (E6): `setup-needed` shows operators the setup wizard; `migration-needed` shows
+  operators the migration wizard and everyone else the waiting text.
 - `VITE_BASE_URL`, `VITE_USERNAME`, `VITE_PASSWORD` (13.6).
 
 ## 6. Data model
@@ -466,8 +459,8 @@ The folders above are the app's own.
 migration's facts, so all three agree) is true if any of these holds:
 - a category `setupCompleted` exists;
 - the newest `settings` value (highest value ID) is an object that holds `adminUsers` or `readAccessUsers`, **with or
-  without** a `schema` key (as built: a value with `schema: 2` that still carries one of the old person lists is old,
-  security review F4; it needs the backup and the conversion of migration step 9).
+  without** a `schema` key (a value with `schema: 2` that still carries one of the old person lists is old: it needs
+  the backup and the conversion of migration step 9).
 
 A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` and neither old list.
 
@@ -494,7 +487,7 @@ A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` an
 - **On `401 token-expired`:** renew through the popup and resend the same request once (safe: backend spec 4.1, no side
   effects before authentication).
 - **Popup blocked or closed:** banner „Sitzung erneuern“; everything typed stays in memory.
-- No hidden iframe.
+- No hidden iframe: ChurchTools very likely forbids framing, so a silent renewal in a frame would fail.
 - `401 invalid-token` or `missing-token`: drop the token and start a full login (state 1 of 7.1) only if no form has
   unsaved input; otherwise the banner.
 - Every renewal is a `POST /v1/auth/token` and counts against its per-address limit (backend spec 6.3: 30 per address
@@ -550,9 +543,9 @@ A test parses `backend/docs/problems.md` and fails if a documented slug has no m
   Minute …“).
 - An anonymous `whoami` (`id` −1 or 0) is `no-access`, not a crash.
 
-## 9. Design system (`ct-extension-utils`, formerly `src/ui/`)
+## 9. Design system (`ct-extension-utils`)
 
-Since 2026-11-16 the design system comes from the library `ct-extension-utils` (v0.1.0). The rules below still apply to it; its CSS prefix is `ceu` (`.ceu`, `ceu-*`, `--ceu-*`; read `cps` below as `ceu`). ct-pass-store's own view classes keep `cps-`.
+The design system comes from the library `ct-extension-utils`. The rules below apply to it; its CSS prefix is `ceu` (`.ceu`, `ceu-*`, `--ceu-*`; read `cps` below as `ceu`). ct-pass-store's own view classes keep `cps-`.
 
 ### 9.1 Styling
 
@@ -624,32 +617,30 @@ Since 2026-11-16 the design system comes from the library `ct-extension-utils` (
 The title and explanation of „Mein Passwort“ come from `settings.texts[language]`; an empty or missing field falls back
 to the default of section 4.6. They're plain text (escaped, never HTML).
 
-## 11. Backend changes this rework needs
+## 11. Backend contract the extension relies on
 
-All of them are in [`backend-spec.md`](backend-spec.md), the test catalog and the backend code. Section numbers refer
+All of it is in [`backend-spec.md`](backend-spec.md), the test catalog and the backend code. Section numbers refer
 to `backend-spec.md`.
 
-1. **Section 2, 3.2:** new category `access` with `groups` (6.1; the backend reads only `groups.admins.groupId`) and
-   `machineClients` (moved from
-   `settings`). `settings` drops `adminUsers` and `machineClients`; it may contain `schema`, `revision`, `oauthClientId`
-   and `texts`, which the backend ignores. A missing or invalid `groups.admins.groupId` means no admins (fail closed) and is reported by
-   `/v1/test`; it never makes the backend unusable for users.
+1. **Section 2, 3.2:** the category `access` holds `groups` (6.1; the backend reads only `groups.admins.groupId`) and
+   `machineClients`. `settings` has no `adminUsers` or `machineClients`; it may contain `schema`, `revision`,
+   `oauthClientId` and `texts`, which the backend ignores. A missing or invalid `groups.admins.groupId` means no
+   admins (fail closed) and is reported by `/v1/test`; it never makes the backend unusable for users.
 2. **Section 4.4, 5.5:** at login, with the user's ChurchTools OAuth token, the backend checks whether the person is an
-   active member of `groups.admins.groupId`. The answer becomes the token claim `admin` (boolean, required). The login answer
-   gains `"admin": true|false` and `"version": "x.y.z"`.
-3. **Section 4.3:** the admin role comes from the token claim `admin`, no longer from the settings. Removing someone
+   active member of `groups.admins.groupId`. The answer becomes the token claim `admin` (boolean, required). The login
+   answer contains `"admin": true|false` and `"version": "x.y.z"`.
+3. **Section 4.3:** the admin role comes from the token claim `admin`, not from the settings. Removing someone
    from the group takes effect when their token expires (15 minutes), like revoking `view`.
 4. **Section 4.8:** `/v1/test` checks only that the service user can read `access` and that `groups.admins.groupId` is a
    positive integer (check "access"). Whether the group exists is checked by the extension's rights check (16.4, rule 5),
-   so the service user gets no group right. The gone-admins checks (`GoneAdmins`, `AdminUsersCheck`, the cleanup
-   report's gone admins, CLI exit code 1 for gone admins) are dropped: membership lives in ChurchTools, and a deleted or
+   so the service user gets no group right. There are no gone-admins checks (no `GoneAdmins`, no `AdminUsersCheck`, no
+   gone admins in the cleanup report or the CLI exit code): membership lives in ChurchTools, and a deleted or
    archived person can't log in.
-5. **Section 3.3:** the redirect URI is `https://<instance>/ccm/ctpassstore/auth/callback`. The backend's check of
-   `redirectUri` (scheme, host, port) is unchanged.
+5. **Section 3.3:** the redirect URI is `https://<instance>/ccm/ctpassstore/auth/callback`. The backend checks
+   `redirectUri` (scheme, host, port).
 6. **Section 6.5:** versioning by [`versioning.md`](versioning.md); tags `backend-v*.*.*`.
-7. **Section 7, 8:** Q22 answered by the new decision D9 (D7 and D8 are taken by the cleanup): admin role from a
-   ChurchTools group, checked at login.
-8. The machine-client permission matrix and everything else of 4.3 stay as they are (E9).
+7. **Section 7, 8:** Q22 is answered by decision D9: admin role from a ChurchTools group, checked at login.
+8. The machine-client permission matrix and everything else of 4.3 follow the backend spec (E9).
 
 ## 12. Boundary to setup, migration, backup and restore
 
@@ -659,7 +650,7 @@ restore) are built. This spec keeps only the interfaces:
 1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3). In `migration-needed` the
    operator gets the migration wizard (`MigrationView`) on every path; everyone else the waiting text. In `user` and
    `admin` the operator also gets a warning banner on every page when layout-2 `settings` are stored but `access` is
-   missing or names no admins group (security review Q3a; one extra read, operators only).
+   missing or names no admins group (one extra read, operators only).
 2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
 3. `src/setup/` and `src/migration/` each have their own entry view. The setup pages both need (requirements, backend,
    groups, service user, OAuth, connect, binding) are shared steps in `src/wizard/steps/`; they don't import
@@ -754,8 +745,14 @@ Neither the unit nor the app layer needs network access.
 
 ### 13.7 CI and releases
 
-- One GitHub Actions job `extension` on every push and pull request, `permissions: contents: read`: `npm ci` → lint →
-  typecheck → unit and app tests → build → build check → `npm audit --audit-level=high`.
+- One GitHub Actions job `extension` (`.github/workflows/extension.yml`), `permissions: contents: read`: `npm ci` →
+  lint → typecheck → unit and app tests → build → build check → `npm audit --audit-level=high`. The workflow runs on
+  pushes and pull requests that change `extension/`, `shared/` (the cases its tests read) or `backend/docs/problems.md`
+  (the extension's `problem-coverage.test.ts` reads it), and on a weekly schedule, so the audit also runs without
+  changes.
+- The scan of the whole git history with gitleaks (pinned version and checksum; default rules plus path-scoped
+  test-file exceptions in `.gitleaks.toml`) and the privacy check run in `.github/workflows/repository.yml` on every
+  push and pull request, whichever part of the repository changed.
 - Release on tags `extension-v*.*.*` (`versioning.md`): a release check verifies tag = `package.json` =
   `package-lock.json` = a dated section in `extension/CHANGELOG.md`, and `MAJOR.MINOR` = `backend/VERSION`; it builds
   the ZIP and publishes a GitHub release with the CHANGELOG section as notes.
@@ -763,32 +760,30 @@ Neither the unit nor the app layer needs network access.
 - Only production builds: `vite.config.ts` refuses a build in another mode than `production` or with `NODE_ENV` other
   than production (`import.meta.env.DEV` true); only the build tests pass it, with `CPS_ALLOW_NON_PRODUCTION_BUILD=1`.
   CI runs `npm run build` (with its check), never a bare `vite build`.
-- A second CI job scans the whole git history with gitleaks (pinned version and checksum; default rules plus path-scoped test-file exceptions in `.gitleaks.toml`). Locally, `check-dist` also
-  fails when the value of a `CT_*` variable (or an old `VITE_PASSWORD`/`VITE_BASE_URL`) of `.env` or `.env.*` appears
+- `check-dist` fails when the value of a `CT_*` variable (or a `VITE_PASSWORD`/`VITE_BASE_URL`) of `.env` or `.env.*` appears
   in `dist/`, naming the variable, never the value.
 - Not in CI: the contract tests (they need the shared test instance and its credentials) and the browser tests (run by
   hand before a release and after UI changes; their popup-activation tests depend on timing).
 
-## 14. To measure before implementation
+## 14. Measured ChurchTools behavior
 
-On the test instance, recorded in `churchtools-platform.md` and as contract cases:
+Measured on the test instance, recorded in `churchtools-platform.md` and as contract cases:
 
-1. ~~ChurchTools accepts `https://<instance>/ccm/ctpassstore/auth/callback` as an OAuth redirect URI and redirects
-   there.~~ **measured 2026-11-13:** yes; contract case AG-11.
-2. ~~ChurchTools serves the extension's `index.html` for that deep path (history routing under `/ccm/<key>/`).~~
-   **measured 2026-11-14:** yes, `200` for `/ccm/ctpassstore/`, `/settings/rules` and `/auth/callback`
-   (`churchtools-platform.md` section 2).
-3. ~~With a user's OAuth token (`scope=api`), `GET /api/persons/{id}/groups` lists the person's groups including the
-   admin group, and shows whether the membership is active.~~ **measured 2026-11-13:** yes, `200`, the same active
-   memberships as with a session, `group.domainIdentifier` a string; contract case AG-10.
-4. Which endpoint and right the admin's `PersonPicker` needs (`GET /api/search` or `GET /api/persons?query=`), and what
-   a person without the right gets.
-5. Reading a group's name and member count, and what a person without the right gets.
-6. ~~Reading all holders of a right~~ **measured 2026-11-12:** possible and complete through `getMasterData`
-   (16.4 rule 4).
-7. ~~Both category rights needed?~~ **measured 2026-11-12:** yes, to find a category by name (16.2 U2).
-8. ~~Rights for searching persons and reading the admin group~~ **measured 2026-11-12:** „view group“ on the users
-   group; the admin group is readable by membership (16.2 A4, A5).
+1. ChurchTools accepts `https://<instance>/ccm/ctpassstore/auth/callback` as an OAuth redirect URI and redirects
+   there (contract case AG-11).
+2. ChurchTools serves the extension's `index.html` for that deep path (history routing under `/ccm/<key>/`): `200`
+   for `/ccm/ctpassstore/`, `/settings/rules` and `/auth/callback` (`churchtools-platform.md` section 2).
+3. With a user's OAuth token (`scope=api`), `GET /api/persons/{id}/groups` lists the person's groups including the
+   admin group, and shows whether the membership is active: `200`, the same active memberships as with a session,
+   `group.domainIdentifier` a string (contract case AG-10).
+4. The admin's `PersonPicker` needs „view group“ on the users group (item 8, 16.2 A5).
+5. A group's members can read its name and member count; the member count of the users group needs „view group“
+   (item 8, 16.2 A4, A5).
+6. Reading all holders of a right is possible and complete through `getMasterData` (the rights check reads them from
+   REST instead, 16.4 rule 4).
+7. Both category rights are needed, to find a category by name (16.2 U2).
+8. Rights for searching persons and reading the admin group: „view group“ on the users group; the admin group is
+   readable by membership (16.2 A4, A5).
 
 ## 15. Reference: infoscreen patterns
 
@@ -799,7 +794,7 @@ conflicts, the dev proxy without `VITE_` credentials, `check-dist`, the release 
 the backend.
 
 **Not adopted:** its size and large single components (`SetupView.vue`); Pinia; module lookup by listing all modules
-(we use `GET /custommodules/{key}`); plan item numbers in code comments; the in-app changelog (we link to GitHub);
+(we use `GET /custommodules/{key}`); item numbers of a plan in code comments; the in-app changelog (we link to GitHub);
 hand-written i18n objects without a library (E10).
 
 ## 16. Rights model
@@ -836,15 +831,15 @@ why it's needed. Nothing else is granted.
 | U3 | users | „Bei Drittsystem via ChurchTools-Benutzerkonto einloggen“ (churchcore) | the backend's OAuth client | OAuth login (backend spec 3.3). |
 | A1 | admins | U1–U3 | | Admins use their own password page too. |
 | A2 | admins | `view custom category`, `view custom data` | `settings` (via A1), `access` | Settings pages (read-only). No `encryptionSettings` (wizard spec 3.2). |
-| A4 | admins | none: members can read their own group | the admin group | „Zugriff“ page (4.7) shows its name and member count. Measured 2026-11-12. |
-| A5 | admins | `churchgroup` „view group“ | the users group | `PersonPicker` on „Passwörter verwalten“ (4.3) and the member count on „Zugriff“. It shows exactly the users group's members, and makes them findable; `view alldata` would show every person's data. Measured 2026-11-12. |
+| A4 | admins | none: members can read their own group | the admin group | „Zugriff“ page (4.7) shows its name and member count. Measured. |
+| A5 | admins | `churchgroup` „view group“ | the users group | `PersonPicker` on „Passwörter verwalten“ (4.3) and the member count on „Zugriff“. It shows exactly the users group's members, and makes them findable; `view alldata` would show every person's data. Measured. |
 | S1 | service user (person) | `view` (module) | – | The module lookup (backend spec 4.10). |
 | S2 | service user (person) | `view custom category`, `view custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The backend reads policy, groups, machine clients, the public key and the entries. |
 | S3 | service user (person) | `create custom data`, `edit custom data`, `delete custom data` | `passwordStore` | Only the backend writes entries (backend spec 2). |
 | S4 | service user (person) | `churchdb` `view`, `view alldata` (every department), `view archive`, `view hidden persons` | – | Existence checks and the cleanup of gone persons (backend spec 4.8, decision D7). |
 | O1 | operator (person) | `view custom category`, `view custom data`, `create custom data`, `edit custom data`, `delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | Wizard spec 3.2: writing the settings; backup and restore. Granted by the setup right after the categories. |
 
-A3 (admins writing `settings` and `access`) is removed (wizard spec W2): only the operator writes them.
+A3 is unused: admins don't write `settings` and `access` (wizard spec W2); only the operator writes them.
 
 **Never granted to any role:** `create custom category`, `edit custom category`, `delete custom category`; any write
 right on `encryptionSettings` (only the setup writes it, with the operator's rights); any right on `passwordStore` for
@@ -853,14 +848,14 @@ for the service user.
 
 ### 16.3 Where the table lives
 
-- In code, once: `src/setup/rights.ts`, as data (built with wizard spec part A). The setup, the check and the group change read it.
+- In code, once: `src/setup/rights.ts`, as data. The setup, the check and the group change read it.
 - In the user guide, as a table generated from or checked against the code (13.4.6).
 - The backend's own check of the service user (backend spec 4.8) must agree with rows S1–S4; a contract case runs both
   against the test instance.
 
 ### 16.4 Rights check
 
-Built with wizard spec part A (with its section 3.4): „Zugriff“ shows the status dots to operators (4.7). Not built
+Wizard spec section 3.4 describes the loading. „Zugriff“ shows the status dots to operators (4.7). Not built
 yet: the full list and the repair buttons on „Einrichtung“ (that page is the reconnect for a running installation).
 
 `checkRights(table, loadedRights)` is a pure function; the loading code lives in `setup/` and `ct/`. It reports
@@ -875,10 +870,9 @@ per group and role, with the traffic-light levels ok / warn / fail:
    rights, the backend's `churchdb` deny-list and `security level person` above 1 are **fail**. The shared cases in
    `shared/service-user-rights-cases.json` keep both checks in step. Rule 6 doesn't apply to it.
 4. **Others with access:** any group role, group-type role, status or person outside the mapped groups that can write
-   `settings`, `access` or `passwordStore`, or read `access` → **warn**, naming them. The list is complete: it comes
-   from the rights master data (`getMasterData`, `churchtools-platform.md` section 6), which lists every holder; system
-   admins get no module rights implicitly. **Replaced by wizard spec 3.4 rule 2:** the holders come from REST
-   (`GET /api/permissions/global/auths/{authId}/persons?include=origins`), not `getMasterData`. If they can't be
+   `settings`, `access` or `passwordStore`, or read `access` → **warn**, naming them. The list is complete: the holders come from REST
+   (`GET /api/permissions/global/auths/{authId}/persons?include=origins`, wizard spec 3.4 rule 2), which names every
+   holder; system admins get no module rights implicitly. If they can't be
    loaded, the check says it couldn't verify this instead of reporting ok. O1 on the operator isn't reported.
 5. **Mapping problems:** a mapped group is missing, deleted or inactive → **fail**.
 6. **Who controls the admin group's membership:** whoever can change the members of the admin group becomes admin at
@@ -901,7 +895,7 @@ confirmation; rule-4 findings are only reported, never changed automatically.
 
 ### 16.5 Changing a group later
 
-Built with wizard spec part A, for operators on „Zugriff“ (users, admins; there is no service group, W5).
+For operators on „Zugriff“ (users, admins; there is no service group, W5).
 
 „Gruppe ändern“ lets the operator pick an **existing group** or
 **create a new one**. Before anything is written, a plan shows:
@@ -918,5 +912,5 @@ Built with wizard spec part A, for operators on „Zugriff“ (users, admins; th
 
 Order of writes: grant on the new group → update `access.groups` → revoke on the old group → delete the old group
 (if chosen). The revoke uses `replace` with each role's current selection minus the table's IDs, so a selection the
-church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left (on „Zugriff“; the repair it
-offers is *deferred* with the repair buttons of 16.4). The setup uses the same plan and order for the first assignment, with "no old group".
+church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left (on „Zugriff“; a repair
+isn't offered yet: the repair buttons of 16.4 aren't built). The setup uses the same plan and order for the first assignment, with "no old group".

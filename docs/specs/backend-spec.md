@@ -1,14 +1,9 @@
 # CtPassStore Backend – Specification
 
-> **Status: DRAFT.** This document describes how the PHP backend behaves. It is the reference for the unit, API and
+> This document describes how the PHP backend behaves. It is the reference for the unit, API and
 > contract tests ([`backend-test-catalog.md`](backend-test-catalog.md)). The reasons behind its shape are in
-> [`docs/architecture.md`](../architecture.md). It was derived from the old code, [`backend/README.md`](../../backend/README.md),
-> the old end-to-end tests, the consumers of the API (the extension and ct-radius) and measurements on a ChurchTools
-> test instance.
->
-> **This is a breaking redesign.** The API, its error format and its authentication changed. The extension and
-> ct-radius are adapted to it (the ct-radius section in [`TODO.md`](../../TODO.md)).
-> [Section 10](#10-changes-from-the-old-backend) lists what changed compared with the old backend.
+> [`docs/architecture.md`](../architecture.md). It rests on [`backend/README.md`](../../backend/README.md), the
+> consumers of the API (the extension and ct-radius) and measurements on a ChurchTools test instance.
 >
 > **Section numbers are stable.** Code, tests and the test catalog cite them (e.g. "spec 5.3.11" = section 5.3, rule
 > 11). Add new rules at the end of a section; never renumber.
@@ -18,7 +13,7 @@
 | Marker | Meaning |
 | --- | --- |
 | *(no marker)* | Target behavior, implemented. |
-| **❓ Qn** | Open question, collected in [section 7](#7-open-questions). Each has a proposal. |
+| **Qn** | A question with its answer, collected in [section 7](#7-questions-and-answers). |
 | **Dn** | Decision, documented in [section 8](#8-decisions). |
 
 ---
@@ -53,7 +48,7 @@ Data lives in three KV categories of the `ctpassstore` module:
 | Category | Content | Written by |
 | --- | --- | --- |
 | `passwordStore` | One value per person: `{"personId": <int>, "secondaryPwd": "<base64 ciphertext>"}` | Backend (service user) only |
-| `settings` | One value: `requirePasswordForPasswordChange`, `allowCustomPassword`, `passwordLength`, `backendUrl`. It may also hold `schema`, `revision`, `oauthClientId` and `texts`, which the backend ignores. There's no `adminUsers`, `machineClients` or `readAccessUsers` any more (D9, Q23). | Extension admins |
+| `settings` | One value: `requirePasswordForPasswordChange`, `allowCustomPassword`, `passwordLength`, `backendUrl`. It may also hold `schema`, `revision`, `oauthClientId` and `texts`, which the backend ignores. There's no `adminUsers`, `machineClients` or `readAccessUsers` (D9, Q23). | Extension admins |
 | `access` | One value: `groups` (the backend reads only `groups.admins.groupId`) and `machineClients`. It may also hold `schema` and `revision`, which the backend ignores. | The admin group |
 | `encryptionSettings` | One value: `publicKey` (PEM) | Extension setup |
 
@@ -150,7 +145,7 @@ Data lives in three KV categories of the `ctpassstore` module:
       Only a failing ChurchTools (unavailable, rate limited) is passed on.
     - After uploading the backend, run the extension's migration at once. Until then ct-radius logins (machine clients)
       are refused and nobody is admin.
-  - `access.machineClients` is a list of registered machine clients (D5; they used to live in `settings`):
+  - `access.machineClients` is a list of registered machine clients (D5):
 
     ```json
     [{ "id": "ct-radius", "name": "WiFi RADIUS", "publicKeys": ["<Ed25519 public key, base64>"],
@@ -162,7 +157,7 @@ Data lives in three KV categories of the `ctpassstore` module:
     - `publicKeys` is a non-empty list of valid Ed25519 public keys (the raw 32 bytes, base64 or base64url encoded, as
       Node.js exports them in a JWK's `x`). Several keys allow rotation without downtime.
     - `name` is a non-empty string (after trimming) and `createdAt` a real `YYYY-MM-DD` date. Without them the client is
-      disabled and reported, because the extension couldn't list it (decided 2026-11-14). A missing `permissions`
+      disabled and reported, because the extension couldn't list it. A missing `permissions`
       field is valid and grants nothing.
     - `permissions` may contain only known values; today that's just `entries:read`. Unknown values (`entries:write`,
       `*`) grant nothing and are reported by `/test`.
@@ -231,7 +226,7 @@ Users log in through ChurchTools' OAuth server (D4). Each ChurchTools instance n
 - **Format:** Requests and responses are JSON (`Content-Type: application/json`), except `204` responses, which have no
   body. Errors use `application/problem+json` (4.9).
 - **Paths (Q20):** every endpoint lives under `/v1/`: `POST /v1/auth/token`, `GET|PUT|DELETE /v1/entries/{id}`,
-  `GET /v1/test`, and `POST /v1/cleanup` (4.12, only when `CLEANUP_TOKEN` is set). The old paths without prefix answer
+  `GET /v1/test`, and `POST /v1/cleanup` (4.12, only when `CLEANUP_TOKEN` is set). Paths without the prefix answer
   `404 not-found`.
 - **Authentication:** Every endpoint except `POST /v1/auth/token`, `POST /v1/cleanup` and `OPTIONS` requires a bearer
   token (4.3). `POST /v1/cleanup` accepts only its own token, `CLEANUP_TOKEN` (4.12).
@@ -323,7 +318,7 @@ The backend accepts no ChurchTools login tokens from users. Every request (excep
 | Machine client with `entries:read` | ✅ (any ID) | ✅ | ❌ | ❌ |
 | Machine client without permissions | ❌ | ❌ | ❌ | ❌ |
 
-The matrix for persons is the old backend's, minus the removed read-access users (Q23).
+The matrix for persons is as above; there are no separate read-access users (Q23).
 
 - **Principals are typed.** A request is authenticated either as a **person** (from a user token, identified by its
   person ID) or as a **machine client** (identified by its client `id`). They're never compared with each other: a
@@ -604,8 +599,8 @@ Deletes the entry of person `{id}`.
   - the service user may **create, edit and delete values in `passwordStore`** (`ServiceUserWriteRightsCheck`):
     `ctpassstore` `create custom data`, `edit custom data` and `delete custom data` each contain the category ID of
     `passwordStore`; the check fails naming the missing rights. The setup grants them (4.10).
-  - ~~every person in `adminUsers` exists and isn't archived (`AdminUsersCheck`)~~ **Removed (D9):** membership lives in
-    ChurchTools, and a deleted or archived person can't log in, so there's nothing left to report.
+  - There is no check of the admin group's members (D9): membership lives in ChurchTools, and a deleted or archived
+    person can't log in, so there's nothing to report.
   - `CLEANUP_TOKEN` (`CleanupTokenCheck`): not set → ok, "The web-cron endpoint is off."; set with fewer than 43
     characters → fail, and the endpoint stays off (4.12); otherwise ok. The token is never printed.
   - OPcache (`OpcacheCheck`): whether OPcache is on and, if so, whether `opcache.validate_timestamps` is on (from
@@ -715,7 +710,7 @@ no shell, no build script, no copying secrets. The extension side is section 5 o
    body rules apply (4.1: 16 KB, JSON, `Content-Type`).
    - `serviceLogin` and `servicePassword` are the service user's login name and the random password the extension's
      wizard set for it. The backend fetches the service user's login token itself, because the wizard can't do it
-     without replacing the admin's session (measured 2026-11-11, D6).
+     without replacing the admin's session (measured, D6).
    - The backend uses the password only for that: it isn't stored, logged or returned, and it's discarded after the
      request. The backend never receives admin credentials.
    - The instance comes from the request's **`Origin` header**, not from the body: `CT_API_URL = <Origin>/api`,
@@ -738,8 +733,8 @@ no shell, no build script, no copying secrets. The extension side is section 5 o
         `message` saying so;
       - `GET /api/persons/{personId}/logintoken` in that session returns the token (`personId` from the login
         answer); `whoami` with that token returns the same person;
-      - the module lookup succeeds (`view` on the extension, measured 2026-11-10);
-      - the OAuth client is accepted: exchanging a made-up code answers `invalid_grant` (measured 2026-11-10);
+      - the module lookup succeeds (`view` on the extension, measured);
+      - the OAuth client is accepted: exchanging a made-up code answers `invalid_grant` (measured);
       - the service user's rights pass the rights check of 4.8: no administrative rights, and enough rights for the
         extension's categories.
 6. **Outgoing calls during setup** (server-side request forgery):
@@ -860,7 +855,8 @@ Authorization: Bearer <CLEANUP_TOKEN>
      with the documented command and not to choose one.
    - **Cooldown:** a run may start at most once per **600 seconds** (default and minimum; `CLEANUP_COOLDOWN_SECONDS` can only raise it). An earlier call gets `429 cleanup-too-soon` with
      `Retry-After`. The start time is kept in a security store (6.1, fail closed) and is set **before** the lock check,
-     so a call that finds the lock held (`409`) or that fails also starts the period.
+     so a call that finds the lock held (`409`) or that fails also starts the period. The reason: a failing
+     ChurchTools isn't hit every minute either.
    - **Lock** (5.8.8): a call during a run gets `409 cleanup-running`. A lock file that can't be opened is a generic
      `500 internal-error`.
 6. **Run:** `CleanupOrphans` (5.8.6) with a deadline of **20 seconds** (default and maximum; `CLEANUP_DEADLINE_SECONDS` can only lower it) after the request came in (5.8.4). `200`:
@@ -1067,7 +1063,7 @@ ChurchTools communication goes through it.
    IDs (5.3.10).
 9. **Responses:** JSON is decoded into plain arrays and unwrapped from ChurchTools' `data` envelope. Only the fields
    the backend uses are read.
-10. **CSRF:** REST write requests with a login token work without a CSRF token (measured 2026-11). The client is built so that
+10. **CSRF:** REST write requests with a login token work without a CSRF token (measured). The client is built so that
    fetching one from `GET /api/csrftoken` can be added in one place if ChurchTools starts requiring it.
 11. **`personStatus(int $personId): PersonStatus`** is `GET /persons/{id}` with the service user's credential:
 
@@ -1124,7 +1120,7 @@ ChurchTools communication goes through it.
       `unchecked` instead. The pre-filter isn't bounded by the deadline.
 
    `GoneResult` has `gone` and `unchecked`. Any failure propagates.
-5. ~~`GoneAdmins::find(Settings)`~~ **Removed (D9).** Admins are members of a ChurchTools group, not a list in the settings.
+5. (unused) There is no `GoneAdmins` (D9). Admins are members of a ChurchTools group, not a list in the settings.
    Membership lives in ChurchTools, and a deleted or archived person can't log in, so there's nothing to report. The
    cleanup reads no admin list and the service user needs no group right.
 6. **`CleanupOrphans::run(bool $apply, ?DateTimeImmutable $deadline): CleanupReport`:**
@@ -1173,7 +1169,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   | --- | --- | --- |
   | Module ID, category IDs | 1 hour (default, 300 s to 24 h, see `config/tuning.php`) | These only change on reinstall |
   | Persons confirmed active | 10 minutes (default and maximum, see `config/tuning.php`) | A deleted or archived person is locked out of `GET` and `PUT` of their entry within 10 minutes (D7, 5.8.3). Only "exists" is cached, never "gone". |
-| Settings, `access`, public key | 5 minutes (default and maximum, see `config/tuning.php`) | Changes to machine clients and their keys and to the public key take up to 5 minutes to apply. For admins: a new member is admin at their next login; a removed one stays admin until their token expires (up to 15 minutes); a changed `groupId` applies after up to 5 minutes (cache) plus a new login. Chosen 2026-11-11 over 60 s so that steady RADIUS traffic reloads the settings only once every 5 minutes. |
+| Settings, `access`, public key | 5 minutes (default and maximum, see `config/tuning.php`) | Changes to machine clients and their keys and to the public key take up to 5 minutes to apply. For admins: a new member is admin at their next login; a removed one stays admin until their token expires (up to 15 minutes); a changed `groupId` applies after up to 5 minutes (cache) plus a new login. Chosen over 60 s so that steady RADIUS traffic reloads the settings only once every 5 minutes. |
 
 - `passwordStore` values are **never** cached. Reads must always see the latest write.
 - **Cache backend:** a file cache outside the web root. No APCu, to keep the backend lean (Q3).
@@ -1276,7 +1272,7 @@ The security stores (`jti` replay cache, rate-limit counters;
     backend token. The right `CLEANUP_TOKEN` never touches the limit, so it always passes, also from a blocked address
     (4.12).
   - A global cap of **100** logins per minute across all addresses keeps logins below half of ChurchTools' budget,
-    however many addresses an attacker has (ruling 2026-11-10, confirmed 2026-11-11). A refused login counts in
+    however many addresses an attacker has. A refused login counts in
     neither the address bucket nor the global record. While a flood lasts, logins from everyone are refused; existing sessions (15-minute tokens)
     and machine clients keep working.
   - It's kept in a fixed number of buckets (6.1), and it fails closed for the login like the other security stores.
@@ -1289,7 +1285,7 @@ The security stores (`jti` replay cache, rate-limit counters;
 
   | Secret | Where | Rotation |
   | --- | --- | --- |
-  | Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once; measured 2026-11-10), fetch the new token (`GET /persons/{id}/logintoken` returns a new one), update `credentials.php` |
+  | Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once; measured), fetch the new token (`GET /persons/{id}/logintoken` returns a new one), update `credentials.php` |
   | OAuth client secret | `credentials.php` | ChurchTools can't rotate it: delete and recreate the OAuth application, update `credentials.php` and the users' login right |
   | `JWT_SECRET` | `credentials.php` | Replace it; all backend tokens become invalid and users log in again silently |
   | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one |
@@ -1299,7 +1295,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   extension's setup wizard again (4.10). It sets a new random password for the service user (which invalidates the old
   token) and creates a new OAuth client; the backend fetches the new token and generates a new `JWT_SECRET`.
 - **Setup mode is open to the first caller** (4.10, D6). Between the upload and the setup, anyone who finds the
-  backend's URL can configure it. Accepted (ruling 2026-11-11), because:
+  backend's URL can configure it. Accepted, because:
   - They can only connect it to an instance where they have a working login and an OAuth client, which in practice
     means their own instance. A member of the real instance can't create an OAuth client there.
   - The real admin always notices: the wizard gets `409 already-configured` or values that don't match, and its own
@@ -1395,36 +1391,35 @@ The security stores (`jti` replay cache, rate-limit counters;
 - The contract suite isn't part of the default test run or the CI. Run without its configuration (`phpunit.xml`,
   fixtures), it aborts with a clear message naming what's missing. It's never reported as passed.
 
-## 7. Open questions
+## 7. Questions and answers
 
-No open questions.
+No question is open. The answers that code, tests and other documents cite by number:
 
-**Answered 2026-11-13:** Q22 (admin role from a ChurchTools group, checked at login; `access` category; D9).
-
-**Answered 2026-11-12:** Q16 (cleanup of entries of deleted and archived persons: a CLI script for server cron, 4.11, and a
-web-cron endpoint protected by its own token, 4.12; plus the read check of 4.5 and 4.6; D7, D8).
-
-**Answered 2026-11-10 by accepting the proposal:** Q26 (per-address limit: 30 logins and 60 rejected tokens per
-address and minute, 256 buckets, see 6.3).
-
-**Answered 2026-11-01 by accepting the proposals:** Q4 (an admin's own primary password is checked), Q5 (`DELETE`
-needs the primary password), Q6 (wrong primary password → `403`), Q7 (`passwordLength` 12–64), Q8 (character set
-stays; maximum 128), Q9 (duplicates: newest wins, healed on write), Q10 (invalid ID → `400`), Q11 (`/test` for admins
-only; write test with `?write=1`), Q14 (ChurchTools `429` → `503` right away), Q17 (plain HTTP rejected), Q18
-(configurable `LOG_LEVEL`), Q20 (`/v1/` prefix), Q21 (backend token: 15 minutes, HS256), Q23 (`readAccessUsers`
-removed), Q13 (two-factor users: a correct password counts even while the second factor is pending; documented, see
-5.5.3).
-
-**Answered earlier:** Q1 (authentication; users via OAuth, D4), Q3 (cache; file cache only), Q2 (PHP version, D3), Q12 (error format, D2), Q15 (token
-cache; replaced by Q21), Q19 (machine clients; signed JWTs, D5), Q24 (person and group lookups for ct-radius;
-deferred to a possible second step, see section 9), Q25 (no exclusion of easily confused characters like `0`/`O`
-from generated passwords; security comes first, the full character set stays).
+- **Q1** (authentication): users log in via OAuth (D4). **Q2** (PHP version): D3. **Q3** (cache): file cache only.
+- **Q4:** an admin's own primary password is checked. **Q5:** `DELETE` needs the primary password. **Q6:** a wrong
+  primary password → `403`.
+- **Q7:** `passwordLength` 12–64. **Q8:** the character set stays; the maximum length of a custom password is 128.
+- **Q9:** with duplicates the newest wins and writes heal them. **Q10:** an invalid ID → `400`.
+- **Q11:** `/test` is for admins only; the write test needs `?write=1`.
+- **Q12:** the error format is RFC 9457 (D2). **Q13:** two-factor users: a correct password counts even while the
+  second factor is pending (5.5.3).
+- **Q14:** a ChurchTools `429` → `503` right away. **Q15:** no token cache; the backend token of Q21 replaces it.
+- **Q16:** the cleanup of entries of deleted and archived persons is a CLI script for server cron (4.11) and a
+  web-cron endpoint protected by its own token (4.12), plus the read check of 4.5 and 4.6 (D7, D8).
+- **Q17:** plain HTTP is rejected. **Q18:** the log level is configurable (`LOG_LEVEL`). **Q19:** machine clients
+  use signed JWTs (D5). **Q20:** the `/v1/` prefix. **Q21:** the backend token lives 15 minutes, HS256.
+- **Q22:** the admin role comes from a ChurchTools group, checked at login; category `access` (D9).
+- **Q23:** `readAccessUsers` doesn't exist.
+- **Q24:** person and group lookups for ct-radius are a possible second step (section 9).
+- **Q25:** generated passwords don't exclude easily confused characters like `0`/`O`; security comes first, the full
+  character set stays.
+- **Q26:** per-address limits of 30 logins and 60 rejected tokens per address and minute, 256 buckets (6.3).
 
 ## 8. Decisions
 
 ### D1. Own ChurchTools client instead of `churchtools/php-client`
 
-**Decided 2026-09-30.** The backend dropped the `churchtools/php-client` library (it was taken
+**Decision:** the backend doesn't use the `churchtools/php-client` library (which comes
 from the fork `lub90/ct-php-client`, branch `dev-version/3.126.2`). It uses its own thin client instead, as described in
 [5.6](#56-churchtools-client-churchtoolsclient).
 
@@ -1436,7 +1431,7 @@ from the fork `lub90/ct-php-client`, branch `dev-version/3.126.2`). It uses its 
   - `Configuration`, `ApiException` and one response model
 - **Deployment size:** the library is 59 MB and about 3,800 PHP files, out of 67 MB of dependencies. That makes
   uploads to shared hosting slow, and some hosts limit the number of files.
-- **The fork dependency goes away.** No more depending on a branch of a fork.
+- **No fork dependency.** The backend doesn't depend on a branch of a fork.
 - **Control:** the error handling this spec requires (`429`, outages vs. invalid tokens, central timeouts) is simpler
   in our own code than on top of generated classes.
 - **Testability:** a small interface is easy to fake in unit tests.
@@ -1447,23 +1442,20 @@ from caching (6.1) and from backend tokens (4.3).
 
 **Cost:** about 150–200 lines plus unit tests. We give up generated, typed response models.
 
-**Order:** implement this before the unit tests for authentication and the store, so those tests target the new
-interface right away.
-
 ### D2. Errors as RFC 9457 Problem Details
 
-**Decided 2026-11-01.** All error responses use `application/problem+json` (4.9).
+**Decision:** all error responses use `application/problem+json` (4.9).
 
 **Why:** it's a standard that clients, libraries and logging tools understand, so we don't invent and document our own
 format. The `type` URI distinguishes problems that share a status code; most importantly, "no entry" from "wrong URL"
-(both `404`), which ct-radius can't tell apart with the old API. `detail` lets configuration errors (`500 misconfigured`)
+(both `404`), which ct-radius couldn't otherwise tell apart. `detail` lets configuration errors (`500 misconfigured`)
 explain exactly what to fix.
 
-**Consequence:** a breaking change for all clients. They switch on `type`, not on free-text messages.
+**Consequence:** clients switch on `type`, not on free-text messages.
 
 ### D3. PHP `^8.3`
 
-**Decided 2026-11-01.** The backend requires PHP 8.3 or newer and is tested with 8.3, 8.4 and 8.5.
+**Decision:** the backend requires PHP 8.3 or newer and is tested with 8.3, 8.4 and 8.5.
 
 **Why:** it must run on ordinary PHP web hosting and on a reasonably long-supported version. PHP has no LTS; each
 version gets security fixes for four years. 8.2's end in December 2026 is too close, 8.3's is December 2027, and 8.3 is
@@ -1471,12 +1463,12 @@ widely available on shared hosting. The minimum is raised when 8.3 reaches its e
 
 ### D4. User login via ChurchTools OAuth, then backend-issued tokens
 
-**Decided 2026-11-01.** Users no longer send their permanent ChurchTools login token to the backend. The extension
+**Decision:** users don't send their permanent ChurchTools login token to the backend. The extension
 logs them in through ChurchTools' OAuth server (authorization code with PKCE, confidential client, `scope=api`), the
 backend exchanges the code, checks identity and the `view` permission once, discards the ChurchTools tokens and issues
 its own short-lived JWT (4.4).
 
-**Measured on a ChurchTools test instance (2026-11-01):**
+**Measured on a ChurchTools test instance:**
 
 - OAuth applications can be created through `POST /api/oauthclients`. Users need the per-client right "Bei Drittsystem
   via ChurchTools-Benutzerkonto einloggen".
@@ -1500,14 +1492,14 @@ Tokens expire on their own.
 
 ### D5. Machine clients authenticate with JWTs they sign themselves
 
-**Decided 2026-11-01.** Machine clients such as ct-radius sign a JWT per request with their own Ed25519 private key;
+**Decision:** machine clients such as ct-radius sign a JWT per request with their own Ed25519 private key;
 the backend verifies it with the registered public key (4.4a).
 
 **Alternatives considered:**
 
 | Option | Why not |
 | --- | --- |
-| ChurchTools login token of a dedicated account (status quo) | The backend sees a permanent ChurchTools credential, and every request costs ChurchTools calls. |
+| ChurchTools login token of a dedicated account | The backend sees a permanent ChurchTools credential, and every request costs ChurchTools calls. |
 | API key per client (stored as a hash) | Simpler and nearly as safe. But the permanent secret travels with every request; a single intercepted request (TLS-terminating proxy, a stray log) exposes it until revoked. |
 
 **Why this one:**
@@ -1527,7 +1519,7 @@ the backend verifies it with the registered public key (4.4a).
 
 ### D6. Setup over the extension, without a setup code
 
-**Decided 2026-11-11** (replaces the setup-code lock and the copied setup bundle decided 2026-11-10). The extension's
+**Decision:** the extension's
 setup wizard configures the backend directly with `POST /v1/setup` (4.10). Setup mode has no setup code: the first
 valid setup wins, and the extension checks that it was its own.
 
@@ -1548,7 +1540,7 @@ The login is meaningful because of the binding the setup writes (4.10): `CORS = 
 checks the login's `redirectUri` and the OAuth code against this instance and this client (4.4). A backend set up from
 another instance's page gives this page no CORS answer or refuses its code, and the check fails.
 
-**The backend fetches the service user's token** (decided 2026-11-11). The wizard sends the service user's login name
+**The backend fetches the service user's token.** The wizard sends the service user's login name
 and a random password instead of a token. Measured on the test instance: an admin can't read another person's token
 (`403`), not even while simulating that person, and logging in as the service user in the admin's browser replaces the
 admin's session. The backend logs in from the server, in its own session. It never receives admin credentials: an
@@ -1558,7 +1550,7 @@ admin's own login token would be a permanent credential for the whole instance.
 
 | Option | Why not |
 | --- | --- |
-| Setup code from `setup.sh`, entered in a PHP wizard page (2026-11-10) | Needs a shell and Composer; the admin copies a code and a bundle by hand. |
+| Setup code from `setup.sh`, entered in a PHP wizard page | Needs a shell and Composer; the admin copies a code and a bundle by hand. |
 | The backend writes a code to a file outside `public/` on the first visit; the admin downloads it by FTP | Protects only the few minutes between upload and setup, and adds a manual step that confuses non-technical admins. |
 | A backend HTML page that receives the data by form POST or `postMessage` | The extension can't read the result in the other tab, so the binding check needs a second round trip; the admin sees two UIs; the backend would need HTML templates. |
 | The setup values in the link's query string | Secrets would land in access logs, browser history and `Referer` headers. |
@@ -1571,7 +1563,7 @@ with the setup.
 
 ### D7. The service user reads persons; deleted and archived persons are gone
 
-**Decided 2026-11-12.** The service user gets the persons right (4.8): `churchdb` `view`,
+**Decision:** the service user gets the persons right (4.8): `churchdb` `view`,
 `view alldata` for every department, `view archive` and `view hidden persons`. Deleted **and archived** persons count as
 gone: archiving means the person has left, and their secondary password should stop working. If an archived person is
 restored, they or an admin set a new password.
@@ -1589,32 +1581,32 @@ it a hidden person would answer `403`, so it's required as a precaution. None of
 | --- | --- |
 | A separate admin token in `credentials.php` for the cleanup | A much more powerful credential on the server. |
 | Only delete when ChurchTools says `404`, ignore archived persons | An archived person's old password would keep working (e.g. for RADIUS). |
-| Remove gone persons from `adminUsers` | Write access to the settings would let a leaked service token make anyone an admin. (Moot since D9: there's no `adminUsers` any more.) |
+| Remove gone persons from `adminUsers` | Write access to the settings would let a leaked service token make anyone an admin. (Moot: there's no `adminUsers`, D9.) |
 
 **Cost:** existing installations must grant the service user the right, otherwise `/v1/test` fails and every read of
 another person's entry fails with `500 misconfigured` (RADIUS logins included).
 
 ### D8. Batch pre-filter, single confirmation
 
-**Decided 2026-11-12.** A batch query (`GET /persons?ids[]=…`) only ever *confirms* persons as
+**Decision:** a batch query (`GET /persons?ids[]=…`) only ever *confirms* persons as
 active. Every person it doesn't confirm is looked up on its own (`GET /persons/{id}`), and only that answer can make a
 person gone (5.8.4).
 
 **Why:** a single lookup takes about 230 ms (measured), so 300 persons would take 70 seconds, too long for a web call. A
 batch of 100 takes about 0.5 s. A batch can't tell "deleted" from "filtered" or "invisible", so it never decides
 "gone": an unclear answer never deletes anything. The web run stops starting single lookups after 20 seconds (default and maximum, 4.12) and
-the next run continues; the CLI has no deadline. (Refined 2026-11-12: single lookups only start in the first half of the
-20 seconds, and no delete starts after them, 5.8.6.)
+the next run continues; the CLI has no deadline. Single lookups only start in the first half of the
+20 seconds, and no delete starts after them (5.8.6).
 
 **Cost:** two code paths in the client, kept in line by shared contract cases against a real instance (6.6).
 
 ### D9. Admin role from a ChurchTools group, checked at login
 
-**Decided 2026-11-13** (extension spec E4, E5, section 11; answers Q22). The admin role is membership in the ChurchTools
+**Decision** (extension spec E4, E5, section 11; answers Q22): the admin role is membership in the ChurchTools
 group `access.groups.admins.groupId`. At login the backend asks ChurchTools with the user's own token
 (`GET /api/persons/{personId}/groups`) whether the person is an **active** member, and puts the answer in the token claim
 `admin` (4.4). Authorization reads only that claim (4.3). The category `access` holds the groups and the machine clients;
-`settings` keeps the policy, `backendUrl` and texts. `adminUsers` and `machineClients` are gone from `settings`.
+`settings` keeps the policy, `backendUrl` and texts. `settings` has no `adminUsers` or `machineClients`.
 
 **Why:**
 
@@ -1624,7 +1616,7 @@ group `access.groups.admins.groupId`. At login the backend asks ChurchTools with
   category `access` lets ChurchTools rights keep these apart; changing the policy no longer implies controlling access.
 - The claim keeps 4.3 free of ChurchTools calls. The cost is delay: removing someone from the group takes effect when
   their token expires (15 minutes), like revoking `view`.
-- Gone admins can't be reported or cleaned any more, and needn't be: membership lives in ChurchTools, and a deleted or
+- Gone admins aren't reported or cleaned, and needn't be: membership lives in ChurchTools, and a deleted or
   archived person can't log in.
 
 **Consequence:** whoever controls the membership of the admin group in ChurchTools holds the admin role. That includes
@@ -1640,13 +1632,13 @@ rule 6) and `backend/docs/setup.md` tells the admin how to choose the group.
 that the group exists; the extension's rights check does (extension spec 16.4, rule 5). Existing installations must
 migrate `adminUsers` and `machineClients` into `access` (the extension's migration).
 
-## 9. Later (not part of the first release)
+## 9. Possible later work
 
 - **Possible second step: ct-radius talks only to the backend.** A lookup endpoint for machine clients (e.g.
   `GET /v1/accounts/{username}`) would return the person ID, group IDs and the encrypted password in one call, so
   ct-radius needs no ChurchTools credential at all. It would require read rights on persons and groups for the service
   user, and a cached username-to-ID mapping. Guests (ct-guests) would have to move as well. **Deferred:** ChurchTools is
-  reworking the KV store (as of 2026-11), which may make this step, or the whole backend, unnecessary (see below).
+  reworking the KV store which may make this step, or the whole backend, unnecessary (see below).
 - **Re-evaluate the backend when ChurchTools' new KV store is available.** The backend exists because the current KV
   store can't express what ct-pass-store needs:
   - Permissions are per category, so anyone who may write `passwordStore` may overwrite every user's entry. Only the
@@ -1658,44 +1650,4 @@ migrate `adminUsers` and `machineClients` into `access` (the extension's migrati
   library) and write directly, and ct-radius could read directly. The backend would then no longer be needed.
 - Backup and restore of extension data (an extension feature, not a backend feature).
 
-## 10. Changes from the old backend
-
-For consumers migrating from the old API (the extension and ct-radius), and as a record of the bugs the
-redesign fixed. The rules above are authoritative; this section only says what was different before.
-
-**Breaking changes in the API:**
-
-| Area | Old backend | Now |
-| --- | --- | --- |
-| Paths | `/entries/{id}`, `/test` without prefix | Under `/v1/`; the old paths answer `404 not-found` (Q20) |
-| User authentication | The user's permanent ChurchTools login token (`Login` scheme), checked with `whoami` and `/permissions/global` on every request (two ChurchTools calls) | OAuth login once (`POST /v1/auth/token`), then a 15-minute backend token; no ChurchTools call per request (4.3, 4.4, D4) |
-| Machine clients (ct-radius) | Login token of a dedicated account listed in `readAccessUsers` | Self-signed Ed25519 JWTs per request, registered in `machineClients` (4.4a, D5); `readAccessUsers` removed (Q23) |
-| Errors | Ad-hoc bodies with a message; no error middleware, so unknown routes crashed | RFC 9457 problem details; clients switch on `type` (4.9, D2) |
-| Wrong primary password | `401`, indistinguishable from an invalid token | `403 invalid-primary-password` (Q6) |
-| `404` on `GET` | Same answer for "no entry" and "wrong URL" | `entry-not-found` versus `not-found` (4.5) |
-| Invalid custom password | `400` with a message only | `400 password-invalid` with `violations` (5.1.6) |
-| `/test` | Anyone with a valid token | Admins only (Q11); machine clients refused |
-| Deleted and archived persons | Their entries stayed and their passwords kept working | `GET` and `PUT` of another person's entry answer `404 person-not-found` (4.5, 4.6); the cleanup deletes the entries (4.11, 4.12). **Existing installations must grant the service user the persons right (D7),** otherwise `/v1/test` fails and every read of another person's entry fails. |
-| Configuration | `credentials.php` with `CT_API_URL`, `CT_API_TOKEN`, `CORS` | Also `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET`, `JWT_SECRET` (required) and `LOG_LEVEL` (3.1) |
-
-**Bugs and weaknesses the redesign fixed:**
-
-- Wrong HTTP methods on known routes weren't answered with `405`.
-- `{id}` was cast with `(int)`, so `"abc"` became `0`, and admins could create an entry for person `0` (now
-  `400 invalid-id`, Q10).
-- Request bodies that were JSON arrays or scalars weren't rejected; only invalid JSON was.
-- The log level was hard-coded to `debug`.
-- Missing or invalid configuration keys caused PHP errors further down the line instead of `500 misconfigured`.
-- Settings weren't validated, so values like a password length of `0` could weaken security silently.
-- Custom passwords had no maximum length; a long one crashed the encryption with a `500` (Q8).
-- The generated password was shuffled with `str_shuffle` (non-cryptographic).
-- An invalid public key was reported as a generic encryption failure, not as `misconfigured`.
-- The store compared person IDs inconsistently (`getPwd` with `==`, `putPwd`/`deletePwd` with `===`).
-- With duplicate entries for a person, `GET` answered `404` and every write threw; now the newest wins and writes heal
-  the state (Q9, 5.3.3–4).
-- Broken values in `passwordStore` could crash reading and writing for everyone (5.3.7).
-- An incomplete KV answer could be taken as "no entry" (5.3.9).
-- Network errors, timeouts and `5xx` during the primary password check counted as a wrong password (5.5.3).
-- There was no rate limit on primary-password attempts (6.3).
-- A typical request cost about 5–7 ChurchTools calls.
-- The ChurchTools client library weighed 59 MB and about 3,800 files and came from a fork branch (D1).
+## 10. (unused)
