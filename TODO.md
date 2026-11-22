@@ -74,6 +74,9 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Build test: the tag and commit tests mutate the shared fixture**
   The tag and commit tests in `backend/tests/Build/BuildScriptTest.php` change the shared fixture and clean up after themselves. Give them a private fixture.
 
+- [ ] **Use a minimal service user on the whole test instance**
+  Already in place: the backend under test runs with a minimal service user's token from `phpunit.xml`; the admin token in `config/credentials.php` is used only by the load test to create and delete its load persons (`backend/docs/development.md`). Still to check: that no other test or tool of the test instance runs as an admin (person 1) service user.
+
 ## Dependencies & Shared Code
 
 The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
@@ -155,7 +158,7 @@ These items belong to the separate repository [lub90/ct-radius](https://github.c
   - Check whether a "no password" result should fall through to the next module (e.g. ct-guests) instead of rejecting immediately.
 
 - [ ] **Keep the password character set in sync with the backend**
-  ct-radius rejects passwords with characters outside `[A-Za-z0-9!@$%&*-_+=?.]` (`typescript/src/types/isAllowedString.ts`). The backend's password policy must use the same set. Treat it as a shared contract and document it in both projects; let ct-radius run the shared fixture (`rules.test.ts`'s literal) so a change on one side fails on the other (threat model #19).
+  ct-radius rejects passwords with characters outside `[A-Za-z0-9!@$%&*-_+=?.]` (`typescript/src/types/isAllowedString.ts`). The backend's password policy must use the same set. Treat it as a shared contract and document it in both projects; let ct-radius run the shared parity fixture `shared/password-policy-cases.json` (backend spec, "Parity fixture"; the backend runs it in `PasswordPolicyTest`, the extension in `extension/src/password/rules.test.ts`) so a change on one side fails on the other (threat model #19).
 
 - [ ] **Key loader for the setup's key pair (wizard spec 14.4)**
   The setup writes the private key as PKCS#8 `ENCRYPTED PRIVATE KEY` (AES-256-CBC, PBES2 with PBKDF2-HMAC-SHA1, 2048 iterations, 8-byte salt) with a password of base64 of 24 random bytes. ct-radius' key loader has to read that format with a password. This can't be tested in this repository; check it against a key from the setup.
