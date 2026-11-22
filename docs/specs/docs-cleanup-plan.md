@@ -320,3 +320,67 @@ were rejected and still matter), Constraints (ChurchTools platform, hosting). La
 Per the new CLAUDE.md step: this project's lasting decisions (the doc layout and the no-history rule) go into
 `CONTRIBUTING.md`; then delete `docs/specs/docs-cleanup-design.md` and `docs/specs/docs-cleanup-plan.md` and run
 `node scripts/check-docs.mjs` once more.
+
+## Point B round 1 fix tasks
+
+### Task 14: Test gaps from point B [security-critical: deploy]
+
+**Files:** `scripts/check-docs.test.mjs` (and `scripts/check-docs.mjs` only if a new test exposes a bug),
+`backend/tests/Build/BuildScriptTest.php`, `extension/src/setup/SetupView.test.ts` (or the test that covers `cronMissed`).
+
+Each item: write the test, see it fail against a mutant or the real gap where possible, keep it green on the real code.
+- [ ] **Step 1 (IMPORTANT):** symlink message, one path per line — commit two links in shipped paths (e.g.
+  `public/link.php` and `src/x.php`) and assert both `\n  public/link.php\n` and `\n  src/x.php\n` (order-independent).
+- [ ] **Step 2 (IMPORTANT):** check-docs rules pinned: a broken link after fenced blocks reports its exact line; one
+  history line per keyword `New`, `Updated`, `Resolved`, `Correction`, `Approved`, `Proposed`; a heading only inside a
+  code fence is not an anchor (`broken anchor`); a `~~~` line inside a backtick fence (and the reverse, and a shorter
+  fence) doesn't close it; a double-backtick inline span containing a backtick is ignored; `docs/specs/sub/x-design.md`
+  is not exempt from history markers.
+- [ ] **Step 3 (MINOR):** check-docs smaller gaps: repo-root link `[x](/README.md)` from a nested file; `my%20file.md`;
+  `[x](<a b.md>)`; link syntax in a heading (`## See [x](y)` → `#see-x`); untracked `.md` not scanned; tracked symlinked
+  `.md` skipped; link target `../outside.md` escaping the root reported; `--root` on a non-git folder exits 2; `formerly`
+  only as a whole word; two markers on one line sorted by column; unknown option prints `usage:` on stderr, empty stdout.
+- [ ] **Step 4 (MINOR):** English `cronMissed` text asserted with the new path.
+- [ ] **Step 5 (MINOR):** build tests: a failed build (symlink or post-build check failure) leaves no temp folder
+  (before/after diff of `tmp/`); `testAnEmptyArgumentIsRefused` uses a before/after diff instead of an empty `tmp/`;
+  the six tag/commit tests use `privateFixture()` (then remove the TODO.md item for it).
+- [ ] **Step 6:** `node --test 'scripts/*.test.mjs'`, `composer test:build`, `composer check`, `npm run check` → PASS; commit.
+
+### Task 15: Doc fixes from point B and the final review
+
+**Files:** `README.md`, `extension/README.md`, `CONTRIBUTING.md`, `TODO.md`, `docs/architecture.md`,
+`backend/docs/{api,operations,configuration}.md`, `backend/docs/problems.md` (text only, anchors unchanged),
+`backend/CHANGELOG.md`, `docs/threat-model.md`, `.github/workflows/extension.yml` (only if Step 6 says so),
+`.claude/CLAUDE.md` (step 6 layout only).
+
+- [ ] **Step 1 (IMPORTANT):** READMEs on roles: admins set or delete other people's passwords and see the settings
+  read-only; the operator (a super admin) changes password rules, texts, access and machine clients
+  (`README.md:~22,~34`, `extension/README.md:~4,~9`; source: wizard spec W2, extension spec 16.2, user guide).
+- [ ] **Step 2 (IMPORTANT):** `TODO.md`: add the two open feature items from the old README TODOs — require the current
+  secondary password for a password reset (on top of the primary-password option); service-specific access rights
+  depending on groups.
+- [ ] **Step 3 (IMPORTANT):** `CONTRIBUTING.md` section "How the documents work": new backend test cases go into the
+  test catalog first; spec section, catalog case and accepted-risk numbers are stable (a removed one stays "(unused)");
+  accepted risks are "proposed" until the maintainer approves them; where reasoning lives (what → specs, why →
+  architecture.md, what can go wrong → threat model, how to run it → user docs, how to work on it → development docs and
+  CONTRIBUTING); history lives in git only; designs and plans of a feature in progress live in `docs/specs/` and are
+  deleted when the branch finishes.
+- [ ] **Step 4 (security MINORs):** `docs/architecture.md:~123` limit "reveals only ciphertexts" to data at rest (a
+  compromised running backend sees passwords set and primary passwords checked during the compromise; a compromised
+  ChurchTools can replace the extension; #3, #42); `docs/architecture.md:~32` the backend never accepts a ChurchTools
+  credential *as authentication*; `primaryPwd` of PUT/DELETE is only checked against ChurchTools, never stored or
+  logged; `backend/docs/api.md` Limits: "per caller"; `README.md` security claim: one clause that a compromised backend
+  or redirected `backendUrl` sees passwords set during the compromise.
+- [ ] **Step 5 (final-review MINORs):** `operations.md`: a short pointer to "Logs and personal data" and "Rotating
+  secrets" in `configuration.md` (layout deviation accepted, documented by the pointer); the repeated
+  `chmod 700 config` / `mod_php` parenthetical said once in configuration.md "Upload and set permissions" and linked
+  from the other places (`operations.md`, `configuration.md`, `problems.md` — keep problems.md anchors); align
+  `backend/CHANGELOG.md:4` with README/TODO on what the release waits for (check `TODO.md` "Release 0.1.0");
+  terminology: user docs say "setup assistant" and say once (in `docs/setup.md`) that specs call it the setup wizard;
+  `TODO.md:~42` present tense; `operations.md:~43` "old login token"; wrap long lines in `CONTRIBUTING.md`,
+  `configuration.md:~234-237`, `backend/docs/development.md:~297`; `.claude/CLAUDE.md` step 6 as two sub-bullets.
+- [ ] **Step 6:** `docs/threat-model.md:~857` path-filter row: check whether `extension/src/crypto/keypair.test.ts`'s PHP
+  cross-check runs in the extension CI (php and `backend/vendor` present?). If it runs, add
+  `backend/src/Infrastructure/Crypto/**` to both `paths` lists of `extension.yml`; if it is skipped in CI, correct the
+  row to say so (residual risk). Threat-model edits as current state.
+- [ ] **Step 7:** `node scripts/check-docs.mjs` exit 0; commit.
