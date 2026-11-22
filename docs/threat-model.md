@@ -12,6 +12,11 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 > `SETTINGS_CACHE_SECONDS` is capped at 300 s and can only be lowered. The same TTL caches `settings`, `access` (admin
 > group, machine clients and their keys) and the "access missing" record, so machine-client revocation stays "within
 > 5 minutes" (backend spec 4.4a) and accepted risk #2 can't get longer than today.
+>
+> **2026-11-22, Task 3 built (663c97b):** the four promise-backing values are guarded constructor parameters; the
+> Kernel still passes the defaults. Task 4 must pass the `Tuning` values to every `KvSettingsRepository`,
+> `CachedPersonDirectory`, `CleanupController` and `CleanupCooldown` it builds, and must not catch the classes'
+> `InvalidArgumentException` into a silent fallback.
 
 ### Assets
 
@@ -40,6 +45,8 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 | A stolen cleanup token is used to load ChurchTools | Cooldown ≥ 600 s, web deadline ≤ 20 s, ChurchTools timeout ≤ 15 s. |
 | A slow or hanging ChurchTools ties up PHP workers | ChurchTools timeout ≤ 15 s. |
 | A broken `tuning.php` blocks a fresh installation | Setup mode doesn't read `tuning.php`; the wizard always runs with the defaults. |
+| A future caller or test helper constructs a class with an unsafe value, bypassing `Tuning` (**new 2026-11-22**, Task 3 review) | Each class guards its own bound: `KvSettingsRepository` 1–300, `CachedPersonDirectory` 1–600, `CleanupController` deadline 1–20, `CleanupCooldown` ≥ 600; a lower guard than `Tuning` (e.g. 1 vs. 30) is only stricter. Tested per class and by `TuningTest::testRangesMatchTheGuardsOfTheClasses`. Resolved in code (663c97b). |
+| The server clock goes back, or `SETTINGS_CACHE_SECONDS` is lowered, while a settings/access record is cached (**new 2026-11-22**, Task 3 review) | `SignedFileCache` stores an absolute expiry, and `KvSettingsRepository` doesn't bound it by `$cacheSeconds` on read (the person cache does: an expiry beyond `now + ttl` is not trusted). Lowering the value therefore takes effect only after the old record expires (still ≤ 300 s, within the promise); a backward clock jump can keep a removed machine client usable for longer than 5 minutes. Pre-existing, not introduced by tuning; MINOR. |
 
 ### Accepted risks
 
