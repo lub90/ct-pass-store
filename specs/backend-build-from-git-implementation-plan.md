@@ -337,3 +337,30 @@ findings are Task 4's first two steps; the cheap MINORs are folded in so the fin
 
 - [ ] **Step 1:** edit the files; **Step 2:** `cd backend && composer test`, `git grep -n "dirty" specs/versioning.md`
   shows only the „older builds“ note; **Step 3:** commit `"Docs/CI: Build suite gates releases; build follow-ups"`.
+
+## Review point B, round 2: fix task
+
+Added 2026-11-22: both reviewers APPROVED at 38c58ab; three cheap MINORs are fixed here (security S5, test-review 1
+and 3). Test-review MINOR 2 (temp build folder could sit inside `backend/`) is dropped: `mktemp -d` uses `TMPDIR`,
+and the trap removes it either way.
+
+### Task 6: Symlinked top-level files; untracked-only warning; refusal message [security-critical: deploy]
+
+**Files:**
+- Modify: `backend/bin/build.sh`, `backend/tests/Build/BuildScriptTest.php`
+
+- [ ] **Step 1: Failing tests**
+  - `testASymlinkedTopLevelFileFailsTheBuild` (S5): commit `backend/.htaccess` as a symlink (to `public/index.php`
+    or any fixture file) in the fixture; the fixture copy must keep links as links (`copyTrackedFiles` recreates a
+    tracked symlink with `symlink(readlink())` instead of `copy()`); exit ≠ 0, output names `.htaccess`, nothing
+    from the link target ends up as a regular `.htaccess` in a target that could be uploaded. Restore in `finally`.
+  - `testAnUntrackedFileAloneWarns` (test-review 1): only an untracked file in `public/` (the tracked edit stashed
+    with `git stash` without `-u`), stub composer; the warning line is printed. Restore in `finally`.
+  - `testANonEmptyTargetIsRefused` also asserts the output contains `not empty` (test-review 3).
+- [ ] **Step 2: Run** `cd backend && composer test:build` — the symlink test fails.
+- [ ] **Step 3:** in `build.sh`, right after extracting the archive into the build folder and before Composer reads
+  anything, fail when `find "$BUILD_DIR" -type l` finds anything, naming the paths (no target written yet, so no
+  „Do not upload“ needed). The existing check on the target stays.
+- [ ] **Step 4: Run** `cd backend && composer check && composer test:build` — PASS, pristine.
+- [ ] **Step 5:** `docs/threat-model.md` S5 row: „Resolved 2026-11-22 (point B round 2 fix)“ naming the test.
+  Commit `"Backend: build.sh refuses symlinks in the archive; tests for untracked-only warning and refusal message"`.
