@@ -257,5 +257,5 @@ below refer to its „Design“ list). Threat model: section „Backend build (`
 
 ### Proposed accepted risk to confirm before finishing
 
-- **#73** (threat model, „Backend build“): no content scan of the built folder any more. The maintainer confirms or
-  rejects it at review point B.
+- **#73** (threat model, „Backend build“): no content scan of the built folder any more. **Approved by the maintainer
+  2026-11-22.**

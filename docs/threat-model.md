@@ -39,7 +39,7 @@ Design: [`specs/backend-build-from-git-design.md`](../specs/backend-build-from-g
 
 ### Accepted risks
 
-- **Proposed 2026-11-22 (#73): no content scan of the built folder.** The instance-URL and token scan of
+- **Approved 2026-11-22 (#73; proposed the same day): no content scan of the built folder.** The instance-URL and token scan of
   `check-deploy.php` goes away. A secret committed into a shipped path is caught only by the scans of tracked content
   (gitleaks in CI, the private-terms check where configured), not again after the build.
 
@@ -1176,4 +1176,4 @@ a8b95a3):** #11 is withdrawn.
 | 70 | Contract harness (feature/sandbox-no-dev) | **Approved 2026-11-22** (test instance only; proposed 2026-11-22). Callers that still install dev packages (today the extension's own contract harness, which runs from the developer checkout, and ct-radius's parity run) run dev package autoload files next to the test instance's API token. Test instance only; mitigation: the `--no-dev` install in `backend/docs/testing.md` |
 | 71 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Operators are trusted: the tuning file's ranges protect against mistakes, not against whoever can write `config/` |
 | 72 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Stricter values can hurt availability: more ChurchTools calls or `502` answers, and a long timeout holds a PHP worker longer while ChurchTools hangs |
-| 73 | Backend build (`bin/build.sh`) | **Proposed 2026-11-22.** No content scan of the built folder; a secret committed into a shipped path is caught only by the scans of tracked content (gitleaks, private-terms check) |
+| 73 | Backend build (`bin/build.sh`) | **Approved 2026-11-22.** No content scan of the built folder; a secret committed into a shipped path is caught only by the scans of tracked content (gitleaks, private-terms check) |
