@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import de from './de';
 import en from './en';
@@ -39,5 +41,9 @@ describe('message files', () => {
             expect(text).toContain('CLEANUP_TOKEN');
             expect(text).toContain('backend/docs/operations.md');
         }
+        const operations = readFileSync(resolve(process.cwd(), '../backend/docs/operations.md'), 'utf8');
+        const heading = /“([^”]+)”\)\.$/.exec(en.setup.done.cronMissed)?.[1];
+        expect(heading).toBeTruthy();
+        expect(operations).toMatch(new RegExp(`^## ${heading}(?: \\(.*\\))?$`, 'm'));
     });
 });

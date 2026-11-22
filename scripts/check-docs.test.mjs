@@ -118,6 +118,24 @@ test('GitHub slug rules', (t) => {
   assert.equal(r.out, 'a.md:5: broken anchor: b.md#update-2\n');
 });
 
+test('a heading with a code span and an underscore is matched by its slug', (t) => {
+  const repo = makeRepo(t, {
+    'a.md': '[x](b.md#configure-x_yphp-by-hand)\n',
+    'b.md': '# B\n\n## Configure `x_y.php` by hand\n',
+  });
+  const r = check(repo);
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
+});
+
+test('a link with an anchor to a tracked non-Markdown file passes', (t) => {
+  const repo = makeRepo(t, { 'a.md': '[x](src/code.txt#L1)\n', 'src/code.txt': 'line\n' });
+  const r = check(repo);
+  assert.equal(r.code, 0);
+  assert.equal(r.out, '');
+  assert.equal(r.err, '');
+});
+
 test('explicit anchors', (t) => {
   const repo = makeRepo(t, {
     'a.md': '[x](b.md#x) [y](b.md#y) [z](b.md#z)\n',
@@ -231,6 +249,7 @@ for (const [name, open, other, close] of [
   ['tilde line inside a backtick fence', '```', '~~~', '```'],
   ['backtick line inside a tilde fence', '~~~', '```', '~~~'],
   ['shorter fence inside a longer fence', '````', '```', '````'],
+  ['fence line with an info string inside a backtick fence', '```', '```js', '```'],
 ]) {
   test(`a ${name} does not close it`, (t) => {
     const repo = makeRepo(t, { 'a.md': `# A\n${open}\n${other}\n[x](nope.md)\nformerly\n${close}\n[y](nope2.md)\n` });
