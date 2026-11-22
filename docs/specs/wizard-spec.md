@@ -445,5 +445,5 @@ Measured on the test instance; the results are in `churchtools-platform.md` (ite
 2. `POST /api/permissions/bulk` with `domainType` `group_role` and `person` for category rights (`dataId` lists).
 3. `GET /api/permissions/global/auths/{authId}/persons?include=origins` for a category right: `data_id` handling and
    how group-role origins are reported.
-4. node-forge PKCS#8 output is read by `openssl pkcs8` (`src/crypto/keypair.test.ts`) and by the ct-radius key loader.
+4. node-forge PKCS#8 output is read by `openssl pkcs8` (verified in `src/crypto/keypair.test.ts`). That ct-radius' key loader reads it is open: it can't be tested in this repository (`TODO.md`, „Key loader for the setup's key pair“).
 5. The answer of `setPersonPassword` for a refused password (to tell "refused" from "switched off" in the text).

@@ -3,8 +3,8 @@
 The test cases for the backend, derived from [`backend-spec.md`](backend-spec.md). Tests are written against this
 catalog and checked off when they exist and pass. A case found during implementation goes into the catalog first.
 
-**Notation:** `- [ ] **ID** (Category · Layer) Description — spec reference`. `- [-]` marks an ID that is no
-longer used (the spec has no such behavior); the ID is never reused and the case isn't run.
+**Notation:** `- [ ] **ID** (Category · Layer) Description — spec reference`. `- [-]` marks an ID without a
+case (the spec has no such behavior); the ID is never reused and the case isn't run.
 
 | Category | Meaning |
 | --- | --- |
@@ -391,7 +391,7 @@ normal case names it ("→ PV-05").
 - [-] **AZ-04** (unused: the admin role is the token's claim; see AG-06)
 - [-] **AZ-05** (unused: the admin role is the token's claim; see AG-06)
 - [x] **AZ-06a** (N · A) Requests rejected before authentication (missing token, unknown route, wrong method) make no
-  ChurchTools call at all. (Regression: the public key used to be loaded on every request.) — 4.1, 6.1
+  ChurchTools call at all. (Regression guard: the public key is not loaded on every request.) — 4.1, 6.1
 - [x] **AZ-06** (N · A) Authenticated requests make **no** ChurchTools calls for authentication (counted on the fake) —
   4.3
 - [x] **AZ-07** (! · A) A `403` causes no write at all (the fake records no write calls) — 4.1

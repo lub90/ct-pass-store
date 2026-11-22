@@ -827,7 +827,7 @@ why it's needed. Nothing else is granted.
 | # | Role | Right | On | Why |
 | --- | --- | --- | --- | --- |
 | U1 | users | `view` (module) | – | The backend lets in only persons with `ctpassstore.view` (backend spec 4.4). |
-| U2 | users | `view custom category`, `view custom data` | `settings` | The password page needs the policy, `backendUrl`, `oauthClientId` and the texts. Both are needed: without `view custom category` the category can't be found by name (measured 2026-11-12). |
+| U2 | users | `view custom category`, `view custom data` | `settings` | The password page needs the policy, `backendUrl`, `oauthClientId` and the texts. Both are needed: without `view custom category` the category can't be found by name (measured). |
 | U3 | users | „Bei Drittsystem via ChurchTools-Benutzerkonto einloggen“ (churchcore) | the backend's OAuth client | OAuth login (backend spec 3.3). |
 | A1 | admins | U1–U3 | | Admins use their own password page too. |
 | A2 | admins | `view custom category`, `view custom data` | `settings` (via A1), `access` | Settings pages (read-only). No `encryptionSettings` (wizard spec 3.2). |

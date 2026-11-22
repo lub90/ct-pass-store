@@ -1613,7 +1613,7 @@ group `access.groups.admins.groupId`. At login the backend asks ChurchTools with
 - Membership is managed in ChurchTools, where admins already manage people, and it's visible only as ChurchTools allows.
   Person-ID lists in a setting were a second place to maintain.
 - Users must read `settings` (the policy), but must not read who is an admin or which machine clients exist. A separate
-  category `access` lets ChurchTools rights keep these apart; changing the policy no longer implies controlling access.
+  category `access` lets ChurchTools rights keep these apart; changing the policy doesn't imply controlling access.
 - The claim keeps 4.3 free of ChurchTools calls. The cost is delay: removing someone from the group takes effect when
   their token expires (15 minutes), like revoking `view`.
 - Gone admins aren't reported or cleaned, and needn't be: membership lives in ChurchTools, and a deleted or
