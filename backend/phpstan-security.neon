@@ -20,6 +20,8 @@ parameters:
               # builds a temporary git repository to run bin/version.php in
               - tests/Unit/Deploy/VersionScriptTest.php
               - tests/Unit/Security/BannedCallsTest.php
+              # runs bin/build.sh and git on a throwaway repository (argument arrays, no shell)
+              - tests/Build/BuildScriptTest.php
               # starts the contract sandbox router on PHP's built-in server (argument array, no shell)
               - tests/Unit/Sandbox/RouterTest.php
         - function: ['putenv()', 'apache_setenv()', 'extract()']

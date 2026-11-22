@@ -52,7 +52,7 @@ jobs:
         run: composer check
 
       - name: Build the upload-ready folder
-        run: bash setup/setup.sh "$RUNNER_TEMP/ctpassstore-backend"
+        run: bash bin/build.sh "$RUNNER_TEMP/ctpassstore-backend"
 
       # The checksum file names the zip without a path, so `sha256sum --check` works next to the downloaded zip.
       - name: Zip it, with its SHA-256

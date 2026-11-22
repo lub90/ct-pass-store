@@ -10,7 +10,7 @@
 /docs/threat-model.md @lub90
 /backend/.htaccess @lub90
 /backend/public/ @lub90
-/backend/setup/ @lub90
+/backend/bin/build.sh @lub90
 /backend/bin/check-deploy.php @lub90
 /backend/config/php.ini-example @lub90
 /.githooks/ @lub90

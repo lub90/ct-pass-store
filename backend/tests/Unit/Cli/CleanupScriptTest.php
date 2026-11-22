@@ -101,10 +101,10 @@ final class CleanupScriptTest extends TestCase
             return false;
         };
 
-        foreach (['bin', 'bin/cleanup.php', 'cache/cleanup.lock', 'setup/setup.sh', 'vendor/autoload.php', 'src/Kernel.php', 'config/credentials.php', 'logs/app.log', '.env'] as $path) {
+        foreach (['bin', 'bin/cleanup.php', 'cache/cleanup.lock', 'vendor/autoload.php', 'src/Kernel.php', 'config/credentials.php', 'logs/app.log', '.env'] as $path) {
             self::assertTrue($denied($path), "$path isn't denied.");
         }
-        foreach (['binary/x', 'cachefoo', 'setupX', 'public/index.php', 'v1/test'] as $path) {
+        foreach (['binary/x', 'cachefoo', 'public/index.php', 'v1/test'] as $path) {
             self::assertFalse($denied($path), "$path is denied.");
         }
     }

@@ -76,3 +76,8 @@ jobs:
 
       - name: Unit and API tests
         run: composer test
+
+      # Builds the release folder from HEAD on a throwaway repository; needs Composer to install (cache or network).
+      - name: Build test
+        if: matrix.php == '8.3'
+        run: composer test:build

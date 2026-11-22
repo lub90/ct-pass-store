@@ -32,6 +32,10 @@
   },
   "scripts": {
     "test": "phpunit -c phpunit.xml.dist --testsuite Unit,Api",
+    "test:build": [
+      "Composer\\Config::disableProcessTimeout",
+      "phpunit -c phpunit.xml.dist --testsuite Build"
+    ],
     "test:contract": "phpunit -c phpunit.xml --testsuite Contract",
     "test:load": [
       "Composer\\Config::disableProcessTimeout",
@@ -55,6 +59,7 @@
   },
   "scripts-descriptions": {
     "test": "Run the unit and API tests (no network access needed)",
+    "test:build": "Run bin/build.sh on a throwaway git repository and check the folder it builds (needs git and Composer with network or cache)",
     "test:contract": "Run the contract tests against a ChurchTools test instance (needs a local phpunit.xml, see docs/testing.md)",
     "test:load": "Run the load test against a ChurchTools TEST instance, never production (needs CPS_LOAD_TEST=1 and a local phpunit.xml, see docs/testing.md)",
     "stan": "Run PHPStan",

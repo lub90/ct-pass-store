@@ -7,7 +7,7 @@ namespace CtPassStore\Tests\Unit\Deploy;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The optional OPcache template (`config/php.ini-example`) ships with setup.sh, and an admin copies it to
+ * The optional OPcache template (`config/php.ini-example`) ships with the build (pinned by BuildScriptTest), and an admin copies it to
  * `public/php.ini`. Files in `public/` are served as they are unless `public/.htaccess` denies them first.
  */
 final class PhpIniTemplateTest extends TestCase
@@ -132,17 +132,6 @@ final class PhpIniTemplateTest extends TestCase
 
         self::assertStringNotContainsStringIgnoringCase('phpinfo', $template);
         self::assertStringContainsString('/v1/test', $template);
-    }
-
-    public function testSetupShipsTheTemplate(): void
-    {
-        $lines = file(self::BACKEND . '/setup/setup.sh', FILE_IGNORE_NEW_LINES) ?: [];
-
-        $copiesTemplate = preg_grep('~^cp "\$BACKEND_DIR/config/credentials-example\.php" "\$BACKEND_DIR/config/tuning-example\.php" "\$BACKEND_DIR/config/php\.ini-example" "\$BUILD_DIR/config"/$~', $lines);
-        $shipsConfig = preg_grep('~^cp -r .*"\$BUILD_DIR/config" .*"\$TARGET_DIR"/$~', $lines);
-
-        self::assertCount(1, $copiesTemplate ?: [], 'setup.sh must copy config/php.ini-example into the build.');
-        self::assertCount(1, $shipsConfig ?: [], 'setup.sh must copy the built config/ into the target.');
     }
 
     /**

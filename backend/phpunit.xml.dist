@@ -2,9 +2,10 @@
 <!--
     Shared PHPUnit configuration (committed, no secrets).
 
-    Four test layers (see specs/backend-spec.md, section 6.6):
+    Five test layers (see specs/backend-spec.md, section 6.6):
       - Unit:      single classes in isolation, no network
       - Api:       the complete app in-process with a fake ChurchTools client, no network
+      - Build:     bin/build.sh on a throwaway git repository, needs git and Composer (opt-in: `composer test:build`)
       - Contract:  against a real ChurchTools test instance (opt-in, needs a local phpunit.xml)
       - Load:      load test against a real ChurchTools test instance (opt-in, needs a local phpunit.xml)
 
@@ -31,6 +32,9 @@
         </testsuite>
         <testsuite name="Api">
             <directory>tests/Api</directory>
+        </testsuite>
+        <testsuite name="Build">
+            <directory>tests/Build</directory>
         </testsuite>
         <testsuite name="Contract">
             <directory>tests/Contract</directory>

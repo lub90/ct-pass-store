@@ -9,7 +9,7 @@ use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
- * `config/credentials-example.php` is what setup.sh tells the admin to copy: it must list every key BackendConfig reads.
+ * `config/credentials-example.php` is what the admin copies to credentials.php: it must list every key BackendConfig reads.
  */
 final class CredentialsExampleTest extends TestCase
 {

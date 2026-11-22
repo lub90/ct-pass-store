@@ -26,11 +26,10 @@ final class TuningExampleTest extends TestCase
         }
     }
 
-    public function testTheExampleIsShippedAndTheRealFileIgnored(): void
+    public function testTheRealFileIsIgnored(): void
     {
         $backend = dirname(__DIR__, 3);
 
-        self::assertStringContainsString('tuning-example.php', (string) file_get_contents($backend . '/setup/setup.sh'));
         self::assertContains('/config/tuning.php', file($backend . '/.gitignore', FILE_IGNORE_NEW_LINES));
     }
 }
