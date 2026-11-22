@@ -17,9 +17,9 @@ this way. **What** each part does in detail is in the specs; this page explains 
 | Component | Where it runs | Job |
 | --- | --- | --- |
 | **Extension** (`extension/`, Vue 3) | In the ChurchTools page, as a custom module (`/ccm/ctpassstore/`), with the user's ChurchTools session | The UI: a person's own password, admins managing others, the settings, and the operator's wizards (setup, reconnect, migration, backup and restore). Reads `settings` and `access` from the KV store; never sees a stored password in plaintext. |
-| **Backend** (`backend/`, PHP, Slim) | On ordinary shared PHP hosting | Encrypts secondary passwords with the public key and stores the ciphertext in the KV category `passwordStore`, which only its service user may write. Hands ciphertexts to the person, to admins and to registered machine clients. |
+| **Backend** (`backend/`, PHP, Slim) | On ordinary shared PHP hosting | Encrypts secondary passwords with the public key and stores the ciphertext in the KV category `passwordStore`. Of the roles, only its service user writes it in normal operation; the operator also holds write rights on it (O1, wizard spec 3.2) for backup and restore. Hands ciphertexts to the person, to admins and to registered machine clients. |
 | **ChurchTools** | The church's instance | Identity (OAuth server, `whoami`), rights, group memberships, and storage (the extension's KV categories). |
-| **Machine clients** (e.g. ct-radius) | The church's own systems | Fetch ciphertexts through the backend and decrypt them with the private key, which only they hold. |
+| **Machine clients** (e.g. ct-radius) | The church's own systems | Fetch ciphertexts through the backend and decrypt them with the private key, which only they and the operator's offline copy hold (the operator downloads it at setup). |
 | **Shared libraries** (`ct-utils`, `ct-extension-utils`) | Dependencies of the extension (and of ct-radius) | The ChurchTools layer, the generic KV store and its fake; the design system. |
 
 Data lives in four KV categories of the module `ctpassstore`: `settings` (policy, `backendUrl`, `oauthClientId`,
@@ -45,7 +45,8 @@ extension spec 16.2 with wizard spec 3.2.
    security stores are signed with a key derived from `JWT_SECRET`, so a file planted by another user of the host is
    not trusted (backend spec 6.1).
 6. **The private key** never reaches ChurchTools or the backend. The setup generates it in the operator's browser and
-   offers it once as a download (wizard spec 5, step 4). Neither part can decrypt a stored password.
+   offers it once as a download (wizard spec 5, step 4); the operator keeps that copy offline, and the machine clients
+   are given it. Neither ChurchTools nor the backend can decrypt a stored password.
 
 ## Key flows
 
@@ -100,7 +101,9 @@ section of a spec, or are about how the project is built and tested.
 
 ### Why there is a backend at all
 
-**Decision:** a small backend holds the only credential that may write `passwordStore` and does the encryption.
+**Decision:** a small backend holds the only credential that writes `passwordStore` in normal operation (the
+service user's) and does the encryption. Besides it, only the operator holds write rights there (O1), for backup and
+restore.
 
 **Reason:** the ChurchTools KV store grants rights per category. Anyone who may write `passwordStore` may overwrite
 every person's entry, and there are no per-entry rights, no reads by key and no filter. Only a separate account
@@ -113,8 +116,9 @@ backend (person and group lookups for ct-radius, an APCu cache) are deferred for
 
 ### Encryption with a public key only
 
-**Decision:** RSA-4096 with OAEP and SHA-256. The backend and ChurchTools hold only the public key; machine clients
-hold the private key (backend spec 5.2).
+**Decision:** RSA-4096 with OAEP and SHA-256. The backend and ChurchTools hold only the public key; the private key
+is held by the machine clients and, as an offline copy from the setup, by the operator (backend spec 5.2, wizard spec
+5 step 4).
 
 **Reason:** a compromised ChurchTools or backend reveals only ciphertexts. The character set of passwords and the
 encryption parameters are a contract with ct-radius (backend spec 5.1, 5.2).
