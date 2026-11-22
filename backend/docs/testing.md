@@ -1,11 +1,12 @@
 # PHP Backend Testing
 
-The backend has four test layers (see `specs/backend-spec.md`, section 6.6):
+The backend has five test layers (see `specs/backend-spec.md`, section 6.6):
 
 | Layer | Suite | Needs | Command |
 | --- | --- | --- | --- |
 | Unit tests | `Unit` | nothing | `composer test` |
 | API tests (the whole app with a fake ChurchTools) | `Api` | nothing | `composer test` |
+| Build tests (the real `bin/build.sh` on a throwaway git repository) | `Build` | git, Composer (network or cache) | `composer test:build` |
 | Contract tests | `Contract` | a ChurchTools test instance, one fixture, local config | `composer test:contract` |
 | Load test | `Load` | a ChurchTools test instance, the fixtures, local config, an admin token, the opt-in `CPS_LOAD_TEST=1` | `CPS_LOAD_TEST=1 composer test:load` |
 

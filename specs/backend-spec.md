@@ -768,7 +768,7 @@ php bin/cleanup.php --apply    # deletes the entries of gone persons
 ```
 
 1. **Dry run by default.** Only `--apply` deletes. Any other argument prints `Usage: php bin/cleanup.php [--apply]` on
-   stderr and ends with exit code 2. Outside the CLI the script answers `404` and stops, like the entry points of the web app.
+   stderr and ends with exit code 2. Outside the CLI the script answers `404` and stops, like `bin/release-check.php`.
 2. **Order of steps:**
    1. Load `config/credentials.php`. Missing or broken → `Configuration error: …` on stderr, exit 2.
    2. Take the lock (5.8.8). The lock file can't be opened → `Cannot open the lock file cache/cleanup.lock; check that
