@@ -51,6 +51,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
      * @param ClientInterface|null $http only for tests; must be configured like the default client
      * @param (\Closure(): int)|null $now current Unix time, only for tests
      * @param InstanceAddress|null $pin the checked address of the setup: the connection goes to its IP, the body is limited
+     * @param callable|null $handler a Guzzle handler replacing the transport of the client built here; only for tests, unused with `$http`
      */
     public function __construct(
         string $apiUrl,
@@ -59,11 +60,9 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         ?ClientInterface $http = null,
         ?\Closure $now = null,
         ?InstanceAddress $pin = null,
+        ?callable $handler = null,
     ) {
-        if ($timeoutSeconds <= 0) {
-            throw new \InvalidArgumentException('The ChurchTools timeout must be positive (0 means no timeout in Guzzle).');
-        }
-        $this->http = $http ?? new Client(self::guzzleOptions($apiUrl, $timeoutSeconds, $pin));
+        $this->http = $http ?? new Client(self::guzzleOptions($apiUrl, $timeoutSeconds, $pin) + ($handler === null ? [] : ['handler' => $handler]));
         $this->now = $now ?? static fn(): int => time();
     }
 
@@ -77,7 +76,7 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         float $timeoutSeconds = Tuning::RANGES['CT_TIMEOUT_SECONDS']['default'],
         ?InstanceAddress $pin = null,
     ): array {
-        if ($timeoutSeconds <= 0) {
+        if (!($timeoutSeconds > 0)) {
             throw new \InvalidArgumentException('The ChurchTools timeout must be positive (0 means no timeout in Guzzle).');
         }
         $options = [

@@ -276,10 +276,7 @@ final class Kernel
      */
     public static function churchToolsClient(BackendConfig $config, Tuning $tuning, ?callable $handler = null): GuzzleChurchToolsClient
     {
-        $timeout = (float) $tuning->ctTimeoutSeconds;
-        $http = $handler === null ? null : new \GuzzleHttp\Client(GuzzleChurchToolsClient::guzzleOptions($config->apiUrl, $timeout) + ['handler' => $handler]);
-
-        return new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), $timeout, $http);
+        return new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds, handler: $handler);
     }
 
     /**

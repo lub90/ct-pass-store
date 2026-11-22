@@ -90,20 +90,54 @@ final class GuzzleChurchToolsClientTest extends TestCase
     {
         yield 'zero (no timeout in Guzzle)' => [0.0];
         yield 'negative' => [-1.0];
+        yield 'NAN' => [NAN];
     }
 
     #[DataProvider('nonPositiveTimeouts')]
-    public function testANonPositiveTimeoutIsRejected(float $timeout): void
+    public function testGuzzleOptionsRejectANonPositiveTimeout(float $timeout): void
     {
-        try {
-            GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api', $timeout);
-            self::fail('guzzleOptions accepted the timeout.');
-        } catch (\InvalidArgumentException) {
-            $this->addToAssertionCount(1);
-        }
+        $this->expectException(\InvalidArgumentException::class);
+        GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api', $timeout);
+    }
 
+    #[DataProvider('nonPositiveTimeouts')]
+    public function testTheConstructorRejectsANonPositiveTimeout(float $timeout): void
+    {
         $this->expectException(\InvalidArgumentException::class);
         new GuzzleChurchToolsClient('https://example.church.tools/api', Credential::loginToken(self::SERVICE_TOKEN), $timeout);
+    }
+
+    public function testTheConstructorBuildsItsClientWithTheGivenTimeout(): void
+    {
+        $client = $this->constructedClient(9.0);
+        $client->getCategories(7);
+
+        self::assertCount(1, $this->history);
+        self::assertSame(9.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(9.0, $this->history[0]['options'][RequestOptions::CONNECT_TIMEOUT]);
+    }
+
+    public function testTheConstructorsDefaultTimeoutIsFiveSeconds(): void
+    {
+        $client = $this->constructedClient(null);
+        $client->getCategories(7);
+
+        self::assertCount(1, $this->history);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::TIMEOUT]);
+        self::assertSame(5.0, $this->history[0]['options'][RequestOptions::CONNECT_TIMEOUT]);
+    }
+
+    private function constructedClient(?float $timeout): GuzzleChurchToolsClient
+    {
+        $this->history = [];
+        $mock = new MockHandler([new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}')]);
+        $stack = HandlerStack::create($mock);
+        $stack->push(Middleware::history($this->history));
+        $credential = Credential::loginToken(self::SERVICE_TOKEN);
+
+        return $timeout === null
+            ? new GuzzleChurchToolsClient('https://example.church.tools/api', $credential, handler: $stack)
+            : new GuzzleChurchToolsClient('https://example.church.tools/api', $credential, $timeout, handler: $stack);
     }
 
     // ---------------------------------------------------------------- CC-01 URLs

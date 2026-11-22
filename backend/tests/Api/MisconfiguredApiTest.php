@@ -101,11 +101,6 @@ final class MisconfiguredApiTest extends TestCase
                 self::assertIsArray($body);
                 self::assertSame(ProblemType::Misconfigured->uri(), $body['type']);
                 self::assertStringContainsString('tuning.php', (string) $body['detail']);
-                if ($tuningSource === '<?php return [') {
-                    self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $body['detail']);
-                    self::assertStringNotContainsString('syntax error', (string) $response->getBody());
-                    self::assertStringNotContainsString('unexpected', (string) $response->getBody());
-                }
                 self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
             }
         } finally {
@@ -113,6 +108,51 @@ final class MisconfiguredApiTest extends TestCase
             unlink($credentials);
             unlink($tuning);
         }
+    }
+
+    public function testAParseErrorInTuningDoesNotLeakTheParserMessage(): void
+    {
+        $credentials = $this->validCredentials();
+        $tuning = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-');
+        file_put_contents($tuning, '<?php return [');
+        $previous = ini_set('error_log', '/dev/null');
+        try {
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($credentials);
+            unlink($tuning);
+        }
+
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $body['detail']);
+        self::assertStringNotContainsString('syntax error', (string) $response->getBody());
+        self::assertStringNotContainsString('unexpected', (string) $response->getBody());
+    }
+
+    public function testATuningLoadFailureIsLoggedWithoutTheParserMessage(): void
+    {
+        $credentials = $this->validCredentials();
+        $tuning = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-');
+        $log = (string) tempnam(sys_get_temp_dir(), 'ctps-errlog-');
+        file_put_contents($tuning, '<?php return [');
+        $previous = ini_set('error_log', $log);
+        try {
+            Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            $logged = (string) file_get_contents($log);
+            unlink($credentials);
+            unlink($tuning);
+            unlink($log);
+        }
+
+        self::assertStringContainsString("can't be loaded", $logged);
+        self::assertStringNotContainsString('syntax error', $logged);
+        self::assertStringNotContainsString('unexpected', $logged);
     }
 
     public function testAMissingTuningFileIsFine(): void
