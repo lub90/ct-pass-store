@@ -15,7 +15,7 @@ All routes live under `/v1/` and need HTTPS. Bodies are JSON (`Content-Type: app
 | `POST /v1/cleanup` | a web-cron service with `CLEANUP_TOKEN` | Deletes the entries of deleted and archived persons (`?apply=1`; a dry run without). Counts only in the answer. Off unless `CLEANUP_TOKEN` is set (spec 4.12) |
 
 `{id}` is the ChurchTools person ID. `PUT` and `DELETE` need the caller's own `primaryPwd` when
-`requirePasswordForPasswordChange` is set. Other paths answer `404 not-found`, other methods `405`.
+`requirePasswordForPasswordChange` is set; the backend only checks it against ChurchTools and never stores or logs it. Other paths answer `404 not-found`, other methods `405`.
 
 ## Cleanup of gone persons
 
@@ -40,6 +40,6 @@ listed in [problems.md](problems.md).
 
 ## Limits
 
-- Primary password: 5 wrong attempts per person within 15 minutes, then `429 too-many-attempts`.
+- Primary password: 5 wrong attempts per caller within 15 minutes, then `429 too-many-attempts`.
 - Per address (`REMOTE_ADDR` only, IPv6 per `/64`): 30 `POST /v1/auth/token` and 60 rejected tokens per minute, and
   100 logins per minute across all addresses. Details in spec 6.3.

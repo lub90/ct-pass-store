@@ -29,7 +29,7 @@ extension spec 16.2 with wizard spec 3.2.
 
 ### Trust boundaries
 
-1. **Browser ↔ backend.** The backend never accepts a ChurchTools credential from a user. It issues its own 15-minute
+1. **Browser ↔ backend.** The backend never accepts a ChurchTools credential from a user as authentication. (The `primaryPwd` of `PUT` and `DELETE` is only a confirmation: it is checked against ChurchTools and never stored or logged.) It issues its own 15-minute
    token after an OAuth login and trusts only that token (backend spec 4.3, 4.4). CORS answers only the configured
    ChurchTools origin, exactly. Every request is validated before anything happens (backend spec 4.1).
 2. **Machine client ↔ backend.** A machine client signs a short-lived JWT per request with its own Ed25519 key; the
@@ -120,7 +120,7 @@ backend (person and group lookups for ct-radius, an APCu cache) are deferred for
 is held by the machine clients and, as an offline copy from the setup, by the operator (backend spec 5.2, wizard spec
 5 step 4).
 
-**Reason:** a compromised ChurchTools or backend reveals only ciphertexts. The character set of passwords and the
+**Reason:** a compromised ChurchTools or backend reveals only ciphertexts of the data at rest. A compromised running backend also sees the passwords set and the primary passwords checked during the compromise, and a compromised ChurchTools can replace the extension (threat model #3, #42). The character set of passwords and the
 encryption parameters are a contract with ct-radius (backend spec 5.1, 5.2).
 
 ### Backend layers and errors

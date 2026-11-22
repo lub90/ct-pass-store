@@ -39,7 +39,7 @@ Open issues and planned improvements, roughly ordered by severity.
   The setup wizard provisions the groups and rights itself and reads them back, and „Zugriff“ shows the rights check (extension spec 16.4) to operators. Open: measure the group-internal rights (`+edit basic group memberships`, `+remove from group`-style rights of leader roles) and how to find their auth IDs over REST (they aren't in `GET /api/permissions/definitions?scope=global`). Until then the rights check reports rule 6 (a) of extension spec 16.4 ("a role of the admin group can edit its memberships") as "couldn't verify" (`extension/src/setup/check-rights.ts`).
 
 - [ ] **Old release ZIP of the extension contains the test instance URL**
-  The release build no longer does (`extension/scripts/check-dist.js` fails on it). Rebuild the old release ZIP, and replace it wherever it was published.
+  The release build does not (`extension/scripts/check-dist.js` fails on it). Rebuild the old release ZIP, and replace it wherever it was published.
 
 - [ ] **No key-rotation story**
   Stored passwords can't be re-encrypted under a new key, because nobody holds the plaintext. Rotating the key (or recovering from a leaked private key) means every user has to reset their password.
@@ -54,6 +54,14 @@ Open issues and planned improvements, roughly ordered by severity.
 
 - [ ] **Decide: reject a secondary password equal to the ChurchTools password**
   A user who reuses the ChurchTools password as secondary password gives ct-radius, and anyone who can decrypt `passwordStore`, that password in plaintext (threat model, "Open feature decision"). Options: the backend rejects equal `primaryPwd` and `secondaryPwd`; the extension warns.
+
+## Features
+
+- [ ] **Require the current secondary password for a password reset**
+  On top of the option that asks for the primary ChurchTools password (`requirePasswordForPasswordChange`): a user would also have to give their current secondary password before it is replaced.
+
+- [ ] **Service-specific access rights depending on groups**
+  Today a machine client may fetch every person's password. Let the access depend on ChurchTools groups, so that one service sees only the passwords of its own groups.
 
 ## Data Management
 

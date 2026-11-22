@@ -101,6 +101,8 @@ Upload the backend right before the assistant:
 
 ## Run the setup assistant
 
+(The specs call the setup assistant the "setup wizard".)
+
 Open the extension from the toolbar. As operator you see the assistant („Einrichtung“); everyone else sees „Die
 Erweiterung wird gerade eingerichtet“ until it is done. Each step is saved in ChurchTools before the next one starts,
 so you can reload the page or come back later: the assistant carries on where you stopped and reuses what exists.

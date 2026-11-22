@@ -3,7 +3,8 @@
 This guide is for the people who run the backend's server: what to do on an update, when and how to reconnect the
 backend, how to clean up the entries of gone persons, what to back up on the server, and how to move the backend to another server. Installing it the first time, and
 migrating an installation of the old CtPassStore, is described in [`docs/setup.md`](../../docs/setup.md); configuring
-it by hand is in [`configuration.md`](configuration.md).
+it by hand is in [`configuration.md`](configuration.md). Which logs hold personal data and how to rotate secrets is in
+[Logs and personal data](configuration.md#logs-and-personal-data) and [Rotating secrets](configuration.md#rotating-secrets).
 
 Most tasks here need the **operator**: a ChurchTools super admin who has given themselves the extension's rights
 „Ansehen“ and „Eigene Kategorien erstellen“ (see the [setup guide](../../docs/setup.md#give-yourself-the-operators-rights)). Everything on the server is done by FTP;
@@ -21,13 +22,13 @@ An update replaces the backend's code and keeps its configuration.
 4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
    `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
    Delete files of the old version that the new ZIP no longer has. If you took write permission on `config/` away
-   after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)) before you upload a changed
+   after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)) before you upload a changed
    `tuning.php` or new example files, and take it away again afterwards.
 5. If your host uses OPcache, reset it or restart PHP in the hosting control panel (see [Rotating secrets](configuration.md#rotating-secrets)), so the new code is served.
 6. Open „Backend & Status“ in the extension and run the self-test, or call `GET /v1/test`.
 
 **`config/credentials.php` is gone after the update** (deleted or not uploaded back): the backend is in setup mode
-again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)): upload your copy of
+again and **accepts the first valid setup from anyone** who finds its address. Act at once (if `config/` is no longer writable for you, give yourself write permission first, see [Upload and set permissions](configuration.md#upload-and-set-permissions)): upload your copy of
 `credentials.php` from the server backup (below), or, without a copy, [reconnect](#reconnect) right away.
 
 **The backend answers `500 misconfigured` after the update.** `config/credentials.php` exists but can't be read or is
@@ -43,7 +44,7 @@ Downgrade the extension in ChurchTools too if you updated it.
 Reconnecting gives the backend new secrets: the service user gets a new password, there is a new OAuth client, and
 the backend writes a new `config/credentials.php` with a new `JWT_SECRET` and a new `CLEANUP_TOKEN`. The key,
 the categories, the groups and all stored passwords stay. The service user's new password also invalidates its old
-token.
+login token.
 
 Reconnect when:
 
@@ -54,7 +55,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup again; until the next
+1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup again; until the next
    step is done, it accepts the first valid setup from anyone, so continue at once.
 2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check

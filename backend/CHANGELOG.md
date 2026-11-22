@@ -1,7 +1,7 @@
 # Changelog
 
 All notable changes to the PHP backend. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
-The release waits for the extension and ct-radius: the `0.1.0` section is still marked `Unreleased`, and
+The release waits for ct-radius to be adapted to the new backend (see `TODO.md`, "Release 0.1.0"): the `0.1.0` section is still marked `Unreleased`, and
 `bin/release-check.php` accepts only a real date (`YYYY-MM-DD`), so it fails until the date is set on release day.
 
 ## [0.1.0] - Unreleased

@@ -294,8 +294,8 @@ It needs git and Composer (with network or cache). CI runs it on every push (PHP
 
 ## Releasing the backend
 
-A release is a git tag `backend-vX.Y.Z` on a commit of `main` (the convention; the workflow accepts any `backend-v*.*.*` tag); `.github/workflows/backend-release.yml` does the rest. Ask
-the maintainer before you push a tag.
+A release is a git tag `backend-vX.Y.Z` on a commit of `main` (the convention; the workflow accepts any
+`backend-v*.*.*` tag); `.github/workflows/backend-release.yml` does the rest. Ask the maintainer before you push a tag.
 
 Before tagging:
 

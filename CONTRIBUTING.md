@@ -19,13 +19,37 @@ Developer notes for working on this repository. For what CtPassStore is and how 
   one on your own.
 - **Platform facts:** [`docs/reference/`](docs/reference/) records measured ChurchTools behaviour.
 
+## How the documents work
+
+Each question has one home, so a fact is written once and the other documents link to it:
+
+- **What** a part does: the specs in `docs/specs/`.
+- **Why** it is built this way: [`docs/architecture.md`](docs/architecture.md).
+- **What can go wrong**: [`docs/threat-model.md`](docs/threat-model.md).
+- **How to run it**: the user docs (the READMEs, [`docs/setup.md`](docs/setup.md), the user guide, the backend's
+  configuration and operations guides).
+- **How to work on it**: the development guides of the two parts and this file.
+
+Rules for changing them:
+
+- New backend test cases go into the [backend test catalog](docs/specs/backend-test-catalog.md) first, then into the
+  tests.
+- The numbers of spec sections, catalog cases and accepted risks are stable, because other documents cite them. A
+  removed one stays in place as "(unused)".
+- An accepted risk is "proposed" until the maintainer approves it.
+- The documents describe the current state. History lives in git only.
+- The design and the plan of a feature in progress live in `docs/specs/` and are deleted when the branch finishes
+  (see the workflow below).
+
 ## Setting up and running the tests
 
 The two parts have their own development guides; they describe every test layer, what it needs and which commands
 run it:
 
-- Backend (PHP 8.3, Slim, PHPUnit, PHPStan, PHP-CS-Fixer): [`backend/docs/development.md`](backend/docs/development.md)
-- Extension (Vue 3, Vite, strict TypeScript, Vitest, Playwright): [`extension/docs/development.md`](extension/docs/development.md)
+- Backend (PHP 8.3, Slim, PHPUnit, PHPStan, PHP-CS-Fixer):
+  [`backend/docs/development.md`](backend/docs/development.md)
+- Extension (Vue 3, Vite, strict TypeScript, Vitest, Playwright):
+  [`extension/docs/development.md`](extension/docs/development.md)
 
 In short, from the part's folder:
 
@@ -54,7 +78,8 @@ New features and larger changes go through these steps:
    `docs/specs/<feature>-plan.md`. They live there only while the feature is in progress. The plan marks every task that
    touches cryptography, authentication, authorization, secret storage or untrusted input as
    `[security-critical: <area>]`, and the tasks that touch authentication, authorization, tokens, cryptography or a
-   trust boundary also as `(point A)`. Other `[security-critical]` tasks get no point A review; review point B covers them.
+   trust boundary also as `(point A)`. Other `[security-critical]` tasks get no point A review; review point B covers
+   them.
 3. **Subagent-driven development.** Claude proposes it for the implementation. The plan is carried out task by task,
    each with TDD and the Superpowers reviews of the task.
 4. **Review point A, after each `(point A)` task.** Once the task's own reviews approve it, the `security-reviewer`
@@ -94,7 +119,9 @@ refuse a mismatch. Ask the maintainer before you push a tag.
 ## Checking the documentation
 
 `node scripts/check-docs.mjs` checks the tracked Markdown files: links and anchors must resolve, and history markers
-(dated status notes and the like) don't belong in current docs. It prints one line per problem and nothing when all is well. Run it before you commit docs; CI runs it on every push.
+(dated status notes and the like) don't belong in current docs. It prints one line per problem and nothing when all is
+well.
+Run it before you commit docs; CI runs it on every push.
 
 ## Pre-commit check (secrets and private terms)
 

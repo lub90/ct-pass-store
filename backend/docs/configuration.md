@@ -129,7 +129,7 @@ The defaults suit most installations. Only if yours needs different timings, cop
 `config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
 everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds. If you
 took write permission on `config/` away after the setup (see [Upload and set permissions](#upload-and-set-permissions)), give yourself
-write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](#upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
+write permission first (see [Upload and set permissions](#upload-and-set-permissions)) before you upload a changed `tuning.php`, and take it away
 again afterwards.
 
 A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
@@ -199,7 +199,9 @@ web server group's read access and the backend answers `500 misconfigured`.
 **After the setup is done,** take the PHP user's write permission on `config/` away again (for example `chmod 500
 config` and `chmod 400 config/*.php` where PHP runs as your hosting user). `credentials.php` and `tuning.php` are
 code that runs on every request, so nobody who can write there should be able to replace them. Only the assistant
-needs to write `config/`; to run it again, give the permission back first.
+needs to write `config/`; to run it again, or to change `tuning.php` or delete `credentials.php`, give yourself write
+permission first: `chmod 700 config` if PHP runs as your hosting user. Under `mod_php` you can already write, so don't
+run it (see above).
 
 Under `mod_php` the assistant writes `credentials.php` as the web server user, with mode `600`. That file then stays
 writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over FTP.
@@ -233,8 +235,8 @@ become admin at their next login. Use a group whose membership only the intended
 
 The extension's rights check warns about these cases. For the group roles it can only warn that it could not verify
 the leader roles, so check the group roles in ChurchTools yourself, in the group's settings: the membership and
-sign-up settings and the group roles (leader roles with rights to edit members). The backend logs `User <id> logged in as admin.` at
-every admin login.
+sign-up settings and the group roles (leader roles with rights to edit members). The backend logs
+`User <id> logged in as admin.` at every admin login.
 
 ## Test the backend
 
@@ -327,7 +329,7 @@ from a public authority such as Let's Encrypt.
 
 The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
 assistant tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over FTP and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](#upload-and-set-permissions)).
+over (new secrets), delete `config/credentials.php` over FTP and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](#upload-and-set-permissions)).
 
 ### The assistant reports failed checks (`422 setup-check-failed`)
 

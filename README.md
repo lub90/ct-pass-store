@@ -19,7 +19,7 @@ CtPassStore provides an extension to ChurchTools that allows every user to have 
 - 🖥️ **Integrated GUI** within ChurchTools: users set, replace or delete their own secondary password, on a computer or a phone, in German or English.
 - 🔐 **Security by design:** secondary passwords are encrypted with RSA (key of at least 4096 bits, OAEP padding, SHA‑256) before they are stored. The private key is never stored in ChurchTools or in the PHP backend, so neither of them can read a stored password.
 - 🔗 **Integration of external IT systems** into ChurchTools' user and rights management through a [REST API](./backend/docs/api.md) that hands out the encrypted passwords. Systems such as [ct‑radius](https://github.com/lub90/ct-radius) authenticate with their own key and decrypt the passwords locally.
-- 🧑‍💼 **Administration in ChurchTools:** the extension's admins (members of a ChurchTools group) set or delete other people's passwords, define the password rules (minimum length is 12 characters; whether users may choose their own password or get a generated one; whether the primary ChurchTools password is required to change it) and register the machine clients that may fetch passwords.
+- 🧑‍💼 **Administration in ChurchTools:** the extension's admins (members of a ChurchTools group) set or delete other people's passwords and see the settings read-only. The operator, a ChurchTools super admin, changes the password rules (minimum length is 12 characters; whether users may choose their own password or get a generated one; whether the primary ChurchTools password is required to change it), the texts, the admin group and the machine clients that may fetch passwords.
 - 🛠️ **Setup assistant, backup and restore** in the extension: a ChurchTools super admin sets everything up in ChurchTools and connects the backend without copying a secret.
 
 ## ⚙️ Setup
@@ -31,7 +31,7 @@ CtPassStore provides an extension to ChurchTools that allows every user to have 
 ### CtPassStore Components
 
 CtPassStore consists of:
-- A **ChurchTools extension** where users manage their secondary password and admins manage the settings and the machine clients.
+- A **ChurchTools extension** where users manage their secondary password, admins manage other people's passwords, and the operator manages the settings and the machine clients.
 - A **PHP backend** that encrypts the passwords and serves them to authorized people and external systems, which a ChurchTools extension cannot do on its own. It runs on ordinary web hosting; no separate server or complicated setup is required.
 
 ### Setup Procedure
@@ -67,7 +67,7 @@ How the parts fit together and why is described in the [architecture overview](.
 - **Padding:** OAEP
 - **Hash function:** SHA‑256
 
-The **private key is never stored in ChurchTools or in the PHP backend**; the setup assistant generates it in the operator's browser and offers it as a download together with a password that is shown once. Even if ChurchTools or the backend were compromised, the stored passwords could not be decrypted. Only the external systems holding the private key can read the cleartext secondary password.
+The **private key is never stored in ChurchTools or in the PHP backend**; the setup assistant generates it in the operator's browser and offers it as a download together with a password that is shown once. Even if ChurchTools or the backend were compromised, the stored passwords could not be decrypted. (A compromised backend, or a `backendUrl` redirected to another server, still sees the passwords that are set while it is compromised.) Only the external systems holding the private key can read the cleartext secondary password.
 
 ## 🤝 Contribution
 

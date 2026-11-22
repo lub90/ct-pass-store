@@ -227,19 +227,19 @@ failed. The `Retry-After` header and the member `retryAfter` say how many second
 `GET` or `POST /v1/setup` was called, but the backend already has a `config/credentials.php`. The setup only runs on a
 backend without one, and the answer says nothing else about the instance.
 
-**What to do:** If you want to run the setup wizard again, delete `config/credentials.php` over FTP and start the wizard
-again. If you took write permission on `config/` away after the setup, give yourself write permission first (for example `chmod 700 config` if PHP runs as your hosting user; under `mod_php` you can already write and must not, see [Upload and set permissions](configuration.md#upload-and-set-permissions)). Otherwise there's nothing to do: the backend is set up.
+**What to do:** If you want to run the setup assistant again, delete `config/credentials.php` over FTP and start the
+assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)). Otherwise there's nothing to do: the backend is set up.
 
 ## setup-check-failed
 
 - **Status:** 422
 - **Title:** Setup check failed
 
-The setup wizard sent its values, but at least one check failed, so nothing was written. The member `tests` lists every
+The setup assistant sent its values, but at least one check failed, so nothing was written. The member `tests` lists every
 check with its `name`, `status` (`ok` or `fail`) and a `message`.
 
 **What to do:** Fix what the failed checks name (for example the service user's rights or the OAuth client) and run the
-wizard again.
+setup assistant again.
 
 ## not-configured
 
@@ -248,7 +248,7 @@ wizard again.
 
 The backend has no `config/credentials.php` yet, so it only answers `/v1/setup`. Every other request gets this answer.
 
-**What to do:** Run the setup wizard in the CtPassStore extension.
+**What to do:** Run the setup assistant in the CtPassStore extension.
 
 ## misconfigured
 
