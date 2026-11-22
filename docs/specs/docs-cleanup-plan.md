@@ -384,3 +384,17 @@ Each item: write the test, see it fail against a mutant or the real gap where po
   `backend/src/Infrastructure/Crypto/**` to both `paths` lists of `extension.yml`; if it is skipped in CI, correct the
   row to say so (residual risk). Threat-model edits as current state.
 - [ ] **Step 7:** `node scripts/check-docs.mjs` exit 0; commit.
+
+### Task 16: Point B round 2 test MINORs
+
+**Files:** `scripts/check-docs.test.mjs`, `scripts/check-docs.mjs` (only for a bug a test exposes),
+`extension/src/i18n/keys.test.ts`.
+
+- [ ] **Step 1:** heading with inline code and an underscore: ``## Configure `x_y.php` by hand`` is matched by
+  `#configure-x_yphp-by-hand` (pins slugging on the raw heading and `_` in the slug class).
+- [ ] **Step 2:** `[x](src/code.txt#L1)` to a tracked non-Markdown file passes with exit 0 and no output (today a
+  mutant crashes with exit 2; make sure the real code doesn't).
+- [ ] **Step 3:** a ```` ```js ```` line inside a backtick fence doesn't close it (fourth row of the fence-case table).
+- [ ] **Step 4:** `keys.test.ts`: the `cronMissed` test checks that the heading it names exists in
+  `backend/docs/operations.md` (read the file), or is renamed to say it pins the text.
+- [ ] **Step 5:** `node --test 'scripts/*.test.mjs'`, `npm test` (extension), `node scripts/check-docs.mjs` → PASS; commit.
