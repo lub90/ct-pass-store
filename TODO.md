@@ -68,7 +68,7 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Backend: warn when the service user has too many rights**
   On the test instance, the service token in `credentials.php` belongs to an admin (person 1) with `administer settings`, `administer persons` and `administer custom modules`. The backend only needs read access to its categories and write access to `passwordStore`. If its token leaks, an attacker gets full admin access.
   - New installations get a minimal service user from the setup wizard (wizard spec 5 step 6, W5). An old installation's over-privileged API user is replaced by the migration, which offers to delete it (wizard spec 7, W10, part B).
-  - Extend the `/test` self-check: fail if the service user has administrative rights or write access beyond `passwordStore` (see section 4.7 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md)).
+  - Extend the `/test` self-check: fail if the service user has administrative rights or write access beyond `passwordStore` (see section 4.8 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md)).
   - Use a dedicated, minimal service user on the test instance as well.
 
 - [ ] **Permission setup is not verified**
@@ -105,7 +105,7 @@ Open issues and planned improvements, roughly ordered by severity.
     - code and directories not writable by the web server where possible
   - Let the build script set sensible defaults in the deploy folder, and remind the admin to check them again after uploading.
   - Fix the `/test` self-check. It currently requires `0600` or stricter, which can never pass on hosts of the second kind. It should instead check that `credentials.php` is readable by PHP but not by others, and that `logs/` is writable.
-  - Update section 4.7 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md) accordingly.
+  - Update section 4.8 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md) accordingly.
 
 - [ ] **No key-rotation story**
   Stored passwords can't be re-encrypted under a new key, because nobody holds the plaintext. Rotating the key (or recovering from a leaked private key) means every user has to reset their password.
