@@ -264,7 +264,8 @@ final class BuildScriptTest extends TestCase
     {
         $bin = self::$root . '/nogit-bin';
         mkdir($bin);
-        // Every tool the script uses before it looks for git, except git itself; one missing on this machine fails the test.
+        // The tools the script needs apart from git (some only after its git check), so that the missing git is the one
+        // thing that fails the build; a tool missing on this machine fails the test.
         foreach (['bash', 'php', 'composer', 'dirname', 'mktemp', 'rm', 'ls', 'mkdir', 'tr', 'tar', 'cp', 'find', 'chmod', 'sed'] as $tool) {
             $found = self::which($tool);
             self::assertNotNull($found, 'the test needs the tool "' . $tool . '" on the PATH');
@@ -284,11 +285,21 @@ final class BuildScriptTest extends TestCase
         self::assertDirectoryDoesNotExist(self::$backend . '/vendor');
         $before = self::entries(self::$root . '/tmp');
 
-        [$exit, $output] = self::build(self::$root . '/out-traces', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+        // The stub composer notes the build's temporary folder (its working directory) outside of tmp/.
+        $note = self::$root . '/build-folder-note';
+        [$exit, $output] = self::build(
+            self::$root . '/out-traces',
+            self::stubEnvironment('printf %s "$PWD" > ' . escapeshellarg($note) . ' && mkdir -p vendor && touch vendor/autoload.php'),
+        );
 
         self::assertSame(0, $exit, $output);
         self::assertDirectoryDoesNotExist(self::$backend . '/vendor');
-        self::assertSame($before, self::entries(self::$root . '/tmp'));
+        $buildFolder = (string) file_get_contents($note);
+        self::assertStringStartsWith(self::$root . '/tmp/', $buildFolder, 'the build works inside the temporary folder');
+        self::assertDirectoryDoesNotExist($buildFolder);
+        $after = self::entries(self::$root . '/tmp');
+        self::assertSame([], array_values(array_diff($after, $before)), 'the build adds no entry');
+        self::assertSame($before, $after);
     }
 
     public function testASymlinkInAShippedPathFailsTheBuild(): void
