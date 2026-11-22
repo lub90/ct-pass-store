@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Unit\Cli;
 
+use CtPassStore\Infrastructure\Kv\KvSchema;
 use CtPassStore\Kernel;
 use CtPassStore\Tests\Support\FakeChurchToolsClient;
+use CtPassStore\Tests\Support\FrozenClock;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -106,7 +108,45 @@ final class KernelRunCleanupTest extends TestCase
 
         self::assertSame(2, $exit);
         rewind($err);
-        self::assertStringContainsString('tuning.php', (string) stream_get_contents($err));
+        $output = (string) stream_get_contents($err);
+        self::assertSame("Configuration error: config/tuning.php can't be loaded (a syntax or runtime error in the file).\n", $output);
+        self::assertStringNotContainsString('syntax error', $output);
+        self::assertStringNotContainsString('unexpected', $output);
         self::assertSame([], $fake->calls());
+    }
+
+    public function testAValidTuningFileIsUsed(): void
+    {
+        file_put_contents($this->folder . '/config/tuning.php', "<?php return ['KV_IDS_CACHE_SECONDS' => 300];");
+        $fake = new FakeChurchToolsClient();
+        $fake->setServiceUserPermissions(['churchdb' => ['view' => true, 'view alldata' => [1], 'view archive' => true, 'view hidden persons' => true]]);
+        $categories = $fake->addModule(KvSchema::EXTENSION_KEY, [KvSchema::PASSWORD_CATEGORY, KvSchema::SETTINGS_CATEGORY, KvSchema::ENCRYPTION_CATEGORY, KvSchema::ACCESS_CATEGORY]);
+        $fake->seedValue($categories[KvSchema::SETTINGS_CATEGORY], json_encode([
+            KvSchema::SETTING_REQUIRE_PRIMARY_PASSWORD => true,
+            KvSchema::SETTING_ALLOW_CUSTOM_PASSWORD => false,
+            KvSchema::SETTING_PASSWORD_LENGTH => 16,
+            KvSchema::SETTING_BACKEND_URL => 'https://backend.example.org/ctpassstore',
+        ], JSON_THROW_ON_ERROR));
+        $clock = new FrozenClock();
+        $run = function () use ($fake, $clock): int {
+            $out = fopen('php://memory', 'w+');
+            $err = fopen('php://memory', 'w+');
+            self::assertIsResource($out);
+            self::assertIsResource($err);
+
+            return Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php', $clock);
+        };
+
+        self::assertSame(0, $run());
+        $lookups = $fake->countCalls(['getModuleByKey']);
+        self::assertGreaterThan(0, $lookups);
+
+        $clock->advance(299);
+        self::assertSame(0, $run());
+        self::assertSame($lookups, $fake->countCalls(['getModuleByKey']), 'Still the cached IDs.');
+
+        $clock->advance(2);
+        self::assertSame(0, $run());
+        self::assertSame($lookups + 1, $fake->countCalls(['getModuleByKey']), 'The IDs were looked up again.');
     }
 }

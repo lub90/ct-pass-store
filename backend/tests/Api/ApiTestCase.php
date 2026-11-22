@@ -153,6 +153,12 @@ abstract class ApiTestCase extends TestCase
     protected function tearDown(): void
     {
         @unlink($this->credentialsPath);
+        foreach ($this->tempFiles as $file) {
+            @unlink($file);
+        }
+        foreach (glob($this->logDir . '/*') ?: [] as $file) {
+            @unlink($file);
+        }
         foreach (glob($this->cacheDir . '/*') ?: [] as $file) {
             @chmod($file, 0o600);
             @unlink($file);
@@ -426,10 +432,25 @@ abstract class ApiTestCase extends TestCase
     protected ?Tuning $tuning = null;
 
     /**
+     * When set, the app is built through `Kernel::bootstrap()` from a real temporary `credentials.php` and a
+     * `tuning.php` returning these values, as `public/index.php` does, with the fake ChurchTools. The clock is then
+     * the system clock.
+     *
+     * @var array<string, mixed>|null
+     */
+    protected ?array $tuningFile = null;
+
+    /** @var list<string> */
+    private array $tempFiles = [];
+
+    /**
      * @return \Slim\App<null>
      */
     private function app(): \Slim\App
     {
+        if ($this->tuningFile !== null) {
+            return $this->bootstrappedApp($this->tuningFile);
+        }
         $logger = new Logger('test');
         $logger->pushHandler($this->log);
         // The production processor, so log assertions see what logs/app.log would contain.
@@ -445,5 +466,27 @@ abstract class ApiTestCase extends TestCase
             self::VERSION,
             $this->tuning,
         );
+    }
+
+    /**
+     * @param array<string, mixed> $tuningValues
+     * @return \Slim\App<null>
+     */
+    private function bootstrappedApp(array $tuningValues): \Slim\App
+    {
+        $credentials = $this->credentialsPath;
+        file_put_contents($credentials, "<?php\nreturn " . var_export([
+            'CT_API_URL' => 'https://example.church.tools/api',
+            'CT_API_TOKEN' => 'service-token',
+            'CORS' => [self::ORIGIN],
+            'OAUTH_CLIENT_ID' => self::OAUTH_CLIENT_ID,
+            'OAUTH_CLIENT_SECRET' => self::OAUTH_CLIENT_SECRET,
+            'JWT_SECRET' => self::JWT_SECRET,
+        ], true) . ";\n");
+        $tuning = $this->credentialsPath . '.tuning.php';
+        file_put_contents($tuning, "<?php\nreturn " . var_export($tuningValues, true) . ";\n");
+        $this->tempFiles[] = $tuning;
+
+        return Kernel::bootstrap($credentials, $this->cacheDir, $this->logDir . '/app.log', $this->churchTools, $tuning);
     }
 }

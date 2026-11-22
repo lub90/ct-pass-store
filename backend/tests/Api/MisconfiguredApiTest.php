@@ -101,6 +101,11 @@ final class MisconfiguredApiTest extends TestCase
                 self::assertIsArray($body);
                 self::assertSame(ProblemType::Misconfigured->uri(), $body['type']);
                 self::assertStringContainsString('tuning.php', (string) $body['detail']);
+                if ($tuningSource === '<?php return [') {
+                    self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $body['detail']);
+                    self::assertStringNotContainsString('syntax error', (string) $response->getBody());
+                    self::assertStringNotContainsString('unexpected', (string) $response->getBody());
+                }
                 self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
             }
         } finally {
@@ -139,7 +144,12 @@ final class MisconfiguredApiTest extends TestCase
             @rmdir($dir);
         }
 
-        self::assertNotSame(500, $response->getStatusCode());
+        self::assertSame(200, $response->getStatusCode());
+        $body = json_decode((string) $response->getBody(), true);
+        self::assertIsArray($body);
+        self::assertSame('unconfigured', $body['state']);
+        self::assertArrayHasKey('version', $body);
+        self::assertArrayHasKey('tests', $body);
     }
 
     private function validCredentials(): string

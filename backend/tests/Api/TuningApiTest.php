@@ -7,6 +7,8 @@ namespace CtPassStore\Tests\Api;
 use CtPassStore\Config\Tuning;
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Infrastructure\Kv\KvSchema;
+use CtPassStore\Tests\Support\FrozenClock;
+use PHPUnit\Framework\Attributes\DataProvider;
 
 /**
  * The operator's `config/tuning.php` values reach the running app (tuning design 4.3).
@@ -74,5 +76,60 @@ final class TuningApiTest extends ApiTestCase
         $this->clock->advance(61);
 
         $this->assertProblem(ProblemType::PersonNotFound, $this->request('GET', '/v1/entries/' . self::OTHER, self::READER_CLIENT));
+    }
+
+    public function testAValidFileThroughBootstrapIsActive(): void
+    {
+        $this->tuningFile = ['PERSON_CACHE_SECONDS' => 60];
+        // bootstrap() has no clock: the token must be valid by the system clock.
+        $this->clock = new FrozenClock('now');
+
+        $tests = $this->json($this->request('GET', '/v1/test', self::ADMIN))['tests'];
+
+        $messages = array_column($tests, 'message', 'name');
+        self::assertSame('Changed in config/tuning.php: PERSON_CACHE_SECONDS=60 (default 600).', $messages['Tuning'] ?? null);
+    }
+
+    public function testTheConfiguredIdsCacheTimeApplies(): void
+    {
+        $this->tuning = $this->tuningWith('KV_IDS_CACHE_SECONDS', 300);
+        self::assertSame(200, $this->changeOwnEntry()->getStatusCode());
+        $lookups = $this->churchTools->countCalls(['getModuleByKey']);
+        self::assertGreaterThan(0, $lookups);
+
+        $this->clock->advance(299);
+        self::assertSame(200, $this->changeOwnEntry()->getStatusCode());
+        self::assertSame($lookups, $this->churchTools->countCalls(['getModuleByKey']), 'Still the cached IDs.');
+
+        $this->clock->advance(2);
+        self::assertSame(200, $this->changeOwnEntry()->getStatusCode());
+        self::assertSame($lookups + 1, $this->churchTools->countCalls(['getModuleByKey']), 'The IDs were looked up again.');
+    }
+
+    /**
+     * @return iterable<string, array{int|null, bool}>
+     */
+    public static function deadlines(): iterable
+    {
+        yield 'configured 5 seconds' => [5, false];
+        yield 'default 20 seconds' => [null, true];
+    }
+
+    #[DataProvider('deadlines')]
+    public function testTheConfiguredDeadlineApplies(?int $deadline, bool $complete): void
+    {
+        $this->cleanupToken = self::CLEANUP_TOKEN;
+        $this->tuning = $deadline === null ? null : $this->tuningWith('CLEANUP_DEADLINE_SECONDS', $deadline);
+        $this->seedEntry(4711);
+        $this->seedEntry(4712);
+        // Each person lookup takes three seconds: past half of 5, but not of 20.
+        for ($i = 0; $i < 2; ++$i) {
+            $this->churchTools->beforeNext('personStatus', fn() => $this->clock->advance(3));
+        }
+
+        $response = $this->request('POST', '/v1/cleanup?apply=1', null, null, ['Authorization' => 'Bearer ' . self::CLEANUP_TOKEN]);
+
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame($complete, $this->json($response)['complete']);
     }
 }

@@ -270,14 +270,28 @@ final class Kernel
     }
 
     /**
+     * The normal-mode ChurchTools client of the web app and of `bin/cleanup.php`, with the operator's timeout.
+     *
+     * @param callable|null $handler a Guzzle handler replacing the transport; only for tests
+     */
+    public static function churchToolsClient(BackendConfig $config, Tuning $tuning, ?callable $handler = null): GuzzleChurchToolsClient
+    {
+        $timeout = (float) $tuning->ctTimeoutSeconds;
+        $http = $handler === null ? null : new \GuzzleHttp\Client(GuzzleChurchToolsClient::guzzleOptions($config->apiUrl, $timeout) + ['handler' => $handler]);
+
+        return new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), $timeout, $http);
+    }
+
+    /**
      * `bin/cleanup.php`: loads `credentials.php`, runs {@see CleanupCommand} and returns the exit code (0, 1 or 2).
      * Anything unexpected is logged by class only and ends the run with 2.
      *
      * @param list<string> $arguments
      * @param resource|null $out defaults to STDOUT
      * @param resource|null $err defaults to STDERR
+     * @param Clock|null $clock replaces the system clock; only for tests
      */
-    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, array $arguments, ?ChurchToolsClient $churchTools = null, $out = null, $err = null, ?string $tuningPath = null): int
+    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, array $arguments, ?ChurchToolsClient $churchTools = null, $out = null, $err = null, ?string $tuningPath = null, ?Clock $clock = null): int
     {
         $out ??= STDOUT;
         $err ??= STDERR;
@@ -294,8 +308,8 @@ final class Kernel
         }
         $logger = self::logger($logFile, $config->logLevel, Version::current(dirname(__DIR__)));
         try {
-            $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds);
-            $services = self::cleanupServices($config, $churchTools, $logger, null, $tuning);
+            $churchTools ??= self::churchToolsClient($config, $tuning);
+            $services = self::cleanupServices($config, $churchTools, $logger, $clock, $tuning);
 
             return (new CleanupCommand($services['cleanup'], $services['lock'], $logger))->run($arguments, $out, $err);
         } catch (\Throwable $e) {
@@ -350,7 +364,7 @@ final class Kernel
             return self::misconfigured($e->getMessage());
         }
 
-        $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds);
+        $churchTools ??= self::churchToolsClient($config, $tuning);
 
         return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version), null, null, $tuning);
     }
