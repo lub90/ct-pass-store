@@ -22,6 +22,6 @@ final class LoadOptIn
             return null;
         }
 
-        return 'The load test writes to a real ChurchTools instance and runs only with ' . self::VARIABLE . '=1 (against a TEST instance, never production). See docs/testing.md.';
+        return 'The load test writes to a real ChurchTools instance and runs only with ' . self::VARIABLE . '=1 (against a TEST instance, never production). See docs/development.md.';
     }
 }

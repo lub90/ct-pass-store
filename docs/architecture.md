@@ -208,7 +208,7 @@ file).
 code in `backend/tests/Sandbox/`. Its router starts the backend through `Kernel::bootstrap()`, as `public/index.php`
 does, with the ChurchTools client wrapped so that the sandbox's settings, admin group and machine clients replace the
 instance's values in what the backend reads. Its entry point and variables are an interface used by ct-radius
-(`backend/docs/testing.md`, „Contract sandbox (interface for ct-radius)“).
+(`backend/docs/development.md`, „Contract sandbox (interface for ct-radius)“).
 
 **Reasons and rejected alternatives:**
 

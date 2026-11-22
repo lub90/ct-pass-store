@@ -49,7 +49,7 @@ npm run deploy
 
 `npm run deploy` builds the extension, checks the build (`scripts/check-dist.js`) and writes the ZIP to
 `extension/releases/`. To build the backend's upload folder yourself, see "Building the backend" in
-[`CONTRIBUTING.md`](../CONTRIBUTING.md).
+[`backend/docs/development.md`](../backend/docs/development.md#building-the-backend).
 
 Install backend and extension with the same first two version numbers (extension `0.1.x` with backend `0.1.x`; see
 [`specs/versioning.md`](specs/versioning.md)).

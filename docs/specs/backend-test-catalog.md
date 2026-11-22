@@ -709,7 +709,7 @@ backend on a real host. Both run by hand before each release (spec 6.6).
 `PUT` nor `DELETE`. The smoke tests therefore mint user tokens with a test helper that signs them with the `JWT_SECRET`
 from the `credentials.php` of the **test** deployment (same claims as 4.4, for a test person). Machine tokens are
 signed with a test key registered for a test machine client. This is only possible for test systems whose secrets the
-tester has; it's documented in `backend/docs/testing.md`.
+tester has; it's documented in `backend/docs/development.md`.
 
 ### Deployment smoke tests (against the backend installed on a real web host)
 
@@ -734,7 +734,7 @@ tester has; it's documented in `backend/docs/testing.md`.
 
 - [x] **CT-01** (S · C) New KV values get higher value IDs than existing ones. "Highest = newest" (Q9) depends on it — 5.3.3
 - [ ] **CT-02** (N · C) A successful OAuth code exchange gives a token as measured: RS256, `aud` = client ID, `scopes`
-  an array containing `api`, `sub` = person ID. Part of the manual OAuth checklist (`backend/docs/testing.md`), because it needs a
+  an array containing `api`, `sub` = person ID. Part of the manual OAuth checklist (`backend/docs/development.md`), because it needs a
   browser — 4.4.3
 - [ ] **CT-03** (N · C) `whoami` and `permissions/global` with `Authorization: Bearer` and `X-OnlyAuthenticated: 1` work
   and have the shape the backend reads (`data.id`, `data.cmsUserId`, `data.ctpassstore.view` as a boolean) — 4.4.4

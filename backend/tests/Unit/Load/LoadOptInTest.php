@@ -36,7 +36,7 @@ final class LoadOptInTest extends TestCase
     public function testOnlyExactlyOneOptsIn(string|false $value): void
     {
         self::assertSame(
-            'The load test writes to a real ChurchTools instance and runs only with CPS_LOAD_TEST=1 (against a TEST instance, never production). See docs/testing.md.',
+            'The load test writes to a real ChurchTools instance and runs only with CPS_LOAD_TEST=1 (against a TEST instance, never production). See docs/development.md.',
             LoadOptIn::skipReason($value),
         );
     }

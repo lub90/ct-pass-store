@@ -49,7 +49,7 @@ final class AdminGroupContractTest extends TestCase
     {
         ContractPrerequisites::assertMet();
         if (!is_readable(__DIR__ . '/fixtures/admin_users.json')) {
-            throw new \RuntimeException('The contract tests need tests/Contract/fixtures/admin_users.json. See docs/testing.md.');
+            throw new \RuntimeException('The contract tests need tests/Contract/fixtures/admin_users.json. See docs/development.md.');
         }
         self::$root = preg_replace('#/api/?$#', '', rtrim((string) getenv('CT_API_URL'), '/')) ?? '';
         self::$redirectUri = self::$root . '/ccm/ctpassstore/auth/callback';

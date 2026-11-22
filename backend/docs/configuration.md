@@ -85,7 +85,7 @@ The webserver needs PHP 8.3 or newer with the extensions `curl`, `json`, `mbstri
 part of most hosting PHPs; `composer.json` requires them, so `composer install` refuses a PHP without them).
 
 Admins use the release zip. If you want to build the upload folder yourself, see "Building the backend" in
-[`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+[`development.md`](./development.md#building-the-backend).
 
 ## Configure `config/credentials.php` by hand
 

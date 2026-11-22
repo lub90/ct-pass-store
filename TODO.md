@@ -84,7 +84,7 @@ Open issues and planned improvements, roughly ordered by severity.
   - Add a post-build check (like `check-dist.js` in the infoscreen project) that fails when `*.church.tools` or the dev username appears in `dist/`.
   - Still open: rebuild the old release ZIP (it holds the test instance URL), and replace it wherever it was published.
 
-- [x] **Keep local credential files private** (all at mode `600`; `backend/docs/testing.md` and `extension/docs/development.md` say so, and the extension's contract recordings are written with `600`)
+- [x] **Keep local credential files private** (all at mode `600`; `backend/docs/development.md` and `extension/docs/development.md` say so, and the extension's contract recordings are written with `600`)
   The ignored files with credentials were readable by other users on the development machine (mode `664`):
   - `backend/config/credentials.php`
   - `backend/phpunit.xml`
@@ -176,7 +176,7 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
 
 - [ ] **How ct-radius gets the contract sandbox (decided 2026-11-22: it stays in `backend/tests/Sandbox/`)**
   The sandbox is a thin wrapper around the backend's code. In its own repository it would need ct-pass-store while ct-pass-store's contract tests needed it, a dependency ring. ct-radius would also be the wrong home, because the extension uses it as well. Today ct-radius pins a commit in `typescript/tests/contract/ct-pass-store.lock`, exports `backend/` with `git archive` and runs `composer install` itself (ct-radius has a matching TODO). Only the way it is handed out should change:
-  - **Option 1 (preferred): pin a backend tag instead of a commit.** Once the backend gets version tags (e.g. `backend-v1.0.0`), ct-radius pins the tag. The CHANGELOG entry of that version says what changed in the sandbox interface (`backend/docs/testing.md`, "Contract sandbox (interface for ct-radius)").
+  - **Option 1 (preferred): pin a backend tag instead of a commit.** Once the backend gets version tags (e.g. `backend-v1.0.0`), ct-radius pins the tag. The CHANGELOG entry of that version says what changed in the sandbox interface (`backend/docs/development.md`, "Contract sandbox (interface for ct-radius)").
   - **Option 2 (only if the composer step in ct-radius becomes a burden): a sandbox artifact per release.** CI builds a second zip next to the release zip, with `backend/`, `tests/Sandbox/` and a ready `--no-dev` vendor. Optionally it also includes the classes of ct-radius's parity run. ct-radius then only downloads it and needs neither composer nor a ct-pass-store checkout. The release zip itself stays without `tests/`.
 
 - [ ] **Consider publishing the shared libraries to a package registry**

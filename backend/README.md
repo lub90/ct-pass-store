@@ -52,4 +52,4 @@ listed in [docs/problems.md](./docs/problems.md).
 
 Setting up the backend is tied to configuring the CtPassStore extension in ChurchTools; see the
 [setup guide](../docs/setup.md). The manual configuration of the backend is in
-[docs/configuration.md](./docs/configuration.md). Tests are described in [docs/testing.md](./docs/testing.md).
+[docs/configuration.md](./docs/configuration.md). Tests are described in [docs/development.md](./docs/development.md).

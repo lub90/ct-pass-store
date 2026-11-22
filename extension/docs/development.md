@@ -8,6 +8,27 @@ everything under `src/dev/`.
 Node.js 23.6 or newer is needed (`engines` in `package.json`): `scripts/check-dist.js` imports
 `src/dev/demo-data.ts` directly, which relies on Node's built-in TypeScript type stripping.
 
+## Scripts
+
+Run them from `extension/` (`npm install` once). Every script needs Node.js 23.6 or newer.
+
+| Script                  | Purpose                                                          |
+| ----------------------- | ---------------------------------------------------------------- |
+| `npm run dev`           | development server (demo mode; `-- --mode real` for an instance) |
+| `npm run build`         | production build into `dist/`, followed by `scripts/check-dist.js` |
+| `npm test`              | unit and app tests (Vitest)                                      |
+| `npm run test:contract` | contract tests against a real ChurchTools test instance          |
+| `npm run test:browser`  | browser tests (Playwright, demo mode; by hand, not in CI)        |
+| `npm run docs:screenshots` | the user-guide pictures in `docs/images/` (Chromium)          |
+| `npm run lint`          | ESLint                                                           |
+| `npm run typecheck`     | `vue-tsc --noEmit`                                               |
+| `npm run check`         | lint, typecheck, tests and build with its check                  |
+| `npm run deploy`        | build and zip `dist/` into `releases/`                           |
+| `node scripts/release-check.js extension-vX.Y.Z` | the release check of the release workflow (versions, CHANGELOG) |
+
+`__APP_VERSION__` is the `package.json` version on an `extension-v<version>` tag, otherwise `<version>+<sha>`
+(plus `-dirty` with uncommitted changes).
+
 ## Demo mode (default)
 
 ```sh
@@ -148,7 +169,7 @@ and deletes temporary objects there.
 
 ### What it needs
 
-The same source as the backend's contract tests (`backend/docs/testing.md`); no password is ever an environment
+The same source as the backend's contract tests ([`backend/docs/development.md`](../../backend/docs/development.md#tests-against-a-real-churchtools-instance-contract-and-load)); no password is ever an environment
 variable and no new credential file is created:
 
 | What | Where it comes from |
@@ -207,7 +228,7 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
   - **Interface for ct-radius:** the router, `credentials.php` and the variables they read are used by ct-radius's
     contract tests. The list, the caller duties (fresh key pair, `entries:read` only, fresh cache dir and JWT secret
     per run) and the rule to run it only against a dedicated TEST instance are in
-    [`backend/docs/testing.md`](../../backend/docs/testing.md#contract-sandbox-interface-for-ct-radius). Changes to
+    [`backend/docs/development.md`](../../backend/docs/development.md#contract-sandbox-interface-for-ct-radius). Changes to
     them are noted in `backend/CHANGELOG.md`.
   - **Rate limits:** ChurchTools limits `POST /login`, and with a required primary password every backend write is
     one (the backend checks the password that way). The run reuses one session of the normal test user for all
@@ -363,7 +384,7 @@ ask the maintainer first) and a test account; never a production instance.
    password, save. Expected: no manager offers to replace the saved **ChurchTools** login with the new secondary
    password; if one offers to save a new login, it must not be under the ChurchTools username. Then generate one
    („Zufällig erzeugen“): the read-only result field (`autocomplete="off"`) should not trigger a save prompt. Note each
-   manager's behaviour; if one overwrites the ChurchTools login, report it (security review of Task 12, F2).
+   manager's behaviour; if one overwrites the ChurchTools login, report it.
 5. **Session renewal popup.** As a user, open „Mein Passwort“. In the console, shorten the stored token and reload
    (the app reads it at startup):
    `t = JSON.parse(sessionStorage['cps-token']); t.expiresAt = Date.now() + 90000; sessionStorage['cps-token'] = JSON.stringify(t); location.reload()`.
@@ -378,11 +399,13 @@ ask the maintainer first) and a test account; never a production instance.
    on an iPhone. Safari's activation after a click is short: in the path where the request after the confirm dialog
    answers `token-expired`, Safari may block the renewal popup. The expected fallback is the „Sitzung erneuern“
    banner, with everything typed kept; a click on its button opens the popup. The browser tests can't show this:
-   WebKit's popup blocker is off under Playwright (first WebKit run, 2026-11-21), so only a real Safari tells.
+   WebKit's popup blocker is off under Playwright, so only a real Safari tells.
 
 ## CI and releases
 
-`.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/` or the workflow
+CI runs lint, typecheck, the tests, the build with its check and `npm audit` on every push that touches `extension/` or
+`shared/`; the gitleaks scan and the privacy check of the whole repository run on every push. A tag `extension-vX.Y.Z`
+builds and publishes a release. In detail, `.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/` or the workflow
 itself, with read-only permissions, on Node 24 LTS:
 `npm ci`, lint, typecheck, unit and app tests, `npm run build` (with `check-dist`) and `npm audit --audit-level=high`.
 `.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
@@ -401,7 +424,7 @@ git ls-remote https://github.com/actions/checkout refs/tags/v7.0.2 'refs/tags/v7
 ```
 
 For an annotated tag the second line (`^{}`) is the commit; use it, not the tag object. Keep `upload-artifact` and
-`download-artifact` on majors that work together (today v7 and v8, both on the same artifact service; there is no
+`download-artifact` on majors that work together (currently v7 and v8, both on the same artifact service; there is no
 upload-artifact v8); read both release notes before bumping either.
 
 `.github/CODEOWNERS` names the maintainer (`@lub90`) as owner of the workflows, `.gitleaks.toml`, `.gitleaksignore`,
@@ -416,8 +439,7 @@ A second job scans the whole git history with gitleaks (pinned version, checked 
 configuration `.gitleaks.toml` at the repository root: all default rules, plus exceptions for committed **test** values,
 each with its reason. The two PEM test keys are allowed by their exact path; in the three test source files only the one
 invented value each is allowed (`condition = "AND"`: exact path and exact value), so anything else secret-looking added
-to those files is still reported. gitleaks can't run on the development machine of this rework, so **the first CI run
-is what verifies this configuration**; if it reports a finding:
+to those files is still reported. If the scan reports a finding:
 
 1. Look at the finding (file, commit, rule; the value is redacted in the log). If it may be a real secret, don't
    suppress it: treat it as leaked (change it where it is used) and tell the maintainer.
@@ -428,18 +450,10 @@ is what verifies this configuration**; if it reports a finding:
    Never disable a rule or allowlist by a broad value pattern.
 3. Both files are reviewed like code.
 
-**The historic root `.env`.** Commit `78b4913` added a root `.env` with real-looking ChurchTools credentials (removed
-again in `e4aca49`, but still in the history on `origin`); the scan may report it, and it is deliberately not
-allowlisted. That is the maintainer's call: first treat the values as leaked and change the password (and any token) at
-ChurchTools. Only then, if the history is not rewritten, add the findings' fingerprints to `.gitleaksignore`, e.g.
-
-```text
-# 78b4913: historic root .env, credentials changed on YYYY-MM-DD (maintainer); history kept.
-<full SHA of 78b4913>:.env:<rule-id>:<line>
-```
-
-with the full commit SHA, the rule and the line exactly as gitleaks prints them in the `Fingerprint:` line (one line per
-finding; `--redact` hides only the value, not the fingerprint).
+**A real credential in the history.** A real credential that was ever committed is not an allowlist case. Treat it as
+leaked first: change it at ChurchTools (the password and any token). Only then, if the history is kept, add the
+finding's fingerprint to `.gitleaksignore` with a comment line saying why, exactly as gitleaks prints it in the
+`Fingerprint:` line (`--redact` hides only the value, not the fingerprint). That is the maintainer's call.
 
 ### Pre-commit check (private terms and local credentials)
 
@@ -448,7 +462,7 @@ Locally, a repository hook keeps private terms and the values of your credential
 `sh scripts/install-hooks.sh` (sets `core.hooksPath` to `.githooks`), and fill the gitignored `.private-terms` from
 `.private-terms.example`. It checks only the lines a commit adds, prints only file, line and entry number (never a
 value), and also runs gitleaks on the staged changes if a `gitleaks` binary is installed. The CI job `private-check`
-runs its tests. Emergency bypass: `git commit --no-verify` (rare). Details: root `CONTRIBUTING.md`, "Pre-commit check".
+runs its tests. Emergency bypass: `git commit --no-verify` (rare). Details: [`CONTRIBUTING.md`](../../CONTRIBUTING.md#pre-commit-check-secrets-and-private-terms).
 
 ### Releases
 

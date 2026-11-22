@@ -1,6 +1,14 @@
-# PHP Backend Testing
+# Developing the backend
 
-The backend has five test layers (see `docs/specs/backend-spec.md`, section 6.6):
+Everything you need to work on the PHP backend (`backend/`): the test layers, the setup for the tests against a real
+ChurchTools instance, the contract sandbox that ct-radius uses, building the upload folder, and releasing. Setup for
+admins is in [`docs/setup.md`](../../docs/setup.md); the design is in
+[`docs/specs/backend-spec.md`](../../docs/specs/backend-spec.md); the contributor workflow is in
+[`CONTRIBUTING.md`](../../CONTRIBUTING.md).
+
+## Test layers
+
+The backend has five test layers (see [`docs/specs/backend-spec.md`](../../docs/specs/backend-spec.md), section 6.6):
 
 | Layer | Suite | Needs | Command |
 | --- | --- | --- | --- |
@@ -23,6 +31,17 @@ Other checks:
 - `composer cs` / `composer cs:fix`: check or fix the code style (PHP-CS-Fixer)
 - `composer stan`: static analysis (PHPStan). The baseline `phpstan-baseline.neon` is empty; keep it that way.
 
+## API tests
+
+Tests of the complete Slim app in-process: real HTTP requests and responses, with ChurchTools replaced by
+`tests/Support/FakeChurchToolsClient`. No network access. See [`docs/specs/backend-spec.md`](../../docs/specs/backend-spec.md), section 6.6.
+
+- `ApiTestCase` builds the app through `CtPassStore\Kernel::create()` with the fake, a test logger and test
+  settings, and offers `request()`, `assertProblem()`, `seedEntry()`, `storedEntries()` and `decrypt()`. Every request
+  carries the server params `REMOTE_ADDR` and `HTTPS=on`; a test that builds its own request uses `serverRequest()`
+  (which can drop or change `HTTPS`) and `send()`.
+- The fake records every call (`calls()`, `writeCount()`), so tests can assert that a request wrote nothing, and can
+  make single calls fail (`failNext()`).
 
 ## Tests against a real ChurchTools instance (Contract and Load)
 
@@ -132,8 +151,8 @@ It measures the backend under realistic data sizes and writes the results to STD
 `600`, whose path it prints at the start (`[Load] Results file: …`). By default the file gets a random name in the temp
 folder (`ctps-load-results-<random>.json`); `LOAD_RESULTS_FILE` chooses the path instead, which **must not exist yet**:
 the run refuses an existing file or a symlink rather than overwrite or follow it. Point it into a folder only you can
-write to (not a shared one such as `/tmp` itself). The results name person IDs only. The
-report of a run is in `specs/backend-load-test-*.md`.
+write to (not a shared one such as `/tmp` itself). The results name person IDs only. What the
+run measured at 50, 200 and 500 entries is in the backend spec, section 6.1 "Store size".
 
 It needs everything the contract tests need, and:
 
@@ -242,3 +261,67 @@ The OAuth flow can't be automated. Check it by hand against the test instance:
 8. Catalog CT-02 and CT-03: the ChurchTools token (in the browser's network tab, before it reaches the backend) is an
    RS256 JWT with `aud` = client ID and `scopes` containing `api`; `whoami` and `permissions/global` accept it as
    `Bearer` with `X-OnlyAuthenticated: 1`.
+
+## Building the backend
+
+Admins normally use the release zip. The release workflow and developers build the upload-ready folder with
+`backend/bin/build.sh`. You need PHP 8.3 or newer, [Composer](https://getcomposer.org/) and git on your machine, not on
+the webserver.
+
+```sh
+bash backend/bin/build.sh /path/to/an/empty/folder
+```
+
+The script builds the **committed `HEAD` only**. Commit first (or `git stash`); it warns when uncommitted changes in
+`backend/` are left out. Untracked and ignored files never ship. What it does:
+
+- It takes a fixed list of tracked paths from `git archive HEAD`: `public/`, `src/`, `bin/cleanup.php`, the three config
+  examples, `composer.json`, `composer.lock`, `VERSION` and `.htaccess`.
+- It runs `composer install --no-dev --optimize-autoloader` in a temporary folder. Your own `backend/vendor` stays
+  untouched.
+- It writes `version.txt`: `x.y.z` (from `VERSION`) on a commit tagged `backend-vx.y.z`, else `x.y.z+<7-char sha>`.
+- It sets the permissions: files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`.
+- It fails if `vendor/autoload.php` or `version.txt` is missing, or if `vendor/phpunit`, `vendor/phpstan` or
+  `vendor/friendsofphp` exists.
+
+The `Build` test suite runs the real build on a throwaway git repository and checks the folder it builds:
+
+```sh
+cd backend && composer test:build
+```
+
+It needs git and Composer (with network or cache). CI runs it on every push (PHP 8.3) and before every release.
+
+## Releasing the backend
+
+A release is a git tag `backend-vX.Y.Z` on a commit of `main`; `.github/workflows/backend-release.yml` does the rest. Ask
+the maintainer before you push a tag.
+
+Before tagging:
+
+1. Run the [contract tests](#contract-test-setup) and the [manual OAuth check](#manual-oauth-check-before-each-release)
+   against the test instance; they don't run in CI.
+2. Put the version `X.Y.Z` into `VERSION`. Its `X.Y` must equal that of `extension/package.json` (see
+   [`docs/specs/versioning.md`](../../docs/specs/versioning.md)).
+3. Head the section of `CHANGELOG.md` exactly `## [X.Y.Z] - YYYY-MM-DD` with the release date (until then it reads
+   `Unreleased`, which the release check refuses). The section becomes the release notes.
+4. Run `php bin/release-check.php backend-vX.Y.Z` in `backend/`. It checks that the tag equals `backend-v` plus the
+   content of `VERSION`, that `MAJOR.MINOR` equals the extension's, and that the CHANGELOG has a section for the version
+   with a valid date. It names every problem on stderr (exit 1); on success it prints the section (exit 0).
+5. Commit, tag `backend-vX.Y.Z` and push the tag.
+
+The workflow runs three jobs, each with only the permissions it needs:
+
+- **build** (read access only; Composer packages run here): the release check, `composer install`, `composer check`,
+  `composer audit`, the `Build` test suite and `bin/build.sh`; then it zips the folder as
+  `ctpassstore-backend-X.Y.Z.zip` with its SHA-256 file. It refuses a build whose `version.txt` differs from `VERSION`
+  (that is, anything but a clean checkout of the tag).
+- **attest** (`id-token: write`, `attestations: write`; runs no project code): signs a build provenance attestation for
+  the zip.
+- **release** (`contents: write`; runs no project code): checks the zip against its checksum and creates the GitHub
+  release with the zip, the checksum file and the CHANGELOG section as notes.
+
+How to check a downloaded zip is in [`extension/docs/development.md`](../../extension/docs/development.md#releases)
+(use `ctpassstore-backend-X.Y.Z.zip`, `backend-release.yml` and `--source-ref refs/tags/backend-vX.Y.Z`). The
+workflow's actions are pinned by commit SHA; how to update one is in
+[`extension/docs/development.md`](../../extension/docs/development.md#ci-and-releases).

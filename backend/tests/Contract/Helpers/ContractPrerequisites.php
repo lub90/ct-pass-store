@@ -38,7 +38,7 @@ final class ContractPrerequisites
         if ($missing !== []) {
             throw new \RuntimeException(
                 'The contract tests need a ChurchTools test instance and local configuration. Missing: '
-                . implode(', ', $missing) . '. See docs/testing.md.'
+                . implode(', ', $missing) . '. See docs/development.md.'
             );
         }
     }

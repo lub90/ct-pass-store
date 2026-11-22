@@ -21,7 +21,7 @@ use PHPUnit\Framework\TestCase;
 use Random\Randomizer;
 
 /**
- * Load test of the backend against a real ChurchTools instance (see docs/testing.md, "Load test").
+ * Load test of the backend against a real ChurchTools instance (see docs/development.md, "Load test").
  *
  * **Run it only against a dedicated TEST instance, never against a production instance.** It creates and deletes 20
  * persons, writes up to 500 entries into `passwordStore`, archives and deletes persons and runs the cleanup job,
@@ -94,7 +94,7 @@ final class LoadTest extends TestCase
         }
         ContractPrerequisites::assertMet();
         if (!is_readable(self::FIXTURES . 'admin_users.json')) {
-            throw new \RuntimeException('The load test needs tests/Contract/fixtures/admin_users.json. See docs/testing.md.');
+            throw new \RuntimeException('The load test needs tests/Contract/fixtures/admin_users.json. See docs/development.md.');
         }
         fwrite(STDERR, "\n[Load] Reminder: run this suite only against a dedicated TEST instance, never production. It creates and deletes persons and entries.\n");
     }

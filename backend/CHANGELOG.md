@@ -43,7 +43,7 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 - **For ct-radius's contract tests:** the sandbox router moved to `backend/tests/Sandbox/router.php`;
   `CPS_SANDBOX_BACKEND_DIR` is dropped (derived from the router's location). `composer install --no-dev` is enough and
   recommended; the router loads the sandbox classes itself.
-  Start contract and install advice: `backend/docs/testing.md`.
+  Start contract and install advice: `backend/docs/development.md`.
 
 ### Added
 

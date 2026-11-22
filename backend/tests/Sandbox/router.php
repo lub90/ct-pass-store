@@ -13,7 +13,7 @@ declare(strict_types=1);
 // ChurchTools. Everything else (credentials.php, a broken configuration, setup mode) is the kernel's own behaviour.
 //
 // Only ever against a dedicated ChurchTools TEST instance; machine-client keys fresh per run, in memory, entries:read
-// only. Details: backend/docs/testing.md.
+// only. Details: backend/docs/development.md.
 $_SERVER['HTTPS'] = 'on';
 ini_set('display_errors', '0');
 

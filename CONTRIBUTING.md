@@ -1,38 +1,97 @@
 # Contributing to CtPassStore
 
 Developer notes for working on this repository. For what CtPassStore is and how to set it up, see
-[`README.md`](README.md); for the extension's development setup, see
-[`extension/docs/development.md`](extension/docs/development.md).
+[`README.md`](README.md) and [`docs/setup.md`](docs/setup.md).
 
-## Building the backend
+## Where to start
 
-Admins normally use the release zip. The release workflow and developers build the upload-ready folder with
-`backend/bin/build.sh`. You need PHP 8.3 or newer, [Composer](https://getcomposer.org/) and git on your machine, not on
-the webserver.
+- **Architecture:** [`docs/architecture.md`](docs/architecture.md) explains how the parts fit together, where the trust
+  boundaries are, how the main flows run and why it is built this way. Read it first.
+- **Specs:** [`docs/specs/`](docs/specs/) holds what each part does in detail: the
+  [backend spec](docs/specs/backend-spec.md), the [extension spec](docs/specs/extension-spec.md), the
+  [wizard spec](docs/specs/wizard-spec.md) (setup, migration, backup and restore) and the
+  [versioning rules](docs/specs/versioning.md). The
+  [backend test catalog](docs/specs/backend-test-catalog.md) lists every backend test case with the behaviour it
+  proves.
+- **Threat model:** [`docs/threat-model.md`](docs/threat-model.md) lists what is protected, who may attack it, the
+  scenarios and the accepted risks. A change that touches cryptography, authentication, authorization, secret
+  storage or untrusted input starts there. An accepted risk is a decision of the maintainer: don't close or widen
+  one on your own.
+- **Platform facts:** [`docs/reference/`](docs/reference/) records measured ChurchTools behaviour.
 
-```sh
-bash backend/bin/build.sh /path/to/an/empty/folder
-```
+## Setting up and running the tests
 
-The script builds the **committed `HEAD` only**. Commit first (or `git stash`); it warns when uncommitted changes in
-`backend/` are left out. Untracked and ignored files never ship. What it does:
+The two parts have their own development guides; they describe every test layer, what it needs and which commands
+run it:
 
-- It takes a fixed list of tracked paths from `git archive HEAD`: `public/`, `src/`, `bin/cleanup.php`, the three config
-  examples, `composer.json`, `composer.lock`, `VERSION` and `.htaccess`.
-- It runs `composer install --no-dev --optimize-autoloader` in a temporary folder. Your own `backend/vendor` stays
-  untouched.
-- It writes `version.txt`: `x.y.z` (from `VERSION`) on a commit tagged `backend-vx.y.z`, else `x.y.z+<7-char sha>`.
-- It sets the permissions: files `640`, folders `750`, `config/`, `cache/` and `logs/` `700`.
-- It fails if `vendor/autoload.php` or `version.txt` is missing, or if `vendor/phpunit`, `vendor/phpstan` or
-  `vendor/friendsofphp` exists.
+- Backend (PHP 8.3, Slim, PHPUnit, PHPStan, PHP-CS-Fixer): [`backend/docs/development.md`](backend/docs/development.md)
+- Extension (Vue 3, Vite, strict TypeScript, Vitest, Playwright): [`extension/docs/development.md`](extension/docs/development.md)
 
-The `Build` test suite runs the real build on a throwaway git repository and checks the folder it builds:
+In short, from the part's folder:
 
-```sh
-cd backend && composer test:build
-```
+| Layer | Backend (`backend/`) | Extension (`extension/`) |
+| --- | --- | --- |
+| Everything CI runs | `composer check` (code style, PHPStan, unit and API tests) | `npm run check` (lint, typecheck, tests, build with its check) |
+| Unit and app/API tests | `composer test` | `npm test` |
+| Build tests | `composer test:build` (needs git and Composer) | `npm run build` (includes `scripts/check-dist.js`) |
+| Contract tests, against a ChurchTools **test** instance | `composer test:contract` | `npm run test:contract` |
+| Load test, against a ChurchTools **test** instance | `CPS_LOAD_TEST=1 composer test:load` | none |
+| Browser tests (by hand, not in CI) | none | `npm run test:browser` |
 
-It needs git and Composer (with network or cache). CI runs it on every push (PHP 8.3) and before every release.
+The contract and load tests write to a real instance: run them only against a dedicated test instance, never against
+production, and keep the credential files private (mode `600`). The guides say how.
+
+Code changes follow test-driven development: write the failing test first, make it pass, then refactor. Run
+`composer check` or `npm run check` before you commit.
+
+## Development workflow
+
+New features and larger changes go through these steps:
+
+1. **Brainstorming.** The feature starts with the Superpowers brainstorming skill: goals, options, decisions. For a
+   security-relevant feature, [`docs/threat-model.md`](docs/threat-model.md) is created or updated at the same time.
+2. **Spec and plan.** The design and the implementation plan are written down as `docs/specs/<feature>-design.md` and
+   `docs/specs/<feature>-plan.md`. They live there only while the feature is in progress. The plan marks every task that
+   touches cryptography, authentication, authorization, secret storage or untrusted input as
+   `[security-critical: <area>]`, and the tasks that touch authentication, authorization, tokens, cryptography or a
+   trust boundary also as `(point A)`.
+3. **Subagent-driven development.** The plan is carried out task by task, each with TDD and the Superpowers reviews
+   of the task.
+4. **Review point A, after each `(point A)` task.** Once the task's own reviews approve it, the `security-reviewer`
+   reviews that task's diff. Its CRITICAL and IMPORTANT findings go back to the implementer as a fix (again with TDD and
+   the task's own reviews), and the security review repeats until it approves. Only then does the next task start.
+5. **Review point B, at the end of the branch.** The `test-reviewer` and the `security-reviewer` review the full
+   branch diff against the spec and the plan. Every CRITICAL and IMPORTANT finding becomes a new task that is worked
+   through like any other, and both reviewers run again, until both approve. Then Claude Code's built-in
+   `/security-review` runs on the branch as an independent second check; its findings are treated the same way. If it
+   contradicts the security reviewer or flags an accepted risk, the maintainer decides.
+6. **Extended security review** (with tools and fuzzing) runs only when the maintainer asks for it.
+7. **End of the branch.** The decisions that last move into the documents that describe the current state: behaviour
+   into the specs, shape and reasons into [`docs/architecture.md`](docs/architecture.md), risks into
+   [`docs/threat-model.md`](docs/threat-model.md). Then the feature's design and plan files are deleted. The branch is
+   finished only after that.
+
+After three review rounds at one review point without approval, the maintainer decides. If reviewers contradict each
+other, the security finding wins; if that is unclear, the maintainer decides. The agents' own instructions are in
+[`.claude/`](.claude/), including the workflow rules in [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
+
+## Building and releasing
+
+Admins normally use the release zips. Developers and the release workflows build them from the committed `HEAD`:
+
+- **Backend:** `bash backend/bin/build.sh <empty folder>` builds the upload-ready folder; a tag `backend-vX.Y.Z`
+  releases it. Steps and checks: [`backend/docs/development.md`](backend/docs/development.md#building-the-backend) and
+  [Releasing the backend](backend/docs/development.md#releasing-the-backend).
+- **Extension:** `npm run build` builds `dist/`, `npm run deploy` zips it; a tag `extension-vX.Y.Z` releases it. Steps
+  and checks: [Releases](extension/docs/development.md#releases) in the extension's guide.
+
+Both parts keep the same `MAJOR.MINOR` ([`docs/specs/versioning.md`](docs/specs/versioning.md)); the release checks
+refuse a mismatch. Ask the maintainer before you push a tag.
+
+## Checking the documentation
+
+`node scripts/check-docs.mjs` checks the tracked Markdown files: links and anchors must resolve, and history markers
+(dated status notes and the like) don't belong in current docs. It prints one line per problem and nothing when all is well.
 
 ## Pre-commit check (secrets and private terms)
 
