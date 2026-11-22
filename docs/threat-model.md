@@ -77,20 +77,15 @@ Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
 ### Accepted risks
 
-- **Operators are trusted.** Anyone who can write `config/` can also change `credentials.php` or the code, so the
-  tuning file isn't defended against them. Its ranges protect against mistakes, not against malice.
-- **Stricter values can hurt availability.** A short person cache or settings cache means more ChurchTools calls, and
-  a short ChurchTools timeout means more `502` answers. That is within the documented ranges and is the operator's
-  choice.
-- *Point B review 2026-11-22:* both risks above match the built code and are recommended for approval as written
-  (still **proposed** until the maintainer confirms). Suggested wording addition for the second: "…and a long
-  ChurchTools timeout lets a request hold a PHP worker longer while ChurchTools hangs."
-- *Point B round 2, 2026-11-22 (1cc8d95..be10be8):* still recommended for approval as written. The new row on
-  unremovable output buffers falls under "Operators are trusted". Still **proposed** until the maintainer confirms.
-- *Point B round 3, 2026-11-22 (be10be8..4faf35c), final recommendation:* approve both. "Operators are trusted" as
-  written; "Stricter values can hurt availability" with the wording addition above (long timeout holds a PHP worker
-  longer while ChurchTools hangs). Nothing in this range changes either. Still **proposed** until the maintainer
-  confirms.
+- **Approved 2026-11-22: operators are trusted.** Anyone who can write `config/` can also change `credentials.php` or
+  the code, so the tuning file isn't defended against them. Its ranges protect against mistakes, not against malice.
+- **Approved 2026-11-22: stricter values can hurt availability.** A short person cache or settings cache means more
+  ChurchTools calls, a short ChurchTools timeout means more `502` answers, and a long ChurchTools timeout lets a
+  request hold a PHP worker longer while ChurchTools hangs. That is within the documented ranges and is the
+  operator's choice.
+- *Review history:* the point B security reviews of 2026-11-22 (rounds 1–3) recommended both; the maintainer approved
+  them on 2026-11-22, the second with the wording addition on long timeouts. The maintainer also waived Claude Code's
+  `/security-review` for this branch.
 
 ## Whole system and admin role from a ChurchTools group
 
@@ -1140,3 +1135,5 @@ a8b95a3):** #11 is withdrawn.
 | 68 | Setup, migration, backup (parts B and C as built) | **Approved 2026-11-21.** Backup and restore grant the operator `view custom data` on every module category and never take it back |
 | 69 | Setup, migration, backup (parts B and C as built) | **Approved 2026-11-16.** The migration's rights cleanup misses grants nobody holds right now (unheld statuses, roles of empty groups) |
 | 70 | Contract harness (feature/sandbox-no-dev) | **Approved 2026-11-22** (test instance only; proposed 2026-11-22). Callers that still install dev packages (today the extension's own contract harness, which runs from the developer checkout, and ct-radius's parity run) run dev package autoload files next to the test instance's API token. Test instance only; mitigation: the `--no-dev` install in `backend/docs/testing.md` |
+| 71 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Operators are trusted: the tuning file's ranges protect against mistakes, not against whoever can write `config/` |
+| 72 | Tuning file (feature/backend-tuning) | **Approved 2026-11-22.** Stricter values can hurt availability: more ChurchTools calls or `502` answers, and a long timeout holds a PHP worker longer while ChurchTools hangs |
