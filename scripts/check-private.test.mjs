@@ -1,6 +1,6 @@
 // Tests of the pre-commit privacy and secrets check (scripts/check-private.mjs, .githooks/pre-commit,
 // scripts/install-hooks.sh). Run: `node --test 'scripts/*.test.mjs'` from the repository root (also in CI,
-// extension.yml).
+// repository.yml).
 //
 // Every term and credential value below is INVENTED. They are deliberately low-entropy so that the repository's own
 // gitleaks scan doesn't take them for real secrets.

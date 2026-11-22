@@ -7,7 +7,8 @@
 <!-- Which catalog cases (specs/backend-test-catalog.md) does this cover? New cases go into the catalog first. -->
 
 - [ ] `composer check` passes in `backend/` (code style, PHPStan, unit and API tests)
-- [ ] Contract tests run against the test instance, if ChurchTools behavior is involved (`composer test:e2e`)
+- [ ] Contract tests run against the test instance, if ChurchTools behavior is involved (`composer test:contract`)
+- [ ] `composer test:build` passes, if `backend/bin/build.sh` or what it ships changes
 
 ## Security checklist
 

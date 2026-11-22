@@ -51,5 +51,6 @@ credential files (backend `phpunit.xml`, recorded fixtures) are created with mod
 (plus `-dirty` with uncommitted changes).
 
 CI (`.github/workflows/extension.yml`) runs lint, typecheck, the tests, the build with its check and `npm audit` on
-every push, plus a gitleaks scan; a tag `extension-vX.Y.Z` builds and publishes a release
+every push that touches `extension/` or `shared/`; the gitleaks scan and the privacy check of the whole repository are in
+`.github/workflows/repository.yml`, on every push. A tag `extension-vX.Y.Z` builds and publishes a release
 (`.github/workflows/extension-release.yml`). Details: [docs/development.md](./docs/development.md#ci-and-releases).

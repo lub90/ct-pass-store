@@ -51,6 +51,9 @@ jobs:
       - name: Checks
         run: composer check
 
+      - name: Security audit
+        run: composer audit
+
       # Also gates a release on the layout of public/ and on the build's own checks (symbolic links, dev tools). Needs
       # Composer and network (or cache).
       - name: Build test

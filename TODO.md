@@ -146,7 +146,7 @@ Open issues and planned improvements, roughly ordered by severity.
 
 - [x] **Set up CI and static analysis**
   - Done: `.github/workflows/backend.yml` (PHPUnit, PHPStan, PHP-CS-Fixer, `composer audit`) and
-    `.github/workflows/extension.yml` (ESLint, `vue-tsc`, Vitest, build check, `npm audit`, gitleaks); release
+    `.github/workflows/extension.yml` (ESLint, `vue-tsc`, Vitest, build check, `npm audit`), `.github/workflows/repository.yml` (gitleaks, privacy check); release
     workflows on the tags `backend-v*` and `extension-v*`.
   - Open: the first tagged releases (the setup and migration assistant they waited for is built since 2026-11-16).
 

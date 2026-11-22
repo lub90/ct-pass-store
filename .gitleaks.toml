@@ -1,4 +1,4 @@
-# gitleaks configuration for the CI secret scan (.github/workflows/extension.yml).
+# gitleaks configuration for the CI secret scan (.github/workflows/repository.yml).
 # All default rules stay on; no rule is disabled. The only exceptions are committed TEST values, each with its reason:
 # - the two PEM test keys by their exact path (a PEM block spans many lines, so a value pattern doesn't fit);
 # - in three source files, only the one invented value each (condition AND: the exact path AND the exact value), so

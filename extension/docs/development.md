@@ -382,13 +382,17 @@ ask the maintainer first) and a test account; never a production instance.
 
 ## CI and releases
 
-`.github/workflows/extension.yml` runs on every push and pull request with read-only permissions, on Node 24 LTS:
+`.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/` or the workflow
+itself, with read-only permissions, on Node 24 LTS:
 `npm ci`, lint, typecheck, unit and app tests, `npm run build` (with `check-dist`) and `npm audit --audit-level=high`.
+`.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
+whole history and the `private-check` job (tests of `scripts/` and of the `.claude/` hook, the privacy check over the
+pushed commits).
 The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the
 backend's tests, including the sandbox's PHPUnit tests in `backend/tests/Unit/Sandbox/`.
 
-All four workflows (`extension.yml`, `extension-release.yml`, `backend.yml`, `backend-release.yml`) pin every action by
-its full commit SHA, with the release tag in a trailing comment (`uses: actions/checkout@<40-hex> # v7.0.1`): a moved or
+All five workflows (`extension.yml`, `repository.yml`, `extension-release.yml`, `backend.yml`, `backend-release.yml`)
+pin every action by its full commit SHA, with the release tag in a trailing comment (`uses: actions/checkout@<40-hex> # v7.0.1`): a moved or
 re-pushed tag can't change what runs. To update an action, look up the commit of the new tag in the action's official
 repository and replace SHA and comment together:
 
