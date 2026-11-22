@@ -69,6 +69,10 @@ PREFIX="$(git rev-parse --show-prefix)"
 # (Pathspecs are relative to the current folder, so archive from the top of the repository.)
 (cd "$(git rev-parse --show-toplevel)" && git archive "HEAD:$PREFIX" -- "${SHIPPED[@]}") | tar -x -C "$BUILD_DIR"
 
+# A tracked symbolic link would be followed by cp below and ship the content of its target (or fool the checks).
+ARCHIVED_LINKS="$(find "$BUILD_DIR" -type l)"
+[ -z "$ARCHIVED_LINKS" ] || fail "symbolic links must not ship: $ARCHIVED_LINKS"
+
 # The version comes from the archived VERSION of HEAD, never from the working tree (design 4): the bare VERSION
 # only on a commit tagged backend-v<VERSION>.
 BASE="$(tr -d '[:space:]' < "$BUILD_DIR/VERSION")"

@@ -162,10 +162,11 @@ final class BuildScriptTest extends TestCase
         mkdir($target);
         file_put_contents($target . '/keep.txt', 'x');
 
-        [$exit] = self::build($target);
+        [$exit, $output] = self::build($target);
 
         self::assertNotSame(0, $exit);
         self::assertSame(['keep.txt'], self::entries($target));
+        self::assertStringContainsString('not empty', $output);
     }
 
     public function testAMissingTargetArgumentIsRefused(): void
@@ -302,12 +303,49 @@ final class BuildScriptTest extends TestCase
             [$exit, $output] = self::build(self::$root . '/out-link', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
             self::assertNotSame(0, $exit);
             self::assertStringContainsString('public/link.php', $output);
-            self::assertStringContainsString('Do not upload', $output);
         } finally {
             self::git(['reset', '-q', $old]);
             if (is_link($link)) {
                 unlink($link);
             }
+        }
+    }
+
+    public function testASymlinkedTopLevelFileFailsTheBuild(): void
+    {
+        $old = self::git(['rev-parse', 'HEAD']);
+        $file = self::$backend . '/.htaccess';
+        $committed = (string) file_get_contents($file);
+        $target = self::$root . '/out-toplink';
+
+        try {
+            unlink($file);
+            symlink('public/index.php', $file);
+            self::git(['add', 'backend/.htaccess']);
+            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'htaccess link']);
+            [$exit, $output] = self::build($target, self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+            self::assertNotSame(0, $exit);
+            self::assertStringContainsString('.htaccess', $output);
+            self::assertFileDoesNotExist($target . '/.htaccess');
+        } finally {
+            self::git(['reset', '-q', $old]);
+            if (is_link($file)) {
+                unlink($file);
+            }
+            file_put_contents($file, $committed);
+        }
+    }
+
+    public function testAnUntrackedFileAloneWarns(): void
+    {
+        try {
+            self::git(['stash', '-q']);
+            self::assertTrue(str_contains(self::git(['status', '--porcelain']), '?? backend/public/probe.php'));
+            [$exit, $output] = self::build(self::$root . '/out-untracked', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+            self::assertSame(0, $exit, $output);
+            self::assertMatchesRegularExpression('/^Warning: building HEAD \(' . self::$sha . '\); uncommitted or untracked changes are not included\.$/m', $output);
+        } finally {
+            self::git(['stash', 'pop', '-q']);
         }
     }
 
@@ -457,11 +495,16 @@ final class BuildScriptTest extends TestCase
 
         $files = array_unique([...explode("\0", rtrim($listed, "\0")), 'bin/build.sh']);
         foreach ($files as $file) {
-            if (!is_file($from . '/' . $file)) {
+            if (!is_file($from . '/' . $file) && !is_link($from . '/' . $file)) {
                 continue;
             }
             if (!is_dir(dirname($to . '/' . $file))) {
                 mkdir(dirname($to . '/' . $file), 0o700, true);
+            }
+            if (is_link($from . '/' . $file)) {
+                symlink((string) readlink($from . '/' . $file), $to . '/' . $file);
+
+                continue;
             }
             copy($from . '/' . $file, $to . '/' . $file);
         }
