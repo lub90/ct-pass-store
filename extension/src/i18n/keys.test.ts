@@ -31,4 +31,13 @@ describe('message files', () => {
         for (const key of keys(de)) expect(value(de, key), key).not.toMatch(/sobald es ihn gibt|Einrichtungsassistent[^.]*es gibt ihn noch nicht/);
         for (const key of keys(en)) expect(value(en, key), key).not.toMatch(/setup assistant[^.]*(once it’s available|isn’t available yet)/);
     });
+    it('point the operator to the real operations heading when the web-cron address was missed (de and en)', () => {
+        expect(en.setup.done.cronMissed).toBe(
+            'The web-cron address with the token wasn’t shown here: the backend had already saved the connection, and its first answer got lost. If you need the clean-up by web cron, set CLEANUP_TOKEN by hand in config/credentials.php (backend/docs/operations.md, “Clean up entries of gone persons”).',
+        );
+        for (const text of [de.setup.done.cronMissed, en.setup.done.cronMissed]) {
+            expect(text).toContain('CLEANUP_TOKEN');
+            expect(text).toContain('backend/docs/operations.md');
+        }
+    });
 });
