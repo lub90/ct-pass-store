@@ -1,7 +1,7 @@
 # 🔑 CtPassStore Extension
 
 ## 📖 About this Part
-The ChurchTools extension of [CtPassStore](../README.md). It gives every user a place in ChurchTools to manage their secondary password, and gives admins the pages to manage other people's passwords, and the operator (a ChurchTools super admin) the pages for the password rules and the machine clients that may fetch passwords. The passwords themselves are encrypted and stored by the [PHP backend](../backend/README.md).
+The ChurchTools extension of [CtPassStore](../README.md). It gives every user a place in ChurchTools to manage their secondary password, and gives admins the pages to manage other people's passwords. The operator (a ChurchTools super admin) also gets the pages for the password rules and the machine clients that may fetch passwords. The passwords themselves are encrypted and stored by the [PHP backend](../backend/README.md).
 
 ## 🚀 Features
 

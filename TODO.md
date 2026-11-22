@@ -76,6 +76,9 @@ Open issues and planned improvements, roughly ordered by severity.
   - Compare texts through their translation keys, except where the spec fixes the exact wording.
   - Not urgent; do it before a larger UI restructuring.
 
+- [ ] **`keypair.test.ts` PHP cross-check: skip without `backend/vendor`**
+  `keypair.test.ts` PHP cross-check: skip when `backend/vendor/autoload.php` is missing, or install the backend in the extension CI.
+
 - [ ] **Re-review the follow-up tests of the privacy check**
   The later tests in `scripts/check-private.test.mjs` (the follow-up round for `scripts/check-private.mjs`, with its minor findings) were not re-reviewed by the test reviewer (maintainer decision); include them in the next review round.
 
