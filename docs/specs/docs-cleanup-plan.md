@@ -205,6 +205,9 @@ were rejected and still matter), Constraints (ChurchTools platform, hosting). La
 
 - [ ] **Step 1:** Remove status banners about past phases, „New in …“, „since …“, plan and old-script references,
   „formerly“; rewrite as current behaviour. Keep all section numbers.
+- [ ] **Step 1a (point A MINOR M3 of Task 2):** extension spec 13.7 describes the CI as it is now: the extension
+  workflow runs on changes under `extension/`, `shared/` (and the paths of Task 13), the gitleaks scan and the privacy
+  check run in `repository.yml` on every push and pull request.
 - [ ] **Step 2: Verify citations:** list every `spec N.N` / `section N` citation in the repo
   (`grep -rnoE "(backend |extension |wizard )?spec [0-9]+(\.[0-9]+[a-z]?)?" …`) and confirm each section exists in the
   cited spec; record the list in the report.
@@ -306,6 +309,9 @@ were rejected and still matter), Constraints (ChurchTools platform, hosting). La
 - [ ] **Step 2: Run** `node scripts/check-docs.mjs` → exit 0; `git ls-files '*.md'` matches the design's layout (no
   `specs/`, no `backend/docs/setup.md`, `testing.md`, `extension/docs/setup.md`).
 - [ ] **Step 3:** Add the CI step; verify YAML as in Task 2 Step 5.
+- [ ] **Step 3a (point A MINORs of Task 2):** `extension.yml`: add `'backend/docs/problems.md'` to both `paths` lists
+  (the extension's `problem-coverage.test.ts` reads it). `extension.yml` and `backend.yml`: add a weekly
+  `schedule:` trigger (e.g. `cron: '17 5 * * 1'`) so `npm audit` / `composer audit` also run without changes.
 - [ ] **Step 4: Run** `composer check`, `composer test:build`, `npm run check`, `node --test 'scripts/*.test.mjs'` → PASS.
 - [ ] **Step 5: Commit** — „CI: docs check“.
 
