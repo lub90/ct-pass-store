@@ -1,0 +1,78 @@
+<?php
+
+declare(strict_types=1);
+
+namespace CtPassStore\Tests\Api;
+
+use CtPassStore\Config\Tuning;
+use CtPassStore\Http\Problem\ProblemType;
+use CtPassStore\Infrastructure\Kv\KvSchema;
+
+/**
+ * The operator's `config/tuning.php` values reach the running app (tuning design 4.3).
+ */
+final class TuningApiTest extends ApiTestCase
+{
+    private const CLEANUP_TOKEN = 'test-cleanup-token-not-a-secret-test-cleanup-token';
+
+    private function tuningWith(string $key, int $value): Tuning
+    {
+        $values = array_map(static fn(array $range): int => $range['default'], Tuning::RANGES);
+        $values[$key] = $value;
+
+        return new Tuning(
+            $values['CT_TIMEOUT_SECONDS'],
+            $values['SETTINGS_CACHE_SECONDS'],
+            $values['KV_IDS_CACHE_SECONDS'],
+            $values['PERSON_CACHE_SECONDS'],
+            $values['CLEANUP_DEADLINE_SECONDS'],
+            $values['CLEANUP_COOLDOWN_SECONDS'],
+        );
+    }
+
+    private function changeOwnEntry(): \Psr\Http\Message\ResponseInterface
+    {
+        return $this->request('PUT', '/v1/entries/' . self::USER, self::USER);
+    }
+
+    public function testTheConfiguredSettingsCacheTimeApplies(): void
+    {
+        $this->tuning = $this->tuningWith('SETTINGS_CACHE_SECONDS', 60);
+        self::assertSame(200, $this->changeOwnEntry()->getStatusCode());
+        $category = $this->categoryIds[KvSchema::SETTINGS_CATEGORY];
+        $raw = json_decode((string) $this->churchTools->storedValues($category)[0]['value'], true, 512, JSON_THROW_ON_ERROR);
+        $this->churchTools->clearValues($category);
+        $this->churchTools->seedValue($category, json_encode([KvSchema::SETTING_REQUIRE_PRIMARY_PASSWORD => true] + $raw, JSON_THROW_ON_ERROR));
+
+        $this->clock->advance(59);
+        self::assertSame(200, $this->changeOwnEntry()->getStatusCode(), 'Still the cached settings.');
+        $this->clock->advance(2);
+        $this->assertProblem(ProblemType::PrimaryPasswordRequired, $this->changeOwnEntry());
+    }
+
+    public function testTheConfiguredCooldownApplies(): void
+    {
+        $this->cleanupToken = self::CLEANUP_TOKEN;
+        $this->tuning = $this->tuningWith('CLEANUP_COOLDOWN_SECONDS', 900);
+        $headers = ['Authorization' => 'Bearer ' . self::CLEANUP_TOKEN];
+        self::assertSame(200, $this->request('POST', '/v1/cleanup', null, null, $headers)->getStatusCode());
+
+        $this->clock->advance(601);
+        $response = $this->request('POST', '/v1/cleanup', null, null, $headers);
+
+        $this->assertProblem(ProblemType::CleanupTooSoon, $response);
+        self::assertSame('299', $response->getHeaderLine('Retry-After'));
+    }
+
+    public function testTheConfiguredPersonCacheApplies(): void
+    {
+        $this->tuning = $this->tuningWith('PERSON_CACHE_SECONDS', 60);
+        $this->seedEntry(self::OTHER);
+        self::assertSame(200, $this->request('GET', '/v1/entries/' . self::OTHER, self::READER_CLIENT)->getStatusCode());
+        $this->churchTools->removePerson(self::OTHER);
+
+        $this->clock->advance(61);
+
+        $this->assertProblem(ProblemType::PersonNotFound, $this->request('GET', '/v1/entries/' . self::OTHER, self::READER_CLIENT));
+    }
+}

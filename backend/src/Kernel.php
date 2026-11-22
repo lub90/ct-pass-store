@@ -24,6 +24,7 @@ use CtPassStore\Application\SelfCheck\SelfCheck;
 use CtPassStore\Application\SetPassword;
 use CtPassStore\Cli\CleanupCommand;
 use CtPassStore\Config\BackendConfig;
+use CtPassStore\Config\Tuning;
 use CtPassStore\Domain\PasswordPolicy;
 use CtPassStore\Http\Controller\AuthController;
 use CtPassStore\Http\Controller\CleanupController;
@@ -110,15 +111,16 @@ final class Kernel
     /**
      * @return App<null>
      */
-    public static function create(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?string $version = null): App
+    public static function create(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?string $version = null, ?Tuning $tuning = null): App
     {
         $clock ??= new SystemClock();
+        $tuning ??= Tuning::defaults();
         $version ??= Version::current(dirname(__DIR__));
         $codec = new FirebaseTokenCodec();
         $tokens = new UserTokens($config->jwtSecret, $clock, $codec);
         // One folder (spec 6.1): the fail-open cache for settings, public key and IDs (`cache-*`), and the fail-closed
         // security stores (`sec-*`). Different purposes, so a record of one is never accepted by the other.
-        $shared = self::cleanupServices($config, $churchTools, $logger, $clock);
+        $shared = self::cleanupServices($config, $churchTools, $logger, $clock, $tuning);
         $cache = $shared['cache'];
         $extensionData = $shared['extensionData'];
         $settings = $shared['settings'];
@@ -130,7 +132,7 @@ final class Kernel
         /** @var App<null> $app */
         $app = AppFactory::create();
 
-        $persons = new CachedPersonDirectory(new ChurchToolsPersonDirectory($churchTools), $cache, $clock);
+        $persons = new CachedPersonDirectory(new ChurchToolsPersonDirectory($churchTools), $cache, $clock, $tuning->personCacheSeconds);
 
         $entries = new EntriesController(
             new GetPassword($guard, $passwords, $persons, $logger),
@@ -160,10 +162,11 @@ final class Kernel
                 $cleanupToken,
                 $shared['cleanup'],
                 $shared['lock'],
-                new CleanupCooldown(new FileCooldownStore($securityStore, $clock)),
+                new CleanupCooldown(new FileCooldownStore($securityStore, $clock), $tuning->cleanupCooldownSeconds),
                 $addressLimiter,
                 $clock,
                 $logger,
+                $tuning->cleanupDeadlineSeconds,
             );
             $app->post('/v1/cleanup', [$cleanup, 'run']);
         }
@@ -236,13 +239,14 @@ final class Kernel
      *
      * @return array{cleanup: CleanupOrphans, lock: CleanupLock, cache: SignedFileCache, extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore}
      */
-    public static function cleanupServices(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null): array
+    public static function cleanupServices(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?Tuning $tuning = null): array
     {
         $clock ??= new SystemClock();
+        $tuning ??= Tuning::defaults();
         $cache = new SignedFileCache($config->cacheDir, new RecordSigner($config->jwtSecret, SignedFileCache::PURPOSE), $clock, $logger);
-        $extensionData = new ExtensionData($churchTools, cache: $cache);
+        $extensionData = new ExtensionData($churchTools, cache: $cache, idsCacheSeconds: $tuning->kvIdsCacheSeconds);
         $securityStore = new SignedFileStore($config->cacheDir, $config->jwtSecret, $logger);
-        $settings = new KvSettingsRepository($extensionData, $logger, $cache, $clock, new SettingsChangeLog($securityStore, $logger, new FileMachineClientUsage($securityStore, $clock, $logger)));
+        $settings = new KvSettingsRepository($extensionData, $logger, $cache, $clock, new SettingsChangeLog($securityStore, $logger, new FileMachineClientUsage($securityStore, $clock, $logger)), $tuning->settingsCacheSeconds);
         $passwords = new KvPasswordRepository($extensionData, $logger);
         $persons = new ChurchToolsPersonDirectory($churchTools);
         $gonePersons = new GonePersons($persons, $clock);
@@ -266,7 +270,7 @@ final class Kernel
      * @param resource|null $out defaults to STDOUT
      * @param resource|null $err defaults to STDERR
      */
-    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, array $arguments, ?ChurchToolsClient $churchTools = null, $out = null, $err = null): int
+    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, array $arguments, ?ChurchToolsClient $churchTools = null, $out = null, $err = null, ?string $tuningPath = null): int
     {
         $out ??= STDOUT;
         $err ??= STDERR;
@@ -275,6 +279,7 @@ final class Kernel
                 throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
             }
             $config = BackendConfig::fromArray(require $credentialsPath, $credentialsPath, $cacheDir);
+            $tuning = $tuningPath === null ? Tuning::defaults() : Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
             fwrite($err, 'Configuration error: ' . $e->getMessage() . "\n");
 
@@ -282,8 +287,8 @@ final class Kernel
         }
         $logger = self::logger($logFile, $config->logLevel, Version::current(dirname(__DIR__)));
         try {
-            $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken));
-            $services = self::cleanupServices($config, $churchTools, $logger);
+            $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds);
+            $services = self::cleanupServices($config, $churchTools, $logger, null, $tuning);
 
             return (new CleanupCommand($services['cleanup'], $services['lock'], $logger))->run($arguments, $out, $err);
         } catch (\Throwable $e) {
@@ -308,7 +313,7 @@ final class Kernel
      * @param ChurchToolsClient|null $churchTools replaces the real client of the normal app; only for tests
      * @return App<null>
      */
-    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile, ?ChurchToolsClient $churchTools = null): App
+    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile, ?ChurchToolsClient $churchTools = null, ?string $tuningPath = null): App
     {
         $version = Version::current(dirname(__DIR__));
         // No file at all is the one state that starts the setup mode. Anything else that is wrong with the file is
@@ -329,6 +334,8 @@ final class Kernel
                 throw new ConfigurationException('config/credentials.php can\'t be loaded (a syntax or runtime error in the file). Fix it or restore it from a backup.');
             }
             $config = BackendConfig::fromArray($credentials, $credentialsPath, $cacheDir);
+            // Only here, after the setup-mode return: a fresh installation never reads tuning.php.
+            $tuning = $tuningPath === null ? Tuning::defaults() : Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
             // Without a valid configuration there's no trustworthy logger either; PHP's error log is the fallback.
             error_log('ctpassstore: misconfigured: ' . $e->getMessage());
@@ -336,9 +343,9 @@ final class Kernel
             return self::misconfigured($e->getMessage());
         }
 
-        $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken));
+        $churchTools ??= new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds);
 
-        return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version));
+        return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version), null, null, $tuning);
     }
 
     /**

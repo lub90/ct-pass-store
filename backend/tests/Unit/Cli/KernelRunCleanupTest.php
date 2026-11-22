@@ -70,4 +70,43 @@ final class KernelRunCleanupTest extends TestCase
         self::assertStringContainsString('Cleanup aborted with an unexpected error: LogicException', $log);
         self::assertStringNotContainsString('secret-detail-with-a-name', $log);
     }
+
+    public function testABrokenTuningFileExitsTwo(): void
+    {
+        file_put_contents($this->folder . '/config/tuning.php', "<?php return ['CLEANUP_COOLDOWN_SECONDS' => 60];");
+        $fake = new FakeChurchToolsClient();
+        $out = fopen('php://memory', 'w+');
+        $err = fopen('php://memory', 'w+');
+        self::assertIsResource($out);
+        self::assertIsResource($err);
+
+        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php');
+
+        self::assertSame(2, $exit);
+        rewind($err);
+        self::assertSame("Configuration error: CLEANUP_COOLDOWN_SECONDS in config/tuning.php must be between 600 and 3600 (default 600).\n", stream_get_contents($err));
+        self::assertSame([], $fake->calls());
+    }
+
+    public function testAParseErrorInTheTuningFileExitsTwo(): void
+    {
+        file_put_contents($this->folder . '/config/tuning.php', '<?php return [');
+        $fake = new FakeChurchToolsClient();
+        $out = fopen('php://memory', 'w+');
+        $err = fopen('php://memory', 'w+');
+        self::assertIsResource($out);
+        self::assertIsResource($err);
+
+        $previous = ini_set('error_log', '/dev/null');
+        try {
+            $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php');
+        } finally {
+            ini_set('error_log', (string) $previous);
+        }
+
+        self::assertSame(2, $exit);
+        rewind($err);
+        self::assertStringContainsString('tuning.php', (string) stream_get_contents($err));
+        self::assertSame([], $fake->calls());
+    }
 }

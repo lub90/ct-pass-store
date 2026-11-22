@@ -6,6 +6,7 @@ namespace CtPassStore\Tests\Api;
 
 use CtPassStore\Application\Auth\UserTokens;
 use CtPassStore\Config\BackendConfig;
+use CtPassStore\Config\Tuning;
 use CtPassStore\Domain\PersonId;
 use CtPassStore\Domain\PersonPrincipal;
 use CtPassStore\Http\Problem\ProblemType;
@@ -421,6 +422,9 @@ abstract class ApiTestCase extends TestCase
     /** The `CLEANUP_TOKEN` of the backend under test; null leaves the web-cron endpoint off. */
     protected ?string $cleanupToken = null;
 
+    /** The operator's tuning values; null means the defaults (no `tuning.php`). */
+    protected ?Tuning $tuning = null;
+
     /**
      * @return \Slim\App<null>
      */
@@ -439,6 +443,7 @@ abstract class ApiTestCase extends TestCase
             $logger,
             $this->clock,
             self::VERSION,
+            $this->tuning,
         );
     }
 }
