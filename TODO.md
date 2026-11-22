@@ -71,9 +71,6 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Re-review the follow-up tests of the privacy check**
   The later tests in `scripts/check-private.test.mjs` (the follow-up round for `scripts/check-private.mjs`, with its minor findings) were not re-reviewed by the test reviewer (maintainer decision); include them in the next review round.
 
-- [ ] **Build test: the tag and commit tests mutate the shared fixture**
-  The tag and commit tests in `backend/tests/Build/BuildScriptTest.php` change the shared fixture and clean up after themselves. Give them a private fixture.
-
 - [ ] **Use a minimal service user on the whole test instance**
   Already in place: the backend under test runs with a minimal service user's token from `phpunit.xml`; the admin token in `config/credentials.php` is used only by the load test to create and delete its load persons (`backend/docs/development.md`). Still to check: that no other test or tool of the test instance runs as an admin (person 1) service user.
 

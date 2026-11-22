@@ -112,30 +112,26 @@ final class BuildScriptTest extends TestCase
 
     public function testTaggedCommitGivesTheBareVersion(): void
     {
-        self::git(['tag', 'backend-v' . self::$version]);
+        $repo = self::privateFixture();
+        self::git(['tag', 'backend-v' . self::$version], $repo);
+        $target = self::$root . '/out-tagged';
 
-        try {
-            $target = self::$root . '/out-tagged';
-            [$exit, $output] = self::build($target);
-            self::assertSame(0, $exit, $output);
-            self::assertSame(self::$version . "\n", file_get_contents($target . '/version.txt'));
-        } finally {
-            self::git(['tag', '-d', 'backend-v' . self::$version]);
-        }
+        [$exit, $output] = self::build($target, [], $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertSame(self::$version . "\n", file_get_contents($target . '/version.txt'));
     }
 
     public function testAnExtensionTagDoesNotCount(): void
     {
-        self::git(['tag', 'extension-v' . self::$version]);
+        $repo = self::privateFixture();
+        self::git(['tag', 'extension-v' . self::$version], $repo);
+        $target = self::$root . '/out-extension';
 
-        try {
-            $target = self::$root . '/out-extension';
-            [$exit, $output] = self::build($target);
-            self::assertSame(0, $exit, $output);
-            self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
-        } finally {
-            self::git(['tag', '-d', 'extension-v' . self::$version]);
-        }
+        [$exit, $output] = self::build($target, [], $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
     }
 
     public function testAnUncommittedVersionEditDoesNotDecideTheVersion(): void
@@ -174,33 +170,28 @@ final class BuildScriptTest extends TestCase
 
     public function testATagOnAnOlderCommitDoesNotCount(): void
     {
-        $old = self::git(['rev-parse', 'HEAD']);
+        $repo = self::privateFixture();
+        self::git(['tag', 'backend-v' . self::$version], $repo);
+        self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'y'], $repo);
+        $new = self::git(['rev-parse', '--short=7', 'HEAD'], $repo);
+        $target = self::$root . '/out-older-tag';
 
-        try {
-            self::git(['tag', 'backend-v' . self::$version]);
-            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'y']);
-            $new = self::git(['rev-parse', '--short=7', 'HEAD']);
-            $target = self::$root . '/out-older-tag';
-            [$exit, $output] = self::build($target);
-            self::assertSame(0, $exit, $output);
-            self::assertSame(self::$version . '+' . $new . "\n", file_get_contents($target . '/version.txt'));
-        } finally {
-            self::git(['reset', '-q', $old]);
-            self::gitQuietly(['tag', '-d', 'backend-v' . self::$version]);
-        }
+        [$exit, $output] = self::build($target, [], $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertSame(self::$version . '+' . $new . "\n", file_get_contents($target . '/version.txt'));
     }
 
     public function testOnlyTheExactTagNameCounts(): void
     {
-        try {
-            self::git(['tag', 'backend-v' . self::$version . '-rc1']);
-            $target = self::$root . '/out-rc';
-            [$exit, $output] = self::build($target);
-            self::assertSame(0, $exit, $output);
-            self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
-        } finally {
-            self::gitQuietly(['tag', '-d', 'backend-v' . self::$version . '-rc1']);
-        }
+        $repo = self::privateFixture();
+        self::git(['tag', 'backend-v' . self::$version . '-rc1'], $repo);
+        $target = self::$root . '/out-rc';
+
+        [$exit, $output] = self::build($target, [], $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
     }
 
     public function testACleanTreePrintsNoWarning(): void
@@ -253,11 +244,13 @@ final class BuildScriptTest extends TestCase
 
     public function testAnEmptyArgumentIsRefused(): void
     {
+        $before = self::entries(self::$root . '/tmp');
+
         [$exit, $output] = self::runBuild([''], self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
 
         self::assertNotSame(0, $exit);
         self::assertStringContainsString('Usage:', $output);
-        self::assertSame([], self::entries(self::$root . '/tmp'));
+        self::assertSame($before, self::entries(self::$root . '/tmp'));
     }
 
     public function testWithoutGitTheBuildFails(): void
@@ -302,51 +295,40 @@ final class BuildScriptTest extends TestCase
         self::assertSame($before, $after);
     }
 
-    public function testASymlinkInAShippedPathFailsTheBuild(): void
+    public function testSymlinksInShippedPathsAreListedOnePerLine(): void
     {
-        $old = self::git(['rev-parse', 'HEAD']);
-        $link = self::$backend . '/public/link.php';
+        $repo = self::privateFixture();
+        symlink('index.php', $repo . '/backend/public/link.php');
+        symlink('Kernel.php', $repo . '/backend/src/x.php');
+        self::git(['add', 'backend/public/link.php', 'backend/src/x.php'], $repo);
+        self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'links'], $repo);
+        $before = self::entries(self::$root . '/tmp');
 
-        try {
-            symlink('index.php', $link);
-            self::git(['add', 'backend/public/link.php']);
-            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'link']);
-            [$exit, $output] = self::build(self::$root . '/out-link', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
-            self::assertNotSame(0, $exit);
-            self::assertStringContainsString("symbolic links must not ship:\n  public/link.php\n", $output);
-            self::assertStringNotContainsString(self::$root . '/tmp', $output);
-        } finally {
-            self::git(['reset', '-q', $old]);
-            if (is_link($link)) {
-                unlink($link);
-            }
-        }
+        [$exit, $output] = self::build(self::$root . '/out-link', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'), $repo);
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString("symbolic links must not ship:\n", $output);
+        self::assertStringContainsString("\n  public/link.php\n", $output);
+        self::assertStringContainsString("\n  src/x.php\n", $output);
+        self::assertStringNotContainsString(self::$root . '/tmp', $output);
+        self::assertSame($before, self::entries(self::$root . '/tmp'), 'a failed build leaves no temporary folder');
     }
 
     public function testASymlinkedTopLevelFileFailsTheBuild(): void
     {
-        $old = self::git(['rev-parse', 'HEAD']);
-        $file = self::$backend . '/.htaccess';
-        $committed = (string) file_get_contents($file);
+        $repo = self::privateFixture();
         $target = self::$root . '/out-toplink';
+        unlink($repo . '/backend/.htaccess');
+        symlink('public/index.php', $repo . '/backend/.htaccess');
+        self::git(['add', 'backend/.htaccess'], $repo);
+        self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'htaccess link'], $repo);
 
-        try {
-            unlink($file);
-            symlink('public/index.php', $file);
-            self::git(['add', 'backend/.htaccess']);
-            self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'htaccess link']);
-            [$exit, $output] = self::build($target, self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
-            self::assertNotSame(0, $exit);
-            self::assertStringContainsString("symbolic links must not ship:\n  .htaccess\n", $output);
-            self::assertStringNotContainsString(self::$root . '/tmp', $output);
-            self::assertFileDoesNotExist($target . '/.htaccess');
-        } finally {
-            self::git(['reset', '-q', $old]);
-            if (is_link($file)) {
-                unlink($file);
-            }
-            file_put_contents($file, $committed);
-        }
+        [$exit, $output] = self::build($target, self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'), $repo);
+
+        self::assertNotSame(0, $exit);
+        self::assertStringContainsString("symbolic links must not ship:\n  .htaccess\n", $output);
+        self::assertStringNotContainsString(self::$root . '/tmp', $output);
+        self::assertFileDoesNotExist($target . '/.htaccess');
     }
 
     public function testAnUntrackedFileAloneWarns(): void
@@ -379,9 +361,12 @@ final class BuildScriptTest extends TestCase
     #[\PHPUnit\Framework\Attributes\DataProvider('postBuildFailures')]
     public function testAPostBuildCheckFailureFailsTheBuild(string $composerBody, string $path): void
     {
+        $before = self::entries(self::$root . '/tmp');
+
         [$exit, $output] = self::build(self::$root . '/out-check-' . bin2hex(random_bytes(4)), self::stubEnvironment($composerBody));
 
         self::assertNotSame(0, $exit);
+        self::assertSame($before, self::entries(self::$root . '/tmp'), 'a failed build leaves no temporary folder');
         self::assertStringContainsString($path, $output);
         self::assertStringContainsString('Do not upload', $output);
     }
@@ -499,19 +484,6 @@ final class BuildScriptTest extends TestCase
         }
 
         return null;
-    }
-
-    /**
-     * Like git(), but a failing command is fine (clean-up).
-     *
-     * @param list<string> $arguments
-     */
-    private static function gitQuietly(array $arguments): void
-    {
-        $process = proc_open(['git', ...$arguments], [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, self::$root . '/repo', self::environment());
-        if (is_resource($process)) {
-            proc_close($process);
-        }
     }
 
     /**
