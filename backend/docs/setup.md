@@ -165,6 +165,45 @@ A missing or invalid key never fails silently: every request answers `500 miscon
 value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file
 that doesn't exist at all starts setup mode.
 
+## Tuning (optional)
+
+The defaults suit most installations. Only if yours needs different timings, copy `config/tuning-example.php` to
+`config/tuning.php` in the same folder and remove the `//` in front of the values you want to change. Leave out
+everything else. Without `config/tuning.php` the backend uses the defaults. All values are whole seconds.
+
+A key that doesn't exist, a value outside its range, or a file PHP can't load makes the backend answer
+`500 misconfigured` (naming the key and its range, never the value). The setup mode ignores the file: a fresh
+installation and the setup wizard always run with the defaults. `GET /v1/test` (section 6) shows the check "Tuning"
+and lists the values that differ from the default.
+
+| Key | Default | Allowed | What it trades off |
+| --- | --- | --- | --- |
+| `CT_TIMEOUT_SECONDS` | 5 | 2–15 | Patience with a slow ChurchTools vs. how long a request can hang and hold a PHP worker. Raise it for a slow or distant ChurchTools; see the worst case below. |
+| `SETTINGS_CACHE_SECONDS` | 300 | 30–300 | How fast changed settings, the admin group and machine clients (also their removal) reach the backend vs. ChurchTools load. **Can only be lowered:** removing a machine client takes effect within 5 minutes. |
+| `KV_IDS_CACHE_SECONDS` | 3600 | 300–86400 | How long the extension's module and category IDs are remembered. They hardly ever change. |
+| `PERSON_CACHE_SECONDS` | 600 | 60–600 | Fewer ChurchTools calls for RADIUS reads vs. how fast a deleted person is locked out. **Can only be lowered:** a deleted or archived person is locked out within 10 minutes. |
+| `CLEANUP_DEADLINE_SECONDS` | 20 | 5–20 | Work per web-cron call vs. the host's PHP time limit and the web-cron service's timeout. **Can only be lowered.** The server cron (CLI) has no deadline. |
+| `CLEANUP_COOLDOWN_SECONDS` | 600 | 600–3600 | How often a web-cron call may start a cleanup. **Can only be raised:** a stolen token starts a cleanup at most once per 10 minutes. |
+
+Values that back a security promise can only move in the stricter direction, so tuning can't weaken the backend.
+
+**Worst case of a web-cron run.** A run stops starting lookups after the deadline (at most 20 seconds), and the last
+lookup can take as long as the timeout (at most 15 seconds). One run can therefore take about 35 seconds. If you raise
+`CT_TIMEOUT_SECONDS`, make sure the host's `max_execution_time` and the web-cron service's timeout allow for that.
+
+### Fixed values
+
+These can't be changed. Each protects a promise of the backend or a limit of ChurchTools.
+
+| Value | Why fixed |
+| --- | --- |
+| Primary-password lockout: 5 failures in 900 s, then a 900 s block | Brute-force protection of the primary password |
+| Per-address limits: 30 logins and 60 rejected tokens per address per 60 s; 100 logins per 60 s in total | Abuse protection; the total keeps logins below half of ChurchTools' budget. Reads with valid machine tokens aren't counted, so 200–500 Wi-Fi logins in 10 minutes are unaffected. |
+| User token lifetime 900 s, machine token lifetime at most 300 s, clock leeway 30 s | How long a stolen token is useful |
+| Minimum wait after a ChurchTools `429` (60 s), minimum failure memory (10 s) | Respecting ChurchTools' rate limit |
+| RSA of at least 4096 bits, password policy bounds, request body 16 KB, field length 2048, token length 8192 | Input and crypto bounds |
+| Batch size 100, address buckets 256, cache folder limit 10 000 files | ChurchTools API limit or bounded storage |
+
 ## 5. Upload and set permissions
 
 Upload the folder's contents to your hosting and make **`public/`** the web root. Everything outside `public/` must
@@ -306,14 +345,14 @@ The answer is `200` with counts only (no person IDs; those are in `logs/`):
 | Field | Meaning |
 | --- | --- |
 | `applied` | `false` for a dry run |
-| `complete` | `false` if the 20-second budget ran out; the next call continues |
+| `complete` | `false` if the time budget (20 seconds unless [tuned](#tuning-optional)) ran out; the next call continues |
 | `checked` | Persons with entries that were looked at |
 | `gone` | Gone persons found |
 | `deleted` | Entries deleted (always `0` in a dry run) |
-| `failedDeletes` | Deletes that failed; the next run (after the 600-second cooldown) retries them |
+| `failedDeletes` | Deletes that failed; the next run (after the cooldown, 600 seconds unless [tuned](#tuning-optional)) retries them |
 
 Problems the service may report: `401 invalid-token` (wrong or missing token), `429 cleanup-too-soon` (a run starts at
-most every 600 seconds; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
+most every 600 seconds by default; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
 `500`/`502`/`503` if ChurchTools or the rights are the problem (see [problems.md](./problems.md)).
 
 **Security notes.**

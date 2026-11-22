@@ -47,6 +47,11 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Added
 
+- Optional `config/tuning.php` (template `config/tuning-example.php`, guide in `docs/setup.md`, "Tuning"): the
+  ChurchTools timeout, the settings/`access` cache, the cache of the extension's IDs, the person cache, the web-cleanup
+  deadline and the cleanup cooldown can be changed within fixed ranges. Values that back a security promise (cache
+  times, deadline, cooldown) can only move in the stricter direction. Unknown keys or values out of range answer
+  `500 misconfigured`; setup mode ignores the file; `GET /v1/test` lists the changed values in the check `Tuning`.
 - Read check: `GET /v1/entries/{id}` of another person's entry answers `404 person-not-found` for a deleted or archived
   person, so their password stops working within 10 minutes. "Exists" is cached for 10 minutes, "gone" is never cached.
 - `PUT /v1/entries/{id}` refuses deleted and archived persons with `404 person-not-found`.

@@ -1,6 +1,6 @@
 # CtPassStore Backend – Tuning File (Design)
 
-> **Status: approved 2026-11-13, revised 2026-11-22.** Agreed in conversation: approach B (separate optional tuning
+> **Status: Implemented (approved 2026-11-13, revised 2026-11-22).** Agreed in conversation: approach B (separate optional tuning
 > file, bounded allowlist, security values locked). Points marked *(builder's call)* or *(Claude's call)* were not
 > decided by the maintainer and may be corrected.
 >

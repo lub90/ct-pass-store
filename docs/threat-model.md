@@ -8,7 +8,7 @@
 
 Design: [`specs/backend-tuning-design.md`](../specs/backend-tuning-design.md).
 
-> **Status 2026-11-22: design revised, not built.** The 2026-11-15 finding is resolved in the design:
+> **Status 2026-11-22: built.** (Design revised the same day.) The 2026-11-15 finding is resolved in the design:
 > `SETTINGS_CACHE_SECONDS` is capped at 300 s and can only be lowered. The same TTL caches `settings`, `access` (admin
 > group, machine clients and their keys) and the "access missing" record, so machine-client revocation stays "within
 > 5 minutes" (backend spec 4.4a) and accepted risk #2 can't get longer than today.
