@@ -426,7 +426,7 @@ final class SelfCheckApiTest extends ApiTestCase
 
     public function testTuningCheckListsOverrides(): void
     {
-        $this->tuning = new \CtPassStore\Config\Tuning(10, 300, 3600, 300, 20, 600);
+        $this->tuning = \CtPassStore\Config\Tuning::fromArray(['CT_TIMEOUT_SECONDS' => 10, 'PERSON_CACHE_SECONDS' => 300]);
 
         $check = $this->checks($this->request('GET', '/v1/test', self::ADMIN))['Tuning'];
 

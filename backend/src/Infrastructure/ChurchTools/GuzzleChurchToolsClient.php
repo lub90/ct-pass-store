@@ -60,6 +60,9 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         ?\Closure $now = null,
         ?InstanceAddress $pin = null,
     ) {
+        if ($timeoutSeconds <= 0) {
+            throw new \InvalidArgumentException('The ChurchTools timeout must be positive (0 means no timeout in Guzzle).');
+        }
         $this->http = $http ?? new Client(self::guzzleOptions($apiUrl, $timeoutSeconds, $pin));
         $this->now = $now ?? static fn(): int => time();
     }
@@ -74,6 +77,9 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         float $timeoutSeconds = Tuning::RANGES['CT_TIMEOUT_SECONDS']['default'],
         ?InstanceAddress $pin = null,
     ): array {
+        if ($timeoutSeconds <= 0) {
+            throw new \InvalidArgumentException('The ChurchTools timeout must be positive (0 means no timeout in Guzzle).');
+        }
         $options = [
             'base_uri' => rtrim($apiUrl, '/') . '/',
             RequestOptions::TIMEOUT => $timeoutSeconds,

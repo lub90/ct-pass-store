@@ -36,7 +36,7 @@ final class Tuning
         'CLEANUP_COOLDOWN_SECONDS' => ['default' => 600, 'min' => 600, 'max' => 3600],
     ];
 
-    public function __construct(
+    private function __construct(
         public readonly int $ctTimeoutSeconds,
         public readonly int $settingsCacheSeconds,
         public readonly int $kvIdsCacheSeconds,
@@ -60,10 +60,14 @@ final class Tuning
         if (!file_exists($path)) {
             return self::defaults();
         }
+        if (!is_file($path)) {
+            throw new ConfigurationException('config/tuning.php is not a regular file.');
+        }
         if (!is_readable($path)) {
             throw new ConfigurationException('config/tuning.php is not readable by PHP.');
         }
 
+        $level = ob_get_level();
         ob_start();
         try {
             // A scope of its own: the file's variables can't see or replace ours.
@@ -71,7 +75,10 @@ final class Tuning
         } catch (\Throwable) {
             throw new ConfigurationException("config/tuning.php can't be loaded (a syntax or runtime error in the file).");
         } finally {
-            ob_end_clean();
+            // Whatever buffers the file left open go too; never one at or below the caller's level.
+            while (ob_get_level() > $level) {
+                ob_end_clean();
+            }
         }
 
         return self::fromArray($values);

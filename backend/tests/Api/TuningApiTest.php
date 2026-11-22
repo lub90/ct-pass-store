@@ -22,14 +22,7 @@ final class TuningApiTest extends ApiTestCase
         $values = array_map(static fn(array $range): int => $range['default'], Tuning::RANGES);
         $values[$key] = $value;
 
-        return new Tuning(
-            $values['CT_TIMEOUT_SECONDS'],
-            $values['SETTINGS_CACHE_SECONDS'],
-            $values['KV_IDS_CACHE_SECONDS'],
-            $values['PERSON_CACHE_SECONDS'],
-            $values['CLEANUP_DEADLINE_SECONDS'],
-            $values['CLEANUP_COOLDOWN_SECONDS'],
-        );
+        return Tuning::fromArray($values);
     }
 
     private function changeOwnEntry(): \Psr\Http\Message\ResponseInterface

@@ -176,6 +176,9 @@ final class TuningTest extends TestCase
         yield 'control character' => [["A\nB" => 5], $hidden];
         yield 'list entry' => [[5], $hidden];
         yield 'too long' => [[str_repeat('A', 65) => 5], $hidden];
+        yield 'trailing newline' => [["FOO\n" => 1], $hidden];
+        yield 'known name with trailing newline' => [["CT_TIMEOUT_SECONDS\n" => 5], $hidden];
+        yield 'empty' => [['' => 1], $hidden];
     }
 
     /**
@@ -184,9 +187,15 @@ final class TuningTest extends TestCase
     #[DataProvider('unknownKeys')]
     public function testUnknownKeysAreRejected(array $values, string $message): void
     {
-        $this->expectException(ConfigurationException::class);
-        $this->expectExceptionMessage($message);
-        Tuning::fromArray($values);
+        try {
+            Tuning::fromArray($values);
+            self::fail('Expected a ConfigurationException.');
+        } catch (ConfigurationException $e) {
+            self::assertSame($message, $e->getMessage());
+            if (str_starts_with($message, 'Unknown key in')) {
+                self::assertStringNotContainsString("\n", $e->getMessage());
+            }
+        }
     }
 
     public function testTheFirstProblemWins(): void
@@ -248,6 +257,7 @@ final class TuningTest extends TestCase
     public function testAFileThatFailsToLoadIsAConfigurationError(string $code): void
     {
         $path = $this->tempFile($code);
+        $level = ob_get_level();
 
         try {
             Tuning::load($path);
@@ -255,6 +265,7 @@ final class TuningTest extends TestCase
         } catch (ConfigurationException $e) {
             self::assertSame("config/tuning.php can't be loaded (a syntax or runtime error in the file).", $e->getMessage());
             self::assertStringNotContainsString('secret-value', $e->getMessage());
+            self::assertSame($level, ob_get_level());
         }
     }
 
@@ -270,11 +281,70 @@ final class TuningTest extends TestCase
         self::assertSame($level, ob_get_level());
     }
 
-    public function testTheFileCannotTouchTheLoadersVariables(): void
+    public function testTheFileCannotSeeTheLoadersScope(): void
     {
-        $path = $this->tempFile("<?php \$path = 'changed'; return ['CT_TIMEOUT_SECONDS' => 7];");
+        $path = $this->tempFile("<?php return isset(\$path) || isset(\$this) ? ['CT_TIMEOUT_SECONDS' => 3] : ['CT_TIMEOUT_SECONDS' => 7];");
 
         self::assertSame(7, Tuning::load($path)->ctTimeoutSeconds);
+    }
+
+    public function testOutputIsDiscardedWhenTheFileOpensABuffer(): void
+    {
+        $path = $this->tempFile("<?php echo 'a'; ob_start(); echo 'b'; return [];");
+        $this->expectOutputString('');
+        $level = ob_get_level();
+
+        self::assertEquals(Tuning::defaults(), Tuning::load($path));
+        self::assertSame($level, ob_get_level());
+    }
+
+    public function testClosingTheLoadersBufferDoesNotCloseTheCallers(): void
+    {
+        $path = $this->tempFile("<?php ob_end_clean(); echo 'c'; return [];");
+        // The operator is trusted: once the file removed the loader's buffer nothing can capture its output, so it
+        // reaches the caller's buffer. Only the level and the absence of an error matter here.
+        $this->expectOutputString('c');
+        $level = ob_get_level();
+
+        Tuning::load($path);
+
+        self::assertSame($level, ob_get_level());
+    }
+
+    public function testADirectoryAtThePathIsAConfigurationError(): void
+    {
+        $directory = sys_get_temp_dir() . '/ctps-tuning-dir-' . bin2hex(random_bytes(6));
+        mkdir($directory);
+        $warnings = [];
+        set_error_handler(static function (int $number, string $message) use (&$warnings): bool {
+            $warnings[] = $message;
+
+            return true;
+        });
+        try {
+            Tuning::load($directory);
+            self::fail('Expected a ConfigurationException.');
+        } catch (ConfigurationException $e) {
+            self::assertSame('config/tuning.php is not a regular file.', $e->getMessage());
+        } finally {
+            restore_error_handler();
+            rmdir($directory);
+        }
+        self::assertSame([], $warnings);
+    }
+
+    public function testAFileWithoutReturnIsRejected(): void
+    {
+        $path = $this->tempFile('<?php $x = 1;');
+
+        $this->expectException(ConfigurationException::class);
+        $this->expectExceptionMessage('config/tuning.php must return an array.');
+        Tuning::load($path);
+    }
+
+    public function testTheConstructorIsPrivate(): void
+    {
+        self::assertTrue((new \ReflectionMethod(Tuning::class, '__construct'))->isPrivate());
     }
 
     private function tempFile(string $contents): string

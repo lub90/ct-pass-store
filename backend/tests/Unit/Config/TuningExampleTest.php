@@ -21,6 +21,7 @@ final class TuningExampleTest extends TestCase
         $source = (string) file_get_contents(self::EXAMPLE);
         foreach (Tuning::RANGES as $key => ['default' => $default, 'min' => $min, 'max' => $max]) {
             self::assertStringContainsString($key, $source);
+            self::assertStringContainsString("// '{$key}' => {$default},", $source);
             self::assertStringContainsString("default {$default}, allowed {$min}–{$max}", $source, $key);
         }
     }

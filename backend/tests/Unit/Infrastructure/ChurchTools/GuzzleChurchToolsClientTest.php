@@ -83,6 +83,29 @@ final class GuzzleChurchToolsClientTest extends TestCase
         return $this->history[array_key_last($this->history)]['request'];
     }
 
+    /**
+     * @return iterable<string, array{float}>
+     */
+    public static function nonPositiveTimeouts(): iterable
+    {
+        yield 'zero (no timeout in Guzzle)' => [0.0];
+        yield 'negative' => [-1.0];
+    }
+
+    #[DataProvider('nonPositiveTimeouts')]
+    public function testANonPositiveTimeoutIsRejected(float $timeout): void
+    {
+        try {
+            GuzzleChurchToolsClient::guzzleOptions('https://example.church.tools/api', $timeout);
+            self::fail('guzzleOptions accepted the timeout.');
+        } catch (\InvalidArgumentException) {
+            $this->addToAssertionCount(1);
+        }
+
+        $this->expectException(\InvalidArgumentException::class);
+        new GuzzleChurchToolsClient('https://example.church.tools/api', Credential::loginToken(self::SERVICE_TOKEN), $timeout);
+    }
+
     // ---------------------------------------------------------------- CC-01 URLs
 
     /**
