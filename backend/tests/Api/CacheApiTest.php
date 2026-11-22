@@ -70,7 +70,7 @@ final class CacheApiTest extends ApiTestCase
         $this->churchTools->seedValue($category, json_encode([KvSchema::SETTING_REQUIRE_PRIMARY_PASSWORD => true] + $raw, JSON_THROW_ON_ERROR));
 
         self::assertSame(204, $this->changeOwnEntry()->getStatusCode(), 'Still the cached settings.');
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL + 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS + 1);
         $this->assertProblem(ProblemType::PrimaryPasswordRequired, $this->changeOwnEntry());
         self::assertSame(2, $this->settingsReads());
     }
@@ -230,7 +230,7 @@ final class CacheApiTest extends ApiTestCase
         $this->churchTools->seedValue($ids[KvSchema::SETTINGS_CATEGORY], (string) $settings);
         $this->churchTools->seedValue($ids[KvSchema::ENCRYPTION_CATEGORY], (string) $encryption);
         $this->churchTools->seedValue($ids[KvSchema::PASSWORD_CATEGORY], json_encode([KvSchema::ENTRY_PERSON_ID => self::USER, KvSchema::ENTRY_CIPHERTEXT => 'bmV3'], JSON_THROW_ON_ERROR));
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL + 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS + 1);
 
         $response = $this->request('GET', '/v1/entries/' . self::USER, self::USER);
 
@@ -246,7 +246,7 @@ final class CacheApiTest extends ApiTestCase
     {
         $this->request('GET', '/v1/entries/' . self::USER, self::USER);
         $this->churchTools->removeModule(KvSchema::EXTENSION_KEY);
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL + 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS + 1);
 
         $this->assertProblem(ProblemType::Misconfigured, $this->request('GET', '/v1/entries/' . self::USER, self::USER));
         self::assertSame(2, $this->churchTools->countCalls(['getModuleByKey']), 'One re-resolution, no loop.');

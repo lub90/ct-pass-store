@@ -12,13 +12,14 @@ use CtPassStore\Infrastructure\Store\SignedFileCache;
 /**
  * Positive-only cache in front of {@see PersonDirectory::exists()} (cleanup design 3.2, C8).
  *
- * "Exists" is remembered for {@see self::TTL_SECONDS}; "gone" is never cached, so a deleted person is locked out within
- * that time. One record `persons-active` maps person ID to its expiry time; expired IDs are dropped on every write.
+ * "Exists" is remembered for `$ttlSeconds` (at most {@see self::MAX_TTL_SECONDS}); "gone" is never cached, so a deleted
+ * person is locked out within that time. One record `persons-active` maps person ID to its expiry time; expired IDs are dropped on every write.
  * A broken record is a miss. Concurrent writers may lose an update, which only costs one more lookup.
  */
 final class CachedPersonDirectory implements PersonDirectory
 {
-    public const TTL_SECONDS = 600;
+    /** The longest "exists" is remembered: a gone person is locked out within this many seconds. A higher TTL is refused. */
+    public const MAX_TTL_SECONDS = 600;
 
     /** The cache record's name; public for the load test's sandbox. */
     public const RECORD = 'persons-active';
@@ -27,7 +28,12 @@ final class CachedPersonDirectory implements PersonDirectory
         private readonly PersonDirectory $inner,
         private readonly SignedFileCache $cache,
         private readonly Clock $clock,
-    ) {}
+        private readonly int $ttlSeconds = self::MAX_TTL_SECONDS,
+    ) {
+        if ($ttlSeconds < 1 || $ttlSeconds > self::MAX_TTL_SECONDS) {
+            throw new \InvalidArgumentException('The person cache time must be between 1 and ' . self::MAX_TTL_SECONDS . ' seconds.');
+        }
+    }
 
     public function exists(PersonId $person): bool
     {
@@ -41,11 +47,11 @@ final class CachedPersonDirectory implements PersonDirectory
             return false;
         }
 
-        $known[$person->value] = $now + self::TTL_SECONDS;
+        $known[$person->value] = $now + $this->ttlSeconds;
         // JSON object keys: PHP turns the numeric ones into ints, SignedFileCache only cares that it is an array.
         /** @var array<string, mixed> $record */
         $record = $known;
-        $this->cache->put(self::RECORD, $record, self::TTL_SECONDS);
+        $this->cache->put(self::RECORD, $record, $this->ttlSeconds);
 
         return true;
     }
@@ -70,7 +76,7 @@ final class CachedPersonDirectory implements PersonDirectory
     {
         $live = [];
         foreach ($this->cache->get(self::RECORD) ?? [] as $id => $expires) {
-            if (is_int($expires) && $expires > $now && $expires <= $now + self::TTL_SECONDS) {
+            if (is_int($expires) && $expires > $now && $expires <= $now + $this->ttlSeconds) {
                 $live[(int) $id] = $expires;
             }
         }

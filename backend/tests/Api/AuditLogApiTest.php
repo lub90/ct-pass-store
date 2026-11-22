@@ -119,7 +119,7 @@ final class AuditLogApiTest extends ApiTestCase
         $this->loadSettings();
         self::assertSame([], $this->messages(Logger::NOTICE));
 
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS);
         $this->loadSettings(401);
 
         self::assertSame(['The enabled machine clients changed. Removed: ' . $this->defaultSet() . '. Now enabled: none.', 'The admin group changed from 12 to none.'], $this->messages(Logger::NOTICE));

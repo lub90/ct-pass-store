@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Unit\Config;
 
+use CtPassStore\Application\Cleanup\CleanupCooldown;
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Config\Tuning;
+use CtPassStore\Http\Controller\CleanupController;
+use CtPassStore\Infrastructure\ChurchTools\CachedPersonDirectory;
+use CtPassStore\Infrastructure\Kv\KvSettingsRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
@@ -54,6 +58,18 @@ final class TuningTest extends TestCase
             'CLEANUP_DEADLINE_SECONDS' => ['default' => 20, 'min' => 5, 'max' => 20],
             'CLEANUP_COOLDOWN_SECONDS' => ['default' => 600, 'min' => 600, 'max' => 3600],
         ], Tuning::RANGES);
+    }
+
+    public function testRangesMatchTheGuardsOfTheClasses(): void
+    {
+        self::assertSame(KvSettingsRepository::MAX_CACHE_SECONDS, Tuning::RANGES['SETTINGS_CACHE_SECONDS']['max']);
+        self::assertSame(KvSettingsRepository::MAX_CACHE_SECONDS, Tuning::RANGES['SETTINGS_CACHE_SECONDS']['default']);
+        self::assertSame(CachedPersonDirectory::MAX_TTL_SECONDS, Tuning::RANGES['PERSON_CACHE_SECONDS']['max']);
+        self::assertSame(CachedPersonDirectory::MAX_TTL_SECONDS, Tuning::RANGES['PERSON_CACHE_SECONDS']['default']);
+        self::assertSame(CleanupCooldown::MIN_SECONDS, Tuning::RANGES['CLEANUP_COOLDOWN_SECONDS']['min']);
+        self::assertSame(CleanupCooldown::MIN_SECONDS, Tuning::RANGES['CLEANUP_COOLDOWN_SECONDS']['default']);
+        self::assertSame(CleanupController::MAX_DEADLINE_SECONDS, Tuning::RANGES['CLEANUP_DEADLINE_SECONDS']['max']);
+        self::assertSame(CleanupController::MAX_DEADLINE_SECONDS, Tuning::RANGES['CLEANUP_DEADLINE_SECONDS']['default']);
     }
 
     public function testEmptyArrayGivesDefaults(): void

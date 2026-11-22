@@ -638,9 +638,60 @@ final class KvSettingsRepositoryTest extends TestCase
      * Spec 6.1: settings and public key are cached for 5 minutes, so steady RADIUS traffic reloads them only once in
      * that time (decided 2026-11-11, at the price of slower revocation of admins and machine clients).
      */
-    public function testTheSettingsTtlIsFiveMinutes(): void
+    public function testTheCacheTimeIsAtMostFiveMinutes(): void
     {
-        self::assertSame(300, KvSettingsRepository::SETTINGS_TTL);
+        self::assertSame(300, KvSettingsRepository::MAX_CACHE_SECONDS);
+    }
+
+    public function testACacheTimeAboveTheRevocationPromiseIsRejected(): void
+    {
+        foreach ([301, 0, -1] as $seconds) {
+            try {
+                new KvSettingsRepository(new ExtensionData($this->fake), new \Monolog\Logger('test', [$this->log]), $this->cache(), $this->clock, null, $seconds);
+                self::fail("Expected an InvalidArgumentException for $seconds.");
+            } catch (\InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testAConfiguredCacheTimeIsUsedForSettingsAccessAndPublicKey(): void
+    {
+        $this->fake->seedValue($this->categories[KvSchema::SETTINGS_CATEGORY], json_encode(self::validSettings(), JSON_THROW_ON_ERROR));
+        $this->fake->seedValue($this->categories[KvSchema::ACCESS_CATEGORY], json_encode(self::validAccess(), JSON_THROW_ON_ERROR));
+        $this->fake->seedValue($this->categories[KvSchema::ENCRYPTION_CATEGORY], json_encode([KvSchema::PUBLIC_KEY => (string) file_get_contents(self::KEYS . 'publicKey1.pem')], JSON_THROW_ON_ERROR));
+        $repository = fn(): KvSettingsRepository => new KvSettingsRepository(new ExtensionData($this->fake), new \Monolog\Logger('test', [$this->log]), $this->cache(), $this->clock, null, 60);
+
+        $repository()->settings();
+        $repository()->publicKey();
+        $this->clock->advance(59);
+        $repository()->settings();
+        $repository()->publicKey();
+        self::assertSame(1, $this->settingsReads());
+        self::assertSame(1, $this->accessReads());
+        self::assertSame(1, $this->encryptionReads());
+
+        $this->clock->advance(2);
+        $repository()->settings();
+        $repository()->publicKey();
+        self::assertSame(2, $this->settingsReads());
+        self::assertSame(2, $this->accessReads());
+        self::assertSame(2, $this->encryptionReads());
+    }
+
+    public function testAConfiguredCacheTimeIsUsedForAMissingAccess(): void
+    {
+        $this->seededSettingsOnly();
+        $repository = fn(): KvSettingsRepository => new KvSettingsRepository(new ExtensionData($this->fake), new \Monolog\Logger('test', [$this->log]), $this->cache(), $this->clock, null, 60);
+
+        $repository()->settings();
+        $this->clock->advance(59);
+        $repository()->settings();
+        self::assertSame(1, $this->accessReads());
+
+        $this->clock->advance(2);
+        $repository()->settings();
+        self::assertSame(2, $this->accessReads());
     }
 
     /**
@@ -651,7 +702,7 @@ final class KvSettingsRepositoryTest extends TestCase
         $this->fake->seedValue($this->categories[KvSchema::SETTINGS_CATEGORY], json_encode(self::validSettings(), JSON_THROW_ON_ERROR));
 
         $first = $this->cachedRepository()->settings();
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL - 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS - 1);
         $second = $this->cachedRepository()->settings();
 
         self::assertSame(16, $first->passwordLength);
@@ -670,7 +721,7 @@ final class KvSettingsRepositoryTest extends TestCase
 
         $this->fake->clearValues($category);
         $this->fake->seedValue($category, json_encode(['passwordLength' => 42] + self::validSettings(), JSON_THROW_ON_ERROR));
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL + 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS + 1);
 
         self::assertSame(42, $this->cachedRepository()->settings()->passwordLength);
         self::assertSame(2, $this->settingsReads());
@@ -681,7 +732,7 @@ final class KvSettingsRepositoryTest extends TestCase
      */
     public function testInvalidCachedSettingsStillFailValidation(): void
     {
-        $this->cache()->put('settings', ['passwordLength' => 3] + self::validSettings(), KvSettingsRepository::SETTINGS_TTL);
+        $this->cache()->put('settings', ['passwordLength' => 3] + self::validSettings(), KvSettingsRepository::MAX_CACHE_SECONDS);
 
         try {
             $this->cachedRepository()->settings();
@@ -712,7 +763,7 @@ final class KvSettingsRepositoryTest extends TestCase
     public function testATamperedSettingsCacheIsReloadedFromChurchTools(): void
     {
         $this->fake->seedValue($this->categories[KvSchema::SETTINGS_CATEGORY], json_encode(self::validSettings(), JSON_THROW_ON_ERROR));
-        $this->cache()->put('settings', ['passwordLength' => 64] + self::validSettings(), KvSettingsRepository::SETTINGS_TTL);
+        $this->cache()->put('settings', ['passwordLength' => 64] + self::validSettings(), KvSettingsRepository::MAX_CACHE_SECONDS);
         $file = $this->cacheDir . '/cache-' . hash('sha256', 'settings') . '.json';
         $record = json_decode((string) file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
         $record['mac'] = str_repeat('0', strlen((string) $record['mac']));
@@ -729,7 +780,7 @@ final class KvSettingsRepositoryTest extends TestCase
     public function testAnOldKeySettingsCacheIsReloadedFromChurchTools(): void
     {
         $this->fake->seedValue($this->categories[KvSchema::SETTINGS_CATEGORY], json_encode(self::validSettings(), JSON_THROW_ON_ERROR));
-        $this->cache('the-old-secret-before-the-rotation-32b')->put('settings', ['passwordLength' => 64] + self::validSettings(), KvSettingsRepository::SETTINGS_TTL);
+        $this->cache('the-old-secret-before-the-rotation-32b')->put('settings', ['passwordLength' => 64] + self::validSettings(), KvSettingsRepository::MAX_CACHE_SECONDS);
 
         self::assertSame(16, $this->cachedRepository()->settings()->passwordLength);
         self::assertSame(1, $this->settingsReads());
@@ -776,7 +827,7 @@ final class KvSettingsRepositoryTest extends TestCase
         $reads = fn(): int => count(array_filter($this->fake->calls(), static fn(array $c): bool => $c['method'] === 'getValues' && $c['args'][1] === $category));
 
         $this->cachedRepository()->publicKey();
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL - 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS - 1);
         $this->cachedRepository()->publicKey();
         self::assertSame(1, $reads());
 
@@ -918,6 +969,14 @@ final class KvSettingsRepositoryTest extends TestCase
         self::assertSame(1, count(array_filter($this->fake->calls(), fn(array $call): bool => $call['method'] === 'getValues' && $call['args'][1] === $this->categories[KvSchema::ENCRYPTION_CATEGORY])), 'The key came from ChurchTools.');
     }
 
+    private function encryptionReads(): int
+    {
+        return count(array_filter(
+            $this->fake->calls(),
+            fn(array $call): bool => $call['method'] === 'getValues' && $call['args'][1] === $this->categories[KvSchema::ENCRYPTION_CATEGORY],
+        ));
+    }
+
     private function accessReads(): int
     {
         return count(array_filter(
@@ -975,7 +1034,7 @@ final class KvSettingsRepositoryTest extends TestCase
         self::assertSame(1, $this->accessReads());
         self::assertSame(1, $this->settingsReads());
 
-        $this->clock->advance(KvSettingsRepository::SETTINGS_TTL + 1);
+        $this->clock->advance(KvSettingsRepository::MAX_CACHE_SECONDS + 1);
         $this->cachedRepository()->settings();
         self::assertSame(2, $this->accessReads(), 'After the TTL ChurchTools is asked again.');
     }
