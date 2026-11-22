@@ -340,6 +340,7 @@ final class BuildScriptTest extends TestCase
     {
         try {
             self::git(['stash', '-q']);
+            self::assertNotSame('', self::git(['stash', 'list']), 'git stash stashed nothing');
             self::assertTrue(str_contains(self::git(['status', '--porcelain']), '?? backend/public/probe.php'));
             [$exit, $output] = self::build(self::$root . '/out-untracked', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
             self::assertSame(0, $exit, $output);
@@ -358,6 +359,7 @@ final class BuildScriptTest extends TestCase
             'phpunit' => ['mkdir -p vendor/phpunit && touch vendor/autoload.php', 'vendor/phpunit'],
             'phpstan' => ['mkdir -p vendor/phpstan && touch vendor/autoload.php', 'vendor/phpstan'],
             'friendsofphp' => ['mkdir -p vendor/friendsofphp && touch vendor/autoload.php', 'vendor/friendsofphp'],
+            'vendor link' => ['mkdir -p vendor && touch vendor/autoload.php && ln -s autoload.php vendor/link.php', 'vendor/link.php'],
             'no autoload' => ['mkdir -p vendor', 'vendor/autoload.php'],
         ];
     }
