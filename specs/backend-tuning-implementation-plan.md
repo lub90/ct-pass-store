@@ -412,3 +412,13 @@ Closes R2-f1..f3 and S2-m1, S2-m2.
   - `backend/docs/setup.md` "Tuning (optional)" and `backend/docs/operations.md` update step 4: with the post-setup hardening, give yourself write permission on `config/` first before uploading a changed `tuning.php` or new example files.
 - [ ] **Step 2: Verify** `composer check` passes.
 - [ ] **Step 3: Commit** `Docs: tuning round 2 fixes`.
+
+### Task 12: Final minors from point B round 3
+
+Closes S3-m1 and S3-m2 (both MINOR; point B is approved).
+
+- [ ] **Step 1: Failing test:** add `INF` to the non-positive-timeout data provider used by `testGuzzleOptionsRejectANonPositiveTimeout` and `testTheConstructorRejectsANonPositiveTimeout` (`tests/Unit/Infrastructure/ChurchTools/GuzzleChurchToolsClientTest.php`); run it, see it fail.
+- [ ] **Step 2: Implement:** the guard in `GuzzleChurchToolsClient::guzzleOptions` also rejects non-finite values (`!($timeoutSeconds > 0) || !is_finite($timeoutSeconds)`); adjust its message if it says "positive" only.
+- [ ] **Step 3: Docs:** every generic "give yourself write permission on `config/` first (e.g. `chmod 700 config`)" hint (`backend/docs/setup.md`, `backend/docs/operations.md`, `backend/docs/problems.md`) says it applies where PHP runs as the hosting user; with mod_php (`config/` 750, web-server group) the hosting user can already write and must not run `chmod 700`, which removes the group's read access and gives `500 misconfigured`.
+- [ ] **Step 4: Verify** `composer check`.
+- [ ] **Step 5: Commit** `Backend: timeout guard rejects INF; mod_php note on config/ write hints`.
