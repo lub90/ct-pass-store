@@ -16,63 +16,58 @@ CtPassStore provides an extension to ChurchTools that allows every user to have 
 
 ## 🚀 Features of CtPassStore
 
-- 🖥️ **Integrated GUI** within ChurchTools that allows users to easily set and update their personal secondary passwords.
-- 🔐 **Security by design:** all secondary passwords are protected using modern asymmetric encryption (RSA‑4096 with OAEP and SHA‑256). Decryption keys are kept separate from ChurchTools and the dedicated PHP backend, ensuring that even in the event of a system breach, passwords remain secure.
-- 🔗 **Seamless integration** of external IT systems into ChurchTools’ user rights and user management through a simple [REST API](./backend/README.md) to access the encrypted passwords. This enables scenarios such as personal WiFi access control via the [ct‑radius project](https://github.com/lub90/ct-radius) and other challenge‑response based authentication systems (e.g., samba drives, vpn access).
-- 🧑‍💼 **Administrative control panel** for configuring which external systems are permitted to access secondary passwords, providing clear oversight and easy setup.
+- 🖥️ **Integrated GUI** within ChurchTools: users set, replace or delete their own secondary password, on a computer or a phone, in German or English.
+- 🔐 **Security by design:** secondary passwords are encrypted with RSA (key of at least 4096 bits, OAEP padding, SHA‑256) before they are stored. The private key is never stored in ChurchTools or in the PHP backend, so neither of them can read a stored password.
+- 🔗 **Integration of external IT systems** into ChurchTools' user and rights management through a [REST API](./backend/docs/api.md) that hands out the encrypted passwords. Systems such as [ct‑radius](https://github.com/lub90/ct-radius) authenticate with their own key and decrypt the passwords locally.
+- 🧑‍💼 **Administration in ChurchTools:** the extension's admins (members of a ChurchTools group) set or delete other people's passwords, define the password rules (minimum length is 12 characters; whether users may choose their own password or get a generated one; whether the primary ChurchTools password is required to change it) and register the machine clients that may fetch passwords.
+- 🛠️ **Setup assistant, backup and restore** in the extension: a ChurchTools super admin sets everything up in ChurchTools and connects the backend without copying a secret.
 
 ## ⚙️ Setup
 
 ### Prerequisites
-- A running ChurchTools instance with extensions enabled  
-- A web hosting environment with PHP support
+- A running ChurchTools instance with extensions enabled and a super admin to run the setup
+- Web hosting for the PHP backend (PHP 8.3 or newer, HTTPS, FTP access is enough)
 
 ### CtPassStore Components
 
 CtPassStore consists of:
-- A **ChurchTools Extension** where the secondary passwords are stored securily. Users can manage their secondary password directly in ChurchTools and administrators can define which systems are allowed to access which passwords.
-- A **PHP backend** that handles encryption, integration, and access management with external IT systems, because this is not possible with a ChurchTools extension. The PHP backend can be hosted on any "usual" webhosting platform. As such, no separate server capacity, infrastructure or complicated setup is required.
+- A **ChurchTools extension** where users manage their secondary password and admins manage the settings and the machine clients.
+- A **PHP backend** that encrypts the passwords and serves them to authorized people and external systems, which a ChurchTools extension cannot do on its own. It runs on ordinary web hosting; no separate server or complicated setup is required.
 
 ### Setup Procedure
-> **Version 0.1.0 is not released yet.** The setup assistant, the migration of an existing installation and backup and restore are built; the release waits for ct-radius and the final reviews. Keep running your current version until then.
+> **Version 0.1.0 is not released yet.** The release waits for ct-radius; until then there are no release downloads. See the CHANGELOGs of the [extension](./extension/CHANGELOG.md) and the [backend](./backend/CHANGELOG.md).
 
-- **Extension:** get the release ZIP (or build it yourself) and upload it to ChurchTools under the key `ctpassstore`, as described in the [setup guide](./docs/setup.md).
-- **PHP backend:** upload it by FTP as described in the [setup guide](./docs/setup.md).
-- **Connecting both:** a ChurchTools super admin runs the extension's setup assistant, which creates the groups, rights, service user and OAuth client in ChurchTools and configures the backend ([setup guide](./docs/setup.md)).
-- **Running it:** updates, reconnecting the backend, backing up the server and moving the backend are described in the [operations guide](./backend/docs/operations.md).
+Everything from the download to the first password is in the [setup guide](./docs/setup.md): upload the extension to ChurchTools, upload the backend by FTP, then run the extension's setup assistant. Updates, backups and moving the backend are in the [operations guide](./backend/docs/operations.md).
 
-Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [docs/specs/versioning.md](./docs/specs/versioning.md)). Releases are tagged `extension-vX.Y.Z` and `backend-vX.Y.Z`.
+Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [versioning](./docs/specs/versioning.md)).
 
 ### Using CtPassStore
-The [user guide](./extension/docs/user-guide.md) shows the extension's pages for users and admins, on a computer and on a phone, and explains why everyone who can change the backend address (normally only the super admin who ran the setup) must be as trustworthy as your ChurchTools administrators. What changed in each version is in the CHANGELOGs of the [extension](./extension/CHANGELOG.md) and the [backend](./backend/CHANGELOG.md).
-
+The [user guide](./extension/docs/user-guide.md) shows the extension's pages for users and admins, on a computer and on a phone, and explains why everyone who can change the backend address (normally only the super admin who ran the setup) must be as trustworthy as your ChurchTools administrators. Backend settings are in the [configuration guide](./backend/docs/configuration.md).
 
 ## 🧩 CtPassStore Architecture
 
-The **CtPassStore** project has a unique architecture that combines a ChurchTools extension with a dedicated PHP backend.  
+- The **CtPassStore extension** provides the user interface in ChurchTools.
+- The **PHP backend** checks who is asking, encrypts passwords and stores only the encrypted passwords in the extension's key‑value store in ChurchTools.
 
-- The **CtPassStore extension** provides the user interface and stores the encrypted secondary passwords in its key‑value store directly in ChurchTools.  
-- The **PHP backend** ensures that only authorized users and systems can access these encrypted passwords through a secure REST API.  
+How the parts fit together and why is described in the [architecture overview](./docs/architecture.md); the risks considered are in the [threat model](./docs/threat-model.md).
 
 ### 🔄 Password Lifecycle
-The process of setting or resetting a secondary password works as follows:
 
-1. The CtPassStore ChurchTools extension offers a GUI where users can manage their secondary password.  
-   - Depending on configuration, users may either choose their own password or automatically generate and reset it.  
-   - Depending on configuration, setting or resetting a password may require the user’s primary ChurchTools password.  
-2. The chosen or generated secondary password is sent to the PHP backend, where it is **asymmetrically encrypted**.  
-3. The encrypted password is then stored back in the ChurchTools extension’s key‑value store.  
-4. External IT systems that need access must authenticate against the backend’s REST API to retrieve the encrypted password (see [details here](./backend/README.md)).  
+1. A user opens the CtPassStore extension in ChurchTools.
+   - Depending on the settings, users choose their own password or get a generated one.
+   - Depending on the settings, the user's primary ChurchTools password is required to set or delete the password.
+2. The extension sends the request to the PHP backend, which **asymmetrically encrypts** the password with the public key (a generated password is shown to the user once, after it is stored).
+3. The backend stores the encrypted password in ChurchTools' key‑value store.
+4. An external IT system registered as a machine client authenticates against the backend's [REST API](./backend/docs/api.md), fetches the encrypted password and decrypts it with its private key.
 
 ### 🔒 Encryption Details
-We use a state‑of‑the‑art encryption procedure to protect secondary passwords:
 
-- **Algorithm:** RSA  
-- **Key size:** 4096 bits  
-- **Padding:** OAEP (Optimal Asymmetric Encryption Padding)  
-- **Hash function:** SHA‑256  
+- **Algorithm:** RSA
+- **Key size:** at least 4096 bits
+- **Padding:** OAEP
+- **Hash function:** SHA‑256
 
-Because asymmetrical encryption is used, the **encryption key is never stored in ChurchTools nor in the PHP backend**. Even if ChurchTools or the PHP backend were compromised, secondary passwords remain secure. Only external IT systems holding the corresponding **private key locally** can decrypt and use the cleartext secondary password. Access is strictly restricted and read‑only, preventing any widespread security breach.
+The **private key is never stored in ChurchTools or in the PHP backend**; the setup assistant generates it in the operator's browser and offers it once as a download. Even if ChurchTools or the backend were compromised, the stored passwords could not be decrypted. Only the external systems holding the private key can read the cleartext secondary password.
 
 ## 🤝 Contribution
 
@@ -85,15 +80,7 @@ You can reach out and share your feedback or code either through:
 
 Together we can make this project stronger.
 
-Before your first commit, read [`CONTRIBUTING.md`](CONTRIBUTING.md): it explains the pre-commit check that keeps
-secrets and private terms out of the repository.
-
-## 📝 TODOs
-- Add a README for contributors, explaining the architecture, the reasoning behind it and how to run the tests
-- Implement "require current secondary password for password reset" on top of primary password option
-- Implement service specific access rights depending on groups etc.
-- Implement automatic key rotation mechanisms for the exentsion, backend and related services
-- And many more: See TODOs in the README of the [PHP backend](./backend/README.md) and the [ChurchTools extension](./extension/README.md) for further detailed TODOs considering only one of both CtPassStore components
+To contribute code or documentation, start with [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
 ## 📜 License
 
@@ -101,6 +88,6 @@ This project is licensed under the [MIT License](https://opensource.org/licenses
 
 ## 🙌 Credits
 
-Developed by Lukas with love for automation, SSO, and ChurchTools integration. Challenged, tested and companioned by Microsoft Copilot 🤝.
+Developed by Lukas with love for automation, SSO, and ChurchTools integration. Challenged, tested and companioned by Microsoft Copilot and Claude 🤝.
 
 
