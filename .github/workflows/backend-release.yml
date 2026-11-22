@@ -51,6 +51,11 @@ jobs:
       - name: Checks
         run: composer check
 
+      # Also gates a release on the layout of public/ and on the build's own checks (symbolic links, dev tools). Needs
+      # Composer and network (or cache).
+      - name: Build test
+        run: composer test:build
+
       - name: Build the upload-ready folder
         run: bash bin/build.sh "$RUNNER_TEMP/ctpassstore-backend"
 

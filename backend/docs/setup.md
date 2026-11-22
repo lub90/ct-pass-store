@@ -208,6 +208,9 @@ is `public/` or the folder above it. These deny blocks need `AllowOverride AuthC
 `public/`; if every request answers `500` right after the upload, the host doesn't allow them, which its error log
 shows. Nginx needs its own rules (not yet tested).
 
+Put no other files into `public/`: everything there can be served. The `php.ini` from the template is the only
+exception.
+
 **Uploads do not keep file modes.** The setup wizard sets the modes of `credentials.php`, `cache/` and `logs/` itself;
 if you write `credentials.php` by hand, set them on the server. Which modes are right depends on who runs PHP:
 

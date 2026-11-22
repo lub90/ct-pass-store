@@ -32,7 +32,7 @@ The `Build` test suite runs the real build on a throwaway git repository and che
 cd backend && composer test:build
 ```
 
-It needs git and Composer (with network or cache). CI runs it on every push (PHP 8.3).
+It needs git and Composer (with network or cache). CI runs it on every push (PHP 8.3) and before every release.
 
 ## Pre-commit check (secrets and private terms)
 

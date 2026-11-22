@@ -80,4 +80,6 @@ jobs:
       # Builds the release folder from HEAD on a throwaway repository; needs Composer to install (cache or network).
       - name: Build test
         if: matrix.php == '8.3'
+        env:
+          COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}
         run: composer test:build

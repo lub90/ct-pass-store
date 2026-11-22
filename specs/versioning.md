@@ -34,14 +34,14 @@
 
 ## 3. At runtime
 
-- The backend reports its version (`x.y.z`, `x.y.z+sha` or `x.y.z+sha-dirty`, backend spec 6.5) in the answer of
+- The backend reports its version (`x.y.z` or `x.y.z+sha`, backend spec 6.5; older builds may still report `x.y.z+sha-dirty`) in the answer of
   `POST /v1/auth/token` as `version`, besides `/v1/test` and `/v1/setup`.
 - After login, the extension compares `MAJOR.MINOR` of its own version with the backend's:
   - **Equal:** normal operation.
   - **Different:** admins see an error banner naming both versions and saying to update both parts to the same
     `MAJOR.MINOR`. Users see a short notice that the service is being updated, and no form. Nothing is sent to the
     backend except the login.
-- Build metadata (`+sha`, `-dirty`) is ignored in the comparison.
+- Build metadata (`+sha`, and `-dirty` of older builds) is ignored in the comparison.
 
 ## 4. What users see
 

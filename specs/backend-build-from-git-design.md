@@ -64,8 +64,8 @@ clashes with the setup wizard: this is a build script, not a step of setting up 
    result: exactly the expected top-level entries, only `index.php` and `.htaccess` in `public/`, no `tests/`, no
    `credentials.php`, no dev tools in `vendor/`, `version.txt` matching the rule in 4, and that an untracked file in
    `public/` and an uncommitted edit don't reach the build. It needs git and Composer (network or Composer cache), so
-   it lives in its own group or suite that CI runs; the builder decides where (designer's call: CI runs it on every
-   push in `backend.yml`, skipped locally when Composer can't install).
+   it lives in its own suite (`Build`) and fails, not skips, without them. CI runs it on every push in `backend.yml`
+   and before every release in `backend-release.yml`.
 9. **Docs that name the old scripts are updated:** `.github/workflows/backend-release.yml:55`;
    `backend/docs/setup.md` §3 (the build steps move to `CONTRIBUTING.md`, setup.md keeps a one-line pointer for
    people who build the zip themselves); backend spec 4.11 rule 6, 6.5 and 6.6 (deploy-folder check, version format);
