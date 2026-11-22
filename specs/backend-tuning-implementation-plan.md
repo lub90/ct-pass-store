@@ -299,3 +299,79 @@ git commit -m "Backend: self-check lists tuning overrides"
 git add docs/setup.md ../specs/backend-spec.md CHANGELOG.md ../specs/backend-tuning-design.md ../docs/threat-model.md
 git commit -m "Docs: tuning file in setup guide, spec, changelog and threat model"
 ```
+
+---
+
+## Point B fix tasks (added 2026-11-23)
+
+From review point B round 1 (test-reviewer CHANGES_REQUIRED, 2 IMPORTANT; security-reviewer APPROVED) and the Superpowers final review (With fixes). Findings: `.superpowers/sdd/backend-tuning-implementation-plan/final-review-findings.md` (local).
+
+### Task 7: The tuning file reaches the running app (wiring tests) [security-critical: untrusted input]
+
+Closes test-review I1 and final-review F-I1: each value is proven to take effect from a real file through `bootstrap` (web) or `runCleanup` (CLI), so the operator can't believe a value is active when it isn't (design anti-goal 3).
+
+**Files:**
+- Modify: `src/Kernel.php` (one seam for the normal-mode ChurchTools client)
+- Modify: `tests/Api/ApiTestCase.php` (optional way to build the app through `Kernel::bootstrap` with a real temp `credentials.php` and `tuning.php` and the fake ChurchTools)
+- Test: `tests/Api/TuningApiTest.php`, `tests/Unit/Cli/KernelRunCleanupTest.php`, `tests/Api/MisconfiguredApiTest.php`, new `tests/Unit/Deploy/EntryScriptsTest.php`
+
+**Interfaces:**
+- Produces: `Kernel::churchToolsClient(BackendConfig $config, Tuning $tuning, ?ClientInterface $http = null): GuzzleChurchToolsClient`, used by both `bootstrap` and `runCleanup` (they keep their signatures).
+
+- [ ] **Step 1: Write the failing tests**
+  - `TuningApiTest::testAValidFileThroughBootstrapIsActive`: app built through `Kernel::bootstrap($credentials, $cacheDir, $log, $fake, $tuningFile)` with `['PERSON_CACHE_SECONDS' => 60]`; admin `GET /v1/test` → check `Tuning` message `'Changed in config/tuning.php: PERSON_CACHE_SECONDS=60 (default 600).'`
+  - `TuningApiTest::testTheConfiguredIdsCacheTimeApplies`: `KV_IDS_CACHE_SECONDS` 300; one request; `advance(299)` → no new module lookup in the fake; `advance(2)` → one more.
+  - `TuningApiTest::testTheConfiguredDeadlineApplies`: `CLEANUP_DEADLINE_SECONDS` 5, cleanup token, two orphan entries, the clock advances 3 s before each person-status lookup → response `complete: false` (with the default 20 it is `true`; assert both in two tests or a provider).
+  - `KernelRunCleanupTest::testAValidTuningFileIsUsed`: valid file `['KV_IDS_CACHE_SECONDS' => 300]` → exit 0; and the value reaches `cleanupServices` (observable through the IDs cache as above, or through an injected clock seam if `runCleanup` needs one; add the seam as an optional trailing parameter).
+  - `KernelTest::testTheChurchToolsClientUsesTheConfiguredTimeout` (new, `tests/Unit/KernelTest.php` or next to the Guzzle client test): `Kernel::churchToolsClient($config, Tuning::fromArray(['CT_TIMEOUT_SECONDS' => 9]), $mockHttp)` → a request carries `RequestOptions::TIMEOUT === 9.0` and `CONNECT_TIMEOUT === 9.0` (same technique as `GuzzleChurchToolsClientTest::testTimeoutReachesTheRequest`).
+  - `EntryScriptsTest`: `public/index.php` and `bin/cleanup.php` pass `__DIR__ . '/../config/tuning.php'` (source assertion, style of `PhpIniTemplateTest`).
+  - `MisconfiguredApiTest::testABrokenTuningFileDoesNotBlockSetupMode`: assert the real setup-mode answer of `GET /v1/setup` (status and body keys as the existing setup-mode test expects), not only `!== 500`.
+  - `MisconfiguredApiTest` and `KernelRunCleanupTest` parse-error cases: assert the exact can't-be-loaded message (`'config/tuning.php can\'t be loaded (a syntax or runtime error in the file).'`) and that the output has no `syntax error` / `unexpected`.
+- [ ] **Step 2: Run them; the wiring tests fail only where wiring is missing** (most will pass on today's code — that is expected; verify each would fail under its mutant: `bootstrap` passing `null` tuning, `runCleanup` passing `null`, dropped timeout, hard-coded IDs TTL, dropped deadline, deleted entry-script argument; record each mutant result in the report).
+- [ ] **Step 3: Add `Kernel::churchToolsClient`** and use it in `bootstrap` and `runCleanup`.
+- [ ] **Step 4: Run** the focused tests, then `composer check`.
+- [ ] **Step 5: Commit** `Backend: tests prove tuning values reach the running app`.
+
+### Task 8: Loader and constructor hardening [security-critical: untrusted input]
+
+Closes test-review I2 and the loader MINORs (M-a, M-b/T1-m1/T1-m2, M-g, M-h, T1-m4), security S-m1 / final F-m2 and F-m4.
+
+**Files:**
+- Modify: `src/Config/Tuning.php`, `src/Infrastructure/ChurchTools/GuzzleChurchToolsClient.php`
+- Modify: test helpers that call `new Tuning(...)` (`tests/Api/TuningApiTest.php`, `tests/Api/SelfCheckApiTest.php`) → `Tuning::fromArray([...])`
+- Test: `tests/Unit/Config/TuningTest.php`, `tests/Unit/Config/TuningExampleTest.php`, `tests/Unit/Infrastructure/ChurchTools/GuzzleChurchToolsClientTest.php`
+
+**Interfaces:**
+- Produces: `Tuning`'s constructor is `private`; `defaults()` and `fromArray()` are the only ways to get one. `GuzzleChurchToolsClient::__construct` and `guzzleOptions` throw `\InvalidArgumentException` for `$timeoutSeconds <= 0`.
+
+- [ ] **Step 1: Write the failing tests**
+  - `unknownKeys` provider: add `"FOO\n"`, `"CT_TIMEOUT_SECONDS\n"` and `''` → the not-shown message; for every not-shown case also `assertStringNotContainsString("\n", $message)`.
+  - `testTheFileCannotSeeTheLoadersScope`: file `<?php return isset($path) || isset($this) ? ['CT_TIMEOUT_SECONDS' => 3] : ['CT_TIMEOUT_SECONDS' => 7];` → `ctTimeoutSeconds === 7` (replaces the test that can't fail).
+  - `testOutputIsDiscardedEvenIfTheFileOpensOrClosesBuffers` (provider: `<?php echo 'a'; ob_start(); echo 'b'; return [];` and `<?php ob_end_clean(); echo 'c'; return [];`): `expectOutputString('')`, `ob_get_level()` unchanged. The failing-file test also asserts the level is unchanged.
+  - `testADirectoryAtThePathIsAConfigurationError`: a directory → `ConfigurationException` `'config/tuning.php is not a regular file.'`, no PHP warning (convert warnings in the test or assert none was emitted).
+  - `testAFileWithoutReturnIsRejected`: `<?php $x = 1;` → `'config/tuning.php must return an array.'`
+  - `testTheConstructorIsPrivate`: reflection asserts `Tuning::__construct` is private.
+  - `TuningExampleTest`: for each key the source contains `"// '{$key}' => {$default},"`.
+  - `GuzzleChurchToolsClientTest::testANonPositiveTimeoutIsRejected` (provider `0.0`, `-1.0`) for both the constructor and `guzzleOptions`.
+- [ ] **Step 2: Run them to see them fail.**
+- [ ] **Step 3: Implement:** `is_file` check before `is_readable`; record `ob_get_level()` before `ob_start()` and in `finally` close buffers down to that level (if the file closed ours, don't close the caller's: only `ob_end_clean()` while `ob_get_level() > $level`, and start the loader's buffer so the caller's level is restored); private constructor; Guzzle timeout guard. Switch the test helpers to `fromArray`.
+- [ ] **Step 4: Run** the focused tests, then `composer check`.
+- [ ] **Step 5: Commit** `Backend: tuning loader and timeout hardening`.
+
+### Task 9: Documentation fixes
+
+Closes final-review F-m1, F-m3, T3-m3, T3-s2, T6-m1, T6-m2, T6-m4, T6-m5 and security S-m2, S-m3, S-m4.
+
+**Files:** `backend/docs/setup.md`, `backend/docs/problems.md`, `specs/backend-spec.md` (4.8), `docs/threat-model.md` (tuning status block line ~17), `backend/src/Http/Controller/CleanupController.php` (docblock), `backend/tests/Unit/Infrastructure/Kv/KvSettingsRepositoryTest.php` (comment).
+
+- [ ] **Step 1: Edit**
+  - setup.md "Worst case": lookups start only in the first half of the deadline, deletes run until the deadline (as `CleanupOrphans` does); "plus overhead" for the preparatory ChurchTools calls; one sentence that an ordinary request with a cold cache makes several ChurchTools calls in a row, each up to `CT_TIMEOUT_SECONDS`.
+  - setup.md: after setup, advise removing the PHP user's write permission on `config/` (where the wizard's permissions are described, ~line 441); `tuning.php` and `credentials.php` are code that runs on every request.
+  - setup.md:335 schedule row and problems.md:217-220: "every 600 seconds / 10 minutes" → "the cooldown (600 seconds by default, or your `CLEANUP_COOLDOWN_SECONDS`)".
+  - setup.md Fixed values: request body "16 KB / depth 32".
+  - backend-spec 4.8: move the `Tuning` check to the end of the list and say it is absent from the wizard's self-check run.
+  - threat-model tuning status block: replace "Task 4 must pass …" with the built state.
+  - `CleanupController` docblock: `{@see CleanupOrphans::run()}` for the halving.
+  - `KvSettingsRepositoryTest` comment above `testTheCacheTimeIsAtMostFiveMinutes`: a parameter bounded by `MAX_CACHE_SECONDS`.
+- [ ] **Step 2: Verify** `composer check` passes.
+- [ ] **Step 3: Commit** `Docs: tuning fixes from review point B`.
