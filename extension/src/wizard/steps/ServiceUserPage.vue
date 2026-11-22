@@ -3,7 +3,7 @@
  * Step 6 „Dienstnutzer“ (wizard spec 5, W5, W8): the person the backend logs in as. Order (ruling W18):
  * 1. the person: the stored `access.serviceUser` (or the one created earlier in this session) is reused when its login is
  *    one the wizard creates (`ctpassstore-api`, `-2` … `-9`). Any other stored person (`access` may be written by
- *    others, security review task E16) is shown with name, login and ID, and reused only when the operator picks
+ *    others, wizard spec 5 rule 8) is shown with name, login and ID, and reused only when the operator picks
  *    „use this person“; the default is a new service user. Otherwise „CtPassStore API“ is created with the status
  *    the operator picks (no preselection), and department and campus chosen automatically when there is only one,
  * 2. `access.serviceUser` written right away, so a reload never creates a second service user,
@@ -158,7 +158,7 @@ async function run(): Promise<void> {
     if (running.value || !ready.value || !f) return;
     running.value = true;
     error.value = null;
-    // What the operator submitted; it must still hold after the reads below (E16 review).
+    // What the operator submitted; it must still hold after the reads below (wizard spec 5 rule 8).
     const wanted = creating.value ? null : reuse.value;
     // Who the grant went to, for the notice when the read-back fails afterwards.
     let target: { name: string; login: string } | null = null;

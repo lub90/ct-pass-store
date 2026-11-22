@@ -787,7 +787,7 @@ interface PageState {
     storedChoice: 'new' | 'reuse';
 }
 
-describe('page 6: a stored service user the wizard didn’t create (security review, task E16)', () => {
+describe('page 6: a stored service user the wizard didn’t create (wizard spec 5 rule 8)', () => {
     const VICTIM = 9;
     const VERA = { id: VICTIM, firstName: 'Vera', lastName: 'Victim', cmsUserId: 'vera', statusId: 1 };
     const USE = 'input[type="radio"][value="reuse"]';

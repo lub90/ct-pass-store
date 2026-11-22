@@ -3,7 +3,7 @@
  * After a restore (wizard spec 8.2 step 6): the rights and the connection. Runs once when shown.
  * 1. The groups of the restored `access` whose rights don't read back (after a reinstall the module has new IDs and no
  *    module rights) get the group rows of the table again, one `bulk` per group, read back.
- * 2. A restored service user without S1–S4 gets them under part A's rule E16: automatically only when its login is one
+ * 2. A restored service user without S1–S4 gets them under wizard spec 5 rule 8: automatically only when its login is one
  *    the wizard creates (`ctpassstore-api`, `-2` … `-9`); any other person only after the operator saw its name and
  *    login in a dialog and confirmed. A person holding rights the backend refuses gets nothing (`grantServiceUser`
  *    checks before any grant).
@@ -98,7 +98,7 @@ async function grantRights(access: AccessV2): Promise<void> {
         }
         if (named.cmsUserId === '') throw new Stop(t('setup.serviceUser.withoutLogin'));
         if (!named.ours) {
-            // E16: `access` may be written by others (and a backup file by anyone): a person the wizard didn't create
+            // Wizard spec 5 rule 8: `access` may be written by others (and a backup file by anyone): a person the wizard didn't create
             // gets the service user's rights only after the operator saw who it is.
             const answer = await confirm({
                 title: t('backup.rights.foreignTitle'),

@@ -66,7 +66,7 @@ export class ServiceUserWithoutLoginError extends Error {
 
 /**
  * A stored person whose login isn't one the wizard creates (`ctpassstore-api`, `-2` … `-9`): reused only after the
- * operator saw its name and login and confirmed it (security review, task E16). `access` may be written by others.
+ * operator saw its name and login and confirmed it (wizard spec 5 rule 8). `access` may be written by others.
  */
 export class ServiceUserNotOursError extends Error {
     constructor(personId: number) {
@@ -190,7 +190,7 @@ async function rightsFindings(ct: CtApi, personId: number, ids: RightIds): Promi
 /**
  * First reads the person's effective rights: one holding refused rights already (`excess`, e.g. a planted
  * `access.serviceUser` pointing to an administrator) gets nothing, `ServiceUserRightsNotEffectiveError` before any
- * grant (security review, task E16). Then grants S1–S4 with one bulk call (`save`: repeatable) and reads its **effective** rights back
+ * grant (wizard spec 5 rule 8). Then grants S1–S4 with one bulk call (`save`: repeatable) and reads its **effective** rights back
  * (all origins, so a status or group that gives too much shows too) and checks them with the backend's rules
  * (`serviceUserFindings`): ChurchTools answers 204 for a person it ignores and caches rights for a few seconds. The
  * read is repeated with `withRightsRetry`'s waits; still failing: `ServiceUserRightsNotEffectiveError`. Refused rights
