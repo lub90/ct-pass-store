@@ -149,4 +149,25 @@ final class KernelRunCleanupTest extends TestCase
         self::assertSame(0, $run());
         self::assertSame($lookups + 1, $fake->countCalls(['getModuleByKey']), 'The IDs were looked up again.');
     }
+
+    public function testTheConfiguredTimeoutReachesTheRealClient(): void
+    {
+        file_put_contents($this->folder . '/config/tuning.php', "<?php return ['CT_TIMEOUT_SECONDS' => 9];");
+        $seen = [];
+        $handler = static function (\Psr\Http\Message\RequestInterface $request, array $options) use (&$seen): \GuzzleHttp\Promise\PromiseInterface {
+            $seen[] = $options;
+
+            return new \GuzzleHttp\Promise\FulfilledPromise(new \GuzzleHttp\Psr7\Response(500));
+        };
+        $out = fopen('php://memory', 'w+');
+        $err = fopen('php://memory', 'w+');
+        self::assertIsResource($out);
+        self::assertIsResource($err);
+
+        Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], null, $out, $err, $this->folder . '/config/tuning.php', null, $handler);
+
+        self::assertNotSame([], $seen, 'The cleanup made no ChurchTools request.');
+        self::assertSame(9.0, $seen[0][\GuzzleHttp\RequestOptions::TIMEOUT]);
+        self::assertSame(9.0, $seen[0][\GuzzleHttp\RequestOptions::CONNECT_TIMEOUT]);
+    }
 }

@@ -132,4 +132,22 @@ final class TuningApiTest extends ApiTestCase
         self::assertSame(200, $response->getStatusCode());
         self::assertSame($complete, $this->json($response)['complete']);
     }
+
+    public function testTheConfiguredTimeoutReachesTheRealClientThroughBootstrap(): void
+    {
+        $this->tuningFile = ['CT_TIMEOUT_SECONDS' => 9];
+        $this->clock = new FrozenClock('now');
+        $seen = [];
+        $this->httpHandler = static function (\Psr\Http\Message\RequestInterface $request, array $options) use (&$seen): \GuzzleHttp\Promise\PromiseInterface {
+            $seen[] = $options;
+
+            return new \GuzzleHttp\Promise\FulfilledPromise(new \GuzzleHttp\Psr7\Response(500));
+        };
+
+        $this->request('GET', '/v1/test', self::ADMIN);
+
+        self::assertNotSame([], $seen, 'The app made no ChurchTools request.');
+        self::assertSame(9.0, $seen[0][\GuzzleHttp\RequestOptions::TIMEOUT]);
+        self::assertSame(9.0, $seen[0][\GuzzleHttp\RequestOptions::CONNECT_TIMEOUT]);
+    }
 }

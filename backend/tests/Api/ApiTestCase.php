@@ -440,6 +440,9 @@ abstract class ApiTestCase extends TestCase
      */
     protected ?array $tuningFile = null;
 
+    /** A Guzzle handler for the real ChurchTools client; with `$tuningFile`, the fake is then not used. */
+    protected ?\Closure $httpHandler = null;
+
     /** @var list<string> */
     private array $tempFiles = [];
 
@@ -487,6 +490,6 @@ abstract class ApiTestCase extends TestCase
         file_put_contents($tuning, "<?php\nreturn " . var_export($tuningValues, true) . ";\n");
         $this->tempFiles[] = $tuning;
 
-        return Kernel::bootstrap($credentials, $this->cacheDir, $this->logDir . '/app.log', $this->churchTools, $tuning);
+        return Kernel::bootstrap($credentials, $this->cacheDir, $this->logDir . '/app.log', $this->httpHandler === null ? $this->churchTools : null, $tuning, httpHandler: $this->httpHandler);
     }
 }
