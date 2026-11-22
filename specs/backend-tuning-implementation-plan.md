@@ -302,7 +302,7 @@ git commit -m "Docs: tuning file in setup guide, spec, changelog and threat mode
 
 ---
 
-## Point B fix tasks (added 2026-11-23)
+## Point B fix tasks (added 2026-11-22)
 
 From review point B round 1 (test-reviewer CHANGES_REQUIRED, 2 IMPORTANT; security-reviewer APPROVED) and the Superpowers final review (With fixes). Findings: `.superpowers/sdd/backend-tuning-implementation-plan/final-review-findings.md` (local).
 
@@ -375,3 +375,40 @@ Closes final-review F-m1, F-m3, T3-m3, T3-s2, T6-m1, T6-m2, T6-m4, T6-m5 and sec
   - `KvSettingsRepositoryTest` comment above `testTheCacheTimeIsAtMostFiveMinutes`: a parameter bounded by `MAX_CACHE_SECONDS`.
 - [ ] **Step 2: Verify** `composer check` passes.
 - [ ] **Step 3: Commit** `Docs: tuning fixes from review point B`.
+
+## Point B round 2 fix tasks (added 2026-11-22)
+
+From review point B round 2 (test-reviewer CHANGES_REQUIRED, 1 IMPORTANT; security-reviewer APPROVED) and the final-review re-review (all addressed, doc MINORs).
+
+### Task 10: One construction path for the ChurchTools client's timeout
+
+Closes test-review round 2 IMPORTANT-1 (the production construction `new Client(self::guzzleOptions($apiUrl, $timeoutSeconds, $pin))` and `Kernel::churchToolsClient`'s timeout hand-off run under no test, because every timeout test passes a handler and the seam then builds a separate client) and MINOR-1..3.
+
+**Files:** `src/Infrastructure/ChurchTools/GuzzleChurchToolsClient.php`, `src/Kernel.php`; tests `tests/Unit/Infrastructure/ChurchTools/GuzzleChurchToolsClientTest.php`, `tests/Unit/KernelTest.php`, `tests/Api/MisconfiguredApiTest.php`.
+
+**Interfaces:**
+- Produces: `GuzzleChurchToolsClient::__construct(string $apiUrl, Credential $serviceUser, float $timeoutSeconds = …, ?ClientInterface $http = null, ?\Closure $now = null, ?InstanceAddress $pin = null, ?callable $handler = null)`: without `$http`, it builds its client from `self::guzzleOptions($apiUrl, $timeoutSeconds, $pin)`, plus `['handler' => $handler]` when a handler is given (test-only). `Kernel::churchToolsClient(BackendConfig $config, Tuning $tuning, ?callable $handler = null)` passes the handler through and never builds its own Guzzle `Client`.
+- Timeout guard: one place only, `guzzleOptions`, written `!($timeoutSeconds > 0)` (rejects NAN too); remove the constructor's duplicate guard if `$http`-injected clients don't use `$timeoutSeconds` (they don't); test the rejection via both entry points without `$http`.
+
+- [ ] **Step 1: Write the failing tests**
+  - `GuzzleChurchToolsClientTest::testTheConstructorBuildsItsClientWithTheGivenTimeout`: `new GuzzleChurchToolsClient($url, $credential, 9.0, handler: $mockHandlerWithHistory)`; one request → history shows `TIMEOUT === 9.0` and `CONNECT_TIMEOUT === 9.0`; and the same without a handler argument but with a request → default is 5.0 (via handler only — the point is the constructor's own `new Client(...)` line runs).
+  - `KernelTest`: the existing handler test keeps working through the constructor path (no separate client in the seam).
+  - Split the mixed try/catch + `expectException` timeout-guard test into one test per entry point; add `NAN`.
+  - `MisconfiguredApiTest::testAParseErrorInTuningDoesNotLeakTheParserMessage`: own test, unconditional assertions (exact can't-be-loaded message, no `syntax error` / `unexpected`) — remove the `if` inside the provider loop.
+  - `MisconfiguredApiTest::testATuningLoadFailureIsLoggedWithoutTheParserMessage`: point `error_log` at a temp file; assert it contains the can't-be-loaded message and neither `syntax error` nor `unexpected`.
+- [ ] **Step 2: Prove the mutants:** N1 (`churchToolsClient` passes `5.0` instead of the tuned timeout) and N2 (the constructor builds `guzzleOptions($apiUrl, 5.0, $pin)`) must each fail a test; record results.
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run** the focused tests, then `composer check`.
+- [ ] **Step 5: Commit** `Backend: one construction path for the ChurchTools client timeout`.
+
+### Task 11: Documentation, round 2
+
+Closes R2-f1..f3 and S2-m1, S2-m2.
+
+- [ ] **Step 1: Edit**
+  - `specs/backend-spec.md` 4.8: "Tuning (last in the list)" → last of the read checks (the `?write=1` checks run after it).
+  - `docs/threat-model.md`: the "`new Tuning(...)` directly" row resolved (13b943c) if not already; every "2026-11-23" → "2026-11-22".
+  - `backend/docs/setup.md` step 5 (~228-237): under mod_php the wizard writes `credentials.php` as the web-server user with mode 600, so it stays writable by PHP after `config/` goes back to 750; recommend writing `credentials.php` by hand there (640, hosting user as owner), or state the residual.
+  - `backend/docs/setup.md` "Tuning (optional)" and `backend/docs/operations.md` update step 4: with the post-setup hardening, give yourself write permission on `config/` first before uploading a changed `tuning.php` or new example files.
+- [ ] **Step 2: Verify** `composer check` passes.
+- [ ] **Step 3: Commit** `Docs: tuning round 2 fixes`.
