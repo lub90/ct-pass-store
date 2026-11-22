@@ -70,8 +70,10 @@ PREFIX="$(git rev-parse --show-prefix)"
 (cd "$(git rev-parse --show-toplevel)" && git archive "HEAD:$PREFIX" -- "${SHIPPED[@]}") | tar -x -C "$BUILD_DIR"
 
 # A tracked symbolic link would be followed by cp below and ship the content of its target (or fool the checks).
-ARCHIVED_LINKS="$(find "$BUILD_DIR" -type l)"
-[ -z "$ARCHIVED_LINKS" ] || fail "symbolic links must not ship: $ARCHIVED_LINKS"
+# (Listed relative to the backend folder, one per line, so the message names no temporary folder.)
+ARCHIVED_LINKS="$(cd "$BUILD_DIR" && find . -type l | sed 's|^\./|  |')"
+[ -z "$ARCHIVED_LINKS" ] || fail "symbolic links must not ship:
+$ARCHIVED_LINKS"
 
 # The version comes from the archived VERSION of HEAD, never from the working tree (design 4): the bare VERSION
 # only on a commit tagged backend-v<VERSION>.

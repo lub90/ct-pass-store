@@ -140,20 +140,15 @@ final class BuildScriptTest extends TestCase
 
     public function testAnUncommittedVersionEditDoesNotDecideTheVersion(): void
     {
-        $file = self::$backend . '/VERSION';
-        $committed = (string) file_get_contents($file);
+        $repo = self::privateFixture();
+        file_put_contents($repo . '/backend/VERSION', "9.9.9\n");
+        self::git(['tag', 'backend-v9.9.9'], $repo);
+        $target = self::$root . '/out-version-edit';
 
-        try {
-            file_put_contents($file, "9.9.9\n");
-            self::git(['tag', 'backend-v9.9.9']);
-            $target = self::$root . '/out-version-edit';
-            [$exit, $output] = self::build($target);
-            self::assertSame(0, $exit, $output);
-            self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
-        } finally {
-            self::gitQuietly(['tag', '-d', 'backend-v9.9.9']);
-            file_put_contents($file, $committed);
-        }
+        [$exit, $output] = self::build($target, [], $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertSame(self::$version . '+' . self::$sha . "\n", file_get_contents($target . '/version.txt'));
     }
 
     public function testANonEmptyTargetIsRefused(): void
@@ -210,15 +205,14 @@ final class BuildScriptTest extends TestCase
 
     public function testACleanTreePrintsNoWarning(): void
     {
-        try {
-            self::git(['stash', '-u', '-q']);
-            self::assertSame('', self::git(['status', '--porcelain']));
-            [$exit, $output] = self::build(self::$root . '/out-clean', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
-            self::assertSame(0, $exit, $output);
-            self::assertStringNotContainsString('Warning:', $output);
-        } finally {
-            self::git(['stash', 'pop', '-q']);
-        }
+        $repo = self::privateFixture();
+        self::git(['stash', '-u', '-q'], $repo);
+        self::assertSame('', self::git(['status', '--porcelain'], $repo));
+
+        [$exit, $output] = self::build(self::$root . '/out-clean', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'), $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertStringNotContainsString('Warning:', $output);
     }
 
     public function testAnExistingEmptyTargetIsAccepted(): void
@@ -270,11 +264,11 @@ final class BuildScriptTest extends TestCase
     {
         $bin = self::$root . '/nogit-bin';
         mkdir($bin);
-        foreach (['bash', 'php', 'composer', 'dirname', 'mktemp', 'rm', 'ls', 'mkdir', 'tr', 'tar', 'cp', 'find', 'chmod'] as $tool) {
+        // Every tool the script uses before it looks for git, except git itself; one missing on this machine fails the test.
+        foreach (['bash', 'php', 'composer', 'dirname', 'mktemp', 'rm', 'ls', 'mkdir', 'tr', 'tar', 'cp', 'find', 'chmod', 'sed'] as $tool) {
             $found = self::which($tool);
-            if ($found !== null) {
-                symlink($found, $bin . '/' . $tool);
-            }
+            self::assertNotNull($found, 'the test needs the tool "' . $tool . '" on the PATH');
+            symlink($found, $bin . '/' . $tool);
         }
         $target = self::$root . '/out-nogit';
 
@@ -288,7 +282,13 @@ final class BuildScriptTest extends TestCase
     public function testTheBuildLeavesNoTraces(): void
     {
         self::assertDirectoryDoesNotExist(self::$backend . '/vendor');
-        self::assertSame([], self::entries(self::$root . '/tmp'));
+        $before = self::entries(self::$root . '/tmp');
+
+        [$exit, $output] = self::build(self::$root . '/out-traces', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
+
+        self::assertSame(0, $exit, $output);
+        self::assertDirectoryDoesNotExist(self::$backend . '/vendor');
+        self::assertSame($before, self::entries(self::$root . '/tmp'));
     }
 
     public function testASymlinkInAShippedPathFailsTheBuild(): void
@@ -302,7 +302,8 @@ final class BuildScriptTest extends TestCase
             self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'link']);
             [$exit, $output] = self::build(self::$root . '/out-link', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
             self::assertNotSame(0, $exit);
-            self::assertStringContainsString('public/link.php', $output);
+            self::assertStringContainsString("symbolic links must not ship:\n  public/link.php\n", $output);
+            self::assertStringNotContainsString(self::$root . '/tmp', $output);
         } finally {
             self::git(['reset', '-q', $old]);
             if (is_link($link)) {
@@ -325,7 +326,8 @@ final class BuildScriptTest extends TestCase
             self::git(['-c', 'commit.gpgsign=false', 'commit', '-q', '-m', 'htaccess link']);
             [$exit, $output] = self::build($target, self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
             self::assertNotSame(0, $exit);
-            self::assertStringContainsString('.htaccess', $output);
+            self::assertStringContainsString("symbolic links must not ship:\n  .htaccess\n", $output);
+            self::assertStringNotContainsString(self::$root . '/tmp', $output);
             self::assertFileDoesNotExist($target . '/.htaccess');
         } finally {
             self::git(['reset', '-q', $old]);
@@ -338,16 +340,15 @@ final class BuildScriptTest extends TestCase
 
     public function testAnUntrackedFileAloneWarns(): void
     {
-        try {
-            self::git(['stash', '-q']);
-            self::assertNotSame('', self::git(['stash', 'list']), 'git stash stashed nothing');
-            self::assertTrue(str_contains(self::git(['status', '--porcelain']), '?? backend/public/probe.php'));
-            [$exit, $output] = self::build(self::$root . '/out-untracked', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'));
-            self::assertSame(0, $exit, $output);
-            self::assertMatchesRegularExpression('/^Warning: building HEAD \(' . self::$sha . '\); uncommitted or untracked changes are not included\.$/m', $output);
-        } finally {
-            self::git(['stash', 'pop', '-q']);
-        }
+        $repo = self::privateFixture();
+        self::git(['stash', '-q'], $repo);
+        self::assertNotSame('', self::git(['stash', 'list'], $repo), 'git stash stashed nothing');
+        self::assertTrue(str_contains(self::git(['status', '--porcelain'], $repo), '?? backend/public/probe.php'));
+
+        [$exit, $output] = self::build(self::$root . '/out-untracked', self::stubEnvironment('mkdir -p vendor && touch vendor/autoload.php'), $repo);
+
+        self::assertSame(0, $exit, $output);
+        self::assertMatchesRegularExpression('/^Warning: building HEAD \(' . self::$sha . '\); uncommitted or untracked changes are not included\.$/m', $output);
     }
 
     /**
@@ -376,23 +377,26 @@ final class BuildScriptTest extends TestCase
 
     /**
      * @param array<string, string> $environment replaces entries of environment()
+     * @param string|null $repo a privateFixture(); the shared fixture when null
      * @return array{0: int, 1: string} exit code, standard output and standard error
      */
-    private static function build(?string $target, array $environment = []): array
+    private static function build(?string $target, array $environment = [], ?string $repo = null): array
     {
-        return self::runBuild($target === null ? [] : [$target], $environment);
+        return self::runBuild($target === null ? [] : [$target], $environment, $repo);
     }
 
     /**
      * @param list<string> $arguments
      * @param array<string, string> $environment replaces entries of environment()
+     * @param string|null $repo a privateFixture(); the shared fixture when null
      * @return array{0: int, 1: string} exit code, standard output and standard error
      */
-    private static function runBuild(array $arguments, array $environment = []): array
+    private static function runBuild(array $arguments, array $environment = [], ?string $repo = null): array
     {
+        $repo ??= self::$root . '/repo';
         $errors = (string) tempnam(sys_get_temp_dir(), 'ctps-stderr-');
-        $command = ['bash', self::$backend . '/bin/build.sh', ...$arguments];
-        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $errors, 'w']], $pipes, self::$root . '/repo', [...self::environment(), ...$environment]);
+        $command = ['bash', $repo . '/backend/bin/build.sh', ...$arguments];
+        $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['file', $errors, 'w']], $pipes, $repo, [...self::environment(), ...$environment]);
         self::assertIsResource($process);
         $output = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
@@ -445,6 +449,36 @@ final class BuildScriptTest extends TestCase
         return ['PATH' => $folder . ':' . (string) getenv('PATH')];
     }
 
+    /**
+     * A copy of the fixture repository (with its uncommitted extras) for a test that changes the repository, so no
+     * test depends on another one's clean-up. Removed with the whole root.
+     *
+     * @return string the repository folder (the backend is in its backend/ folder)
+     */
+    private static function privateFixture(): string
+    {
+        $copy = self::$root . '/private-' . bin2hex(random_bytes(4));
+        self::copyTree(self::$root . '/repo', $copy);
+
+        return $copy;
+    }
+
+    private static function copyTree(string $from, string $to): void
+    {
+        mkdir($to, 0o700);
+        foreach (self::entries($from) as $entry) {
+            $source = $from . '/' . $entry;
+            if (is_link($source)) {
+                symlink((string) readlink($source), $to . '/' . $entry);
+            } elseif (is_dir($source)) {
+                self::copyTree($source, $to . '/' . $entry);
+            } else {
+                copy($source, $to . '/' . $entry);
+                chmod($to . '/' . $entry, fileperms($source) & 0o777);
+            }
+        }
+    }
+
     private static function which(string $tool): ?string
     {
         foreach (explode(':', (string) getenv('PATH')) as $folder) {
@@ -471,11 +505,12 @@ final class BuildScriptTest extends TestCase
 
     /**
      * @param list<string> $arguments
+     * @param string|null $repo a privateFixture(); the shared fixture when null
      * @return string trimmed standard output
      */
-    private static function git(array $arguments): string
+    private static function git(array $arguments, ?string $repo = null): string
     {
-        $process = proc_open(['git', ...$arguments], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, self::$root . '/repo', self::environment());
+        $process = proc_open(['git', ...$arguments], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes, $repo ?? self::$root . '/repo', self::environment());
         self::assertIsResource($process);
         $output = (string) stream_get_contents($pipes[1]);
         fclose($pipes[1]);
