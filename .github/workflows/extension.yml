@@ -1,4 +1,4 @@
-# Checks for the ChurchTools extension (specs/extension-spec.md, section 13.7).
+# Checks for the ChurchTools extension (docs/specs/extension-spec.md, section 13.7).
 # Runs the unit and app tests only. Not here, by design (extension/docs/development.md):
 # - the contract tests (`npm run test:contract`) need the shared ChurchTools test instance and its credentials;
 # - the browser tests (`npm run test:browser`) are run by hand before a release and after UI changes.

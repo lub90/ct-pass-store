@@ -2,7 +2,7 @@
 <!--
     Shared PHPUnit configuration (committed, no secrets).
 
-    Five test layers (see specs/backend-spec.md, section 6.6):
+    Five test layers (see docs/specs/backend-spec.md, section 6.6):
       - Unit:      single classes in isolation, no network
       - Api:       the complete app in-process with a fake ChurchTools client, no network
       - Build:     bin/build.sh on a throwaway git repository, needs git and Composer (opt-in: `composer test:build`)

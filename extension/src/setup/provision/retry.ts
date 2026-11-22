@@ -1,6 +1,6 @@
 import { CtForbiddenError } from 'ct-utils';
 
-/** ChurchTools caches rights for a few seconds (specs/ct-extension-info.md 6): a fresh grant may still answer 403. */
+/** ChurchTools caches rights for a few seconds (docs/reference/churchtools-platform.md 6): a fresh grant may still answer 403. */
 const RIGHTS_WAITS = [1000, 2000, 4000];
 const isForbidden = (error: unknown): boolean => error instanceof CtForbiddenError;
 

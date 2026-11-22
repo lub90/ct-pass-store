@@ -48,7 +48,7 @@ sh scripts/install-hooks.sh      # or: git config core.hooksPath .githooks
 
 - the local, gitignored block list **`.private-terms`** at the repository root: copy `.private-terms.example` and
   list one term per line (`#` comments; case-insensitive; spaces, dots, hyphens and underscores inside a term match any
-  such separators or none). Intended occurrences get a path exception: `Some Term ## allow: LICENSE, specs/*.md`
+  such separators or none). Intended occurrences get a path exception: `Some Term ## allow: LICENSE, docs/specs/*.md`
   (globs on the repo-relative path; `*` within a directory, `**` across). Worth listing: the church's name and
   abbreviations, real person names, ChurchTools instance host names, e-mail addresses, phone numbers, addresses;
 - the values in your local credential files, if present: `extension/.env` and `extension/.env.*` (values of 6 or

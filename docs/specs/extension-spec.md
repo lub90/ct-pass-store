@@ -15,10 +15,10 @@
 > **Related documents:**
 > - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists the backend changes this
 >   rework needs; `backend-spec.md` holds them.
-> - [`docs/architecture.md`](../docs/architecture.md): how extension, backend and ChurchTools fit together, and why.
+> - [`docs/architecture.md`](../architecture.md): how extension, backend and ChurchTools fit together, and why.
 > - [`versioning.md`](versioning.md): versioning and compatibility of backend and extension.
-> - [`reference-infoscreen.md`](reference-infoscreen.md): the reference project for design and structure.
-> - [`ct-extension-info.md`](ct-extension-info.md): measured ChurchTools behavior.
+> - [`infoscreen.md`](../reference/infoscreen.md): the reference project for design and structure.
+> - [`churchtools-platform.md`](../reference/churchtools-platform.md): measured ChurchTools behavior.
 >
 > **Not in this spec:** the contents of the setup wizard, the migration wizard and backup/restore. They get their own
 > spec together with backend item 4.6 (`/v1/setup`). This spec defines only their boundary (section 12).
@@ -49,7 +49,7 @@
 | # | Decision | Why |
 | --- | --- | --- |
 | E1 | **Own design system instead of Vuetify** (`src/ui/`, a small `theme.css` plus about 12 components, icons from `@mdi/js`). | Native look, no collisions with ChurchTools' Tailwind, small bundle, no third-party churn across several extensions. Restyling Vuetify would mean maintaining overrides against its internals. |
-| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see [`docs/architecture.md`](../docs/architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
+| E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. **Done 2026-11-16:** moved to `ct-extension-utils` v0.1.0 (prefix `ceu`), see [`docs/architecture.md`](../architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
 | E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a dropdown on phones). | Most people only ever see their own password. |
 | E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy no longer implies controlling access. |
 | E5 | **Admin role from a ChurchTools group** (`groups.admins`), checked by the backend at login; replaces `adminUsers` completely. | Membership is managed in ChurchTools, visible only as ChurchTools allows. Answers backend Q22 (backend decision D9). |
@@ -58,7 +58,7 @@
 | E8 | **Backend token in `sessionStorage`** (15 minutes, gone with the tab). | No redirect on every reload. A script on the ChurchTools page could read it, but it could already act through the ChurchTools session. |
 | E9 | **Users can't delete their own password in the UI.** The backend still allows it (spec 4.3 matrix unchanged). | The damage is limited to the user's own entry; not worth a backend change. |
 | E10 | **`vue-i18n`, language from the browser** (`navigator.languages`, fallback English). German and English, informal "du". | A standard library that grows with more languages. |
-| E11 | **Migration runs inside the extension,** in its own module `src/migration/`, built with the setup wizard. | Updating an extension keeps its data (`ct-extension-info.md` section 2), so data can be migrated in place, with the wizard's own rights code. |
+| E11 | **Migration runs inside the extension,** in its own module `src/migration/`, built with the setup wizard. | Updating an extension keeps its data (`churchtools-platform.md` section 2), so data can be migrated in place, with the wizard's own rights code. |
 | E12 | **No Pinia.** Local `ref`s and a few composables. | The app is small. |
 | E13 | **Versioning:** backend and extension share `MAJOR.MINOR` ([`versioning.md`](versioning.md)). | Compatibility is visible in the version number and checked at release and at runtime. |
 | E14 | **Rights model as one table** (section 16): each role maps to a ChurchTools group; the setup creates new groups or uses existing ones; the mapping can be changed later; a check compares the real rights with the table. | Least privilege that's verified, not just described; churches can reuse groups they already have. |
@@ -411,7 +411,7 @@ The folders above are the app's own.
   `createdBySetup` decides what may be deleted later (16.5): the extension never deletes a group it didn't create.
 - `serviceUser`: `{ "personId": <positive integer>, "createdBySetup": <boolean> }`, the person the backend logs in as
   (wizard spec 3.3, W5); written by the setup right after it creates the person. No `groups.service`.
-- None of our fields is named like the KV metadata (`id`, `dataCategoryId`; `ct-extension-info.md` section 5). Inside
+- None of our fields is named like the KV metadata (`id`, `dataCategoryId`; `churchtools-platform.md` section 5). Inside
   `machineClients` the `id` is nested, so it doesn't clash.
 
 ### 6.2 Reading and writing
@@ -559,7 +559,7 @@ Since 2026-11-16 the design system comes from the library `ct-extension-utils` (
 - One stylesheet `ui/theme.css`. Everything is scoped under the root class `.cps`. Shared rules use `:where(…)`, so
   their specificity stays at one class and scoped component styles override them. No `@layer`, no `!important`.
 - **Tokens** read ChurchTools host variables with the light value as fallback, as in infoscreen
-  (`reference-infoscreen.md` section 3): font, text, muted text, surface, panel, divider, accent, danger, create
+  (`infoscreen.md` section 3): font, text, muted text, surface, panel, divider, accent, danger, create
   (green), warning, radius, base size. Dark mode follows ChurchTools' `.dark` automatically. Re-check infoscreen's
   current `theme.css` for token names before implementing.
 - **Spacing** 4/8/12/16/24/32 px; **controls** 40 px high, 44 px on `(pointer: coarse)`.
@@ -771,13 +771,13 @@ Neither the unit nor the app layer needs network access.
 
 ## 14. To measure before implementation
 
-On the test instance, recorded in `ct-extension-info.md` and as contract cases:
+On the test instance, recorded in `churchtools-platform.md` and as contract cases:
 
 1. ~~ChurchTools accepts `https://<instance>/ccm/ctpassstore/auth/callback` as an OAuth redirect URI and redirects
    there.~~ **measured 2026-11-13:** yes; contract case AG-11.
 2. ~~ChurchTools serves the extension's `index.html` for that deep path (history routing under `/ccm/<key>/`).~~
    **measured 2026-11-14:** yes, `200` for `/ccm/ctpassstore/`, `/settings/rules` and `/auth/callback`
-   (`ct-extension-info.md` section 2).
+   (`churchtools-platform.md` section 2).
 3. ~~With a user's OAuth token (`scope=api`), `GET /api/persons/{id}/groups` lists the person's groups including the
    admin group, and shows whether the membership is active.~~ **measured 2026-11-13:** yes, `200`, the same active
    memberships as with a session, `group.domainIdentifier` a string; contract case AG-10.
@@ -826,7 +826,7 @@ Each role is a ChurchTools group, stored in `access.groups` (6.1):
 
 ### 16.2 The rights table
 
-Module rights refer to the `ctpassstore` module and its categories (`ct-extension-info.md` section 6). Every row says
+Module rights refer to the `ctpassstore` module and its categories (`churchtools-platform.md` section 6). Every row says
 why it's needed. Nothing else is granted.
 
 | # | Role | Right | On | Why |
@@ -876,7 +876,7 @@ per group and role, with the traffic-light levels ok / warn / fail:
    `shared/service-user-rights-cases.json` keep both checks in step. Rule 6 doesn't apply to it.
 4. **Others with access:** any group role, group-type role, status or person outside the mapped groups that can write
    `settings`, `access` or `passwordStore`, or read `access` → **warn**, naming them. The list is complete: it comes
-   from the rights master data (`getMasterData`, `ct-extension-info.md` section 6), which lists every holder; system
+   from the rights master data (`getMasterData`, `churchtools-platform.md` section 6), which lists every holder; system
    admins get no module rights implicitly. **Replaced by wizard spec 3.4 rule 2:** the holders come from REST
    (`GET /api/permissions/global/auths/{authId}/persons?include=origins`), not `getMasterData`. If they can't be
    loaded, the check says it couldn't verify this instead of reporting ok. O1 on the operator isn't reported.

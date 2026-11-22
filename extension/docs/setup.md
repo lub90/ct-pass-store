@@ -34,7 +34,7 @@ npm run deploy
 `extension/releases/`.
 
 Install backend and extension with the same first two version numbers (extension `0.1.x` with backend `0.1.x`; see
-[`specs/versioning.md`](../../specs/versioning.md)). The backend is uploaded right before the assistant runs, see
+[`docs/specs/versioning.md`](../../docs/specs/versioning.md)). The backend is uploaded right before the assistant runs, see
 [Upload the backend](#upload-the-backend) below.
 
 ## Upload the extension to ChurchTools

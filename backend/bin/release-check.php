@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 // Checks a release before it is built (spec 6.6, catalog DP-03): the tag is `backend-v` plus the VERSION file, CHANGELOG.md
 // has a section `## [<version>] - <YYYY-MM-DD>` with a real date, and MAJOR.MINOR equals that of ../extension/package.json
-// (AG-12, specs/versioning.md). Prints that section (the release notes) on success,
+// (AG-12, docs/specs/versioning.md). Prints that section (the release notes) on success,
 // one line per problem on stderr otherwise; exits 0 or 1.
 // Usage: php bin/release-check.php <tag> [backend folder]
 

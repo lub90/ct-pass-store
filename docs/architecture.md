@@ -3,12 +3,12 @@
 How the parts of CtPassStore fit together, where the trust boundaries are, how the main flows run, and why it is built
 this way. **What** each part does in detail is in the specs; this page explains the shape and the reasons.
 
-- Backend: [`backend-spec.md`](../specs/backend-spec.md) (its decisions D1–D9 are in section 8)
-- Extension: [`extension-spec.md`](../specs/extension-spec.md) (decisions E1–E15 in section 2)
-- Setup, migration, backup and restore: [`wizard-spec.md`](../specs/wizard-spec.md) (decisions W1–W13 in section 2)
-- Versions of both parts: [`versioning.md`](../specs/versioning.md)
+- Backend: [`backend-spec.md`](specs/backend-spec.md) (its decisions D1–D9 are in section 8)
+- Extension: [`extension-spec.md`](specs/extension-spec.md) (decisions E1–E15 in section 2)
+- Setup, migration, backup and restore: [`wizard-spec.md`](specs/wizard-spec.md) (decisions W1–W13 in section 2)
+- Versions of both parts: [`versioning.md`](specs/versioning.md)
 - What can go wrong: [`threat-model.md`](threat-model.md)
-- Measured ChurchTools behaviour: [`ct-extension-info.md`](../specs/ct-extension-info.md)
+- Measured ChurchTools behaviour: [`churchtools-platform.md`](reference/churchtools-platform.md)
 
 ## Overview
 
@@ -61,7 +61,7 @@ extension spec 16.2 with wizard spec 3.2.
    discards the ChurchTools tokens and answers with its own token, `admin` and its `version` (backend spec 4.4).
 4. The extension keeps the token in `sessionStorage` and renews it before it expires, in a popup inside a click
    handler, so nothing typed is lost (extension spec 7.2). No hidden iframe is used for the renewal; the popup keeps
-   `window.opener` and hands the code back (`ct-extension-info.md` section 4).
+   `window.opener` and hands the code back (`churchtools-platform.md` section 4).
 
 ### Set a password
 
@@ -274,7 +274,7 @@ stores grow far beyond 500 entries; it changes backend and extension (`TODO.md`)
   (W8).
 - **ChurchTools is trusted:** guards against ChurchTools misbehaving are added only when the maintainer decides so.
 
-Details and measurements: [`ct-extension-info.md`](../specs/ct-extension-info.md).
+Details and measurements: [`churchtools-platform.md`](reference/churchtools-platform.md).
 
 ### Hosting
 

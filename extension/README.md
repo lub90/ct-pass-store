@@ -1,7 +1,7 @@
 # CtPassStore extension
 
 The ChurchTools extension (Vue 3, Vite 8, strict TypeScript) of CtPassStore. It is served by ChurchTools under
-`/ccm/ctpassstore/`. The design is in [`specs/extension-spec.md`](../specs/extension-spec.md); installation of the
+`/ccm/ctpassstore/`. The design is in [`docs/specs/extension-spec.md`](../docs/specs/extension-spec.md); installation of the
 extension and the backend is described in [docs/setup.md](./docs/setup.md); how to use it, in the
 [user guide](./docs/user-guide.md). Changes are listed in the [CHANGELOG](./CHANGELOG.md).
 

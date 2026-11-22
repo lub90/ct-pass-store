@@ -41,7 +41,7 @@ CtPassStore consists of:
 - **Connecting both:** a ChurchTools super admin runs the extension's setup assistant, which creates the groups, rights, service user and OAuth client in ChurchTools and configures the backend ([extension setup guide](./extension/docs/setup.md)).
 - **Running it:** updates, reconnecting the backend, backing up the server and moving the backend are described in the [operations guide](./backend/docs/operations.md).
 
-Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [specs/versioning.md](./specs/versioning.md)). Releases are tagged `extension-vX.Y.Z` and `backend-vX.Y.Z`.
+Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [docs/specs/versioning.md](./docs/specs/versioning.md)). Releases are tagged `extension-vX.Y.Z` and `backend-vX.Y.Z`.
 
 ### Using CtPassStore
 The [user guide](./extension/docs/user-guide.md) shows the extension's pages for users and admins, on a computer and on a phone, and explains why everyone who can change the backend address (normally only the super admin who ran the setup) must be as trustworthy as your ChurchTools administrators. What changed in each version is in the CHANGELOGs of the [extension](./extension/CHANGELOG.md) and the [backend](./backend/CHANGELOG.md).

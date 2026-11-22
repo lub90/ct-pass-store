@@ -15,6 +15,6 @@
 # instance host names, e-mail addresses, internal group or room names, phone numbers, street addresses.
 
 Exemplary Chapel Riverside
-Jane Doe-Example ## allow: LICENSE, specs/*.md
+Jane Doe-Example ## allow: LICENSE, docs/specs/*.md
 exampleparish.church.tools
 jane.doe@example.org

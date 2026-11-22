@@ -4,7 +4,7 @@
 > [`extension-spec.md`](extension-spec.md) (sections 3.1, 12, 16) refers to. It has three parts: **A** setup (with
 > the backend's `/v1/setup`, backend spec 4.10), **B** migration, **C** backup and restore. Part B reuses A's provisioning modules; C reuses A's and B's.
 >
-> Threat model: [`docs/threat-model.md`](../docs/threat-model.md), section „Setup, migration, backup and restore“.
+> Threat model: [`docs/threat-model.md`](../threat-model.md), section „Setup, migration, backup and restore“.
 > Changes this spec makes to other documents are listed in section 12; where they disagree, this spec wins until those
 > documents are updated.
 
@@ -28,7 +28,7 @@ save (extension spec 6.2). That is not a migration in the sense above.
 | --- | --- | --- |
 | W1 | **Two kinds of admin.** Extension admins (admin group) manage other people's passwords and see status read-only. Setup, migration, backup, restore and reconnecting belong to the **operator**: a ChurchTools super admin. | Whoever can change `backendUrl` or the groups must be as trusted as a ChurchTools admin (E15). Keeping that power with ChurchTools admins means an extension admin can't redirect passwords. |
 | W2 | **Only the operator writes `settings` and `access`.** Row A3 is removed; admins get no write right on any category. Password rules and texts are operator tasks too. | KV rights are per category, and `settings` holds both the rules and `backendUrl`. Splitting the category would change the schema in extension and backend for little gain: rules rarely change. |
-| W3 | **Operator check over REST:** `superAdmin` among the origins in `GET /api/permissions/origins/global/persons/{me}`, plus `ctpassstore` `view` and `create custom category`, which the operator grants themselves by hand. | ChurchTools admin rights don't include module rights (`ct-extension-info.md` 6). ChurchTools will switch off the legacy AJAX functions, so no `getMasterData`. |
+| W3 | **Operator check over REST:** `superAdmin` among the origins in `GET /api/permissions/origins/global/persons/{me}`, plus `ctpassstore` `view` and `create custom category`, which the operator grants themselves by hand. | ChurchTools admin rights don't include module rights (`churchtools-platform.md` 6). ChurchTools will switch off the legacy AJAX functions, so no `getMasterData`. |
 | W4 | **REST only for rights:** `GET /api/permissions/definitions` (catalog, auth IDs by module and key), `POST /api/permissions/bulk` (atomic grants and removals), `GET /api/permissions/global/auths/{authId}/persons` (holders, with origins). | Measured 2026-11-15 on the test instance; replaces `getMasterData`. `bulk` makes each rights change all-or-nothing. |
 | W5 | **No service group.** S1–S4 are granted directly to the service user as a person. `access.groups.service` is replaced by `access.serviceUser: {personId, createdBySetup}`. | There is only ever one backend and one service user. Person rights are measured (2026-11-12). |
 | W6 | **The key pair is generated in the browser with node-forge** (RSA 4096), as in the old setup. The private key is encrypted as PKCS#8 (`ENCRYPTED PRIVATE KEY`, AES-256) with a random 24-byte password shown once. No "use my own key" option. | Easy for churches without a technical operator; the operator is a ChurchTools super admin and trusted with the key. Slow generation and library size are acceptable (maintainer, 2026-11-15). |
@@ -120,9 +120,9 @@ All calls go through the extension's ChurchTools client with the CSRF token (`se
 | Rights catalog | `GET /api/permissions/definitions?scope=global` | `modules[].key` = `ctpassstore`, `permissions[].key` → `authId` (on the test instance 2050–2058); never hard-code IDs |
 | Grant / remove rights | `POST /api/permissions/bulk` | atomic; `domainType` `person` or `group_role`; one call per logical step |
 | Holders of a right | `GET /api/permissions/global/auths/{authId}/persons?include=origins` | paginated with `include`; `data_id` required for category rights |
-| Categories | `POST`/`GET …/custommodules/{moduleId}/customdatacategories` | as `ct-extension-info.md` 5 |
+| Categories | `POST`/`GET …/custommodules/{moduleId}/customdatacategories` | as `churchtools-platform.md` 5 |
 | Groups | `POST /api/groups` (`force: true`), `PUT /groups/{id}/members/{personId}` with the default role (`GET /group/roles`, `isDefault`), `GET /groups/{id}/roles` | as the contract helpers in `extension/tests/contract/instance.ts` |
-| Person | `GET /api/person/masterdata`, `GET /api/config` (`privacy_policy_fields_mandatory`), `POST /api/persons`, `DELETE /api/persons/{id}` | step 6 of section 5; `ct-extension-info.md` 6 („The service user“) |
+| Person | `GET /api/person/masterdata`, `GET /api/config` (`privacy_policy_fields_mandatory`), `POST /api/persons`, `DELETE /api/persons/{id}` | step 6 of section 5; `churchtools-platform.md` 6 („The service user“) |
 | Service-user password | `setPersonPassword` through the ChurchTools client's legacy call (`oldApi`: JSON to `/?q=churchdb/ajax`), not a form post to `/index.php` | W8; never `PUT /persons/{id}/password` |
 | OAuth client | `POST /api/oauthclients`, `DELETE /api/oauthclients/{identifier}` | secret only in the create answer |
 
@@ -405,7 +405,7 @@ migration section as a placeholder for part B); 2, 4 and 6 were done with the ba
    fallback (W8) are section 5 and 3.2 here.
 4. `/v1/setup` checks mbstring and returns `CLEANUP_TOKEN` (section 11); `backend/docs/setup.md` names the redirect URI
    `/ccm/ctpassstore/auth/callback`.
-5. `ct-extension-info.md` 6: the REST rights endpoints of W4 (measured 2026-11-15); `getMasterData` marked as legacy.
+5. `churchtools-platform.md` 6: the REST rights endpoints of W4 (measured 2026-11-15); `getMasterData` marked as legacy.
 6. `extension/tests/contract/instance.ts`: `loginAuthId` uses `permissions/definitions` (part A).
 7. `TODO.md`: the items for setup, provisioning, backup and the over-privileged old service user point here.
 8. **New `backend/docs/operations.md`** (English, for the people who run the server; the README and

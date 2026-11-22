@@ -1,7 +1,7 @@
 # CtPassStore PHP Backend
 
 Stores encrypted secondary passwords for ChurchTools users. Built with PHP and Slim. The specification
-([specs/backend-spec.md](../specs/backend-spec.md)) is the reference; this page is an overview. See
+([docs/specs/backend-spec.md](../docs/specs/backend-spec.md)) is the reference; this page is an overview. See
 [CHANGELOG.md](./CHANGELOG.md) for what changed from the old backend.
 
 ## API

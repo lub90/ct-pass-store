@@ -16,7 +16,7 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Backend: be ready for required CSRF tokens**
   ChurchTools currently accepts REST write requests without a CSRF token, but the instance configuration has a `csrf_enabled` flag. If ChurchTools starts requiring them, our KV writes could fail.
   - Done in the extension: client `1.7.3` with `setLoadCSRFForAPI()` on, so every REST write sends a `CSRF-Token` (now in `ct-utils`, `src/client.ts`, tested there).
-  - Open, backend: decide whether our own ChurchTools client (D1 in [`specs/backend-spec.md`](specs/backend-spec.md)) needs to fetch `GET /api/csrftoken` for writes made with the service user's login token.
+  - Open, backend: decide whether our own ChurchTools client (D1 in [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md)) needs to fetch `GET /api/csrftoken` for writes made with the service user's login token.
 
 - [ ] **Backend: settings/access cache trusts a stored expiry after a backward clock jump** (pre-existing, MINOR, from the tuning branch's security reviews)
   [`SignedFileCache`](backend/src/Infrastructure/Store/SignedFileCache.php) stores an absolute expiry. If the server clock goes back (NTP correction, VM restore), a cached `access` record can live longer than `SETTINGS_CACHE_SECONDS` (at most 300 s), so removing a machine client or key can take longer than the 5-minute promise (backend spec 4.4a).
@@ -25,7 +25,7 @@ Open issues and planned improvements, roughly ordered by severity.
 ## Performance
 
 - [ ] **Every request loads every user's password entry** (low priority: measured fast enough up to 500 entries)
-  Reads and writes fetch the whole `passwordStore` category and filter it in PHP, because the ChurchTools KV store has no read of a single value and no filter. Measured from a hosted server (see [`specs/backend-spec.md`](specs/backend-spec.md) 6.1, "Store size"), a read at 500 entries takes about 0.13 s cached and 0.19 s uncached, so this matters only for stores far beyond 500 entries.
+  Reads and writes fetch the whole `passwordStore` category and filter it in PHP, because the ChurchTools KV store has no read of a single value and no filter. Measured from a hosted server (see [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md) 6.1, "Store size"), a read at 500 entries takes about 0.13 s cached and 0.19 s uncached, so this matters only for stores far beyond 500 entries.
   - If needed: split `passwordStore` into a fixed number of categories (e.g. by `personId mod 16`), so a read lists only one small category. This changes the backend and the extension.
   - Re-check when ChurchTools' reworked KV store arrives; it may offer reads by key.
 
@@ -56,9 +56,9 @@ Open issues and planned improvements, roughly ordered by severity.
   - Every check opens a new ChurchTools session; its cookie is discarded (spec 5.5.3). Accepted.
   - The per-caller limit keeps the backend from being used to guess primary passwords, and from getting its IP locked out by ChurchTools' own login lockout.
 
-- [x] **Switch backend authentication from login tokens to JWTs** (done in backend and extension, machine clients sign Ed25519 JWTs; the setup-wizard step below is done with part A of [`specs/wizard-spec.md`](specs/wizard-spec.md))
+- [x] **Switch backend authentication from login tokens to JWTs** (done in backend and extension, machine clients sign Ed25519 JWTs; the setup-wizard step below is done with part A of [`docs/specs/wizard-spec.md`](docs/specs/wizard-spec.md))
   Right now clients send their ChurchTools login token (`Authorization: Login <token>`) to the backend, which uses it to call ChurchTools. So the backend sees long-lived credentials with full access to the user's ChurchTools account. If the backend is compromised, those tokens are exposed too.
-  - **Decided (D4 in [`specs/backend-spec.md`](specs/backend-spec.md)):** users log in via ChurchTools OAuth (authorization code with PKCE, `scope=api`). The backend exchanges the code, checks identity and the `view` permission once, and issues its own short-lived JWT. Verified on the test instance on 2026-11-01.
+  - **Decided (D4 in [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md)):** users log in via ChurchTools OAuth (authorization code with PKCE, `scope=api`). The backend exchanges the code, checks identity and the `view` permission once, and issues its own short-lived JWT. Verified on the test instance on 2026-11-01.
   - Backend: implement `POST /auth/token` and bearer-token validation (spec 4.3, 4.4); add `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` and `JWT_SECRET` to `credentials.php`.
   - Extension: start the OAuth flow, keep `state`/PKCE in `sessionStorage`, call `POST /auth/token`, and log in again silently on `401 token-expired`. Stop fetching `/persons/{id}/logintoken`.
   - Setup wizard: create the OAuth application (`POST /api/oauthclients`) and grant users the right "Bei Drittsystem via ChurchTools-Benutzerkonto einloggen" for it. Done: the wizard creates it and hands the secret to the backend's `POST /v1/setup` itself (wizard spec 5, steps 7 and 8).
@@ -68,12 +68,12 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **Backend: warn when the service user has too many rights**
   On the test instance, the service token in `credentials.php` belongs to an admin (person 1) with `administer settings`, `administer persons` and `administer custom modules`. The backend only needs read access to its categories and write access to `passwordStore`. If its token leaks, an attacker gets full admin access.
   - New installations get a minimal service user from the setup wizard (wizard spec 5 step 6, W5). An old installation's over-privileged API user is replaced by the migration, which offers to delete it (wizard spec 7, W10, part B).
-  - Extend the `/test` self-check: fail if the service user has administrative rights or write access beyond `passwordStore` (see section 4.7 of [`specs/backend-spec.md`](specs/backend-spec.md)).
+  - Extend the `/test` self-check: fail if the service user has administrative rights or write access beyond `passwordStore` (see section 4.7 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md)).
   - Use a dedicated, minimal service user on the test instance as well.
 
 - [ ] **Permission setup is not verified**
   The security model relies on the admin assigning rights exactly as described in the setup wizard. In particular, normal users must not be able to write to `passwordStore`. Nothing checks this afterwards.
-  - Mostly done with part A of [`specs/wizard-spec.md`](specs/wizard-spec.md): the wizard provisions the groups and rights itself and reads them back, and „Zugriff“ shows the rights check (extension spec 16.4) to operators. Open: the group-internal rights below.
+  - Mostly done with part A of [`docs/specs/wizard-spec.md`](docs/specs/wizard-spec.md): the wizard provisions the groups and rights itself and reads them back, and „Zugriff“ shows the rights check (extension spec 16.4) to operators. Open: the group-internal rights below.
   - Add a permission self-check to the setup wizard and/or the `/test` endpoint.
   - Better: assign the permissions ourselves. ChurchTools now lets us create groups and set role permissions through the API, so the setup wizard can provision the groups and rights automatically instead of relying on the admin to do it by hand. It should then re-check them and warn if a group has more rights than intended.
   - Measure the group-internal rights (`+edit basic group memberships`, `+remove from group`-style rights of leader roles) and how to find their auth IDs over REST (they aren't in `GET /api/permissions/definitions?scope=global`). Until then the rights check reports rule 6 (a) of extension spec 16.4 ("a role of the admin group can edit its memberships") as "couldn't verify" (`extension/src/setup/check-rights.ts`).
@@ -105,7 +105,7 @@ Open issues and planned improvements, roughly ordered by severity.
     - code and directories not writable by the web server where possible
   - Let the build script set sensible defaults in the deploy folder, and remind the admin to check them again after uploading.
   - Fix the `/test` self-check. It currently requires `0600` or stricter, which can never pass on hosts of the second kind. It should instead check that `credentials.php` is readable by PHP but not by others, and that `logs/` is writable.
-  - Update section 4.7 of [`specs/backend-spec.md`](specs/backend-spec.md) accordingly.
+  - Update section 4.7 of [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md) accordingly.
 
 - [ ] **No key-rotation story**
   Stored passwords can't be re-encrypted under a new key, because nobody holds the plaintext. Rotating the key (or recovering from a leaked private key) means every user has to reset their password.
@@ -127,9 +127,9 @@ Open issues and planned improvements, roughly ordered by severity.
   Protects against human mistakes in ChurchTools such as a mass archive by accident; reads already refuse gone persons, so waiting costs no security. Decided 2026-11-15 not to build it for now.
 
 - [x] **Backup & restore of the extension data**
-  Updating the extension (a new ZIP uploaded to the existing module) keeps its data (measured 2026-11-14, [`specs/ct-extension-info.md`](specs/ct-extension-info.md) section 2). Deleting and reinstalling it removes all of it: settings, encryption settings and every stored password. A backup also protects against mistakes and lost values.
+  Updating the extension (a new ZIP uploaded to the existing module) keeps its data (measured 2026-11-14, [`docs/reference/churchtools-platform.md`](docs/reference/churchtools-platform.md) section 2). Deleting and reinstalling it removes all of it: settings, encryption settings and every stored password. A backup also protects against mistakes and lost values.
   - Add a feature to export the whole extension data (all categories and their entries) to a backup file.
-  - Add a matching import so the data can be restored. Planned as „Sicherung“, part C of [`specs/wizard-spec.md`](specs/wizard-spec.md) (section 8).
+  - Add a matching import so the data can be restored. Planned as „Sicherung“, part C of [`docs/specs/wizard-spec.md`](docs/specs/wizard-spec.md) (section 8).
   - Done 2026-11-16: „Sicherung“ (part C) on `/settings/backup`; the migration takes a backup before any write (part B).
 
 ## Testing & Tooling
@@ -184,7 +184,7 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
 
 - [x] **Replace `churchtools/php-client` with our own thin ChurchTools client** (done: [`GuzzleChurchToolsClient.php`](backend/src/Infrastructure/ChurchTools/GuzzleChurchToolsClient.php); the library and the fork are gone from `composer.json`)
   [`backend/composer.json`](backend/composer.json) requires `churchtools/php-client` from the fork `lub90/ct-php-client` as `dev-version/3.126.2`, which is a branch. The library is 59 MB and about 3,800 files, but the backend uses only `SimpleClient`, `GeneralApi::getWhoami()`, `Configuration`, `ApiException` and one model.
-  - Decided in [`specs/backend-spec.md`](specs/backend-spec.md) (D1); the client's behavior is specified in section 5.6.
+  - Decided in [`docs/specs/backend-spec.md`](docs/specs/backend-spec.md) (D1); the client's behavior is specified in section 5.6.
   - Write a small client on top of Guzzle behind an interface: `whoami`, global permissions, login check and the KV store calls. It gets central timeouts, `429` handling and one exception type per error case.
   - Do this before writing the unit tests for authentication and the store.
   - Afterwards, remove the library and the fork repository from `composer.json`.
@@ -205,7 +205,7 @@ The subtree copies of `lub90/ct-utils` and `lub90/ct-extension-utils` were remov
   - Tests: no test pins that `AccessSchema` drops `groups.service` on restore; the „no secret fields“ test in `format.test.ts` is hollow; weak `r.ok && …` assertions in `convert.test.ts`; gaps for an invalid and a valid client with the same ID, for `settingsIsV2` with `keyLost`, the key step, a failed operator check before migration writes, a resume after the rights or service-user step, the creator cap and a failed creator lookup, the `setupCompleted` read-back getting stuck and the 999 ms boundary, `OperatorRightsNotEffectiveError` on the unreadable stop, and an older `settings` value already in layout 2; the over-limit test asserts only a generic throw; hard-coded `authId` 2054 in tests; a cwd-relative `readFileSync`; `layout.test.ts` became an integration test.
   - Demo and browser tests: the demo backup has an empty `encryptionSettings`/`passwordStore` (no valid RSA demo key), so the browser restore covers only `settings` and `access`; the migration browser test doesn't assert the end state and selects options by index; the restore browser test changes rather than deletes a value and hard-codes German texts and the seed; its secret regex guesses.
   - Contract cases: `expect(read.ok)` without a reason and no non-empty check; the undo comment of a right without selection; `TEMP_CATEGORY` shared by two cases; a comment says „up to 30 s“ where it is 6 s; the follow-up text in the status case's report describes the old flow.
-  - Docs: misplaced JSDoc in `fake-churchtools.ts`; long lines in the user guide, `specs/extension-spec.md` §12 and the README status line; the user guide says „instance's name“ where it means the host.
+  - Docs: misplaced JSDoc in `fake-churchtools.ts`; long lines in the user guide, `docs/specs/extension-spec.md` §12 and the README status line; the user guide says „instance's name“ where it means the host.
 - [ ] **KeyPage: 44 px touch target for the confirm checkbox**
   The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migration/pages/BackupStep.vue`). Check on a phone; no route test covers it.
 

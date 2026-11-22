@@ -4,7 +4,7 @@
 
 ## Tests
 
-<!-- Which catalog cases (specs/backend-test-catalog.md) does this cover? New cases go into the catalog first. -->
+<!-- Which catalog cases (docs/specs/backend-test-catalog.md) does this cover? New cases go into the catalog first. -->
 
 - [ ] `composer check` passes in `backend/` (code style, PHPStan, unit and API tests)
 - [ ] Contract tests run against the test instance, if ChurchTools behavior is involved (`composer test:contract`)
@@ -16,4 +16,4 @@
 - [ ] No secret, token, password, authorization code or ciphertext is logged or put into a problem `detail`
 - [ ] New problem types are added to `ProblemType` and documented in `backend/docs/problems.md`
 - [ ] User input reaches ChurchTools URLs, file names and log lines only validated or escaped
-- [ ] The spec (`specs/backend-spec.md`) still describes the behavior
+- [ ] The spec (`docs/specs/backend-spec.md`) still describes the behavior

@@ -2,12 +2,12 @@
 
 > **Status: DRAFT.** This document describes how the PHP backend behaves. It is the reference for the unit, API and
 > contract tests ([`backend-test-catalog.md`](backend-test-catalog.md)). The reasons behind its shape are in
-> [`docs/architecture.md`](../docs/architecture.md). It was derived from the old code, [`backend/README.md`](../backend/README.md),
+> [`docs/architecture.md`](../architecture.md). It was derived from the old code, [`backend/README.md`](../../backend/README.md),
 > the old end-to-end tests, the consumers of the API (the extension and ct-radius) and measurements on a ChurchTools
 > test instance.
 >
 > **This is a breaking redesign.** The API, its error format and its authentication changed. The extension and
-> ct-radius are adapted to it (the ct-radius section in [`TODO.md`](../TODO.md)).
+> ct-radius are adapted to it (the ct-radius section in [`TODO.md`](../../TODO.md)).
 > [Section 10](#10-changes-from-the-old-backend) lists what changed compared with the old backend.
 >
 > **Section numbers are stable.** Code, tests and the test catalog cite them (e.g. "spec 5.3.11" = section 5.3, rule
@@ -97,7 +97,7 @@ Data lives in three KV categories of the `ctpassstore` module:
   - **Exists but is unreadable, invalid or has a syntax error:** `500 misconfigured` as above. This **never** falls back to setup mode,
     so a lost read permission or a broken upload can't reopen the setup.
 - **Optional `config/tuning.php`** (template `config/tuning-example.php`; operator guide: `docs/setup.md`, "Tuning";
-  reasons: [`docs/architecture.md`](../docs/architecture.md), "Tuning file with locked security values"). It
+  reasons: [`docs/architecture.md`](../architecture.md), "Tuning file with locked security values"). It
   overrides six timing values in whole seconds (`src/Config/Tuning.php`). Without the file every value has its
   default. A file that PHP can't load, a key that isn't known, a value that isn't an integer (no `"300"`, no float) or
   a value outside its range is `500 misconfigured` (CLI: `Configuration error: …`, exit 2), exactly like

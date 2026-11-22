@@ -68,7 +68,7 @@ The most valuable part to copy.
 - **`store/kv.ts`:** a `KvBackend` interface that mirrors the KV API one-to-one (list and create categories; list,
   create, update and delete values).
 - **`store/churchtools-kv.ts`:** the real implementation. It finds its module by listing `GET /custommodules` and
-  matching `shorty`. (Our own approach is `GET /custommodules/{key}`; see `specs/ct-extension-info.md`.)
+  matching `shorty`. (Our own approach is `GET /custommodules/{key}`; see `churchtools-platform.md`.)
 - **`store/memory-kv.ts`:** an in-memory implementation for tests. It records every write and can fail from the Nth
   write on (`failFromWrite`), which makes interrupted saves testable.
 - **`dev/demo-kv.ts`:** the in-memory store plus localStorage persistence and sync between tabs. The dev server uses
@@ -331,7 +331,7 @@ Only the practices that don't depend on the language:
   - recorded ChurchTools responses gitignored and sanitized
   - `markTestSkipped` when they're missing
   - test data built from types
-  - the HTTP client injected so tests can replace it (matches decision D1 in `specs/backend-spec.md`)
+  - the HTTP client injected so tests can replace it (matches decision D1 in `backend-spec.md`)
 - **Tests that keep docs honest,** e.g. the permission table in `backend/docs/setup.md` versus the code.
 - **`composer audit` as a CI step.** Better than their manual approach.
 - **Keep a Changelog, SemVer, protected tags and squash merges.**

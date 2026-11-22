@@ -14,7 +14,7 @@ no shell is needed.
 An update replaces the backend's code and keeps its configuration.
 
 1. Check the versions first: the backend and the extension need the same first two version numbers (backend `0.1.x`
-   with extension `0.1.x`; see [`specs/versioning.md`](../../specs/versioning.md)). When the first two numbers change,
+   with extension `0.1.x`; see [`docs/specs/versioning.md`](../../docs/specs/versioning.md)). When the first two numbers change,
    update both right after each other; in between the extension shows its admins that the versions don't match.
 2. Keep the release ZIP of the version that runs now, so you can go back to it.
 3. Download the new release ZIP `ctpassstore-backend-x.y.z.zip` and unpack it.
