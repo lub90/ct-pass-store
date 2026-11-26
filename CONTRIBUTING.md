@@ -36,6 +36,9 @@ Rules for changing them:
   tests.
 - The numbers of spec sections, catalog cases and accepted risks are stable, because other documents cite them. A
   removed one stays in place as "(unused)".
+- Two files keep their paths and headings: [`backend/docs/problems.md`](backend/docs/problems.md) (the backend's
+  error `type` values point to its anchors; `ProblemTypeTest` keeps both in sync) and
+  [`extension/docs/user-guide.md`](extension/docs/user-guide.md) (the extension links to it at its release tag).
 - An accepted risk is "proposed" until the maintainer approves it.
 - The documents describe the current state. History lives in git only.
 - The design and the plan of a feature in progress live in `docs/specs/` and are deleted when the branch finishes
