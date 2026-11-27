@@ -200,7 +200,6 @@ export async function start(o: Options = {}) {
     return { ...built, wrapper };
 }
 
-
 /** Startup awaits real Web Crypto (PKCE) as well as promises, so a few macrotasks are needed. */
 export async function settle() {
     for (let i = 0; i < 10; i++) {

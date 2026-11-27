@@ -2,6 +2,8 @@
  * App layer (mounted): startup order, every app state as the person sees it, the frame by role, routes and the dialog
  * container. Real `Auth`, real `ExtensionStore` over the fake ChurchTools, fake backend; only the browser is faked.
  */
+import fs from 'node:fs';
+import path from 'node:path';
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createAppState } from './app/useAppState';
@@ -28,6 +30,7 @@ const TEXT = {
     unavailable: 'Der Dienst ist gerade nicht erreichbar. Versuch es später noch einmal.',
     loginFailed: 'Die Anmeldung hat nicht geklappt. Lade die Seite neu.',
     updating: 'Der Dienst wird gerade aktualisiert. Versuch es später noch einmal.',
+    outdated: 'Diese Installation stammt von einer älteren CtPassStore-Version. Installiere zuerst die letzte Version mit Datenumstellung (0.x) und stelle die Daten damit um.',
     page: 'Diese Seite kommt mit dem Einrichtungsassistenten.',
     needsAdmin: 'Diese Seite ist nur für Admins.',
     needsOperator: 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.',
@@ -697,6 +700,34 @@ describe('app states as shown (spec 3.2)', () => {
         const { assigned, calls } = await start({ ...o, token: null });
         expect(assigned).toEqual([]);
         expect(calls).toEqual([]);
+    });
+
+    /** The migration folders there are (none once the last one is deleted). */
+    const migrationFolders = () => {
+        const dir = path.join(import.meta.dirname, 'migrations');
+        return fs.existsSync(dir) ? fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => path.join(dir, e.name)) : [];
+    };
+    // Holds with and without a migration folder, so it never vanishes: without one, everybody gets the fixed notice
+    // (wizard spec 7 „Folder, hooks and deletion“); with one, what row 3 shows is that folder's `app.test.ts`.
+    it.each([
+        ['the operator, old layout', { settings: { adminUsers: [1], readAccessUsers: [2] }, perms: OPERATOR, superAdmin: true }],
+        ['the operator, setupCompleted', { setupCompletedCategory: true, perms: OPERATOR, superAdmin: true }],
+        ['a user, old layout', { settings: { adminUsers: [1], readAccessUsers: [2] } }],
+        ['a user, setupCompleted', { setupCompletedCategory: true }],
+    ] as [string, Options][])('row 3 without a migration folder: %s gets the fixed notice, no link, no button', async (_case, o) => {
+        const folders = migrationFolders();
+        if (folders.length > 0) {
+            for (const folder of folders) {
+                const own = fs.readFileSync(path.join(folder, 'app.test.ts'), 'utf8');
+                expect(own, folder).toContain("from '@/app-harness'");
+                expect(own, folder).toContain("it('row 3");
+            }
+            return;
+        }
+        const { wrapper } = await start(o);
+        expect(wrapper.find('main').text()).toBe(TEXT.outdated);
+        expect(wrapper.find('main a').exists()).toBe(false);
+        expect(wrapper.find('main button').exists()).toBe(false);
     });
 
     it('row 3 beats row 5: old layout without backendUrl is no setup, also for the operator', async () => {

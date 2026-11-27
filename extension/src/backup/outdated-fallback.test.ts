@@ -58,10 +58,13 @@ describe('„Sicherung“ without the support of an outdated installation', () =
         expect((await h.fakeCt.categories(7)).map((c) => c.name)).toContain('setupCompleted');
         expect((await h.fakeCt.values(7, SETUP_COMPLETED_ID)).map((x) => JSON.parse(x.value) as unknown)).toEqual([{ setupCompleted: true }]);
         expect((await h.store.readStartup()).outdatedLayout).toBe(true);
-        // A page load: the app state is outdated-installation again. What it shows depends on the migration's folder
-        // (the operator's migration wizard, or the core notice), so the app's state is checked, not the view.
+        // A page load: the app state is outdated-installation again. What it shows the operator depends on the
+        // migration's folder (its migration wizard, or the core notice that `app.test.ts` pins without the folder);
+        // either way no page of the set-up extension: the card without navigation, no „Mein Zweitpasswort“.
         const wrapper = await h.remount('/');
-        expect((wrapper.vm as unknown as { state: string }).state).toBe('outdated-installation');
+        expect(wrapper.find('.ceu-frame--card').exists()).toBe(true);
+        expect(wrapper.find('nav').exists()).toBe(false);
+        expect(wrapper.find('main h1').exists() && wrapper.find('main h1').text() === 'Mein Zweitpasswort').toBe(false);
     });
     it('the English text', async () => {
         expect(en.backup.restore.unsupportedFormat).toBe('File format is no longer supported');

@@ -111,6 +111,25 @@ describe('ServiceUserPage: reusing the stored service user', () => {
         expect(w.emitted('done')).toHaveLength(1);
     });
 
+    // The page's second barrier (W10): `reuse` itself refuses a foreign person under `reuseOnlyOwn`. Through the page
+    // it can't be reached, since `creating` is then true and every read of `reuse` (`ready`, `run`) sits behind
+    // `!creating`; so the computed is read directly, also after `reuseOnlyOwn` is set on a page that had the choice.
+    it('with reuseOnlyOwn the computed reuse names no foreign person, even with storedChoice reuse', async () => {
+        const vm = (w: VueWrapper) => w.vm as unknown as { storedChoice: string; reuse: unknown; creating: boolean };
+        const w = await mountWithStored({ ours: false, reuseOnlyOwn: true });
+        vm(w).storedChoice = 'reuse';
+        await flushPromises();
+        expect(vm(w).reuse).toBeNull();
+        expect(vm(w).creating).toBe(true);
+
+        const later = await mountWithStored({ ours: false });
+        await later.find<HTMLInputElement>('input[type="radio"][value="reuse"]').setValue(true);
+        expect(vm(later).reuse).toEqual(expect.objectContaining({ personId: STORED_PERSON_ID, confirmed: true }));
+        await later.setProps({ reuseOnlyOwn: true });
+        expect(vm(later).storedChoice).toBe('reuse');
+        expect(vm(later).reuse).toBeNull();
+    });
+
     it('with reuseOnlyOwn the person the wizard created is reused', async () => {
         const w = await mountWithStored({ ours: true, reuseOnlyOwn: true });
         expect(w.find('#cps-setup-service-status').exists()).toBe(false);
