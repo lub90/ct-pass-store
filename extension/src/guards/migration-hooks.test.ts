@@ -6,7 +6,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { resolveImport } from './import-boundary.test';
+import { resolveImport } from './import-paths';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 const EXTENSION = path.resolve(SRC, '..');

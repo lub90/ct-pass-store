@@ -5,18 +5,12 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { resolveImport } from './import-paths';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 
 /** What `src/migrations/` may import from `src/setup/` (provisioning, rights, plan data), as paths below `src/`. */
 const MIGRATION_ALLOWED_SETUP = [/^setup\/provision\//, /^setup\/(rights|check-rights|facts|plan|session|group-change)(\.ts)?$/];
-
-/** The module an import specifier points to, as a path below `src/` without a leading `./`; `null` for packages. */
-export function resolveImport(fromFile: string, specifier: string): string | null {
-    if (specifier.startsWith('@/')) return specifier.slice(2);
-    if (!specifier.startsWith('.')) return null;
-    return path.posix.normalize(path.posix.join(path.posix.dirname(fromFile), specifier));
-}
 
 /** Why `fromFile` (below `src/`, posix) may not import `specifier`, or `null` when it may. */
 export function boundaryViolation(fromFile: string, specifier: string): string | null {
