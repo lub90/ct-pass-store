@@ -87,8 +87,9 @@ function importers(): string[] {
     return srcEntries().filter((e) => folderImports(e.file, e.text).length > 0).map((e) => e.file).sort();
 }
 
-function unmarkedImports(): string[] {
-    return srcEntries().flatMap(({ file, text }) => {
+/** The imports from the folder in `entries` (paths below `src/`) that sit on an unmarked line, as `file:line`. */
+function unmarkedImports(entries: readonly Entry[]): string[] {
+    return entries.flatMap(({ file, text }) => {
         const lines = text.split('\n');
         return folderImports(file, text).filter((i) => !lines[i.line - 1]!.includes(MARKER)).map((i) => `${file}:${i.line}`);
     });
@@ -133,6 +134,13 @@ describe('migration hook checker (self-check)', () => {
         expect(folderImports('a.ts', "await import('@/migrations/v0.0.0/x')")).toHaveLength(1);
         expect(folderImports('a.ts', "import x from '@/migrations/v0.1.0/x'")).toEqual([]);
     });
+    it('reports an import from the folder on an unmarked line, also one without names (side effect only)', () => {
+        const entries = [
+            { file: 'a.ts', text: "import '@/migrations/v0.0.0/x';\nimport '@/migrations/v0.0.0/y'; // migration v0.0.0 hook" },
+            { file: 'b.ts', text: "import { V000_BACKUP } from './migrations/v0.0.0/backup';\nimport x from '@/migrations/v0.1.0/x';" },
+        ];
+        expect(unmarkedImports(entries)).toEqual(['a.ts:1', 'b.ts:1']);
+    });
     it('reports a use of an imported name on an unmarked line', () => {
         const text = "import { V000_BACKUP } from '@/migrations/v0.0.0/backup'; // migration v0.0.0 hook\nconst a = V000_BACKUP;\nconst b = V000_BACKUPS;";
         expect(unmarkedUses(text, ['V000_BACKUP'])).toEqual([2]);
@@ -172,7 +180,7 @@ describe('migration hook checker (self-check)', () => {
 describe('migration hooks', () => {
     it('lists at most eight production hook files', () => expect(HOOKS.filter((f) => !f.startsWith('dev/')).length).toBeLessThanOrEqual(8));
     it('only the hook files import from the folder (tests and dev code included)', () => expect(importers()).toEqual([...HOOKS].sort()));
-    it('every import from the folder sits on a marked line', () => expect(unmarkedImports()).toEqual([]));
+    it('every import from the folder sits on a marked line', () => expect(unmarkedImports(srcEntries())).toEqual([]));
     it('every hook file is marked', () => expect(HOOKS.filter((f) => !read(f).includes(MARKER))).toEqual([]));
     it('what a hook file imports from the folder is used only on marked lines', () => expect(danglingUses()).toEqual([]));
     it('the marker appears only in the hook files, the listed files outside src and the folder', () => {
