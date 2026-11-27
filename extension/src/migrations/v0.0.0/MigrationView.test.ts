@@ -6,6 +6,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '@/backend/api';
+import { LOGIN_KEY } from '@/backend/auth';
 import { CtForbiddenError, type Permissions } from 'ct-utils';
 import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
 import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
@@ -26,6 +27,7 @@ import {
     STORE_ID,
     type HarnessOptions,
 } from '@/views/settings/settings-harness';
+import { spyStorage } from '@/views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/setup/provision/password', () => ({
@@ -994,7 +996,32 @@ describe('resuming after a reload (Review Focus 2)', () => {
     });
 });
 
+/** An old installation migrated through page 11; returns the OAuth secret and the service password the backend got. */
+async function runToDone(): Promise<{ secret: string; password: string }> {
+    const h = await start(OLD);
+    const record = recordSetup(h);
+    await passDone(h.wrapper);
+    expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
+    const { oauthClientSecret: secret, servicePassword: password } = record.bodies[0]!;
+    expect(secret).toMatch(/^fake-secret-/);
+    expect(password).toBe(PASSWORD_1);
+    return { secret, password };
+}
+
 describe('secrets', () => {
+    it('a full run writes no browser storage and logs no secret', async () => {
+        const spy = spyStorage();
+        try {
+            const { secret, password } = await runToDone();
+            expect(spy.writes().filter((w) => w.key !== LOGIN_KEY)).toEqual([]);
+            for (const w of spy.writes()) expect(w.value.includes(secret) || w.value.includes(password)).toBe(false);
+            expect(spy.idbOpened()).toBe(0);
+            expect(spy.logged().some((line) => line.includes(secret) || line.includes(password))).toBe(false);
+        } finally {
+            spy.restore();
+        }
+    });
+
     it('no secret reaches sessionStorage, localStorage, the console or ChurchTools', async () => {
         const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) => vi.spyOn(console, m));
         const stored = vi.spyOn(Storage.prototype, 'setItem');

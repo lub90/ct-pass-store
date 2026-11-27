@@ -5,10 +5,12 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
+import { LOGIN_KEY } from '../backend/auth';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+import { spyStorage } from '../views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./provision/password', () => ({
@@ -1256,6 +1258,19 @@ describe('page 10: done', () => {
     });
 });
 
+/** A fresh setup through page 10; returns the OAuth secret and the service password the backend got. */
+async function runToDone(): Promise<{ secret: string; password: string }> {
+    const h = await start(FULL);
+    const record = recordSetup(h);
+    await passBinding(h.wrapper);
+    await click(h.wrapper, TEXT.finish);
+    expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
+    const { oauthClientSecret: secret, servicePassword: password } = record.bodies[0]!;
+    expect(secret).toMatch(/^fake-secret-/);
+    expect(password).toBe(PASSWORD_1);
+    return { secret, password };
+}
+
 describe('resuming and secrets', () => {
     it('resumes after reload: a new OAuth client and a new password, never the stale values', async () => {
         const h = await start({ ...FULL, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_2 } });
@@ -1302,6 +1317,18 @@ describe('resuming and secrets', () => {
             for (let i = 0; i < storage.length; i++) texts.push(storage.getItem(storage.key(i)!) ?? '');
         }
         for (const text of texts) for (const secret of secrets) expect(text).not.toContain(secret);
+    });
+    it('a full run writes no browser storage and logs no secret', async () => {
+        const spy = spyStorage();
+        try {
+            const { secret, password } = await runToDone();
+            expect(spy.writes().filter((w) => w.key !== LOGIN_KEY)).toEqual([]);
+            for (const w of spy.writes()) expect(w.value.includes(secret) || w.value.includes(password)).toBe(false);
+            expect(spy.idbOpened()).toBe(0);
+            expect(spy.logged().some((line) => line.includes(secret) || line.includes(password))).toBe(false);
+        } finally {
+            spy.restore();
+        }
     });
 });
 

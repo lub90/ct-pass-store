@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SetupDone } from '../backend/api';
 import type { AccessV2 } from '../model/schemas';
@@ -135,11 +134,11 @@ describe('staleOAuthClient', () => {
 });
 
 describe('session', () => {
-    it('is never serialised: no toJSON, no JSON.stringify in the module', () => {
+    // Storage and logs during full runs: SetupView.test.ts.
+    it('starts empty and has no toJSON', () => {
         const s = newSession();
+        expect(s).toEqual({ created: [] });
         expect('toJSON' in s).toBe(false);
-        const source = readFileSync('src/setup/session.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        expect(source).not.toMatch(/JSON\.stringify|toJSON|Storage/);
     });
 
     it('finds created objects by type and name', () => {

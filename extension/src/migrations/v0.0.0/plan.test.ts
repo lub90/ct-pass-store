@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import type { SetupDone } from '@/backend/api';
 import type { AccessV2 } from '@/model/schemas';
@@ -212,11 +211,10 @@ describe('F3: a layout-2 settings value the migration did not write (planted whi
 });
 
 describe('migration session', () => {
-    it('starts empty and is never serialised or stored: no toJSON, no JSON.stringify, no Storage in the module', () => {
+    // Storage and logs during full runs: MigrationView.test.ts.
+    it('starts empty and has no toJSON', () => {
         const s = newMigrationSession();
         expect(s).toEqual({ created: [] });
         expect('toJSON' in s).toBe(false);
-        const source = readFileSync('src/migrations/v0.0.0/session.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        expect(source).not.toMatch(/JSON\.stringify|toJSON|Storage/);
     });
 });
