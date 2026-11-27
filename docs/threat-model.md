@@ -646,7 +646,7 @@ what is enabled; the shared reading rules are in "ChurchTools layer and KV store
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 32 | A self-written SHA-256 is used for key fingerprints | Display only, on public data, tested against `node:crypto` at the padding boundaries; no security decision depends on it | proposed |
+| 32 | Not used: key fingerprints use node-forge's SHA-256 (`forge.md.sha256`), no self-written hash | Tested against `node:crypto` at the padding boundaries, on all byte values, a subarray view and 200 000 bytes, plus the shared vectors; display only, no security decision depends on it | withdrawn |
 | 33 | `createdBy` keeps the creator's person ID as long as the client exists | An audit note visible to the admin group and the service user only; removing the client removes it | proposed |
 | 34 | Whoever writes `access` is trusted to manage machine clients and can add a reader that survives their own removal. Normally only the operator writes `access` (wizard spec W2; admins only read it), plus anyone the church grants the right to by hand (the rights check warns, 16.4 rule 4) | The extension makes every enabled client visible and removable; detection relies on admins reviewing „Zugriff“ and on the backend's `notice` lines for every change of the enabled clients | proposed |
 | 47 | „Zugriff“ reads every member of the users and admin groups to show their active counts (one paged read per group and visit) | Availability only, admin session | proposed |
@@ -978,7 +978,7 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 29 | Passwörter verwalten | The member list is read once per visit | proposed |
 | 30 | Passwörter verwalten | The target's person ID ends up in the browser history | proposed |
 | 31 | Settings pages | Repair is reachable only when `settings` break during a visit | proposed |
-| 32 | Zugriff | A self-written SHA-256 for display-only key fingerprints | proposed |
+| 32 | Zugriff | Not used: fingerprints use node-forge's SHA-256 | withdrawn |
 | 33 | Zugriff | `createdBy` keeps the creator's person ID | proposed |
 | 34 | Zugriff | Whoever writes `access` (normally only the operator) is trusted to manage machine clients (detection: backend `notice` log) | proposed |
 | 35 | Build/dev | Demo state in `localStorage` of the dev origin | proposed |
