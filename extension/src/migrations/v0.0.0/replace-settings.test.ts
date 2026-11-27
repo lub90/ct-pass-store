@@ -52,8 +52,16 @@ describe('replaceV000Settings (migration step 9: the old value is replaced in pl
 
     it('refuses a value ID that does not belong to a settings value (no new value is made)', async () => {
         const kv = new MemoryKv({ settings: [oldText] });
-        await expect(replaceV000Settings(kv, 9999, layout2)).rejects.toThrow();
+        await expect(replaceV000Settings(kv, 9999, layout2)).rejects.toBeInstanceOf(InvalidValueError);
         expect(await kv.values('settings')).toHaveLength(1);
+        expect((await kv.values('settings'))[0]!.value).toBe(oldText);
+    });
+
+    it.each(['https://x.example/', 'https://x.example//'])('removes trailing slashes of backendUrl %s before storing', async (backendUrl) => {
+        const kv = new MemoryKv({ settings: [oldText] });
+        const id = (await kv.values('settings'))[0]!.id;
+        await replaceV000Settings(kv, id, { ...layout2, backendUrl });
+        expect((JSON.parse((await kv.values('settings'))[0]!.value) as SettingsV2).backendUrl).toBe('https://x.example');
     });
 });
 
