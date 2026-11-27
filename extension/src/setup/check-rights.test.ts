@@ -271,7 +271,7 @@ describe('checkRights', () => {
 });
 
 describe('shared service-user cases (same verdict as the backend)', () => {
-    it('has the cases the plan asks for', () => {
+    it('has the cases that pin both checks agree (wizard spec 3.4 rule 4)', () => {
         expect(shared.departments).toEqual(IDS.departmentIds);
         expect(shared.cases.map((c) => c.name)).toEqual(expect.arrayContaining(['S1-S4 exactly', 'plus churchcore administer persons', 'S3 missing', 'S4 for one department only']));
     });

@@ -3,7 +3,7 @@
  * Step 10 „Fertig“ (wizard spec 5): the last write of the setup (E6), only after a passed binding check (checked here
  * again, defence in depth):
  * - setup: `backendUrl` into `settings`, only while `settings` still hold the client of step 7;
- * - reconnect (ruling W20): the new `oauthClientId` and `backendUrl` in one save, only while `settings` still hold the
+ * - reconnect (wizard spec 6 item 2): the new `oauthClientId` and `backendUrl` in one save, only while `settings` still hold the
  *   client this reconnect replaces.
  * Then the replaced client is deleted (settings no longer name it), the wizard ends (its secrets are dropped) and the
  * self-test `GET /v1/test` runs once with the login of step 9 (the operator is an admin, W11). The created objects

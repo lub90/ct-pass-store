@@ -21,7 +21,7 @@ export interface SetupFacts {
     /** Of the group IDs in `access`, those ChurchTools still has. Lets a later page tell that the stored admins group exists. */
     existingGroupIds: number[];
     /**
-     * The stored groups' rights read back as granted (U1, U2, A1, A2, A5; ruling W19). `access` is written as soon as
+     * The stored groups' rights read back as granted (U1, U2, A1, A2, A5; wizard spec 5 step 5). `access` is written as soon as
      * both groups exist, before their rights, so a group whose grant didn't arrive is granted again, never created again.
      */
     groupRightsOk: boolean;

@@ -1,5 +1,5 @@
 /**
- * Native keyboard and pointer behavior jsdom can't show (ledger rulings for Task 3): the Toggle on „Passwortregeln“.
+ * Native keyboard and pointer behavior jsdom can't show (extension spec 9.2, 9.4): the Toggle on „Passwortregeln“.
  * The ChoiceCard arrow keys are in `password.spec.ts`.
  */
 import { expect, test } from '@playwright/test';

@@ -1,8 +1,8 @@
 /**
- * The demo stays in development (spec 13.6, security F4 and the Task 8 carry): production code reaches `src/dev/`
- * only through the demo services imported by `main.ts` (whether a build keeps them is `scripts/build.test.ts`'s
- * check), never imports a migration folder's dev code, never uses `localStorage`, and never turns on local http for
- * the backend client. Dev code is every file below a `dev/` folder:
+ * The demo stays in development (extension spec 13.6; threat model „Extension: build/dev boundary and secrets in the
+ * dev setup“): production code reaches `src/dev/` only through the demo services imported by `main.ts` (whether a
+ * build keeps them is `scripts/build.test.ts`'s check), never imports a migration folder's dev code, never uses
+ * `localStorage`, and never turns on local http for the backend client. Dev code is every file below a `dev/` folder:
  * `src/dev/` and `src/migrations/<version>/dev/`.
  */
 import fs from 'node:fs';

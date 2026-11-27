@@ -2,7 +2,8 @@
  * What the setup wizard (wizard spec 5, 6) and the migration wizard (7) share around their session and the app-wide
  * login: the list of created objects, dropping the secrets, and the binding login's configuration of `Auth`.
  *
- * Rulings W23, W25 and security M1:
+ * Wizard spec 6 (reconnect, item 2) and 7 ("Details beyond the table": after the final `settings` write nothing
+ * restores the startup login):
  * - step 9 configures `Auth` with the wizard's backend and client (`authConfigured`); the app state holds the configured
  *   backend's login meanwhile;
  * - until step 10 has written `settings`, leaving the wizard or starting over gives the app its startup configuration
@@ -41,7 +42,7 @@ export function useWizardAuth(session: SetupSession) {
         delete session.done;
     }
 
-    /** Ruling W23: unless `settings` name the wizard's backend, the app gets its startup configuration back (or none). */
+    /** Wizard spec 6 item 2: unless `settings` name the wizard's backend, the app gets its startup configuration back (or none). */
     function restoreAuth(): void {
         if (!authTouched) return;
         authTouched = false;
@@ -52,7 +53,7 @@ export function useWizardAuth(session: SetupSession) {
         else auth.deconfigure();
     }
 
-    /** Ruling W25: step 9 is about to configure `Auth` for the wizard's backend; the app state holds its own login. */
+    /** Wizard spec 6 item 2: step 9 is about to configure `Auth` for the wizard's backend; the app state holds its own login. */
     function authConfigured(): void {
         app.holdLogin();
         authTouched = true;

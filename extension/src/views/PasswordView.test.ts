@@ -710,7 +710,7 @@ describe('problems (spec 8.2)', () => {
     });
 });
 
-describe('a slow request (review of Task 12)', () => {
+describe('a slow request', () => {
     it('„Abbrechen“ is disabled while the request runs', async () => {
         const { wrapper, holdPuts } = await start();
         await click(wrapper, TEXT.setPassword);

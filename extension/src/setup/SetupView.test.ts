@@ -456,7 +456,7 @@ describe('page 5: groups', () => {
         // The read-back waits for ChurchTools' rights cache before it gives up.
         await vi.waitFor(() => expect(h.wrapper.text()).toContain('Die Rechte der Gruppe „CtPassStore Nutzer“ sind in ChurchTools nicht angekommen'), { timeout: 12_000 });
         expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
-        // Ruling W19: access holds both groups as soon as they exist, before any grant.
+        // Wizard spec 5 step 5: access holds both groups as soon as they exist, before any grant.
         const first = (await h.all('access'))[0]!.value as { groups: Record<string, { groupId: number; createdBySetup: boolean }> };
         const { users, admins } = first.groups;
         expect(users!.createdBySetup && admins!.createdBySetup).toBe(true);
@@ -1399,7 +1399,7 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
         expect(record.bodies[0]).toMatchObject({ serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 });
-        // Ruling W20: the running installation's settings stay as they are (same text, same revision).
+        // Wizard spec 6 item 2: the running installation's settings stay as they are until step 10 (same text, same revision).
         expect(await settingsText(h)).toBe(before);
         await click(h.wrapper, TEXT.next);
         expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');

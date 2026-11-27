@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Step 6 „Dienstnutzer“ (wizard spec 5, W5, W8): the person the backend logs in as. Order (ruling W18):
+ * Step 6 „Dienstnutzer“ (wizard spec 5, W5, W8): the person the backend logs in as. Order (step 6 and rule 1):
  * 1. the person: the stored `access.serviceUser` (or the one created earlier in this session) is reused when its login is
  *    one the wizard creates (`ctpassstore-api`, `-2` … `-9`). Any other stored person (`access` may be written by
  *    others, wizard spec 5 rule 8) is shown with name, login and ID, and reused only when the operator picks
@@ -14,7 +14,7 @@
  * The password lives in this page's memory until it is handed to the wizard session (never to any storage); it is
  * dropped when the page is left. Status, department and campus names are ChurchTools data, shown as plain text.
  *
- * `reuseOnlyOwn` (the migration, wizard spec 7 step 8, W10): always a new service user. Only a person the wizard created
+ * `reuseOnlyOwn` (the migration's support, W10): always a new service user. Only a person the wizard created
  * (our login) is reused on a resume; a stored person that isn't ours is named, but never offered for reuse.
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue';
@@ -137,7 +137,7 @@ async function load(): Promise<void> {
 onMounted(load);
 watch(() => existing.value?.personId, loadStored, { immediate: true });
 
-/** Ruling W18: `access.serviceUser` right after the person exists; unchanged values aren't written again. */
+/** Wizard spec 5 step 6: `access.serviceUser` right after the person exists; unchanged values aren't written again. */
 async function saveServiceUser(serviceUser: { personId: number; createdBySetup: boolean }): Promise<void> {
     const { store } = services;
     const read = await store.readAccess();

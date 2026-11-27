@@ -8,8 +8,9 @@
  * W3), S1–S3 of the new service user once it exists (resume case), and the table rows (3.2) of the roles of the users
  * and admins groups, which step 5 has just granted.
  *
- * Removal follows W24: a selection right becomes `replace` with what the domain holds now minus the removed IDs, read
- * fresh right before; only a flag is deleted. A `delete` of a whole assignment is never sent for a selection.
+ * Removal follows wizard spec 3.2: a selection right becomes `replace` with what the domain holds now minus the
+ * removed IDs, read fresh right before; only a flag is deleted. A `delete` of a whole assignment is never sent for a
+ * selection.
  */
 import { CtForbiddenError, NotAuthenticatedError, type CtApi, type DomainRight, type Holder, type PermissionChange } from 'ct-utils';
 import { chunked, NotOperatorError, revokeChanges } from '@/setup/group-change';
@@ -272,10 +273,10 @@ class ReadBackPending extends Error {}
 
 /**
  * Removes the selected items, domain by domain: the operator check (`recheck`, wizard spec 3.1 rule 5), then the
- * domain's rights read fresh, then `revokeChanges` (W24: `replace` with current minus removed, `delete` only for a
- * flag) in chunks of 100, then a read-back until the removed rights are gone and every other right of the domain is
- * unchanged (`CleanupNotEffectiveError` after the last retry). A failed check stops with `NotOperatorError` before
- * that domain's write; the domains before it are done.
+ * domain's rights read fresh, then `revokeChanges` (wizard spec 3.2: `replace` with current minus removed, `delete`
+ * only for a flag) in chunks of 100, then a read-back until the removed rights are gone and every other right of the
+ * domain is unchanged (`CleanupNotEffectiveError` after the last retry). A failed check stops with `NotOperatorError`
+ * before that domain's write; the domains before it are done.
  */
 export async function applyCleanup(ct: CtApi, items: CleanupItem[], recheck: () => Promise<boolean>): Promise<void> {
     const byDomain = new Map<string, CleanupItem[]>();

@@ -6,7 +6,7 @@
  * token (`services.backend` gives one only to the configured backend, and there is none yet; `getSetup` never sends one).
  * Check names and the technical detail are the backend's plain text.
  *
- * The slot `guide` stands above the intro (the migration's guide, wizard spec 7 step 3); `initialUrl` prefills the
+ * The slot `guide` stands above the intro (where the migration's support puts its guide); `initialUrl` prefills the
  * address.
  */
 import { computed, ref, shallowRef } from 'vue';

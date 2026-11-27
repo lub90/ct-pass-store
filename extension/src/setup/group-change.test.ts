@@ -92,7 +92,7 @@ describe('groupChanges (extension spec 16.5)', () => {
     });
 });
 
-describe('revokeChanges (ruling W24: independent of how ChurchTools deletes a selection)', () => {
+describe('revokeChanges (wizard spec 3.2: independent of how ChurchTools deletes a selection)', () => {
     const table = [role(400, 'delete', 2050), role(400, 'delete', 2055, [1]), role(400, 'delete', 104, [9]), role(410, 'delete', 105, [40])];
 
     it('writes each selection right as `replace` with what stays besides the table’s IDs; flags are deleted', () => {
@@ -349,7 +349,7 @@ describe('changeGroup (16.5 write order)', () => {
 });
 
 describe('changeGroup: church rights, resuming and reuse (fix round 1)', () => {
-    /** The worst case W24 guards against: a `delete` with selections drops the whole assignment. */
+    /** The worst case the revoke guards against (wizard spec 3.2): a `delete` with selections drops the whole assignment. */
     const deleteDropsAll = (ct: CtApi): CtApi => ({
         ...ct,
         applyPermissions: (changes) => ct.applyPermissions(changes.map((c) => (c.operation === 'delete' ? { domainType: c.domainType, domainId: c.domainId, operation: 'delete', authId: c.authId } : c))),

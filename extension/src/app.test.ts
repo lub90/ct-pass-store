@@ -235,7 +235,7 @@ const TEXT = {
 const navLinks = (w: VueWrapper) => w.findAll('nav a').map((a) => [a.text(), a.attributes('href')]);
 /** A placeholder, or a real page (each draws its own header; state views and the missing-rights banner don't). */
 const showsPage = (w: VueWrapper) => w.text().includes(TEXT.page) || w.find('main .ceu-page-head').exists();
-/** „Mein Passwort“ (Task 12) is a real page now, no placeholder. */
+/** „Mein Passwort“ (extension spec 4.2) is a real page, no placeholder. */
 const showsPasswordPage = (w: VueWrapper) => w.find('h1').exists() && w.find('h1').text() === TEXT.passwordTitle;
 
 describe('frame by role (E3)', () => {
@@ -398,7 +398,7 @@ describe('routes (spec 4.1)', () => {
     });
 });
 
-describe('startup order (spec 7.1, carries of Task 9)', () => {
+describe('startup order (spec 7.1)', () => {
     it('configures Auth with the settings and binds whoami before deciding on a page login', async () => {
         const { calls, assigned, storage, wrapper } = await start({ token: null, path: '/settings/rules?x=1' });
         expect(calls.indexOf('configure')).toBeGreaterThanOrEqual(0);
@@ -1046,7 +1046,7 @@ describe('app states as shown (spec 3.2)', () => {
     });
 });
 
-describe('reloadSettings (Task 12 point A)', () => {
+describe('reloadSettings (the app keeps the address it started with, spec 4.8)', () => {
     async function started() {
         const stored = { value: JSON.stringify(SETTINGS) };
         const built = await build({

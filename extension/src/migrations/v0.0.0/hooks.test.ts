@@ -96,7 +96,6 @@ describe('„Sicherung“ with the support of the old installation', () => {
         expect(h.router.currentRoute.value.path).toBe('/');
         expect(h.wrapper.find('main .cps-migration .cps-setup__step').text()).toBe('Schritt 3 von 11: Backend');
     });
-
 });
 
 describe('„Sicherung“ with the support: the marker a restore keeps', () => {

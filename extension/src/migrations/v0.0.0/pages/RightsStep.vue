@@ -1,13 +1,14 @@
 <script setup lang="ts">
 /**
- * Migration step 7 „Rechte aufräumen“ (wizard spec 7, Review Focus 5): every assignment of a `ctpassstore` right the
+ * Migration step 7 „Rechte aufräumen“ (wizard spec 7): every assignment of a `ctpassstore` right the
  * new installation doesn't need (`cleanupCandidates`, which leaves out O1, the new service user's S1–S3 and the
  * groups' table rows). Preselected for removal: every write right and every right on `encryptionSettings` or
  * `passwordStore`; view rights are listed, not preselected. After the operator confirms, `applyCleanup` removes only
- * the ticked items of that listing (never a whole assignment, W24). Holders this step can't change are listed as
- * information. Only a refused listing (403) offers skipping (the last page then says to remove the old rights by
- * hand); any other load error offers a retry. Confirming with nothing ticked continues without a write. Names are ChurchTools data, shown as plain text. The operator's
- * own rights on `setupCompleted` (from the backup and step 4) aren't listed: step 10 deletes the category with them.
+ * the ticked items of that listing (never a whole assignment, wizard spec 3.2). Holders this step can't change are
+ * listed as information. Only a refused listing (403) offers skipping (the last page then says to remove the old
+ * rights by hand); any other load error offers a retry. Confirming with nothing ticked continues without a write.
+ * Names are ChurchTools data, shown as plain text. The operator's own rights on `setupCompleted` (from the backup and
+ * step 4) aren't listed: step 10 deletes the category with them.
  */
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Step „Kategorien“ shared by the setup (wizard spec 5 step 3) and the migration (7 step 4): creates the missing ones
- * of the four categories (`ensureCategories`, which first lets the operator see all of them, so an interrupted run or a
+ * Step „Kategorien“ shared by the setup (wizard spec 5 step 3) and the migration's support: creates the missing ones of
+ * the four categories (`ensureCategories`, which first lets the operator see all of them, so an interrupted run or a
  * second tab never creates one twice) and grants the operator O1 (`grantOperator`, read back). Each created category
  * is noted right away (spec 5 rule 3). Then the wizard's own `finish` runs, and only after it `done`; its errors show
  * like the page's own. The wizard gives its texts (default: the setup's) and a `note` after the list.

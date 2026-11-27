@@ -160,8 +160,8 @@ test('reconnect: steps 2 and 6–10 with a new service password and OAuth client
     await expect(page.getByText(t.finished)).toBeVisible();
 });
 
-// Found in E14 (fixed in E15, ruling W25): the binding login to a changed address moves the token to the new backend
-// while the stored settings still name the old one; the app state holds the configured backend's login until step 10.
+// Wizard spec 6 item 2: the binding login to a changed address moves the token to the new backend while the stored
+// settings still name the old one; the app state holds the configured backend's login until step 10.
 test('reconnect to a moved backend (a new address) reaches step 10 and finishes', async ({ page }) => {
     const t = TEXT.de;
     await open(page, 'reconnect', 'settings/setup');

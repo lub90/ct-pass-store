@@ -82,7 +82,7 @@ const NUMBERS: Record<MigrationStep, number> = {
 const TOTAL = 11;
 
 const session: MigrationSession = reactive(newMigrationSession());
-// Created objects, secrets and the binding login's `Auth` configuration (W23, W25), shared with the setup.
+// Created objects, secrets and the binding login's `Auth` configuration (wizard spec 6 item 2), shared with the setup.
 const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
 // Spec 8.3: opened from an old-layout restore in this tab, the restored file is the backup.
 if (takeBackupRestored()) {

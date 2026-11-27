@@ -65,8 +65,9 @@ test('a user saves a chosen password; the form invites no username', async ({ pa
     const form = page.locator('form.cps-flow');
     const field = page.getByLabel('Neues Passwort', { exact: true });
     const primary = page.getByLabel('Dein ChurchTools-Passwort (zur Bestätigung)');
-    // Password-manager heuristic (security review of Task 12): the new password is marked as new, the ChurchTools
-    // password as current; no text field in the form a manager would take as the username.
+    // Password-manager heuristic (threat model, „Password policy and secondary passwords“): the new password is
+    // marked as new, the ChurchTools password as current; no text field in the form a manager would take as the
+    // username.
     await expect(field).toHaveAttribute('autocomplete', 'new-password');
     await expect(field).toHaveAttribute('type', 'password');
     await expect(primary).toHaveAttribute('autocomplete', 'current-password');

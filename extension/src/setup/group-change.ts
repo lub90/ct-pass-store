@@ -42,7 +42,7 @@ function minus(revoke: PermissionChange[], keep: PermissionChange[]): Permission
 }
 
 /**
- * Ruling W24: the revoke doesn't rely on how ChurchTools deletes single selections. `table` holds the table's rights
+ * Wizard spec 3.2 and extension spec 16.5: the revoke doesn't rely on how ChurchTools deletes single selections. `table` holds the table's rights
  * to remove (as `groupChanges` builds them); `current` the rights each role holds now (`domainPermissions`). A
  * selection right becomes `replace` with what the role holds besides the table's IDs (empty removes it); a flag is
  * deleted. A right the role doesn't hold, or holds without any of the table's IDs, is not sent.

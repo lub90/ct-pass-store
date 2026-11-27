@@ -2,8 +2,8 @@
 /**
  * Step 8 „Verbinden“ (wizard spec 5, backend spec 4.10): first `settings` with the new `oauthClientId` and **without**
  * `backendUrl` (a new value gets the policy defaults; an existing one keeps its rules and texts), with `access` already
- * holding the groups and `serviceUser` (rulings W18, W19). A reconnect leaves `settings` untouched: step 10 writes the
- * new client and the address together (ruling W20). Then `POST /v1/setup` with the service user's login and password
+ * holding the groups and `serviceUser` (wizard spec 5 steps 5 and 6). A reconnect leaves `settings` untouched: step 10
+ * writes the new client and the address together (wizard spec 6 item 2). Then `POST /v1/setup` with the service user's login and password
  * and the OAuth client.
  *
  * - `201`: the web-cron address and the `CLEANUP_TOKEN` are shown once, here only (W12); the token is never stored,
@@ -11,8 +11,8 @@
  * - `422`: the failed checks (names and messages, the backend's plain text); the retry sends the same values.
  * - No answer: retry. `409`: the binding login of step 9 decides whether the setup was ours.
  *
- * `prepare` runs after the operator check and before `settings` are written (the migration's in-place conversion of
- * the old layout's value, wizard spec 7 step 9); then as in the setup.
+ * `prepare` runs after the operator check and before `settings` are written (the migration's support converts an
+ * outdated installation's value in place there); then as in the setup.
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -71,7 +71,7 @@ async function writeSettings(oauthClientId: string): Promise<void> {
     await store.saveSettings(next, revision);
 }
 
-/** `access` already holds the groups and the service user (W18, W19); nothing to write, only to check. */
+/** `access` already holds the groups and the service user (wizard spec 5 steps 5, 6); nothing to write, only to check. */
 async function checkAccess(): Promise<void> {
     const read = await services.store.readAccess();
     if (read.state !== 'ok' || !read.value.serviceUser) throw new Error('access holds no service user');

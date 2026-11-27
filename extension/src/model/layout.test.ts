@@ -6,7 +6,7 @@ describe('isOutdatedLayout', () => {
     it('is true for readAccessUsers without schema', () => expect(isOutdatedLayout({ readAccessUsers: [] }, [])).toBe(true));
     it('is true for a setupCompleted category', () => expect(isOutdatedLayout(undefined, ['setupCompleted'])).toBe(true));
     it('is false for a v2 value', () => expect(isOutdatedLayout({ schema: 2, revision: 1, passwordLength: 12 }, ['settings', 'access'])).toBe(false));
-    // F4: one rule with the migration (Review Focus 1): a `schema` key doesn't make a value with the old person lists new.
+    // Extension spec 6.3, one rule with the migration's support: a `schema` key doesn't make a value with the old person lists new.
     it('is true for an old value with a planted schema key, numeric or not', () => {
         expect(isOutdatedLayout({ schema: 'x', adminUsers: [1] }, ['settings'])).toBe(true);
         expect(isOutdatedLayout({ schema: 2, revision: 1, adminUsers: [] }, ['settings', 'access'])).toBe(true);

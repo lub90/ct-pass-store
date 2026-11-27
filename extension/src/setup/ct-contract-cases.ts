@@ -14,7 +14,7 @@ import { changesFor, type RightIds } from '@/setup/rights';
  */
 export function defineAppCtContract(name: string, make: () => Promise<CtContractSubject>): void {
     describe(`ChurchTools app contract: ${name}`, () => {
-        it('the group change’s revoke (W24: replace with the rest) keeps the other selection of an assignment', async (ctx) => {
+        it('the group change’s revoke (wizard spec 3.2: replace with the rest) keeps the other selection of an assignment', async (ctx) => {
             const s = await make();
             if (!s.rights) return ctx.skip();
             const { admin, categoryId, undo, groupRoleIds } = s.rights;
@@ -42,10 +42,10 @@ export function defineAppCtContract(name: string, make: () => Promise<CtContract
             await eventuallyCt(async () => expect(await row()).toBeUndefined());
         });
 
-        // The app half of ct-utils' status case ('status domain: bulk save, replace (the W24 revoke), holders and status
-        // 0'): there the `replace` is written by hand; here the W24 removal is built as part A builds it
+        // The app half of ct-utils' status-domain case (bulk save, replace, holders and status 0): there the `replace`
+        // is written by hand; here the group change's removal (wizard spec 3.2) is built as part A builds it
         // (`revokeChanges`). It redoes the save first, as the generic case has undone its own.
-        it('status domain: bulk save, replace (the W24 revoke), holders and status 0 (app)', async (ctx) => {
+        it('status domain: bulk save, replace (the group change’s revoke), holders and status 0 (app)', async (ctx) => {
             const s = await make();
             if (!s.rights) return ctx.skip();
             const { admin, undo } = s.rights;
@@ -87,7 +87,7 @@ export function defineAppCtContract(name: string, make: () => Promise<CtContract
                 await eventuallyCt(async () => expect(await ids()).toEqual([...picked].sort((a, b) => a - b)));
                 expect(sorted(await others())).toEqual(sorted(before)); // the status' other rights are untouched
 
-                // 2. The W24 removal as part A builds it (`revokeChanges`): `replace` with the rest of the selection
+                // 2. The group change's removal as part A builds it (`revokeChanges`): `replace` with the rest of the selection
                 // removes exactly the one category and keeps the other. With only one safe category it is `[id]` → `[]`.
                 const table = [{ domainType: 'status' as const, domainId: id, operation: 'save' as const, authId, dataId: [first] }];
                 const changes = revokeChanges(table, new Map([[id, await admin.domainPermissions('status', id)]]));

@@ -62,7 +62,7 @@ describe('nextStep', () => {
     });
 
     it('a stored group that is gone is created again', () => {
-        // Ruling W19: stored groups whose rights didn't read back are granted again (the groups page reuses them).
+        // Wizard spec 5 step 5: stored groups whose rights didn't read back are granted again (the groups page reuses them).
         expect(nextStep(facts({ groupRightsOk: false }), full())).toBe('groups');
         expect(nextStep(facts({ existingGroupIds: [10] }), full())).toBe('groups');
         expect(nextStep(facts({ existingGroupIds: [11] }), full())).toBe('groups');

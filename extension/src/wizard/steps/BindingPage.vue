@@ -6,9 +6,9 @@
  * 2. one OAuth login of the operator in a popup, against the wizard's backend address and client (`auth.configure`)
  *    and bound to the operator (`auth.bindPerson`, without it the check fails closed); it must answer `admin: true`
  *    (the operator is always in the admin group, W11),
- * The client this one replaces is deleted only in step 10, right after `settings` stop naming it (ruling W20).
+ * The client this one replaces is deleted only in step 10, right after `settings` stop naming it (wizard spec 6 item 2).
  * `auth-configured` is emitted before the login is configured, so the wizard can give the app its own login
- * configuration back when it ends before step 10 (ruling W23).
+ * configuration back when it ends before step 10 (same item).
  *
  * A mismatch or a refused login: „someone else set up this backend“; `backendUrl` is not written. Starting over at
  * step 2 deletes the new client and drops the password, since both went to a backend that isn't ours.

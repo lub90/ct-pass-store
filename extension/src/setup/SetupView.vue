@@ -39,7 +39,7 @@ const STEPS: Record<SetupMode, readonly StepId[]> = {
 };
 
 const session: SetupSession = reactive(newSession());
-// Created objects, secrets and the binding login's `Auth` configuration (W23, W25), shared with the migration.
+// Created objects, secrets and the binding login's `Auth` configuration (wizard spec 6 item 2), shared with the migration.
 const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
 const mode = computed<SetupMode>(() => (app.state.value === 'setup-needed' ? 'setup' : 'reconnect'));
 const context = shallowRef<SetupContext | null>(null);

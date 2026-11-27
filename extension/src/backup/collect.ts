@@ -22,7 +22,7 @@ export class BackupValueError extends Error {
  * The collected file would be refused by the restore's own reader (`readBackup`, security review F5 / I3), so it is
  * not handed out. `category`: the first category that doesn't fit (none: the header); `duplicates`: it holds several
  * differing values; `outdatedText`: the i18n key of the support's own text for an old file it can't restore (its
- * `halfMigrated`, e.g. a migration stopped after step 9), else `null`. Names the category, never a value.
+ * `halfMigrated`, e.g. an outdated installation converted only half-way), else `null`. Names the category, never a value.
  */
 export class BackupUnreadableError extends Error {
     category: BackupCategory | undefined;
@@ -48,10 +48,10 @@ export class OutdatedInstallationError extends Error {
 }
 
 /**
- * Makes the categories `wanted` of the module readable for the operator (ruling C2): the view-all grant of W13 (so the
- * list shows all of them), then `view custom data` on each that exists, one bulk call that only adds. Read back from
- * the effective rights, since ChurchTools answers 204 for what it ignores and caches rights for a few seconds. Returns
- * every category of the module, `wanted` or not.
+ * Makes the categories `wanted` of the module readable for the operator: the view-all grant (`view custom category`
+ * with `dataId` `-1`, wizard spec 3.2, so the list shows all of them), then `view custom data` on each that exists,
+ * one bulk call that only adds. Read back from the effective rights, since ChurchTools answers 204 for what it ignores
+ * and caches rights for a few seconds. Returns every category of the module, `wanted` or not.
  */
 async function makeReadable(ct: CtApi, moduleId: number, operatorId: number, wanted: readonly string[]): Promise<{ id: number; name: string }[]> {
     await seeAllCategories(ct);

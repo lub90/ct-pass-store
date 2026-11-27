@@ -233,7 +233,7 @@ export function planRestore(file: ParsedBackup, current: CurrentState, outdated?
         if (planned) writes.push({ category, deleteCount: now(category).length, values: values ?? [] });
     }
     // A layout-2 file ends the old layout (I1): the marker category goes, after `settings`, but only when the restored
-    // `settings` hold `backendUrl` (`deleteMarker`'s precondition, as migration step 10). Otherwise the category stays
+    // `settings` hold `backendUrl` (`deleteMarker`'s precondition, as in the migration's support). Otherwise the category stays
     // (its values are emptied as before) and the instance stays `outdated-installation`.
     let markerKept = false;
     const marker = outdated?.marker.name;

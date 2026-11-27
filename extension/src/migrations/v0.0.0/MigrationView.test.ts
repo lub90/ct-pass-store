@@ -825,7 +825,7 @@ describe('duplicate old settings values (I2)', () => {
     });
 });
 
-describe('the wizard’s login (W23, W25)', () => {
+describe('the wizard’s login (wizard spec 6 item 2, 7)', () => {
     it('once step 10 wrote settings, leaving the wizard keeps the login (it is the app’s now), even if the marker delete failed', async () => {
         const h = await start(OLD);
         await passBinding(h.wrapper);

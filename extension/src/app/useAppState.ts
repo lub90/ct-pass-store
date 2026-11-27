@@ -65,10 +65,10 @@ export interface AppStateHandle {
     admin: Readonly<Ref<boolean>>;
     /**
      * The setup wizard configures `Auth` for its own backend address and client (step 9) before `settings` name them
-     * (wizard spec 6, ruling W25): from then on the state keeps the role and version of the configured backend's login
+     * (wizard spec 6 item 2): from then on the state keeps the role and version of the configured backend's login
      * instead of following the wizard's token, so the wizard's login never counts as the app's login and no state page
      * replaces the wizard. `releaseLogin()` once step 10 has written `settings`; otherwise it holds until the next
-     * page load (the wizard gives `Auth` the startup configuration back, ruling W23).
+     * page load (the wizard gives `Auth` the startup configuration back, same rule).
      */
     holdLogin(): void;
     /**

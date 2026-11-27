@@ -1,6 +1,7 @@
 /**
- * The design system comes from `ct-extension-utils` (prefix `ceu`). Its guards check this app's views (host utilities as class names,
- * motion through the token), and no file of the app keeps a design-system class or token under the old prefix `cps` (the app's own classes, like `cps-manage`, do).
+ * The design system comes from `ct-extension-utils` (prefix `ceu`). Its guards check this app's views (host utilities
+ * as class names, motion through the token), and no file of the app keeps a design-system class or token under the
+ * old prefix `cps` (the app's own classes, like `cps-manage`, do).
  */
 import fs from 'node:fs';
 import { createRequire } from 'node:module';

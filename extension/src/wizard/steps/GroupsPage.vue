@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Step 5 „Gruppen“ (wizard spec 5, extension spec 16.5 with "no old group"): for `users` and `admins` a new group or an
- * existing one, and the people to add. Order (ruling W19):
+ * existing one, and the people to add. Order (wizard spec 5 step 5):
  * 1. both groups resolved (kept, existing, reused or created, empty at first),
  * 2. `access` written with both, so a reload never creates a group twice,
  * 3. members added (picked people; the operator in the admin group, W11),
@@ -18,7 +18,7 @@
  * Group and person names are ChurchTools data, shown as plain text.
  *
  * `prefillAdmins` start as the admin group's people to add; `adminsNote`, when not empty, is shown in the admins block
- * (the migration, wizard spec 7 step 5: the old `adminUsers` who still exist, and those ChurchTools no longer has).
+ * (the migration's support: the outdated installation's admins who still exist, and those ChurchTools no longer has).
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

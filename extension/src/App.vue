@@ -61,7 +61,7 @@ const view = computed(() => routeView(state.value, app.settingsEditor.value, rou
 const waiting = computed(() => state.value === 'setup-needed');
 /** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
 const setupWizard = computed(() => state.value === 'setup-needed' && app.operator.value);
-/** Wizard spec 7: an old installation, and the person is the operator: the migration wizard, whatever the path. */
+/** Wizard spec 7: an outdated installation, and the person is the operator: the migration wizard, whatever the path. */ // migration v0.0.0 hook
 const migrationWizard = computed(() => state.value === 'outdated-installation' && app.operator.value); // migration v0.0.0 hook
 /** Normal users reach „Über“ through a small link in the card's footer (spec 4.1). */
 const footerLink = computed(() =>

@@ -5,9 +5,9 @@ const hasOldLists = (o: Record<string, unknown>): boolean => 'adminUsers' in o |
 
 /**
  * A stored `settings` value (parsed) that is layout 2: an object with a numeric `schema` and none of the old layout's
- * person lists. An old value that also carries a `schema` key (Review Focus 1, security review F4) is still old: it
- * needs the backup and the conversion (a converted value of an older installation). The one rule for startup (`isOutdatedLayout`), the backup's
- * `layout` and the migration's facts, so all three agree.
+ * person lists. An old value that also carries a `schema` key is still old: it belongs to an outdated installation.
+ * The one rule for startup (`isOutdatedLayout`), the backup's `layout` and the migration's support, so all three
+ * agree.
  */
 export function isCurrentLayoutSettings(value: unknown): boolean {
     return isObject(value) && typeof value.schema === 'number' && !hasOldLists(value);

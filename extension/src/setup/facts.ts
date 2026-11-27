@@ -125,7 +125,7 @@ export async function loadFacts(ct: CtApi, store: ExtensionStore, context: Setup
     const groupIds = access ? [...new Set([access.groups.users.groupId, access.groups.admins.groupId])] : [];
     const personIds = access?.serviceUser ? [access.serviceUser.personId] : [];
     const existingGroupIds = await existing(groupIds, (id) => ct.groupDetails(id));
-    // Ruling W19, like O1 for the categories: stored groups count only with their rights read back.
+    // Wizard spec 5 step 5, like O1 for the categories: stored groups count only with their rights read back.
     let groupRightsOk = false;
     const all = CATEGORY_NAMES.every((name) => ids[name] !== undefined);
     if (access && all && groupIds.every((id) => existingGroupIds.includes(id))) {
