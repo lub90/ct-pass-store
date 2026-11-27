@@ -1,10 +1,7 @@
 /**
- * Which wizard a shared step (`src/wizard/steps/`) runs in: the setup (wizard spec 5), the reconnect (6) or the
- * migration (7). A step that has no migration-specific behaviour treats `migration` like `setup`.
+ * Which wizard a shared step (`src/wizard/steps/`) runs in: the setup (wizard spec 5) or the reconnect (6). The
+ * migration (7) runs them as in the setup and adds its own parts through the steps' props and slots.
  */
 import type { SetupMode } from '@/setup/plan';
 
-export type WizardMode = SetupMode | 'migration';
-
-/** The part A planner's mode for a step that behaves in the migration as in the setup. */
-export const setupModeOf = (mode: WizardMode): SetupMode => (mode === 'migration' ? 'setup' : mode);
+export type WizardMode = SetupMode;

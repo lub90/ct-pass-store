@@ -17,8 +17,8 @@
  *
  * Group and person names are ChurchTools data, shown as plain text.
  *
- * Migration (wizard spec 7 step 5): `prefillAdmins` (the old `adminUsers` who still exist) start as the admin group's
- * people to add; `missingAdmins` (those ChurchTools no longer has) are listed, never added.
+ * `prefillAdmins` start as the admin group's people to add; `adminsNote`, when not empty, is shown in the admins block
+ * (the migration, wizard spec 7 step 5: the old `adminUsers` who still exist, and those ChurchTools no longer has).
  */
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -44,7 +44,7 @@ const props = defineProps<{
     session: SetupSession;
     recheck: () => Promise<boolean>;
     prefillAdmins?: PersonOption[];
-    missingAdmins?: number[];
+    adminsNote?: string;
 }>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [] }>();
 const { t } = useI18n();
@@ -372,10 +372,10 @@ async function run(): Promise<void> {
             {{ t('setup.groups.operatorNote') }}
         </p>
         <p
-            v-if="role === 'admins' && missingAdmins && missingAdmins.length > 0"
+            v-if="role === 'admins' && adminsNote"
             class="cps-setup__missing-admins"
         >
-            {{ t('migration.groups.missingAdmins', { ids: missingAdmins.join(', ') }) }}
+            {{ adminsNote }}
         </p>
         <PersonPicker
             v-model:selected="choices[role].picked"

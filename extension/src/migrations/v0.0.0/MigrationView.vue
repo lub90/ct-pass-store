@@ -445,10 +445,16 @@ onBeforeUnmount(() => (alive = false));
             <BackendPage
                 v-else-if="step === 'backend'"
                 :app-version="app.appVersion"
-                mode="migration"
                 :initial-url="oldBackendUrl"
                 @done="(url) => (session.backendUrl = url)"
-            />
+            >
+                <template #guide>
+                    <Banner kind="info">
+                        <p>{{ t('migration.backend.guide') }}</p>
+                        <p>{{ t('migration.backend.ctRadius') }}</p>
+                    </Banner>
+                </template>
+            </BackendPage>
             <CategoriesPage
                 v-else-if="step === 'categories'"
                 :facts="facts"
@@ -479,7 +485,7 @@ onBeforeUnmount(() => (alive = false));
                     :session="session"
                     :recheck="recheck"
                     :prefill-admins="admins.present"
-                    :missing-admins="admins.missing"
+                    :admins-note="admins.missing.length > 0 ? t('migration.groups.missingAdmins', { ids: admins.missing.join(', ') }) : undefined"
                     @created="noteCreated"
                     @done="refresh"
                 />
@@ -516,7 +522,7 @@ onBeforeUnmount(() => (alive = false));
                 v-else-if="step === 'oauth'"
                 :facts="facts"
                 :session="session"
-                mode="migration"
+                mode="setup"
                 :recheck="recheck"
                 @created="noteCreated"
                 @done="oauthDone"
@@ -530,7 +536,7 @@ onBeforeUnmount(() => (alive = false));
                 </Banner>
                 <ConnectPage
                     :session="session"
-                    mode="migration"
+                    mode="setup"
                     :recheck="recheck"
                     :prepare="convertInPlace"
                     @done="(result) => (session.done = result)"

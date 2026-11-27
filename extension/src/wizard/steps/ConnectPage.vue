@@ -11,8 +11,8 @@
  * - `422`: the failed checks (names and messages, the backend's plain text); the retry sends the same values.
  * - No answer: retry. `409`: the binding login of step 9 decides whether the setup was ours.
  *
- * Migration (wizard spec 7 step 9): `prepare` first replaces the old layout's `settings` value in place by layout 2
- * (without `backendUrl`); then as in the setup.
+ * `prepare` runs after the operator check and before `settings` are written (the migration's in-place conversion of
+ * the old layout's value, wizard spec 7 step 9); then as in the setup.
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -32,7 +32,7 @@ const props = defineProps<{
     session: SetupSession;
     mode: WizardMode;
     recheck: () => Promise<boolean>;
-    /** Migration: runs after the operator check and before `settings` are written (the in-place conversion). */
+    /** Runs after the operator check and before `settings` are written; not in the reconnect. */
     prepare?: () => Promise<void>;
 }>();
 const emit = defineEmits<{ done: [result: NonNullable<SetupSession['done']>] }>();

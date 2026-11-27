@@ -90,6 +90,7 @@ const reuse = computed(() => {
     const named = stored.value;
     if (!person || !named || named.personId !== person.personId) return null;
     // W10: with `reuseOnlyOwn` (the migration) a person the wizard didn't create is never taken over.
+    // Deliberate second barrier behind `creating` (not dead code): keep it.
     if (!named.ours && props.reuseOnlyOwn) return null;
     return named.ours || storedChoice.value === 'reuse' ? { ...person, confirmed: !named.ours } : null;
 });
