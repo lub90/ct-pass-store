@@ -79,6 +79,11 @@ Open issues and planned improvements, roughly ordered by severity.
 - [ ] **`keypair.test.ts` PHP cross-check: skip without `backend/vendor`**
   `keypair.test.ts` PHP cross-check: skip when `backend/vendor/autoload.php` is missing, or install the backend in the extension CI.
 
+- [ ] **Branch protection for `main` (needs access to the GitHub settings)**
+  A required check whose workflow doesn't start because of its `paths:` filter stays "pending" and blocks the pull request; a job skipped by `if:` counts as passed.
+  - First step: require only the checks that always run, the two jobs of `.github/workflows/repository.yml` ("secret scan (gitleaks)" and "pre-commit privacy check").
+  - If the backend and extension checks should be required too: replace the workflow-level `paths:` in `backend.yml` and `extension.yml` with a first job that finds the changed files, and run the real jobs with `if:` on its output.
+
 - [ ] **Re-review the follow-up tests of the privacy check**
   The later tests in `scripts/check-private.test.mjs` (the follow-up round for `scripts/check-private.mjs`, with its minor findings) were not re-reviewed by the test reviewer (maintainer decision); include them in the next review round.
 
@@ -134,6 +139,13 @@ Two later cleanup projects. Both also replace comments and test titles that cite
   - Demo and browser tests: the demo backup has an empty `encryptionSettings`/`passwordStore` (no valid RSA demo key), so the browser restore covers only `settings` and `access`; the migration browser test doesn't assert the end state and selects options by index; the restore browser test changes rather than deletes a value and hard-codes German texts and the seed; its secret regex guesses.
   - Contract cases: `expect(read.ok)` without a reason and no non-empty check; the undo comment of a right without selection; `TEMP_CATEGORY` shared by two cases; a comment says „up to 30 s“ where it is 6 s; the follow-up text in the status case's report describes the old flow.
   - Docs: misplaced JSDoc in `fake-churchtools.ts`; long lines in the user guide, `docs/specs/extension-spec.md` §12 and the README status line; the user guide says „instance's name“ where it means the host.
+
+- [ ] **Leftover minor review findings of the docs cleanup**
+  None affects security.
+  - `extension/src/i18n/keys.test.ts` (the `cronMissed` link check): it checks only the English heading, not the German one; it builds the path to `backend/docs/operations.md` from `process.cwd()`, so it fails when run from another folder; it puts the heading into a regular expression without escaping it.
+  - `scripts/check-docs.mjs` doesn't handle rarer Markdown syntax (CRLF line endings, indented code fences, headings with more than six `#` and the like). None of it occurs in the repository today; add it with a test once it does.
+  - The sub-points of "Leftover minor review findings of the migration and the backup" above were checked only by sample; check each one before fixing it.
+  - Long table rows in `CONTRIBUTING.md` and `backend/docs/configuration.md`.
 
 - [ ] **KeyPage: 44 px touch target for the confirm checkbox**
   The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migration/pages/BackupStep.vue`). Check on a phone; no route test covers it.
