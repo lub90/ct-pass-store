@@ -69,14 +69,14 @@ describe('readBackup of an old file with V000_BACKUP', () => {
 
 describe('V000_BACKUP', () => {
     it('names the marker, the category an old file never holds, and the text of a half-migrated instance', () => {
-        expect(V000_BACKUP).toMatchObject({ marker: { name: 'setupCompleted', shorty: 'setC' }, absent: ['access'], texts: { halfMigrated: 'backup.halfMigrated' } });
+        expect(V000_BACKUP).toMatchObject({ marker: { name: 'setupCompleted', shorty: 'setC' }, absent: ['access'], texts: { halfMigrated: 'migration.backupHalfMigrated' } });
     });
     it("gives the old file's write order, the marker's rules and the text of a kept marker", () => {
         expect(V000_BACKUP.marker).toBe(SETUP_COMPLETED);
         expect(V000_BACKUP.order).toEqual(['encryptionSettings', 'passwordStore', 'setupCompleted', 'settings']);
         expect(V000_BACKUP.grantMarker).toBe(grantSetupCompleted);
         expect(V000_BACKUP.deleteMarker).toBe(deleteSetupCompleted);
-        expect(V000_BACKUP.texts.markerKept).toBe('backup.restore.markerKept');
+        expect(V000_BACKUP.texts.markerKept).toBe('migration.restore.markerKept');
     });
     it('a collected old file is half-migrated when its newest settings are already layout 2', () => {
         expect(V000_BACKUP.halfMigrated({ schema: 2, revision: 1 })).toBe(true);
@@ -176,7 +176,7 @@ describe('collectBackup of an old installation with V000_BACKUP', () => {
 
         it("a half-migrated instance (settings already v2, the marker still there) carries the support's text", async () => {
             const error = await refused(instance([...OLD, { id: 12, name: 'access' }], [v(101, 11, SETTINGS), v(102, 12, ACCESS), v(105, 15, MARKER)]));
-            expect(error).toMatchObject({ outdatedText: 'backup.halfMigrated', category: 'settings', layout: 'old' });
+            expect(error).toMatchObject({ outdatedText: 'migration.backupHalfMigrated', category: 'settings', layout: 'old' });
         });
 
         it('differing duplicates in the old settings', async () => {

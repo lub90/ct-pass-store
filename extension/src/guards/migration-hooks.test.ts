@@ -1,7 +1,8 @@
 /**
  * The migration's hooks (extension spec 12): deleting `src/migrations/v0.0.0/` and every line marked `migration v0.0.0 hook`
  * must leave a working app. So only the listed hook files import from the folder, every such import and every use of an
- * imported name sits on a marked line, and the marker appears nowhere else.
+ * imported name sits on a marked line, the marker appears nowhere else, and no file outside the folder names a key of its
+ * texts (namespace `migration`).
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,12 +17,14 @@ const FOLDER = 'migrations/v0.0.0/';
 const MARKER = 'migration v0.0.0 hook';
 
 /** The production and dev files that import from the folder, as paths below `src/`. */
-export const HOOKS: readonly string[] = ['App.vue', 'backup/outdated.ts', 'setup/SetupView.vue'];
+export const HOOKS: readonly string[] = ['App.vue', 'backup/outdated.ts', 'i18n/index.ts', 'setup/SetupView.vue'];
 /** Files outside `src/` that carry the marker, as paths below `extension/`. */
 const MARKED_ELSEWHERE = ['e2e/demo.ts'];
 
 const IMPORT = /\bimport\s+(?:type\s+)?([^'";]*?)\s*from\s*['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g;
 const FOLDER_PATH_STRING = /['"`](?:@\/|\.{1,2}\/[^'"`]*)migrations\/v0\.0\.0\b[^'"`]*/g;
+/** A key of the folder's texts (namespace `migration`) in a string. */
+const MIGRATION_KEY = /['"`]migration\./;
 
 /** The default and named bindings of an import clause (`A, { b as c, type D }` gives `A`, `c`, `D`). */
 function bindings(clause: string): string[] {
@@ -102,6 +105,14 @@ function otherPathStrings(): string[] {
     });
 }
 
+/** The indexes of `texts` that name a key of the folder's texts; without `texts`, the files below `src/` outside the folder that do. */
+export function migrationKeysOutside(texts: readonly string[]): number[];
+export function migrationKeysOutside(): string[];
+export function migrationKeysOutside(texts?: readonly string[]): (number | string)[] {
+    if (texts !== undefined) return texts.flatMap((text, i) => (MIGRATION_KEY.test(text) ? [i] : []));
+    return srcFilesOutside().filter((f) => MIGRATION_KEY.test(read(f)));
+}
+
 describe('migration hook checker (self-check)', () => {
     it('finds imports into the folder by alias and relative path, with their names', () => {
         expect(folderImports('App.vue', "import MigrationView from '@/migrations/v0.0.0/MigrationView.vue'; // migration v0.0.0 hook"))
@@ -114,6 +125,9 @@ describe('migration hook checker (self-check)', () => {
         const text = "import { V000_BACKUP } from '@/migrations/v0.0.0/backup'; // migration v0.0.0 hook\nconst a = V000_BACKUP;\nconst b = V000_BACKUPS;";
         expect(unmarkedUses(text, ['V000_BACKUP'])).toEqual([2]);
     });
+    it('finds a key of the migration\'s texts, not a path into the folder', () => {
+        expect(migrationKeysOutside(["t('migration.groups.x')", "'migrations/v0.0.0'"])).toEqual([0]);
+    });
 });
 
 describe('migration hooks', () => {
@@ -124,4 +138,5 @@ describe('migration hooks', () => {
     it('what a hook file imports from the folder is used only on marked lines', () => expect(danglingUses()).toEqual([]));
     it('the marker appears only in the hook files, the listed files outside src and the folder', () => expect(markedFilesOutside()).toEqual([]));
     it('no other path string points into the folder (vi.mock, import.meta.glob, new URL)', () => expect(otherPathStrings()).toEqual([]));
+    it('no file outside the folder names a key of the migration\'s texts', () => expect(migrationKeysOutside()).toEqual([]));
 });

@@ -311,7 +311,7 @@ onBeforeUnmount(() => (alive = false));
     <section class="cps-migration">
         <PageHeader
             icon="settings"
-            :title="t('pages.migration')"
+            :title="t('migration.title')"
             :intro="t('migration.intro')"
         />
         <StatusLine

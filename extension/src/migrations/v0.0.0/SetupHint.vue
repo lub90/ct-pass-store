@@ -10,6 +10,6 @@ const { t } = useI18n();
 
 <template>
     <p class="cps-setup__old-installation">
-        {{ t('setup.backend.oldInstallation') }}
+        {{ t('migration.setupHint') }}
     </p>
 </template>

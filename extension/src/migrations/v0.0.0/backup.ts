@@ -20,5 +20,5 @@ export const V000_BACKUP: OutdatedBackup = {
     grantMarker: grantSetupCompleted,
     deleteMarker: deleteSetupCompleted,
     startAfterRestore: markBackupRestored,
-    texts: { halfMigrated: 'backup.halfMigrated', markerKept: 'backup.restore.markerKept', restored: 'backup.restore.migration', startMigration: 'backup.restore.startMigration' },
+    texts: { halfMigrated: 'migration.backupHalfMigrated', markerKept: 'migration.restore.markerKept', restored: 'migration.restore.restored', startMigration: 'migration.restore.start' },
 };
