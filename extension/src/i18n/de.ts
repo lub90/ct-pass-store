@@ -876,6 +876,7 @@ const de = {
     state: {
         loading: 'Lade …',
         noAccess: 'Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.',
+        outdatedInstallation: 'Diese Installation stammt von einer älteren CtPassStore-Version. Installiere zuerst die letzte Version mit Datenumstellung (0.x) und stelle die Daten damit um.',
         waiting: 'Die Erweiterung wird gerade eingerichtet. Wende dich bei Fragen an die Verantwortlichen in deiner Gemeinde.',
         updateNeeded: 'Bitte aktualisiere die Erweiterung.',
         updateVersions: 'Gespeicherte Daten: Version {stored}. Diese Erweiterung ({app}) unterstützt Daten bis Version {supported}.',

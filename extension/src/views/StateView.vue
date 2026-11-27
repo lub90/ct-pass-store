@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The states without a page (spec 3.2): `no-access`, `update-needed`, `backend-error` and `version-mismatch`.
+ * The states without a page (spec 3.2): `no-access`, `outdated-installation`, `update-needed`, `backend-error` and `version-mismatch`.
  * Problem details are plain text and only for settings editors (spec 8.2); users see short sentences.
  */
 import { computed } from 'vue';
@@ -20,6 +20,9 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
 <template>
     <p v-if="app.state.value === 'no-access'">
         {{ t('state.noAccess') }}
+    </p>
+    <p v-else-if="app.state.value === 'outdated-installation'">
+        {{ t('state.outdatedInstallation') }}
     </p>
     <template v-else-if="app.state.value === 'update-needed'">
         <p>{{ t('state.updateNeeded') }}</p>

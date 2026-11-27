@@ -861,6 +861,7 @@ const en: Messages = {
     state: {
         loading: 'Loading …',
         noAccess: 'You have no access to this extension. Please contact the people in charge in your church.',
+        outdatedInstallation: 'This installation comes from an older CtPassStore version. Install the last version with the data migration (0.x) first and migrate the data with it.',
         waiting: 'The extension is being set up. If you have questions, please contact the people in charge in your church.',
         updateNeeded: 'Please update the extension.',
         updateVersions: 'Stored data: version {stored}. This extension ({app}) supports data up to version {supported}.',
