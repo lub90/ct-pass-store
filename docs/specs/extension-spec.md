@@ -717,8 +717,10 @@ Neither the unit nor the app layer needs network access.
 
 1. No hard-coded text in `.vue` templates (`no-bare-text`).
 2. `de.ts` and `en.ts` have the same keys.
-3. No class name in `ui/` or views matches a Tailwind utility (`collapse`, `hidden`, `flex`, …).
-4. `ui/` imports nothing from outside `ui/`.
+3. No class name in the app's views matches a Tailwind utility (`collapse`, `hidden`, `flex`, …); the check comes from
+   `ct-extension-utils` and covers `src` (`design-system.test.ts`).
+4. Views use the motion token, and no file of the app keeps a design-system class or token under the old prefix `cps`
+   (`design-system.test.ts`).
 5. Every slug in `backend/docs/problems.md` has a mapping in `backend/problems.ts`.
 6. Every right in the rights table (16.2, as code in `setup/rights.ts`) appears in the user guide's rights table, and
    the other way round (as infoscreen's `rights-doc.test.ts`): `src/setup/rights-doc.test.ts` against
