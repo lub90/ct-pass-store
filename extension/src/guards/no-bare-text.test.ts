@@ -1,6 +1,5 @@
 /**
- * Texts live in the message files: a template of the app (outside `ui/`, whose components get their texts as props)
- * has no bare text with letters outside `{{ }}`.
+ * Texts live in the message files: a template of the app has no bare text with letters outside `{{ }}`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,12 +7,14 @@ import { NodeTypes, parse, type ElementNode, type TemplateChildNode } from '@vue
 import { describe, expect, it } from 'vitest';
 
 const SRC = path.resolve('src');
-const UI = path.join(SRC, 'ui');
+
+function allVueFiles(): string[] {
+    return (fs.readdirSync(SRC, { recursive: true }) as string[]).filter((f) => f.endsWith('.vue'));
+}
 
 function vueFiles(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const full = path.join(dir, entry.name);
-        if (full === UI) return [];
         if (entry.isDirectory()) return vueFiles(full);
         return entry.name.endsWith('.vue') ? [full] : [];
     });
@@ -50,6 +51,10 @@ describe('no bare text in templates', () => {
         expect(bareTexts('<p>{{ $t("a") }}</p><b :title="x" />')).toEqual([]);
         expect(bareTexts('<div><p v-if="a">Ja</p><p v-else><span>Nein</span></p></div>')).toEqual(['Ja', 'Nein']);
         expect(bareTexts('<input placeholder="Name">')).toEqual(['placeholder="Name"']);
+    });
+
+    it('scans every .vue file below src (self-check)', () => {
+        expect(vueFiles(SRC).length).toBe(allVueFiles().length);
     });
 
     for (const file of vueFiles(SRC)) {
