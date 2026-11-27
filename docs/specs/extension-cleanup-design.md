@@ -130,9 +130,17 @@ The maintainer chose A.
   - the texts, the demo scenario and the tests.
 
   The plan settles the exact list. A hook may be split differently if that yields fewer, simpler places.
-- **Identifiers and terms.** The new folder and its modules use the version name. Identifiers that stay in the core,
-  such as `isLayout2Settings` (the defensive check that a `settings` value is current), keep their names. The specs say
-  "the old installation (v0.0.0)" where they mean it.
+- **Identifiers and terms (maintainer decision).** Stored data carries no layout number, so "layout 2" is only a
+  counting of the specs.
+  - Core identifiers name the general rule, because they always mean the current state: `isCurrentLayoutSettings`
+    replaces `isLayout2Settings`, and `isOutdatedLayout` replaces `isOldLayout` (it detects any older installation).
+    When a new layout comes, the function changes and the name stays right. Other core identifiers that count
+    layouts (for example the backup format's layout value `'v2'`) get the same treatment where they are not a stored
+    format; a stored format value stays unchanged (anti-goal).
+  - Versioned code carries the version without underscores: the folder `migrations/v0.0.0/`, and inside it names
+    such as `isV000Settings` or `convertFromV000` where the folder alone doesn't make the meaning clear.
+  - The specs say "the layout of v0.1.0" instead of "layout 2" or "layout version 2", and "the old installation
+    (v0.0.0)" instead of "old layout". Section numbers stay.
 - **End-to-end test.** `e2e/migration.spec.ts` becomes `e2e/migrations/v0.0.0.spec.ts`.
 - **Deletion check.** No automatic "build without the folder" run. The allowlist guard and the marked hooks are the
   safety net. The spec describes the deletion steps.
@@ -157,6 +165,6 @@ The maintainer chose A.
   `toJSON` stays true.
 - **Packaging.** `scripts/package.js` expects a built `dist/` (CI has built it in `npm run check`) and writes
   `releases/ctpassstore-extension-<version>.zip` without `*.map`. CI keeps writing the SHA-256 file and the
-  attestation. `npm run package` builds and then runs the script; `npm run deploy` goes. The release workflow calls
+  attestation. `npm run deploy` stays the developers' command (maintainer decision): it builds and then runs the script. The release workflow calls
   the script instead of its own `zip`, so developers and releases get the same file. Security-critical, because it
   touches the release workflow.
