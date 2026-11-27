@@ -6,7 +6,6 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '@/backend/api';
-import { LOGIN_KEY, TOKEN_KEY } from '@/backend/auth';
 import { CtForbiddenError, type Permissions } from 'ct-utils';
 import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
 import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
@@ -27,7 +26,7 @@ import {
     STORE_ID,
     type HarnessOptions,
 } from '@/views/settings/settings-harness';
-import { spyStorage } from '@/views/settings/storage-spy';
+import { expectNoSecretLeak, spyStorage } from '@/views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
 vi.mock('@/setup/provision/password', () => ({
@@ -935,40 +934,47 @@ describe('resuming after a reload (Review Focus 2)', () => {
     });
 
     it('after step 9 (settings layout 2, setupCompleted still there): still outdated-installation, no backup, a new password, nothing created twice', async () => {
-        // The backend accepts only the second password: the one made after the reload.
-        const h = await start({ ...OLD, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: 'GeneratedServicePassword2xY' } });
-        const record = recordSetup(h);
-        await passRights(h.wrapper);
-        await passServiceUser(h.wrapper);
-        await click(h.wrapper, TEXT.oauthCreate);
-        // Settings are written (layout 2), then the POST never reaches the backend: the operator reloads.
-        h.fakeBackend.breakNext('unreachable');
-        await click(h.wrapper, TEXT.connect);
-        expect((await settingsValues(h))[0]!.value.schema).toBe(2);
-        const before = await accessValue(h);
-        const w = await h.remount();
-        expect(w.find('.cps-migration').exists()).toBe(true);
-        // settings are layout 2: the backup was taken before.
-        expect(heading(w)).toBe('Schritt 3 von 11: Backend');
-        await w.find<HTMLInputElement>('#cps-setup-backend-url').setValue(BACKEND_URL);
-        await settle();
-        await click(w, TEXT.check);
-        // F3: the rights are listed again (only the session marks them done).
-        await passRightsPage(w);
-        expect(heading(w)).toBe('Schritt 8 von 11: Dienstnutzer');
-        await click(w, TEXT.serviceSubmit);
-        expect(heading(w)).toBe('Schritt 8 von 11: OAuth-Client');
-        const after = await accessValue(h);
-        expect(after.groups).toEqual(before.groups);
-        expect(after.serviceUser).toEqual(before.serviceUser);
-        expect(await categoryNames(h)).toContain('setupCompleted');
-        await click(w, TEXT.oauthCreate);
-        await click(w, TEXT.connect);
-        expect(record.answers).toHaveLength(1);
-        expect(record.bodies.at(-1)!.servicePassword).toBe('GeneratedServicePassword2xY');
-        expect(heading(w)).toBe('Schritt 9 von 11: Verbinden');
-        expect((await settingsValues(h)).map((v) => v.id)).toEqual([SETTINGS_VALUE_ID]);
-        expect((await settingsValues(h))[0]!.value.oauthClientId).toBe(record.bodies.at(-1)!.oauthClientId);
+        const spy = spyStorage();
+        try {
+            // The backend accepts only the second password: the one made after the reload.
+            const h = await start({ ...OLD, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: 'GeneratedServicePassword2xY' } });
+            const record = recordSetup(h);
+            await passRights(h.wrapper);
+            await passServiceUser(h.wrapper);
+            await click(h.wrapper, TEXT.oauthCreate);
+            // Settings are written (layout 2), then the POST never reaches the backend: the operator reloads.
+            h.fakeBackend.breakNext('unreachable');
+            await click(h.wrapper, TEXT.connect);
+            expect((await settingsValues(h))[0]!.value.schema).toBe(2);
+            const before = await accessValue(h);
+            const w = await h.remount();
+            expect(w.find('.cps-migration').exists()).toBe(true);
+            // settings are layout 2: the backup was taken before.
+            expect(heading(w)).toBe('Schritt 3 von 11: Backend');
+            await w.find<HTMLInputElement>('#cps-setup-backend-url').setValue(BACKEND_URL);
+            await settle();
+            await click(w, TEXT.check);
+            // F3: the rights are listed again (only the session marks them done).
+            await passRightsPage(w);
+            expect(heading(w)).toBe('Schritt 8 von 11: Dienstnutzer');
+            await click(w, TEXT.serviceSubmit);
+            expect(heading(w)).toBe('Schritt 8 von 11: OAuth-Client');
+            const after = await accessValue(h);
+            expect(after.groups).toEqual(before.groups);
+            expect(after.serviceUser).toEqual(before.serviceUser);
+            expect(await categoryNames(h)).toContain('setupCompleted');
+            await click(w, TEXT.oauthCreate);
+            await click(w, TEXT.connect);
+            expect(record.answers).toHaveLength(1);
+            expect(record.bodies.at(-1)!.servicePassword).toBe('GeneratedServicePassword2xY');
+            expect(heading(w)).toBe('Schritt 9 von 11: Verbinden');
+            expect((await settingsValues(h)).map((v) => v.id)).toEqual([SETTINGS_VALUE_ID]);
+            expect((await settingsValues(h))[0]!.value.oauthClientId).toBe(record.bodies.at(-1)!.oauthClientId);
+            // Both attempts' secrets and passwords, the lost first ones too.
+            expectNoSecretLeak(spy, { secrets: record.bodies.flatMap((b) => [b.oauthClientSecret, b.servicePassword]), authStorage: h.authStorage });
+        } finally {
+            spy.restore();
+        }
     });
 
     it('after backendUrl was written but before setupCompleted was deleted: the done page only deletes it', async () => {
@@ -996,9 +1002,6 @@ describe('resuming after a reload (Review Focus 2)', () => {
     });
 });
 
-/** The keys `Auth` itself keeps in the browser's storage: the page-login record and the backend token (spec E8). */
-const AUTH_KEYS = [LOGIN_KEY, TOKEN_KEY];
-
 /** An old installation migrated through page 11; returns the OAuth secret and the service password the backend got, and the storage `Auth` used. */
 async function runToDone(): Promise<{ secret: string; password: string; authStorage: Harness['authStorage'] }> {
     const h = await start(OLD);
@@ -1016,15 +1019,7 @@ describe('secrets', () => {
         const spy = spyStorage();
         try {
             const { secret, password, authStorage } = await runToDone();
-            expect(spy.writes().filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
-            for (const w of spy.writes()) expect(w.value.includes(secret) || w.value.includes(password)).toBe(false);
-            expect(spy.idbOpened()).toBe(0);
-            expect(spy.logged().some((line) => line.includes(secret) || line.includes(password))).toBe(false);
-            // The storage the harness hands to `Auth` (in the browser `sessionStorage`): what the run wrote and what is left.
-            expect(authStorage.writes.filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
-            for (const value of [...authStorage.writes.map((w) => w.value), ...authStorage.map.values()]) {
-                expect(value.includes(secret) || value.includes(password)).toBe(false);
-            }
+            expectNoSecretLeak(spy, { secrets: [secret, password], authStorage });
         } finally {
             spy.restore();
         }

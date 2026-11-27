@@ -5,12 +5,11 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
-import { LOGIN_KEY, TOKEN_KEY } from '../backend/auth';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
-import { spyStorage } from '../views/settings/storage-spy';
+import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
 vi.mock('./provision/password', () => ({
@@ -1258,9 +1257,6 @@ describe('page 10: done', () => {
     });
 });
 
-/** The keys `Auth` itself keeps in the browser's storage: the page-login record and the backend token (spec E8). */
-const AUTH_KEYS = [LOGIN_KEY, TOKEN_KEY];
-
 /** A fresh setup through page 10; returns the OAuth secret and the service password the backend got, and the storage `Auth` used. */
 async function runToDone(): Promise<{ secret: string; password: string; authStorage: Harness['authStorage'] }> {
     const h = await start(FULL);
@@ -1276,31 +1272,38 @@ async function runToDone(): Promise<{ secret: string; password: string; authStor
 
 describe('resuming and secrets', () => {
     it('resumes after reload: a new OAuth client and a new password, never the stale values', async () => {
-        const h = await start({ ...FULL, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_2 } });
-        const record = recordSetup(h);
-        const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
-        await passOAuth(h.wrapper);
-        // The POST never reaches the backend; settings already hold the first client.
-        h.fakeBackend.breakNext('unreachable');
-        await click(h.wrapper, TEXT.connect);
-        const first = record.bodies[0]!;
-        expect((await storedSettings(h))!.oauthClientId).toBe(first.oauthClientId);
+        const spy = spyStorage();
+        try {
+            const h = await start({ ...FULL, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_2 } });
+            const record = recordSetup(h);
+            const remove = vi.spyOn(h.ct, 'deleteOAuthClient');
+            await passOAuth(h.wrapper);
+            // The POST never reaches the backend; settings already hold the first client.
+            h.fakeBackend.breakNext('unreachable');
+            await click(h.wrapper, TEXT.connect);
+            const first = record.bodies[0]!;
+            expect((await storedSettings(h))!.oauthClientId).toBe(first.oauthClientId);
 
-        const w = await h.remount();
-        await passBackend(w);
-        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
-        await click(w, TEXT.serviceSubmit);
-        expect(remove).not.toHaveBeenCalled();
-        await click(w, TEXT.oauthCreate);
-        // Spec 5 rule 2: the old client (its secret is lost) is deleted before the new one is created.
-        expect(remove).toHaveBeenCalledWith(first.oauthClientId);
-        await click(w, TEXT.connect);
-        const second = record.bodies.at(-1)!;
-        expect(second.servicePassword).toBe(PASSWORD_2);
-        expect(second.oauthClientId).not.toBe(first.oauthClientId);
-        expect(second.oauthClientSecret).not.toBe(first.oauthClientSecret);
-        expect(record.answers).toHaveLength(1);
-        expect(await serviceUsers(h)).toHaveLength(1);
+            const w = await h.remount();
+            await passBackend(w);
+            expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+            await click(w, TEXT.serviceSubmit);
+            expect(remove).not.toHaveBeenCalled();
+            await click(w, TEXT.oauthCreate);
+            // Spec 5 rule 2: the old client (its secret is lost) is deleted before the new one is created.
+            expect(remove).toHaveBeenCalledWith(first.oauthClientId);
+            await click(w, TEXT.connect);
+            const second = record.bodies.at(-1)!;
+            expect(second.servicePassword).toBe(PASSWORD_2);
+            expect(second.oauthClientId).not.toBe(first.oauthClientId);
+            expect(second.oauthClientSecret).not.toBe(first.oauthClientSecret);
+            expect(record.answers).toHaveLength(1);
+            expect(await serviceUsers(h)).toHaveLength(1);
+            // Both attempts' secrets and passwords, the lost first ones too.
+            expectNoSecretLeak(spy, { secrets: record.bodies.flatMap((b) => [b.oauthClientSecret, b.servicePassword]), authStorage: h.authStorage });
+        } finally {
+            spy.restore();
+        }
     });
 
     it('no secret reaches sessionStorage, localStorage, the console or ChurchTools', async () => {
@@ -1325,15 +1328,7 @@ describe('resuming and secrets', () => {
         const spy = spyStorage();
         try {
             const { secret, password, authStorage } = await runToDone();
-            expect(spy.writes().filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
-            for (const w of spy.writes()) expect(w.value.includes(secret) || w.value.includes(password)).toBe(false);
-            expect(spy.idbOpened()).toBe(0);
-            expect(spy.logged().some((line) => line.includes(secret) || line.includes(password))).toBe(false);
-            // The storage the harness hands to `Auth` (in the browser `sessionStorage`): what the run wrote and what is left.
-            expect(authStorage.writes.filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
-            for (const value of [...authStorage.writes.map((w) => w.value), ...authStorage.map.values()]) {
-                expect(value.includes(secret) || value.includes(password)).toBe(false);
-            }
+            expectNoSecretLeak(spy, { secrets: [secret, password], authStorage });
         } finally {
             spy.restore();
         }
