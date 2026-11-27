@@ -5,7 +5,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
-import { LOGIN_KEY } from '../backend/auth';
+import { LOGIN_KEY, TOKEN_KEY } from '../backend/auth';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import type { Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
@@ -1258,8 +1258,11 @@ describe('page 10: done', () => {
     });
 });
 
-/** A fresh setup through page 10; returns the OAuth secret and the service password the backend got. */
-async function runToDone(): Promise<{ secret: string; password: string }> {
+/** The keys `Auth` itself keeps in the browser's storage: the page-login record and the backend token (spec E8). */
+const AUTH_KEYS = [LOGIN_KEY, TOKEN_KEY];
+
+/** A fresh setup through page 10; returns the OAuth secret and the service password the backend got, and the storage `Auth` used. */
+async function runToDone(): Promise<{ secret: string; password: string; authStorage: Harness['authStorage'] }> {
     const h = await start(FULL);
     const record = recordSetup(h);
     await passBinding(h.wrapper);
@@ -1268,7 +1271,7 @@ async function runToDone(): Promise<{ secret: string; password: string }> {
     const { oauthClientSecret: secret, servicePassword: password } = record.bodies[0]!;
     expect(secret).toMatch(/^fake-secret-/);
     expect(password).toBe(PASSWORD_1);
-    return { secret, password };
+    return { secret, password, authStorage: h.authStorage };
 }
 
 describe('resuming and secrets', () => {
@@ -1321,11 +1324,16 @@ describe('resuming and secrets', () => {
     it('a full run writes no browser storage and logs no secret', async () => {
         const spy = spyStorage();
         try {
-            const { secret, password } = await runToDone();
-            expect(spy.writes().filter((w) => w.key !== LOGIN_KEY)).toEqual([]);
+            const { secret, password, authStorage } = await runToDone();
+            expect(spy.writes().filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
             for (const w of spy.writes()) expect(w.value.includes(secret) || w.value.includes(password)).toBe(false);
             expect(spy.idbOpened()).toBe(0);
             expect(spy.logged().some((line) => line.includes(secret) || line.includes(password))).toBe(false);
+            // The storage the harness hands to `Auth` (in the browser `sessionStorage`): what the run wrote and what is left.
+            expect(authStorage.writes.filter((w) => !AUTH_KEYS.includes(w.key))).toEqual([]);
+            for (const value of [...authStorage.writes.map((w) => w.value), ...authStorage.map.values()]) {
+                expect(value.includes(secret) || value.includes(password)).toBe(false);
+            }
         } finally {
             spy.restore();
         }

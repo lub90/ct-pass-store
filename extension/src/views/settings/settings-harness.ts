@@ -134,12 +134,15 @@ export function cleanup(): void {
     vi.restoreAllMocks();
 }
 
+/** The browser storage handed to `Auth`; `writes` lists every `setItem` since the harness seeded it. */
 class MemoryStorage {
     map = new Map<string, string>();
+    writes: { key: string; value: string }[] = [];
     getItem(k: string) {
         return this.map.has(k) ? this.map.get(k)! : null;
     }
     setItem(k: string, v: string) {
+        this.writes.push({ key: k, value: String(v) });
         this.map.set(k, String(v));
     }
     removeItem(k: string) {
@@ -278,6 +281,7 @@ export async function start(o: HarnessOptions) {
         TOKEN_KEY,
         JSON.stringify({ accessToken: jwt(ME), expiresAt: NOW + 600_000, admin: o.startupAdmin ?? admin, version: o.backendVersion ?? '0.1.0', backend: backendBase(startupUrl(settings)), person: ME }),
     );
+    storage.writes = [];
     const router: Router = createAppRouter(createMemoryHistory());
     const auth = new Auth(() => backend, env);
     const session = createSession(auth, () => router.currentRoute.value.fullPath);
@@ -378,7 +382,7 @@ export async function start(o: HarnessOptions) {
                 return { id: x.id, value: x.value };
             }
         });
-    return { fakeBackend, popups, remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
+    return { fakeBackend, authStorage: storage, popups, remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
 }
 
 export async function settle(): Promise<void> {
