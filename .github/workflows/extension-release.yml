@@ -71,7 +71,10 @@ jobs:
             echo "The bundle carries a ${VERSION}+<sha> version; a release must be built from the clean tag." >&2
             exit 1
           fi
-          zip -r -q "$RUNNER_TEMP/release/ctpassstore-extension-${VERSION}.zip" dist/ -x '*.map' '*.DS_Store'
+          # The same script as `npm run deploy`: dist/ without sourcemaps, named by the package.json version (equal to
+          # the tag, release check above).
+          node scripts/package.js
+          mv "releases/ctpassstore-extension-${VERSION}.zip" "$RUNNER_TEMP/release/"
 
       # The checksum file names the ZIP without a path, so `sha256sum --check` works next to the downloaded ZIP.
       - name: SHA-256 of the ZIP

@@ -23,7 +23,7 @@ Run them from `extension/` (`npm install` once). Every script needs Node.js 23.6
 | `npm run lint`          | ESLint                                                           |
 | `npm run typecheck`     | `vue-tsc --noEmit`                                               |
 | `npm run check`         | lint, typecheck, tests and build with its check                  |
-| `npm run deploy`        | build and zip `dist/` into `releases/`                           |
+| `npm run deploy`        | build, then `scripts/package.js`: `dist/` without sourcemaps as `releases/ctpassstore-extension-<version>.zip` |
 | `node scripts/release-check.js extension-vX.Y.Z` | the release check of the release workflow (versions, CHANGELOG) |
 
 `__APP_VERSION__` is the `package.json` version on an `extension-v<version>` tag, otherwise `<version>+<sha>`
@@ -479,8 +479,8 @@ accepts only a real date, so it fails until then. Steps for a release:
 
 `.github/workflows/extension-release.yml` then runs the release check, the audit and `npm run check`, and compares
 `dist/version.txt` (the app version the build carries, written by `vite.config.ts`) with the tag: a build from anything
-but a clean checkout of the tag carries `X.Y.Z+sha` and is refused. It zips `dist/`
-(`ctpassstore-extension-X.Y.Z.zip`, without sourcemaps) and publishes a GitHub release with the CHANGELOG section as
+but a clean checkout of the tag carries `X.Y.Z+sha` and is refused. It zips `dist/` with `scripts/package.js`, the
+script of `npm run deploy` (`ctpassstore-extension-X.Y.Z.zip`, without sourcemaps), and publishes a GitHub release with the CHANGELOG section as
 notes. Next to the ZIP it publishes `ctpassstore-extension-X.Y.Z.zip.sha256` (computed in the build job, checked
 again before publishing) and signs a build provenance attestation for the ZIP (`actions/attest`, SLSA provenance via
 GitHub's Sigstore). Three jobs, each with only what it needs: the build (npm packages run here) has read access only;

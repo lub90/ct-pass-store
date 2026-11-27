@@ -88,7 +88,7 @@ describe('the demo in builds', () => {
     }, 60_000);
 
     it('a production build that starts the demo unconditionally fails the build check', async () => {
-        const out = await buildEntry(`import { startDemo } from '${path.join(SRC, 'dev', 'services').split(path.sep).join('/')}'; startDemo('de');`);
+        const out = await buildEntry(`import { startDemo } from ${JSON.stringify(path.join(SRC, 'dev', 'services'))}; startDemo('de');`);
         expect(checkDist(out, { demoStrings: await loadDemoStrings(SRC) }).some((f) => f.startsWith('demo code (__DEMO__)'))).toBe(true);
     }, 60_000);
 

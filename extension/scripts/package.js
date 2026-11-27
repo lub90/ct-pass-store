@@ -1,72 +1,38 @@
 #!/usr/bin/env node
+// Builds the upload ZIP from dist/: `npm run deploy` for developers, the release workflow for releases
+// (.github/workflows/extension-release.yml). Same name and content in both: no sourcemaps, no .DS_Store.
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
-import fs from 'fs';
-import path from 'path';
-import { execSync } from 'child_process';
-import { fileURLToPath } from 'url';
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const rootDir = path.resolve(__dirname, '..');
-
-// Read package.json for project info
-const packageJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8'));
-const projectName = packageJson.name;
-const version = packageJson.version;
-
-// Get git commit hash (short)
-let gitHash;
-try {
-    gitHash = execSync('git rev-parse --short HEAD', { encoding: 'utf8' }).trim();
-} catch {
-    console.warn('Warning: Could not get git hash, using timestamp');
-    gitHash = Date.now().toString(36);
+/**
+ * Zips `<root>/dist/` into `<root>/releases/ctpassstore-extension-<version>.zip` (version from `<root>/package.json`),
+ * replacing an existing ZIP of that version, and returns the ZIP's path. Throws when `dist/` is missing.
+ *
+ * @param {string} root the extension folder
+ * @returns {string}
+ */
+export function packageExtension(root) {
+    const { version } = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+    if (!fs.existsSync(path.join(root, 'dist'))) {
+        throw new Error('dist/ not found: run npm run build first');
+    }
+    const releases = path.join(root, 'releases');
+    const zip = path.join(releases, `ctpassstore-extension-${version}.zip`);
+    fs.mkdirSync(releases, { recursive: true });
+    // zip adds to an existing archive: files deleted from dist/ would stay in it.
+    fs.rmSync(zip, { force: true });
+    execFileSync('zip', ['-r', '-q', zip, 'dist/', '-x', '*.map', '*.DS_Store'], { cwd: root, stdio: 'inherit' });
+    return zip;
 }
 
-// Create releases directory
-const releasesDir = path.join(rootDir, 'releases');
-if (!fs.existsSync(releasesDir)) {
-    fs.mkdirSync(releasesDir, { recursive: true });
-}
-
-// Define archive name
-const archiveName = `${projectName}-v${version}-${gitHash}.zip`;
-const archivePath = path.join(releasesDir, archiveName);
-
-console.log('📦 Creating ChurchTools extension package...');
-console.log(`   Project: ${projectName}`);
-console.log(`   Version: ${version}`);
-console.log(`   Git Hash: ${gitHash}`);
-console.log(`   Archive: ${archiveName}`);
-
-// Check if dist directory exists
-const distDir = path.join(rootDir, 'dist');
-if (!fs.existsSync(distDir)) {
-    console.error('❌ Error: dist directory not found. Run "npm run build" first.');
-    process.exit(1);
-}
-
-try {
-    // Create ZIP archive using system zip command
-    const zipCommand = `cd "${rootDir}" && zip -r "${archivePath}" dist/ -x "*.map" "*.DS_Store"`;
-    execSync(zipCommand, { stdio: 'inherit' });
-    
-    console.log('✅ Package created successfully!');
-    console.log(`📁 Location: ${archivePath}`);
-    console.log('');
-    console.log('🚀 Next steps:');
-    console.log('   1. Upload the ZIP file to your ChurchTools instance');
-    console.log('   2. Go to Admin → Extensions → Upload Extension');
-    console.log('   3. Select the ZIP file and install');
-    console.log('');
-    
-    // Show file size
-    const stats = fs.statSync(archivePath);
-    const fileSizeInBytes = stats.size;
-    const fileSizeInMB = (fileSizeInBytes / (1024 * 1024)).toFixed(2);
-    console.log(`📊 Package size: ${fileSizeInMB} MB`);
-    
-} catch (error) {
-    console.error('❌ Error creating package:', error.message);
-    process.exit(1);
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    const root = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..'));
+    try {
+        console.log(path.relative(root, packageExtension(root)));
+    } catch (error) {
+        console.error(error.message);
+        process.exit(1);
+    }
 }
