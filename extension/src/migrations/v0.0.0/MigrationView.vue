@@ -508,7 +508,7 @@ onBeforeUnmount(() => (alive = false));
                 :context="context"
                 :session="session"
                 :recheck="recheck"
-                mode="migration"
+                reuse-only-own
                 @created="noteCreated"
                 @done="serviceUserDone"
             />
