@@ -701,5 +701,35 @@ Run `npx vitest run src/guards/process-ids.test.ts` — FAIL (about 40 hits).
 - [ ] **Step 3: Run** `node scripts/check-docs.mjs` (root) — no output; `npm run check` (extension) — green (`keys.test.ts` reads `backend/docs/operations.md`, unchanged).
 - [ ] **Step 4: Commit** `git add docs extension/docs TODO.md` with message `Docs: migration folder, hooks and deletion; layout naming; TODO` + trailer.
 
+### Task 24: Deleting the folder leaves `npm run check` green [security-critical: untrusted input]
+
+Found in Task 23: after deleting the folder and the marked lines in a scratch worktree, typecheck passes but tests
+outside the folder still depend on it (list in the Task 23 report, "Concern 1"), and the documented `git grep` also
+lists the guard file's own marker lines.
+
+**Files:**
+- Modify: the tests outside `src/migrations/v0.0.0/` that need the folder (`src/app.test.ts`,
+  `src/backup/outdated-fallback.test.ts`, `src/backup/BackupView.test.ts`, `scripts/build.test.ts`,
+  `scripts/check-dist.test.js`, `src/dev/markers.test.ts`, `src/guards/dev-boundary.test.ts`,
+  `src/guards/import-boundary.test.ts`), `src/guards/migration-hooks.test.ts`, the deletion steps in
+  `docs/specs/wizard-spec.md` (and wherever else they are written)
+
+**Interfaces:**
+- Each migration-only test case moves into the folder (e.g. `src/migrations/v0.0.0/hooks.test.ts`), or, where a core
+  test must keep a case that only holds while a migration exists, the case is written so that it holds with and
+  without the folder (e.g. a guard asserts "if a migration folder exists, …"), never by weakening what it checks
+  while the folder exists.
+- The deletion grep excludes the guard file (e.g. `git grep -n "migration v0.0.0 hook" -- ':!src/guards/migration-hooks.test.ts'`),
+  and the docs say so.
+
+- [ ] **Step 1: Rehearse** in a scratch worktree (`git worktree add`, `npm ci`, backend vendor if `keypair.test.ts`
+  needs it): delete the folder, `e2e/migrations/v0.0.0.spec.ts` and the listed marked lines, empty `HOOKS` and
+  `MARKED_ELSEWHERE`; run `npm run check`; record every failure. Remove the worktree afterwards.
+- [ ] **Step 2: Fix** each failure as in Interfaces, in the real checkout; with the folder present, `npm run check`
+  green and no test count lost (moved, not dropped).
+- [ ] **Step 3: Rehearse again** — `npm run check` green without the folder (typecheck, tests, build, dist check).
+- [ ] **Step 4: Docs** — the deletion steps match what was rehearsed; `node scripts/check-docs.mjs` prints nothing.
+- [ ] **Step 5: Commit** with the exact trailer.
+
 Review point B, `/security-review`, and moving lasting decisions out of this plan and the design (then deleting both)
 follow the project workflow in `.claude/CLAUDE.md`.
