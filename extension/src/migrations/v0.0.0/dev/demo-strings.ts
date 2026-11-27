@@ -12,6 +12,6 @@ export const DEMO_STRINGS: string[] = [
     'ctpassstore-alt',
     'Defekter Client',
     'defekter-client',
-    // The start of the admin's stored password (base64 of an invented word, "demo-eintrag-ad…").
-    'ZGVtby1laW50cmFnLWFk',
+    // The start both stored passwords share (base64 of invented words, "demo-eintrag-…").
+    'ZGVtby1laW50cmFnLW',
 ];
