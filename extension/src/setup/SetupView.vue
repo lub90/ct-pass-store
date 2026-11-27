@@ -16,7 +16,7 @@ import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
 import { loadContext, loadFacts, loadOperator, type SetupContext } from './facts';
 import BackendPage from '@/wizard/steps/BackendPage.vue';
 import BindingPage from '@/wizard/steps/BindingPage.vue';
-import CategoriesPage from './pages/CategoriesPage.vue';
+import CategoriesPage from '@/wizard/steps/CategoriesPage.vue';
 import ConnectPage from '@/wizard/steps/ConnectPage.vue';
 import DonePage from './pages/DonePage.vue';
 import GroupsPage from '@/wizard/steps/GroupsPage.vue';

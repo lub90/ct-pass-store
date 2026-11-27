@@ -27,6 +27,7 @@ import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
 import type { PersonOption } from 'ct-extension-utils';
 import BackendPage from '@/wizard/steps/BackendPage.vue';
 import BindingPage from '@/wizard/steps/BindingPage.vue';
+import CategoriesPage from '@/wizard/steps/CategoriesPage.vue';
 import ConnectPage from '@/wizard/steps/ConnectPage.vue';
 import GroupsPage from '@/wizard/steps/GroupsPage.vue';
 import KeyPage from '@/wizard/steps/KeyPage.vue';
@@ -43,10 +44,10 @@ import { withRightsRetry } from '@/setup/provision/retry';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
 import { isCurrentLayoutSettings } from '@/model/layout';
 import { loadMigrationFacts, parsedValue } from './facts';
+import { ensureSetupCompletedMarker } from './marker';
 import { takeBackupRestored } from './handoff';
 import { replaceV000Settings } from './replace-settings';
 import BackupStep from './pages/BackupStep.vue';
-import CategoriesStep from './pages/CategoriesStep.vue';
 import ClientsStep from './pages/ClientsStep.vue';
 import DoneStep from './pages/DoneStep.vue';
 import OldUserStep from './pages/OldUserStep.vue';
@@ -448,14 +449,22 @@ onBeforeUnmount(() => (alive = false));
                 :initial-url="oldBackendUrl"
                 @done="(url) => (session.backendUrl = url)"
             />
-            <CategoriesStep
+            <CategoriesPage
                 v-else-if="step === 'categories'"
                 :facts="facts"
                 :context="context"
                 :recheck="recheck"
+                :texts="{ intro: t('migration.categories.intro'), working: t('migration.categories.working'), action: t('migration.categories.prepare') }"
+                :finish="() => ensureSetupCompletedMarker(services.ct, context!.moduleId)"
                 @created="noteCreated"
                 @done="refresh"
-            />
+            >
+                <template #note>
+                    <p v-if="facts.encryptionSettingsEmpty === false">
+                        {{ t('migration.categories.keyKept') }}
+                    </p>
+                </template>
+            </CategoriesPage>
             <KeyPage
                 v-else-if="step === 'key'"
                 :context="context"
