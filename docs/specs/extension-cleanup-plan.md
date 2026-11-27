@@ -731,5 +731,71 @@ lists the guard file's own marker lines.
 - [ ] **Step 4: Docs** — the deletion steps match what was rehearsed; `node scripts/check-docs.mjs` prints nothing.
 - [ ] **Step 5: Commit** with the exact trailer.
 
+### Task 25: The App shows the fixed notice without the folder [security-critical: untrusted input]
+
+Point B test review, IMPORTANT 1: no core test mounts the App in `outdated-installation` once the folder is gone;
+a leftover `WaitingView` branch would pass `npm run check` after deletion.
+
+**Files:** `src/app.test.ts` (or a new core test using `src/app-harness.ts`), `src/backup/outdated-fallback.test.ts`,
+`src/app-harness.ts`, `src/wizard/steps/ServiceUserPage.test.ts`
+
+- [ ] **Step 1: Failing test** — a core test mounts the App for an operator and a non-operator in
+  `outdated-installation` and holds with and without the folder: if `src/migrations/v0.0.0` is absent, `main`'s text
+  is exactly the de notice of Global Constraints (no link, no button); if it is present, the test asserts the folder's
+  own app tests exist (no `skipIf` that silently vanishes). Show it red in a scratch worktree without the folder
+  against a mutant App.vue (`WaitingView` for `outdated-installation`), green on the real App.vue.
+- [ ] **Step 2:** `outdated-fallback.test.ts` asserts what is shown (or `h.store.readStartup()`) instead of
+  `wrapper.vm.state`.
+- [ ] **Step 3:** pin ServiceUserPage's second barrier (`if (!named.ours && props.reuseOnlyOwn) return null;`) with a
+  test that reaches `reuse` while `reuseOnlyOwn` is set (e.g. change props after mount), or report why it can't be
+  reached and leave it documented as unpinned.
+- [ ] **Step 4:** remove the double blank line in `src/app-harness.ts` (~203). `npm run check`; commit.
+
+### Task 26: The hook guard can't pass while finding nothing
+
+Point B test review, IMPORTANT 2; final review Minors 2, 3; test review Minor 5.
+
+**Files:** `src/guards/migration-hooks.test.ts`, `src/backup/outdated.ts`, `scripts/build.test.ts`,
+`scripts/check-dist.test.js`, `docs/specs/wizard-spec.md` (deletion steps), the comments named below
+
+- [ ] **Step 1: Failing self-checks** — `otherPathStrings` matches `vi.mock('@/migrations/v0.0.0/x')`,
+  ``import.meta.glob('../migrations/v0.0.0/*.ts')``, `new URL('./migrations/v0.0.0/a', import.meta.url)` and not
+  `'@/migrations/v0.1.0/x'`; `markedFilesOutside` becomes a function over `{ file, text }` pairs with a self-check
+  (a marked line in a non-hook file is reported); the source scan asserts it found known files (`main.ts`,
+  `App.vue`) so a wrong root fails even with `HOOKS = []`. Prove each with a mutant (detector disabled → a test fails).
+- [ ] **Step 2:** `src/backup/outdated.ts`: more than one entry in `SUPPORT` fails loudly (a guard assertion or a
+  thrown error at module load), with a test.
+- [ ] **Step 3:** one shared `migrationDemoStrings` helper for `build.test.ts` and `check-dist.test.js` that asserts a
+  non-empty result whenever a `src/migrations/*/dev` folder exists.
+- [ ] **Step 4:** comments that become wrong after deletion (`src/views/WaitingView.vue:3`,
+  `src/backup/RestorePanel.vue` ~15-18, the `src/backup/BackupView.vue` header, `src/backup/outdated.ts` docs) are
+  worded neutrally ("an outdated installation", "the migration's support, if any") so nothing needs adjusting at
+  deletion. `npm run check`; commit.
+
+### Task 27: The leak check sees every browser storage and nested errors [security-critical: secret storage]
+
+Point B test review, IMPORTANT 3; security review Minor (cookies, Cache API); final review Minor 1 (T20).
+
+**Files:** `src/views/settings/storage-spy.ts`, `src/views/settings/storage-spy.test.ts`
+
+- [ ] **Step 1: Failing self-checks** in `storage-spy.test.ts`:
+  - `localStorage['cps-x'] = 'n'` (property assignment) is reported;
+  - a secret only in `Error.cause` (also nested twice), in `AggregateError.errors`, or in an Error inside a logged
+    object or array is seen;
+  - `document.cookie = 'a=secret'` and `caches.open(...)` are reported.
+- [ ] **Step 2: Implement** — `expectNoSecretLeak` also checks the end state (`window.localStorage.length === 0`,
+  the keys of `window.sessionStorage` ⊆ `AUTH_KEYS`, no stored value contains a secret); `asText` follows `cause`
+  recursively, `AggregateError.errors`, and uses a JSON replacer for Error/Map/Set at any depth; the spy watches the
+  `document.cookie` setter and stubs `caches.open`, and `expectNoSecretLeak` asserts neither was used.
+- [ ] **Step 3:** the setup and migration full-run and resume tests stay green (no new allowance); `npm run check`;
+  commit.
+
+### Task 28: Docs leftovers from the final review
+
+**Files:** `docs/specs/extension-spec.md` (13.4 items 3 and 4 name `ui/`), `docs/threat-model.md` (rows ~674, 702,
+706, 708, 711, 715: "layout-2"/"old layout" → "the layout of v0.1.0"/"the old installation (v0.0.0)", row text only)
+
+- [ ] **Step 1:** fix both; `node scripts/check-docs.mjs` prints nothing; commit.
+
 Review point B, `/security-review`, and moving lasting decisions out of this plan and the design (then deleting both)
 follow the project workflow in `.claude/CLAUDE.md`.
