@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TOKEN_KEY } from '../../backend/auth';
 import { asText, expectNoSecretLeak, ROUTER_SCROLL_KEY, spyStorage, type StorageSpy } from './storage-spy';
 
@@ -28,6 +28,27 @@ describe('storage spy (self-check)', () => {
         for (const secret of ['x-secret-1', 'x-secret-2', 'x-secret-3', 'x-secret-4']) expect(lines.some((l) => l.includes(secret)), secret).toBe(true);
     });
 
+    it('sees a secret logged with trace, table, dir, assert, group or groupCollapsed', () => {
+        spy = spyStorage();
+        console.trace('x-console-1');
+        console.table([{ password: 'x-console-2' }]);
+        console.dir({ password: 'x-console-3' });
+        console.assert(false, 'x-console-4');
+        console.group('x-console-5');
+        console.groupEnd();
+        console.groupCollapsed('x-console-6');
+        console.groupEnd();
+        const lines = spy.logged();
+        for (const secret of ['x-console-1', 'x-console-2', 'x-console-3', 'x-console-4', 'x-console-5', 'x-console-6']) expect(lines.some((l) => l.includes(secret)), secret).toBe(true);
+    });
+
+    it('spies on each console output method itself (Node routes some through log/warn/error, a browser does not)', () => {
+        spy = spyStorage();
+        for (const m of ['log', 'info', 'warn', 'error', 'debug', 'trace', 'table', 'dir', 'assert', 'group', 'groupCollapsed'] as const) {
+            expect(vi.isMockFunction(console[m]), m).toBe(true);
+        }
+    });
+
     it('sees a secret only in an Error cause, also nested twice, and in an AggregateError', () => {
         expect(asText(new Error('outer', { cause: 'x-cause-1' }))).toContain('x-cause-1');
         expect(asText(new Error('outer', { cause: new Error('mid', { cause: new Error('x-cause-2') }) }))).toContain('x-cause-2');
@@ -54,10 +75,20 @@ describe('storage spy (self-check)', () => {
         expect(asText(error)).toContain('x-cyclic');
     });
 
-    it('falls back to String() when JSON is empty or throws', () => {
-        const cyclic: { self?: unknown; toString(): string } = { toString: () => 'cyclic-x' };
+    it('sees a secret in a cyclic object, in an Error with a cyclic own property, and next to a BigInt', () => {
+        const cyclic: { secret: string; self?: unknown } = { secret: 'x-cycle-1' };
         cyclic.self = cyclic;
-        expect(asText(cyclic)).toBe('cyclic-x');
+        expect(asText(cyclic)).toContain('x-cycle-1');
+        expect(asText(cyclic)).toContain('[Circular]');
+        const response: { body: string; request?: unknown } = { body: 'x-cycle-2' };
+        response.request = { response };
+        expect(asText(Object.assign(new Error('request failed'), { response }))).toContain('x-cycle-2');
+        expect(asText({ id: 10n, secret: 'x-bigint' })).toContain('x-bigint');
+    });
+
+    it('falls back to String() when JSON is empty or throws', () => {
+        const broken = { toJSON: () => { throw new Error('no JSON'); }, toString: () => 'broken-x' };
+        expect(asText(broken)).toBe('broken-x');
         expect(asText(undefined)).toBe('undefined');
     });
 });

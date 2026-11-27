@@ -5,7 +5,7 @@
 import { expect, vi } from 'vitest';
 import { LOGIN_KEY, TOKEN_KEY } from '../../backend/auth';
 
-const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug'] as const;
+const CONSOLE_METHODS = ['log', 'info', 'warn', 'error', 'debug', 'trace', 'table', 'dir', 'assert', 'group', 'groupCollapsed'] as const;
 
 /** The keys `Auth` itself keeps in the browser's storage: the page-login record and the backend token (spec E8). */
 export const AUTH_KEYS = [LOGIN_KEY, TOKEN_KEY];
@@ -26,7 +26,11 @@ function text(a: unknown, seen: WeakSet<object>): string {
     if (typeof a === 'string') return a;
     if (a instanceof Error) return errorText(a, seen);
     const replacer = (_key: string, value: unknown) => {
+        if (typeof value === 'bigint') return `${value}n`;
         if (value instanceof Error) return errorText(value, seen);
+        if (typeof value !== 'object' || value === null) return value;
+        if (seen.has(value)) return '[Circular]';
+        seen.add(value);
         if (value instanceof Map || value instanceof Set) return [String(value), ...value];
         return value;
     };
@@ -103,6 +107,7 @@ function entries(storage: Storage): { key: string; value: string }[] {
  * After a run: `setItem` wrote only `AUTH_KEYS`, `sessionStorage` holds only those and `ROUTER_SCROLL_KEY`,
  * `localStorage` stays empty, IndexedDB and the Cache API were never opened, no cookie was set, and no write, stored
  * value, log line or value left in `authStorage` (the harness's stand-in for `sessionStorage`, given to `Auth`) contains one of `secrets`.
+ * Known limit: a property-assigned write that is removed again before the end is not seen by the end-state check.
  */
 export function expectNoSecretLeak(
     spy: StorageSpy,
