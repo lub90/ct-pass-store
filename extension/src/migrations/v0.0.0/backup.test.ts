@@ -5,7 +5,7 @@ import { createFakeChurchTools } from 'ct-utils/testing';
 import { BackupUnreadableError, collectBackup } from '@/backup/collect';
 import { buildBackup, readBackup, type BackupCategory, type ParsedBackup } from '@/backup/format';
 import { planRestore, type CurrentState, type RestorePlan, type WriteStep } from '@/backup/plan';
-import { executeRestore } from '@/backup/restore';
+import { executeRestore, RestoreError } from '@/backup/restore';
 import { rsaKeyFingerprint } from '@/crypto/fingerprint';
 import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
 import { ExtensionStore } from '@/store/repository';
@@ -388,5 +388,15 @@ describe('executeRestore with V000_BACKUP', () => {
         expect(await run(ct, plan([step('setupCompleted', 1, [])]))).toBeUndefined();
         expect(create).not.toHaveBeenCalledWith(MODULE, expect.objectContaining({ name: 'setupCompleted' }));
         expect(await stored(ct, 15)).toEqual([]);
+    });
+
+    it.each(['settings', 'passwordStore'] as const)('a deleteCategory step on %s is refused while preparing and writes nothing, naming that step', async (category) => {
+        const ct = instance([...V2, { id: 15, name: 'setupCompleted' }], [...existing(), v(201, 15, { setupCompleted: true })]);
+        const writes = [vi.spyOn(ct, 'applyPermissions'), vi.spyOn(ct, 'createCategory'), vi.spyOn(ct, 'deleteCategory'), vi.spyOn(ct, 'createValue'), vi.spyOn(ct, 'updateValue'), vi.spyOn(ct, 'deleteValue')];
+        const error = (await run(ct, plan([step('encryptionSettings', 1, [{ publicKey: 'K' }]), { category, deleteCount: 1, values: [], deleteCategory: true }]))) as RestoreError;
+        expect(error).toBeInstanceOf(RestoreError);
+        expect({ step: error.step, category: error.category, reason: error.reason }).toEqual({ step: -1, category, reason: 'prepare' });
+        for (const write of writes) expect(write).not.toHaveBeenCalled();
+        expect((await ct.categories(MODULE)).map((c) => c.name)).toContain(category);
     });
 });

@@ -26,7 +26,6 @@ import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
 import { instanceBaseUrl } from 'ct-utils';
-import { markBackupRestored } from '../migrations/v0.0.0/handoff'; // migration v0.0.0 hook
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';
@@ -269,7 +268,7 @@ const needsReload = computed(() => plan.value?.layout === 'old' || plan.value?.b
 const migrationNow = computed(() => plan.value?.layout === 'old' && app.state.value === 'outdated-installation');
 
 function startMigration(): void {
-    markBackupRestored(); // migration v0.0.0 hook
+    OUTDATED_BACKUP?.startAfterRestore();
     void router.push('/');
 }
 
@@ -459,9 +458,11 @@ function reloadPage(): void {
                 v-if="plan.layout === 'old'"
                 kind="info"
             >
-                <p>{{ t('backup.restore.migration') }}</p>
+                <p v-if="OUTDATED_BACKUP">
+                    {{ t(OUTDATED_BACKUP.texts.restored) }}
+                </p>
                 <div
-                    v-if="migrationNow"
+                    v-if="migrationNow && OUTDATED_BACKUP"
                     class="ceu-form-actions"
                 >
                     <button
@@ -469,7 +470,7 @@ function reloadPage(): void {
                         class="ceu-btn ceu-btn--primary"
                         @click="startMigration"
                     >
-                        {{ t('backup.restore.startMigration') }}
+                        {{ t(OUTDATED_BACKUP.texts.startMigration) }}
                     </button>
                 </div>
             </Banner>

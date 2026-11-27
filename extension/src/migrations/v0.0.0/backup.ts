@@ -1,6 +1,7 @@
 import type { OutdatedBackup } from '@/backup/outdated';
 import { isCurrentLayoutSettings } from '@/model/layout';
 import { EncryptionSettingsSchema, PasswordEntrySchema } from '@/model/schemas';
+import { markBackupRestored } from './handoff';
 import { deleteSetupCompleted, grantSetupCompleted, SETUP_COMPLETED } from './marker';
 import { OldSettingsSchema, SetupCompletedSchema } from './schemas';
 
@@ -18,5 +19,6 @@ export const V000_BACKUP: OutdatedBackup = {
     order: ['encryptionSettings', 'passwordStore', 'setupCompleted', 'settings'],
     grantMarker: grantSetupCompleted,
     deleteMarker: deleteSetupCompleted,
-    texts: { halfMigrated: 'backup.halfMigrated', markerKept: 'backup.restore.markerKept' },
+    startAfterRestore: markBackupRestored,
+    texts: { halfMigrated: 'backup.halfMigrated', markerKept: 'backup.restore.markerKept', restored: 'backup.restore.migration', startMigration: 'backup.restore.startMigration' },
 };

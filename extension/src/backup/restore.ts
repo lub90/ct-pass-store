@@ -72,14 +72,17 @@ export async function executeRestore(
 
     // Prepare: categories, O1, and the rights on the marker when the plan touches it.
     let ids: Record<string, number>;
+    let offending: BackupCategory | undefined;
     try {
         const marker = outdated?.marker;
         // Before any ChurchTools call: only the four and, with the support, its marker (deleted as a category only).
         for (const w of writes) {
             const isMarker = marker !== undefined && w.category === marker.name;
+            offending = w.category;
             if (!isMarker && !(CATEGORY_NAMES as readonly string[]).includes(w.category)) throw new Error(`No step on ${w.category} without its support`);
             if (w.deleteCategory === true && !isMarker) throw new Error(`The category ${w.category} is never deleted`);
         }
+        offending = undefined;
         // A `deleteCategory` step needs neither the ID nor data rights (`deleteMarker` finds the category itself).
         const onMarker = writes.filter((w) => w.category === marker?.name);
         const touchesMarker = onMarker.some((w) => w.deleteCategory !== true);
@@ -95,7 +98,7 @@ export async function executeRestore(
         const markerId = marker === undefined ? undefined : ids[marker.name];
         if (outdated !== undefined && markerId !== undefined) await outdated.grantMarker(ct, operatorId, markerId);
     } catch (error) {
-        throw new RestoreError(-1, writes[0]?.category ?? 'settings', 0, 'prepare', error);
+        throw new RestoreError(-1, offending ?? writes[0]?.category ?? 'settings', 0, 'prepare', error);
     }
     progress();
 

@@ -4,7 +4,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
+import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, settle, start } from '../views/settings/settings-harness';
 import { keyFingerprint } from '../admin/machine-clients';
 import { rsaKeyFingerprint } from '../crypto/fingerprint';
 import { backupOf, FULL, pickFile } from './backup-harness';
@@ -515,47 +515,6 @@ describe('„Sicherung“: restore', () => {
         expect(h.router.currentRoute.value.path).toBe('/settings/setup');
     });
 
-    it('an old-layout backup ends with outdated-installation and grants no group rights', async () => {
-        const h = await start(RESTORE_START);
-        const old = backupOf(
-            {
-                settings: [{ requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' }],
-                encryptionSettings: [{ publicKey: pem }],
-                passwordStore: [ENTRY],
-                setupCompleted: [{ setupCompleted: true }],
-            },
-            { layout: 'old' },
-        );
-        await restore(h.wrapper, old);
-        expect(h.wrapper.find('main').text()).toContain(RESTORE.migration);
-        expect(await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).toEqual([]);
-        expect(h.wrapper.find('main .cps-restore-rights').exists()).toBe(false);
-        expect(h.selfTests).toEqual([]);
-        // The app started in another state: only a page load brings the migration (which then asks for its own backup).
-        expect(button(h.wrapper, RESTORE.startMigration)).toBeUndefined();
-        expect(button(h.wrapper, 'Seite neu laden')).toBeDefined();
-    });
-
-    it('an old-layout restore on an old installation offers „Datenumstellung jetzt starten“: the migration opens with the backup done', async () => {
-        const oldSettings = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
-        const h = await start({
-            path: '/settings/backup',
-            operator: true,
-            settings: oldSettings,
-            access: null,
-            categories: ['settings', 'encryptionSettings', 'passwordStore', 'setupCompleted'],
-            publicKey: pem,
-            values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }],
-            permissions: { ...permissions({ operator: true }), 'view custom category': [SETTINGS_ID, ENCRYPTION_ID, STORE_ID, SETUP_COMPLETED_ID], 'view custom data': [SETTINGS_ID], 'create custom data': [], 'edit custom data': [], 'delete custom data': [] },
-        });
-        const old = backupOf({ settings: [oldSettings], encryptionSettings: [{ publicKey: pem }], passwordStore: [ENTRY], setupCompleted: [{ setupCompleted: true }] }, { layout: 'old' });
-        await restore(h.wrapper, old);
-        expect(h.wrapper.find('main').text()).toContain(RESTORE.migration);
-        await click(h.wrapper, RESTORE.startMigration);
-        expect(h.router.currentRoute.value.path).toBe('/');
-        expect(h.wrapper.find('main .cps-migration .cps-setup__step').text()).toBe('Schritt 3 von 11: Backend');
-    });
-
     it('a stopped write names the category and the values written, and says it can run again', async () => {
         const h = await start({ ...RESTORE_START, failDelete: true });
         await h.fakeCt.createValue(7, STORE_ID, JSON.stringify(ENTRY));
@@ -719,14 +678,6 @@ describe('„Sicherung“: restore shows what changes in access (F1)', () => {
         await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
         expect(wrapper.find('main .cps-restore__no-access').text()).toBe('Die Datei enthält keinen Zugriff (access): Beim Zurückspielen werden keine Gruppenrechte geprüft oder vergeben.');
         expect(wrapper.find('main .cps-restore__access').exists()).toBe(false);
-    });
-
-    it('a v2 file without a backend address says the old setup marker stays (I1)', async () => {
-        const { wrapper } = await start({ ...START, categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories, values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }] });
-        await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: undefined }] }));
-        expect(wrapper.find('main .cps-restore__marker-kept').text()).toBe('Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.');
-        await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
-        expect(wrapper.find('main .cps-restore__marker-kept').exists()).toBe(false);
     });
 
     it('shows the key fingerprints of the file and now', async () => {

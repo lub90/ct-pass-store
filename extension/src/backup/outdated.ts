@@ -21,8 +21,10 @@ export interface OutdatedBackup {
     grantMarker(ct: CtApi, operatorId: number, categoryId: number): Promise<void>;
     /** Deletes the marker category with its values; the caller has stored `backendUrl` before. */
     deleteMarker(ct: CtApi, context: SetupContext, operatorId: number): Promise<void>;
-    /** i18n keys of the backup page's texts for old files and for a marker a restore keeps. */
-    readonly texts: { readonly halfMigrated: string; readonly markerKept: string };
+    /** Opens the migration with its backup step done: the restored old file is the backup (kept in memory only). */
+    startAfterRestore(): void;
+    /** i18n keys of the backup page's texts for old files, for a marker a restore keeps, and for the hand-off after a restore. */
+    readonly texts: { readonly halfMigrated: string; readonly markerKept: string; readonly restored: string; readonly startMigration: string };
 }
 
 const SUPPORT: readonly OutdatedBackup[] = [
