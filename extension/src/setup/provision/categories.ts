@@ -11,7 +11,10 @@ export interface ExtraCategory {
 }
 
 /** The shorty ChurchTools shows next to each category's name. The extension finds categories by name, never by shorty. */
-const SHORTIES: Record<CategoryName | 'setupCompleted', string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt', setupCompleted: 'setC' };
+const SHORTIES: Record<CategoryName, string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt' };
+
+/** The old layout's marker category (Task 8 moves it into the migration's folder). */
+export const SETUP_COMPLETED: ExtraCategory = { name: 'setupCompleted', shorty: 'setC' };
 
 /**
  * An own grant (not just `superAdmin`, which gives none of the module's rights) of a list right that covers `wanted`:
@@ -44,36 +47,55 @@ export async function seeAllCategories(ct: CtApi): Promise<void> {
 }
 
 /**
- * Creates the missing ones of the four categories (wizard spec 5, step 3) and returns the IDs of all of them. The
- * operator (the current person) first gets `view custom category` on all categories, so the list shows every existing
- * one; then it lists, and again right before each create, so a category that appeared meanwhile (a second tab, an
- * interrupted earlier run) is reused and never created twice. Needs `create custom category`; the 403 is the caller's.
+ * Creates the missing ones of the four categories (wizard spec 5, step 3) and of `extra` (categories the four don't
+ * include, e.g. an outdated installation's marker), and returns the IDs of all of them (`extraIds` by name; extra ones
+ * never appear in `created`). The operator (the current person) first gets `view custom category` on all categories,
+ * so the list shows every existing one; then it lists, and again right before each create, so a category that appeared
+ * meanwhile (a second tab, an interrupted earlier run) is reused and never created twice. One path for all of them.
+ * An extra name that is one of the four or given twice throws before any ChurchTools call. Needs `create custom
+ * category`; the 403 is the caller's.
  */
 export async function ensureCategories(
     ct: CtApi,
     moduleId: number,
-    options: { setupCompleted?: boolean } = {},
-): Promise<{ ids: Record<CategoryName, number>; created: CategoryName[]; setupCompletedId?: number }> {
+    extra: readonly ExtraCategory[] = [],
+): Promise<{
+    ids: Record<CategoryName, number>;
+    created: CategoryName[];
+    extraIds: Record<string, number>;
+}> {
+    const taken = new Set<string>(CATEGORY_NAMES);
+    for (const { name } of extra) {
+        if (taken.has(name)) throw new Error(`extra category ${name} is not allowed`);
+        taken.add(name);
+    }
     await seeAllCategories(ct);
-    const ids: Partial<Record<CategoryName | 'setupCompleted', number>> = {};
+    const wanted = [...CATEGORY_NAMES.map((name) => ({ name, shorty: SHORTIES[name] })), ...extra];
+    const found = new Map<string, number>();
     const created: CategoryName[] = [];
     let known = await ct.categories(moduleId);
-    // `setupCompleted` (the old layout's marker) only on request; it is not one of the four.
-    const wanted: (CategoryName | 'setupCompleted')[] = options.setupCompleted ? [...CATEGORY_NAMES, 'setupCompleted'] : [...CATEGORY_NAMES];
-    for (const name of wanted) {
+    for (const { name, shorty } of wanted) {
         let id = known.find((c) => c.name === name)?.id;
         if (id === undefined) {
             known = await ct.categories(moduleId);
             id = known.find((c) => c.name === name)?.id;
         }
         if (id === undefined) {
-            id = (await ct.createCategory(moduleId, { name, shorty: SHORTIES[name] })).id;
-            if (name !== 'setupCompleted') created.push(name);
+            id = (await ct.createCategory(moduleId, { name, shorty })).id;
+            if (isCategoryName(name)) created.push(name);
         }
-        ids[name] = id;
+        found.set(name, id);
     }
-    const { setupCompleted, ...four } = ids;
-    return { ids: four as Record<CategoryName, number>, created, ...(setupCompleted === undefined ? {} : { setupCompletedId: setupCompleted }) };
+    const ids = Object.fromEntries(CATEGORY_NAMES.map((name) => [name, found.get(name)!])) as Record<CategoryName, number>;
+    return {
+        ids,
+        created,
+        extraIds: Object.fromEntries(extra.map(({ name }) => [name, found.get(name)!])),
+    };
+}
+
+function isCategoryName(name: string): name is CategoryName {
+    return (CATEGORY_NAMES as readonly string[]).includes(name);
 }
 
 /** O1 did not become effective: the operator can't read or write the categories they just created. Names the rights, no secrets. */
@@ -145,12 +167,12 @@ const MARKER_RIGHTS = ['view custom data', 'create custom data'] as const;
 /**
  * Migration step 4 (wizard spec 7): makes sure the old layout's marker `{"setupCompleted": true}` exists, so a migration
  * interrupted before step 10 is still seen as old (spec 6.3). The category comes from `ensureCategories` with its
- * `setupCompleted` option (the one creation path, M3: created only if the list after the see-all grant lacks it, also
+ * extra categories (the one creation path, M3: created only if the list after the see-all grant lacks it, also
  * right before the create), and the value is written only if the category has none: never a second value. Needs
  * `create custom category` for a missing category; the 403 is the caller's.
  */
 export async function ensureSetupCompletedMarker(ct: CtApi, moduleId: number): Promise<void> {
-    const { setupCompletedId: categoryId } = await ensureCategories(ct, moduleId, { setupCompleted: true });
+    const categoryId = (await ensureCategories(ct, moduleId, [SETUP_COMPLETED])).extraIds[SETUP_COMPLETED.name];
     if (categoryId === undefined) throw new Error('The category setupCompleted was not ensured');
     await grantCategoryRights(ct, (await ct.whoami()).id, [categoryId], MARKER_RIGHTS);
     const existing = await withRightsRetry(() => ct.values(moduleId, categoryId));

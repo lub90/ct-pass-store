@@ -72,7 +72,7 @@ describe('ensureCategories', () => {
         // The operator sees the categories only after O1 (resuming reuses what exists).
         await grantOperator(ct, OPERATOR, await ids(first.ids));
         const second = await ensureCategories(ct, MODULE);
-        expect(second).toEqual({ ids: first.ids, created: [] });
+        expect(second).toEqual({ ids: first.ids, created: [], extraIds: {} });
         expect(create).not.toHaveBeenCalled();
         expect((await ct.categories(MODULE)).map((c) => c.shorty).sort()).toEqual(['acc', 'eSett', 'pwdSt', 'sett']);
     });
@@ -135,7 +135,7 @@ describe('ensureCategories', () => {
         const ct = instance();
         const first = await ensureCategories(ct, MODULE); // then the tab is closed: no grantOperator
         const second = await ensureCategories(ct, MODULE);
-        expect(second).toEqual({ ids: first.ids, created: [] });
+        expect(second).toEqual({ ids: first.ids, created: [], extraIds: {} });
         expect((await ct.categories(MODULE)).map((c) => c.name).sort()).toEqual([...CATEGORY_NAMES].sort());
     });
 
@@ -262,23 +262,88 @@ describe('grantOperator', () => {
     });
 });
 
-describe('ensureCategories with setupCompleted', () => {
-    it('creates setupCompleted on request and returns its ID, never by default', async () => {
+describe('ensureCategories with extra categories', () => {
+    const MARKER = { name: 'setupCompleted', shorty: 'setC' };
+
+    it('creates an extra category on request and returns its ID, never by default', async () => {
         const plain = await ensureCategories(instance(), MODULE);
-        expect(plain).not.toHaveProperty('setupCompletedId');
+        expect(plain.extraIds).toEqual({});
         const ct = instance();
-        const result = await ensureCategories(ct, MODULE, { setupCompleted: true });
-        expect(result.setupCompletedId).toBeTypeOf('number');
+        const result = await ensureCategories(ct, MODULE, [MARKER]);
+        expect(result.extraIds.setupCompleted).toBeTypeOf('number');
         expect(result.created).toEqual([...CATEGORY_NAMES]);
         expect((await ct.categories(MODULE)).map((c) => c.name)).toContain('setupCompleted');
     });
 
-    it('reuses an existing setupCompleted', async () => {
+    it('reuses an existing extra category', async () => {
         const ct = instance([{ id: 15, name: 'setupCompleted' }]);
         const create = vi.spyOn(ct, 'createCategory');
-        const result = await ensureCategories(ct, MODULE, { setupCompleted: true });
-        expect(result.setupCompletedId).toBe(15);
+        const result = await ensureCategories(ct, MODULE, [MARKER]);
+        expect(result.extraIds.setupCompleted).toBe(15);
         expect(create.mock.calls.map(([, c]) => c.name)).not.toContain('setupCompleted');
+    });
+
+    it('creates a missing extra category with its shorty, reuses it the second time, never lists it as created', async () => {
+        const ct = instance([{ id: 3, name: 'settings' }]);
+        const create = vi.spyOn(ct, 'createCategory');
+        const extra = [{ name: 'marker', shorty: 'mrk' }];
+        const r = await ensureCategories(ct, MODULE, extra);
+        expect(create.mock.calls.map(([, c]) => c)).toContainEqual({
+            name: 'marker',
+            shorty: 'mrk',
+        });
+        expect(r.created).toEqual(['access', 'encryptionSettings', 'passwordStore']);
+        expect(Object.keys(r.extraIds)).toEqual(['marker']);
+        const again = await ensureCategories(ct, MODULE, extra);
+        expect(again.extraIds.marker).toBe(r.extraIds.marker);
+        expect(create.mock.calls.filter(([, c]) => c.name === 'marker')).toHaveLength(1);
+    });
+
+    it('an extra category gets the same see-all grant first and list-again-before-create as the four', async () => {
+        const ct = instance();
+        const apply = vi.spyOn(ct, 'applyPermissions');
+        const list = vi.spyOn(ct, 'categories');
+        const create = vi.spyOn(ct, 'createCategory');
+        await ensureCategories(ct, MODULE, [MARKER]);
+        expect(apply).toHaveBeenCalledTimes(1);
+        expect(apply.mock.invocationCallOrder[0]).toBeLessThan(list.mock.invocationCallOrder[0]!);
+        // one list at the start, one more right before each of the five creates
+        expect(list).toHaveBeenCalledTimes(1 + 5);
+        expect(create).toHaveBeenCalledTimes(5);
+    });
+
+    it('an extra category that appeared meanwhile is reused, not created twice', async () => {
+        const ct = instance();
+        const real = ct.categories.bind(ct);
+        let calls = 0;
+        vi.spyOn(ct, 'categories').mockImplementation(async (m) => {
+            if (++calls === 6) await ct.createCategory(MODULE, MARKER); // another tab, before the extra's re-list
+            return real(m);
+        });
+        const create = vi.spyOn(ct, 'createCategory');
+        await ensureCategories(ct, MODULE, [MARKER]);
+        expect(create.mock.calls.filter(([, c]) => c.name === 'setupCompleted')).toHaveLength(1);
+    });
+
+    it.each([
+        [[{ name: 'settings', shorty: 'x' }]],
+        [
+            [
+                { name: 'm', shorty: 'a' },
+                { name: 'm', shorty: 'b' },
+            ],
+        ],
+    ])('refuses %j before any call', async (extra) => {
+        const ct = instance();
+        const spies = [
+            vi.spyOn(ct, 'whoami'),
+            vi.spyOn(ct, 'permissionDefinitions'),
+            vi.spyOn(ct, 'applyPermissions'),
+            vi.spyOn(ct, 'categories'),
+            vi.spyOn(ct, 'createCategory'),
+        ];
+        await expect(ensureCategories(ct, MODULE, extra)).rejects.toThrow(/is not allowed/);
+        expect(spies.map((s) => s.mock.calls.length)).toEqual([0, 0, 0, 0, 0]);
     });
 });
 

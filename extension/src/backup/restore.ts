@@ -1,6 +1,6 @@
 import type { CtApi } from 'ct-utils';
 import { EXTENSION_KEY } from '@/config';
-import { deleteSetupCompleted, ensureCategories, grantCategoryRights, grantOperator } from '@/setup/provision/categories';
+import { deleteSetupCompleted, ensureCategories, grantCategoryRights, grantOperator, SETUP_COMPLETED } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
 import { rightKey } from '@/setup/rights';
@@ -85,10 +85,10 @@ export async function executeRestore(
         // A `deleteCategory` step needs neither the ID nor data rights (`deleteSetupCompleted` finds the category itself).
         const touchesMarker = writes.some((w) => w.category === 'setupCompleted' && w.deleteCategory !== true);
         const createMarker = writes.some((w) => w.category === 'setupCompleted' && w.values.length > 0);
-        const ensured = await ensureCategories(ct, context.moduleId, { setupCompleted: createMarker });
+        const ensured = await ensureCategories(ct, context.moduleId, createMarker ? [SETUP_COMPLETED] : []);
         ids = { ...ensured.ids };
         if (touchesMarker) {
-            const marker = ensured.setupCompletedId ?? (await ct.categories(context.moduleId)).find((c) => c.name === 'setupCompleted')?.id;
+            const marker = ensured.extraIds.setupCompleted ?? (await ct.categories(context.moduleId)).find((c) => c.name === 'setupCompleted')?.id;
             if (marker === undefined) throw new Error('The category setupCompleted does not exist');
             ids.setupCompleted = marker;
         }
