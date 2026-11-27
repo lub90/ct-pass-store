@@ -35,7 +35,8 @@ import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { collapseIdentical } from '@/backup/format';
-import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { ChurchToolsKv, CtForbiddenError, CtHttpError } from 'ct-utils';
+import { EXTENSION_KEY } from '@/config';
 import { grantOperator, OperatorRightsNotEffectiveError, seeAllCategories } from '@/setup/provision/categories';
 import { CATEGORY_NAMES, type CategoryName } from '@/setup/rights';
 import { withRightsRetry } from '@/setup/provision/retry';
@@ -43,6 +44,7 @@ import { adminCandidates, convertSettings, type ConvertResult } from './convert'
 import { isCurrentLayoutSettings } from '@/model/layout';
 import { loadMigrationFacts, parsedValue } from './facts';
 import { takeBackupRestored } from './handoff';
+import { replaceV000Settings } from './replace-settings';
 import BackupStep from './pages/BackupStep.vue';
 import CategoriesStep from './pages/CategoriesStep.vue';
 import ClientsStep from './pages/ClientsStep.vue';
@@ -181,7 +183,7 @@ async function recheck(): Promise<boolean> {
 }
 
 /**
- * Step 9 (spec 7): the old `settings` value is replaced in place by layout 2 without `backendUrl` (`replaceOldSettings`,
+ * Step 9 (spec 7): the old `settings` value is replaced in place by layout 2 without `backendUrl` (`replaceV000Settings`,
  * same value ID), with the new client's `oauthClientId` in the same write: a layout-2 value without it while the marker
  * exists counts as changed outside the migration (F3), so there is no moment in between. Read fresh right before: a
  * value that is layout 2 already (a resume, another tab) stays as it is.
@@ -195,7 +197,7 @@ async function convertInPlace(): Promise<void> {
     const oauthClientId = session.oauth?.identifier;
     if (!ctx) throw new Error('no context');
     if (!oauthClientId) throw new Error('no OAuth client');
-    const { ct, store } = services;
+    const { ct } = services;
     const category = (await ct.categories(ctx.moduleId)).find((c) => c.name === 'settings');
     if (!category) return;
     const [newest, ...older] = (await ct.values(ctx.moduleId, category.id)).sort((a, b) => b.id - a.id);
@@ -206,7 +208,7 @@ async function convertInPlace(): Promise<void> {
         if (collapseIdentical([old, ...olderValues]).length > 1) throw new Error('The old settings are stored several times with differing content');
         const result = convertSettings(old);
         if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
-        await store.replaceOldSettings(newest.id, { ...result.settings, oauthClientId });
+        await replaceV000Settings(new ChurchToolsKv(ct, EXTENSION_KEY), newest.id, { ...result.settings, oauthClientId });
     }
     // Only the old-layout copies of the converted value; anything else is never deleted here.
     if (older.length === 0 || olderValues.some(isCurrentLayoutSettings) || collapseIdentical(olderValues).length > 1) return;
