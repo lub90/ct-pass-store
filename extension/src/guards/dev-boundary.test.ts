@@ -11,7 +11,8 @@ import { BackendConfigError } from '@/backend/problems';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 const DEV = path.join(SRC, 'dev');
-const HARNESS = path.join(SRC, 'views', 'settings', 'settings-harness.ts');
+/** The mounted tests' harnesses: test code outside `*.test.ts`. */
+const HARNESSES = [path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'backup', 'backup-harness.ts')];
 
 function files(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -21,8 +22,8 @@ function files(dir: string): string[] {
     });
 }
 
-/** Modules that can end up in a build: not tests, not `dev/`, not the test harness. */
-const production = files(SRC).filter((f) => !f.endsWith('.test.ts') && !f.startsWith(DEV + path.sep) && f !== HARNESS);
+/** Modules that can end up in a build: not tests, not `dev/`, not the test harnesses. */
+const production = files(SRC).filter((f) => !f.endsWith('.test.ts') && !f.startsWith(DEV + path.sep) && !HARNESSES.includes(f));
 const rel = (f: string) => path.relative(SRC, f);
 /** `from '…'`, bare `import '…'` and `import('…')`. */
 const imports = (f: string) =>
@@ -61,8 +62,9 @@ describe('dev boundary', () => {
         expect(main.match(/startDemo\(/g)).toHaveLength(1);
     });
 
-    it('the settings test harness is imported by tests only', () => {
-        const found = production.filter((f) => imports(f).some((i) => i.includes('settings-harness'))).map(rel);
+    it('the test harnesses are imported by tests only', () => {
+        expect(HARNESSES.every((f) => fs.existsSync(f))).toBe(true);
+        const found = production.filter((f) => imports(f).some((i) => /(settings|backup)-harness/.test(i))).map(rel);
         expect(found).toEqual([]);
     });
 

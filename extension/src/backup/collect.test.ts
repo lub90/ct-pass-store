@@ -6,6 +6,7 @@ import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
 import { VALUE_LIMIT } from '@/store/repository';
 import { BackupUnreadableError, collectBackup, downloadBackup, BackupValueError } from './collect';
 import { buildBackup, readBackup } from './format';
+import { OUTDATED_BACKUP } from './outdated';
 
 const OPERATOR = 1;
 const MODULE = 7;
@@ -145,7 +146,7 @@ describe('collectBackup', () => {
         expect(readBackup(JSON.stringify(v2File))).toMatchObject({ ok: true, file: { layout: 'v2', categories: v2File.categories } });
         const old = instance(OLD, [v(101, 11, OLD_SETTINGS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' }), v(105, 15, MARKER)], []);
         const oldFile = await collectBackup(old, context, OPERATOR, NOW, 'ct.example');
-        expect(readBackup(JSON.stringify(oldFile))).toMatchObject({ ok: true, file: { layout: 'old', categories: oldFile.categories } });
+        expect(readBackup(JSON.stringify(oldFile), OUTDATED_BACKUP)).toMatchObject({ ok: true, file: { layout: 'old', categories: oldFile.categories } });
     });
 
     describe('a file the restore would refuse is never returned (I3)', () => {

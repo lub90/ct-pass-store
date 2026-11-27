@@ -1,4 +1,5 @@
 import forge from 'node-forge';
+import * as v from 'valibot';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { VALUE_LIMIT } from '@/store/repository';
 import { backupFileName, buildBackup, readBackup } from './format';
@@ -51,12 +52,6 @@ describe('readBackup round trip', () => {
         expect(r.file.categories.settings).toEqual([settings]);
         expect(r.file.categories.access).toEqual([access]);
     });
-    it('old, with setupCompleted', () => {
-        const cats = { settings: [oldSettings], encryptionSettings: [{ publicKey: pem }], passwordStore: [pwd], setupCompleted: [{ setupCompleted: true }] };
-        const r = readBackup(JSON.stringify(buildBackup(meta('old'), cats)));
-        expect(r.ok).toBe(true);
-        if (r.ok) expect(r.file.categories.setupCompleted).toEqual([{ setupCompleted: true }]);
-    });
     it('keeps unknown keys of loose values', () => {
         const r = parse(base({ categories: { settings: [{ ...settings, future: { a: 1 } }] } }));
         expect(r.ok && (r.file.categories.settings?.[0] as Record<string, unknown>).future).toEqual({ a: 1 });
@@ -102,38 +97,20 @@ describe('readBackup problems', () => {
         expect(r.file.categories.access).toEqual([access]);
         expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
     });
-    it('collapses identical duplicates in the old layout', () => {
-        const reordered = Object.fromEntries(Object.entries(oldSettings).reverse());
-        const r = parse(base({ layout: 'old', categories: { settings: [oldSettings, reordered], encryptionSettings: [{ publicKey: pem }, { publicKey: pem }] } }));
-        expect(r.ok).toBe(true);
-        if (!r.ok) return;
-        expect(r.file.categories.settings).toEqual([oldSettings]);
-        expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
-    });
     it('refuses differing duplicates in settings, access or encryptionSettings, naming the category (F7)', () => {
         const dup = (category: string) => ({ kind: 'invalid', category, duplicates: true });
         expect(problem(parse(base({ categories: { settings: [settings, settings, { ...settings, passwordLength: 17 }] } })))).toEqual(dup('settings'));
         expect(problem(parse(base({ categories: { access: [access, { ...access, revision: 2 }] } })))).toEqual(dup('access'));
         expect(problem(parse(base({ categories: { encryptionSettings: [{ publicKey: pem }, { publicKey: pem, extra: 1 }] } })))).toEqual(dup('encryptionSettings'));
-        expect(problem(parse(base({ layout: 'old', categories: { settings: [oldSettings, { ...oldSettings, adminUsers: [9] }] } })))).toEqual(dup('settings'));
-        // Arrays keep their order: a reordered list is a different value.
-        expect(problem(parse(base({ layout: 'old', categories: { settings: [{ ...oldSettings, adminUsers: [1, 2] }, { ...oldSettings, adminUsers: [2, 1] }] } })))).toEqual(dup('settings'));
     });
-    it('allows duplicates in passwordStore and setupCompleted, and an empty category', () => {
+    it('allows duplicates in passwordStore, and an empty category', () => {
         expect(parse(base({ categories: { passwordStore: [pwd, pwd, pwd], settings: [], access: [], encryptionSettings: [] } })).ok).toBe(true);
-        expect(parse(base({ layout: 'old', categories: { setupCompleted: [{ setupCompleted: true }, { setupCompleted: true }] } })).ok).toBe(true);
     });
     it('unknown categories are invalid, unknown top-level keys are ignored', () => {
         expect(problem(parse(base({ categories: { other: [] } })))).toEqual({ kind: 'invalid', category: 'other' });
         expect(parse(base({ extra: 1, categories: { passwordStore: [pwd] } })).ok).toBe(true);
     });
-    it('setupCompleted only with layout old; access only with v2', () => {
-        expect(problem(parse(base({ categories: { setupCompleted: [{ setupCompleted: true }] } })))).toEqual({ kind: 'invalid', category: 'setupCompleted' });
-        expect(problem(parse(base({ layout: 'old', categories: { access: [access] } })))).toEqual({ kind: 'invalid', category: 'access' });
-    });
-    it('old layout uses the old settings schema', () => {
-        expect(parse(base({ layout: 'old', categories: { settings: [oldSettings] } })).ok).toBe(true);
-        expect(problem(parse(base({ layout: 'old', categories: { settings: [settings] } })))).toEqual({ kind: 'invalid', category: 'settings', index: 0 });
+    it('v2 layout refuses the old settings', () => {
         expect(problem(parse(base({ categories: { settings: [oldSettings] } })))).toEqual({ kind: 'invalid', category: 'settings', index: 0 });
     });
     it('refuses a __proto__ category and leaves prototypes alone', () => {
@@ -181,3 +158,26 @@ describe('readBackup problems', () => {
     });
 });
 
+describe('readBackup of an old file (layout old)', () => {
+    const header = { format: 'ctpassstore-backup', formatVersion: 1, createdAt: '2026-01-01T00:00:00.000Z', instance: 'example.church.tools', extensionVersion: '0.0.9' };
+    it('refuses an old file without the support: unsupported-format, before any value is checked', () => {
+        expect(readBackup(JSON.stringify({ ...header, layout: 'old', categories: { settings: [{ nonsense: true }] } }))).toEqual({ ok: false, problem: { kind: 'unsupported-format' } });
+    });
+    it('checks the header first: an old file with a broken header is invalid', () => {
+        expect(readBackup(JSON.stringify({ ...header, createdAt: 5, layout: 'old', categories: {} }))).toEqual({ ok: false, problem: { kind: 'invalid' } });
+    });
+    it.each(['OLD', ' old', 'v1', '__proto__'])('a layout of %j is invalid', (layout) => {
+        expect(readBackup(JSON.stringify({ ...header, layout, categories: {} }))).toEqual({ ok: false, problem: { kind: 'invalid' } });
+    });
+    it('refuses setupCompleted in a v2 file, with and without the support', () => {
+        const text = JSON.stringify({ ...header, layout: 'v2', categories: { setupCompleted: [{ setupCompleted: true }] } });
+        expect(readBackup(text)).toEqual({ ok: false, problem: { kind: 'invalid', category: 'setupCompleted' } });
+    });
+    it("checks an old file with the given support's schemas only, and a v2 file never with them", () => {
+        const outdated = { schemas: { settings: v.looseObject({ old: v.literal(true) }) } };
+        expect(readBackup(JSON.stringify({ ...header, layout: 'old', categories: { settings: [{ old: true }] } }), outdated)).toMatchObject({ ok: true, file: { layout: 'old', categories: { settings: [{ old: true }] } } });
+        expect(readBackup(JSON.stringify({ ...header, layout: 'old', categories: { settings: [{ old: false }] } }), outdated)).toEqual({ ok: false, problem: { kind: 'invalid', category: 'settings', index: 0 } });
+        expect(readBackup(JSON.stringify({ ...header, layout: 'old', categories: { passwordStore: [pwd] } }), outdated)).toEqual({ ok: false, problem: { kind: 'invalid', category: 'passwordStore' } });
+        expect(readBackup(JSON.stringify({ ...header, layout: 'v2', categories: { settings: [{ old: true }] } }), outdated)).toEqual({ ok: false, problem: { kind: 'invalid', category: 'settings', index: 0 } });
+    });
+});

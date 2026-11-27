@@ -436,6 +436,7 @@ const en: Messages = {
             notJson: 'The file is not valid JSON. Nothing was written.',
             notBackup: 'The file is not a CtPassStore backup. Nothing was written.',
             newer: 'This backup comes from a newer version. Update the extension first.',
+            unsupportedFormat: 'File format is no longer supported',
             invalid: 'The file is invalid: its header doesn’t match the format. Nothing was written.',
             invalidCategory: 'The file is invalid: the category “{category}” doesn’t match the format. Nothing was written.',
             invalidValue: 'The file is invalid: value {n} of the category “{category}” doesn’t match the format. Nothing was written.',

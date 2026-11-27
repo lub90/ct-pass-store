@@ -7,6 +7,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, permissions, settle, start } from '../views/settings/settings-harness';
 import { keyFingerprint } from '../admin/machine-clients';
 import { rsaKeyFingerprint } from '../crypto/fingerprint';
+import { backupOf, FULL, pickFile } from './backup-harness';
 import { planRestore } from './plan';
 import { executeRestore, RestoreError } from './restore';
 
@@ -30,10 +31,6 @@ afterEach(cleanup);
 
 const HALF_MIGRATED = 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.';
 const NEEDS_OPERATOR = 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.';
-const FULL = { path: '/settings/backup', operator: true, categories: ['settings', 'access', 'encryptionSettings', 'passwordStore'] as ('settings' | 'access' | 'encryptionSettings' | 'passwordStore')[], publicKey: 'PEM',
-    // The operator may create values everywhere, but reads only settings and access: the backup grants the rest.
-    permissions: { ...permissions({ operator: true }), 'view custom category': [11, 12, 13, 14], 'create custom data': [11, 12, 13, 14] },
-};
 
 let blobs: Blob[];
 let clicked: string[];
@@ -162,29 +159,7 @@ beforeAll(() => {
 }, 120_000);
 
 const ENTRY = { personId: 5, secondaryPwd: 'QUJDRA==' };
-const backupOf = (categories: Record<string, unknown[]>, extra: Record<string, unknown> = {}) => ({
-    format: 'ctpassstore-backup',
-    formatVersion: 1,
-    layout: 'v2',
-    createdAt: '2026-11-15T10:00:00.000Z',
-    instance: 'ct.example',
-    extensionVersion: '0.1.0',
-    categories,
-    ...extra,
-});
 const v2File = () => backupOf({ settings: [SETTINGS], access: [RESTORED_ACCESS], encryptionSettings: [{ publicKey: pem }], passwordStore: [ENTRY, ENTRY] });
-
-/** Hands a file to the page's file input; returns a spy on the file's `text()`. */
-async function pickFile(wrapper: VueWrapper, content: unknown, size?: number) {
-    const file = new File([typeof content === 'string' ? content : JSON.stringify(content)], 'backup.json', { type: 'application/json' });
-    if (size !== undefined) Object.defineProperty(file, 'size', { value: size });
-    const read = vi.spyOn(file, 'text');
-    const input = wrapper.find<HTMLInputElement>('main input[type="file"]');
-    Object.defineProperty(input.element, 'files', { configurable: true, value: [file] });
-    await input.trigger('change');
-    await settle();
-    return read;
-}
 
 async function typeHost(wrapper: VueWrapper, text: string): Promise<void> {
     await wrapper.find<HTMLInputElement>('main .cps-restore__host input').setValue(text);

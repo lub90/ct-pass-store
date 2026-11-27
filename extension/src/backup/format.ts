@@ -1,8 +1,8 @@
 import * as v from 'valibot';
-import { EncryptionSettingsSchema, OldSettingsSchema, PasswordEntrySchema, SetupCompletedSchema } from '@/model/old-layout';
-import { AccessSchema, SCHEMA_VERSION, SettingsSchema } from '@/model/schemas';
+import { AccessSchema, EncryptionSettingsSchema, PasswordEntrySchema, SCHEMA_VERSION, SettingsSchema } from '@/model/schemas';
 import type { CategoryName } from '@/setup/rights';
 import { VALUE_LIMIT } from '@/store/repository';
+import type { OutdatedBackup } from './outdated';
 
 /** The backup file (wizard spec 8.1): the stored values of the four categories as they are, without ChurchTools IDs. No secret is in it. */
 
@@ -35,7 +35,7 @@ export interface BackupMeta {
 }
 
 export type BackupProblem = {
-    kind: 'not-json' | 'not-a-backup' | 'newer-format' | 'newer-schema' | 'invalid';
+    kind: 'not-json' | 'not-a-backup' | 'newer-format' | 'newer-schema' | 'unsupported-format' | 'invalid';
     category?: BackupCategory;
     index?: number;
     /** `invalid` because the category holds differing values where one is expected (resolve the duplicates first). */
@@ -80,12 +80,6 @@ const V2_SCHEMAS: Partial<Record<BackupCategory, v.GenericSchema>> = {
     encryptionSettings: EncryptionSettingsSchema,
     passwordStore: PasswordEntrySchema,
 };
-const OLD_SCHEMAS: Partial<Record<BackupCategory, v.GenericSchema>> = {
-    settings: OldSettingsSchema,
-    encryptionSettings: EncryptionSettingsSchema,
-    passwordStore: PasswordEntrySchema,
-    setupCompleted: SetupCompletedSchema,
-};
 
 /**
  * Categories that hold one value. Identical duplicates (the spec keeps duplicates; real instances have harmless ones)
@@ -127,8 +121,10 @@ const invalid = (category?: BackupCategory, index?: number): ReadResult => ({
 /**
  * Checks the whole file; nothing is returned as usable unless every value passed its schema and `settings`, `access`
  * and `encryptionSettings` hold at most one distinct value each (identical duplicates are returned as one).
+ * A file of an outdated installation (`layout: 'old'`) is read with the schemas of `outdated` only; without it, it is
+ * `unsupported-format` once its header is checked, before any value is read.
  */
-export function readBackup(text: string): ReadResult {
+export function readBackup(text: string, outdated?: Pick<OutdatedBackup, 'schemas'>): ReadResult {
     if (text.length > MAX_TEXT_LENGTH) return invalid();
     let root: unknown;
     try {
@@ -151,7 +147,8 @@ export function readBackup(text: string): ReadResult {
     if (typeof createdAt !== 'string' || typeof instance !== 'string' || typeof extensionVersion !== 'string') return invalid();
     if (!isRecord(categories)) return invalid();
 
-    const schemas = layout === 'v2' ? V2_SCHEMAS : OLD_SCHEMAS;
+    const schemas = layout === 'v2' ? V2_SCHEMAS : outdated?.schemas;
+    if (schemas === undefined) return { ok: false, problem: { kind: 'unsupported-format' } };
     const out: Partial<Record<BackupCategory, unknown[]>> = {};
     for (const name of Object.keys(categories)) {
         const schema = Object.hasOwn(schemas, name) ? schemas[name as BackupCategory] : undefined;

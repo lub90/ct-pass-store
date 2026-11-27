@@ -1,5 +1,5 @@
 import * as v from 'valibot';
-import { OldSettingsSchema } from '@/model/old-layout';
+import { OldSettingsSchema } from './schemas';
 import { conflictingClients, MachineClientSchema, PASSWORD_LENGTH, SCHEMA_VERSION } from '@/model/schemas';
 import type { MachineClient, SettingsV2 } from '@/model/schemas';
 

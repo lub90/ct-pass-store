@@ -33,6 +33,7 @@ import { CATEGORY_NAMES } from '../setup/rights';
 import { Banner, Field, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { readStoredTexts } from './collect';
 import { MAX_TEXT_LENGTH, readBackup, type BackupCategory, type BackupProblem, type ParsedBackup } from './format';
+import { OUTDATED_BACKUP } from './outdated';
 import { planRestore, type CurrentState, type KeyShown, type RestorePlan, type RestoreRefusal } from './plan';
 import RestoreAccess from './RestoreAccess.vue';
 import { executeRestore, RestoreError } from './restore';
@@ -82,6 +83,8 @@ function problemText(problem: BackupProblem): string {
         case 'newer-format':
         case 'newer-schema':
             return t('backup.restore.newer');
+        case 'unsupported-format':
+            return t('backup.restore.unsupportedFormat');
         case 'invalid':
             if (problem.category === undefined) return t('backup.restore.invalid');
             if (problem.duplicates) return t('backup.restore.invalidDuplicates', { category: problem.category });
@@ -137,7 +140,7 @@ async function onPick(event: Event): Promise<void> {
             error.value = t('backup.restore.tooLarge');
             return;
         }
-        const read = readBackup(text);
+        const read = readBackup(text, OUTDATED_BACKUP);
         if (!read.ok) {
             error.value = problemText(read.problem);
             return;

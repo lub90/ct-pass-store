@@ -5,6 +5,7 @@ import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categor
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
 import { backupFileName, buildBackup, readBackup, type BackupCategory, type BackupFile, type BackupLayout } from './format';
+import { OUTDATED_BACKUP } from './outdated';
 
 /** The categories a backup holds, in the order of the file. `setupCompleted` only on an old instance. */
 const BACKUP_CATEGORIES: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
@@ -111,7 +112,7 @@ export async function collectBackup(ct: CtApi, context: SetupContext, operatorId
     if (layout === 'old') delete content.access;
     const file = buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
     // The restore's own check (F5, I3): a file it would refuse is never handed out, by any caller.
-    const check = readBackup(JSON.stringify(file));
+    const check = readBackup(JSON.stringify(file), OUTDATED_BACKUP);
     if (!check.ok) {
         const halfMigrated = layout === 'old' && isCurrentLayoutSettings(newest);
         throw new BackupUnreadableError(layout, check.problem.category, check.problem.duplicates === true, halfMigrated);

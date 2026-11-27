@@ -449,6 +449,7 @@ const de = {
             notJson: 'Die Datei ist kein gültiges JSON. Es wurde nichts geschrieben.',
             notBackup: 'Die Datei ist keine CtPassStore-Sicherung. Es wurde nichts geschrieben.',
             newer: 'Diese Sicherung stammt von einer neueren Version. Aktualisiere zuerst die Erweiterung.',
+            unsupportedFormat: 'Dateiformat wird nicht mehr unterstützt',
             invalid: 'Die Datei ist ungültig: Ihre Kopfdaten passen nicht zum Format. Es wurde nichts geschrieben.',
             invalidCategory: 'Die Datei ist ungültig: Die Kategorie „{category}“ passt nicht zum Format. Es wurde nichts geschrieben.',
             invalidValue: 'Die Datei ist ungültig: Wert {n} der Kategorie „{category}“ passt nicht zum Format. Es wurde nichts geschrieben.',

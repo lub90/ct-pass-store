@@ -1,7 +1,8 @@
+import forge from 'node-forge';
 import * as v from 'valibot';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { PageTextsInput } from '@/i18n/custom-texts';
-import { AccessSchema, bareUrl, MachineClientSchema, SettingsSchema, withoutTrailingSlashes, type SettingsTexts } from './schemas';
+import { AccessSchema, bareUrl, EncryptionSettingsSchema, MachineClientSchema, PasswordEntrySchema, SettingsSchema, withoutTrailingSlashes, type SettingsTexts } from './schemas';
 
 const key32 = btoa('a'.repeat(32));
 const client = { id: 'ct-radius', name: 'Radius', publicKeys: [key32], permissions: ['entries:read'], createdAt: '2026-01-01' };
@@ -81,5 +82,40 @@ describe('withoutTrailingSlashes (backend spec 3.2: the one normalization of bac
         expect(bareUrl('https://pw.example//')).toBe('https://pw.example');
         expect(bareUrl('')).toBe('');
         for (const x of [undefined, null, 5, ['https://pw.example'], { url: 'x' }]) expect(bareUrl(x)).toBeNull();
+    });
+});
+
+describe('schemas shared by every layout', () => {
+    const ok = (schema: v.GenericSchema, value: unknown) => v.safeParse(schema, value).success;
+    it('checks the password entry', () => {
+        expect(ok(PasswordEntrySchema, { personId: 5, secondaryPwd: 'QUJD' })).toBe(true);
+        for (const bad of [{ personId: 0, secondaryPwd: 'QUJD' }, { personId: 1.5, secondaryPwd: 'QUJD' }, { personId: 2 ** 53, secondaryPwd: 'QUJD' }, { personId: 1, secondaryPwd: '' }, { personId: 1, secondaryPwd: 'not base64!' }, { personId: 1 }]) {
+            expect(ok(PasswordEntrySchema, bad)).toBe(false);
+        }
+    });
+    describe('publicKey', () => {
+        let pem4096: string;
+        let pem2048: string;
+        beforeAll(() => {
+            // Generated once; slow-ish but deterministic enough in node.
+            pem2048 = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 2048, e: 0x10001 }).publicKey);
+            pem4096 = forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 4096, e: 0x10001 }).publicKey);
+        }, 120_000);
+        it('accepts an RSA 4096 key only', () => {
+            expect(ok(EncryptionSettingsSchema, { publicKey: pem4096 })).toBe(true);
+            expect(ok(EncryptionSettingsSchema, { publicKey: pem2048 })).toBe(false);
+            expect(ok(EncryptionSettingsSchema, { publicKey: 'nonsense' })).toBe(false);
+            expect(ok(EncryptionSettingsSchema, { publicKey: '' })).toBe(false);
+            expect(ok(EncryptionSettingsSchema, { publicKey: 5 })).toBe(false);
+            expect(ok(EncryptionSettingsSchema, {})).toBe(false);
+        });
+        it('refuses a 4096-bit key whose exponent is not 65537 (e=1 or e=3 would make ciphertexts readable)', () => {
+            const { n } = forge.pki.publicKeyFromPem(pem4096);
+            const withExponent = (e: number) => forge.pki.publicKeyToPem(forge.pki.setRsaPublicKey(n, new forge.jsbn.BigInteger(String(e))));
+            expect(ok(EncryptionSettingsSchema, { publicKey: withExponent(65537) })).toBe(true);
+            for (const e of [1, 3, 17, 65539]) expect(ok(EncryptionSettingsSchema, { publicKey: withExponent(e) })).toBe(false);
+            const issue = v.safeParse(EncryptionSettingsSchema, { publicKey: withExponent(3) });
+            expect(issue.success ? '' : issue.issues[0].message).toContain('65537');
+        });
     });
 });
