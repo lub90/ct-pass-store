@@ -1,14 +1,12 @@
 import { APP_VERSION } from '@/config';
 import { instanceBaseUrl, type CtApi } from 'ct-utils';
-import { isCurrentLayoutSettings, isOutdatedLayout } from '@/model/layout';
+import { isOutdatedLayout } from '@/model/layout';
 import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
+import { CATEGORY_NAMES } from '@/setup/rights';
 import type { SetupContext } from '@/setup/facts';
 import { backupFileName, buildBackup, readBackup, type BackupCategory, type BackupFile, type BackupLayout } from './format';
-import { OUTDATED_BACKUP } from './outdated';
-
-/** The categories a backup holds, in the order of the file. `setupCompleted` only on an old instance. */
-const BACKUP_CATEGORIES: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
+import type { OutdatedBackup } from './outdated';
 
 /** A stored value is not JSON: the backup stops rather than leave data out. Names the category, never the value. */
 export class BackupValueError extends Error {
@@ -23,57 +21,69 @@ export class BackupValueError extends Error {
 /**
  * The collected file would be refused by the restore's own reader (`readBackup`, security review F5 / I3), so it is
  * not handed out. `category`: the first category that doesn't fit (none: the header); `duplicates`: it holds several
- * differing values; `halfMigrated`: an old-layout instance whose newest `settings` value is already layout 2 (a
- * migration stopped after step 9). Names the category, never a value.
+ * differing values; `outdatedText`: the i18n key of the support's own text for an old file it can't restore (its
+ * `halfMigrated`, e.g. a migration stopped after step 9), else `null`. Names the category, never a value.
  */
 export class BackupUnreadableError extends Error {
     category: BackupCategory | undefined;
     duplicates: boolean;
-    halfMigrated: boolean;
+    outdatedText: string | null;
     layout: BackupLayout;
-    constructor(layout: BackupLayout, category: BackupCategory | undefined, duplicates: boolean, halfMigrated: boolean) {
+    constructor(layout: BackupLayout, category: BackupCategory | undefined, duplicates: boolean, outdatedText: string | null) {
         super(`The backup would be refused by the restore${category === undefined ? '' : ` (category ${category})`}`);
         this.name = 'BackupUnreadableError';
         this.layout = layout;
         this.category = category;
         this.duplicates = duplicates;
-        this.halfMigrated = halfMigrated;
+        this.outdatedText = outdatedText;
+    }
+}
+
+/** The installation has the old layout and no migration's support is there to collect its backup. Names nothing. */
+export class OutdatedInstallationError extends Error {
+    constructor() {
+        super('The installation has an outdated layout and no support to collect its backup');
+        this.name = 'OutdatedInstallationError';
     }
 }
 
 /**
- * Makes every existing category of the module readable for the operator (ruling C2): the view-all grant of W13 (so
- * the list shows all of them), then `view custom data` on each, one bulk call that only adds. Read back from the
- * effective rights, since ChurchTools answers 204 for what it ignores and caches rights for a few seconds.
+ * Makes the categories `wanted` of the module readable for the operator (ruling C2): the view-all grant of W13 (so the
+ * list shows all of them), then `view custom data` on each that exists, one bulk call that only adds. Read back from
+ * the effective rights, since ChurchTools answers 204 for what it ignores and caches rights for a few seconds. Returns
+ * every category of the module, `wanted` or not.
  */
-async function makeReadable(ct: CtApi, moduleId: number, operatorId: number): Promise<{ id: number; name: string }[]> {
+async function makeReadable(ct: CtApi, moduleId: number, operatorId: number, wanted: readonly string[]): Promise<{ id: number; name: string }[]> {
     await seeAllCategories(ct);
-    const categories = (await ct.categories(moduleId)).filter((c) => (BACKUP_CATEGORIES as readonly string[]).includes(c.name));
-    const ids = categories.map((c) => c.id);
-    if (ids.length === 0) return [];
-    await grantCategoryRights(ct, operatorId, ids, ['view custom data']);
-    return categories;
+    const all = await ct.categories(moduleId);
+    const ids = all.filter((c) => wanted.includes(c.name)).map((c) => c.id);
+    if (ids.length > 0) await grantCategoryRights(ct, operatorId, ids, ['view custom data']);
+    return all;
 }
 
 /** The stored texts of every category of the module that exists, made readable for the operator first (`makeReadable`). */
 export interface StoredTexts {
-    /** The categories of the module that exist (of those a backup holds). */
+    /** The categories of the module that exist (of those read). */
     existing: BackupCategory[];
     texts: Partial<Record<BackupCategory, string[]>>;
     /** The `settings` value with the highest value ID (the one the store, startup and the migration read). */
     newestSettings?: string;
+    /** Every category name of the module, read or not (for the layout decision, `isOutdatedLayout`). */
+    names: string[];
 }
 
 /**
- * Reads the stored texts of every category a backup holds, in the file's order (wizard spec 8.1); the restore reads the
- * instance's current state with it too (8.2 step 2). Adds the operator's read rights first, never revokes any.
+ * Reads the stored texts of the four categories, plus the marker of `outdated` when given, in the file's order (wizard
+ * spec 8.1); the restore reads the instance's current state with it too (8.2 step 2). Adds the operator's read rights
+ * on those first, never revokes any.
  */
-export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: number): Promise<StoredTexts> {
-    const categories = await makeReadable(ct, moduleId, operatorId);
+export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: number, outdated?: Pick<OutdatedBackup, 'marker'>): Promise<StoredTexts> {
+    const read: readonly BackupCategory[] = outdated ? [...CATEGORY_NAMES, outdated.marker.name] : CATEGORY_NAMES;
+    const categories = await makeReadable(ct, moduleId, operatorId, read);
     const texts: Partial<Record<BackupCategory, string[]>> = {};
     const existing: BackupCategory[] = [];
     let newestSettings: string | undefined;
-    for (const name of BACKUP_CATEGORIES) {
+    for (const name of read) {
         const category = categories.find((c) => c.name === name);
         if (!category) continue;
         existing.push(name);
@@ -81,7 +91,7 @@ export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: n
         texts[name] = values.map((entry) => entry.value);
         if (name === 'settings') newestSettings = values.reduce<(typeof values)[number] | undefined>((a, b) => (a === undefined || b.id > a.id ? b : a), undefined)?.value;
     }
-    return { existing, texts, ...(newestSettings !== undefined && { newestSettings }) };
+    return { existing, texts, names: categories.map((c) => c.name), ...(newestSettings !== undefined && { newestSettings }) };
 }
 
 /**
@@ -89,13 +99,21 @@ export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: n
  * the operator and never revokes any. Values are parsed from their stored JSON, duplicates kept in order, ChurchTools
  * IDs left out; a value that isn't JSON stops the backup (`BackupValueError`). `instance` is the ChurchTools host or URL.
  *
- * The layout is decided by `isOutdatedLayout` on the highest-ID `settings` value, as at startup and in the migration (F4,
- * F5). An old-layout file leaves `access` out: the old layout has none (the restore's schemas refuse it, and an
- * old-layout restore deletes it), so a backup taken in the middle of the migration stays restorable. The file is
- * checked by the restore's reader before it is returned: one it would refuse is a `BackupUnreadableError`.
+ * The layout is decided by `isOutdatedLayout` on the highest-ID `settings` value and the module's category names, as
+ * at startup and in the migration (F4, F5). An outdated installation is collected only through the migration's support
+ * `outdated` (its marker read, its `absent` categories left out, so a backup taken in the middle of the migration stays
+ * restorable); without it, `OutdatedInstallationError` before any file is built. The file is checked by the restore's
+ * reader before it is returned: one it would refuse is a `BackupUnreadableError`.
  */
-export async function collectBackup(ct: CtApi, context: SetupContext, operatorId: number, now: Date, instance: string = instanceBaseUrl()): Promise<BackupFile> {
-    const { existing, texts, newestSettings } = await readStoredTexts(ct, context.moduleId, operatorId);
+export async function collectBackup(
+    ct: CtApi,
+    context: SetupContext,
+    operatorId: number,
+    now: Date,
+    instance: string = instanceBaseUrl(),
+    outdated?: OutdatedBackup,
+): Promise<BackupFile> {
+    const { existing, texts, newestSettings, names } = await readStoredTexts(ct, context.moduleId, operatorId, outdated);
     const content: Partial<Record<BackupCategory, unknown[]>> = {};
     for (const name of existing) {
         content[name] = (texts[name] ?? []).map((text) => {
@@ -108,14 +126,17 @@ export async function collectBackup(ct: CtApi, context: SetupContext, operatorId
     }
     // Every value parsed above, so the newest one is JSON.
     const newest: unknown = newestSettings === undefined ? undefined : JSON.parse(newestSettings);
-    const layout = isOutdatedLayout(newest, existing) ? 'old' : 'v2';
-    if (layout === 'old') delete content.access;
+    const layout = isOutdatedLayout(newest, names) ? 'old' : 'v2';
+    if (layout === 'old') {
+        if (!outdated) throw new OutdatedInstallationError();
+        for (const name of outdated.absent) delete content[name];
+    }
     const file = buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
     // The restore's own check (F5, I3): a file it would refuse is never handed out, by any caller.
-    const check = readBackup(JSON.stringify(file), OUTDATED_BACKUP);
+    const check = readBackup(JSON.stringify(file), outdated);
     if (!check.ok) {
-        const halfMigrated = layout === 'old' && isCurrentLayoutSettings(newest);
-        throw new BackupUnreadableError(layout, check.problem.category, check.problem.duplicates === true, halfMigrated);
+        const outdatedText = layout === 'old' && outdated?.halfMigrated(newest) ? outdated.texts.halfMigrated : null;
+        throw new BackupUnreadableError(layout, check.problem.category, check.problem.duplicates === true, outdatedText);
     }
     return file;
 }

@@ -64,7 +64,8 @@ describe('dev boundary', () => {
 
     it('the test harnesses are imported by tests only', () => {
         expect(HARNESSES.every((f) => fs.existsSync(f))).toBe(true);
-        const found = production.filter((f) => imports(f).some((i) => /(settings|backup)-harness/.test(i))).map(rel);
+        const harnessImport = new RegExp(HARNESSES.map((f) => path.basename(f, '.ts')).join('|'));
+        const found = production.filter((f) => imports(f).some((i) => harnessImport.test(i))).map(rel);
         expect(found).toEqual([]);
     });
 

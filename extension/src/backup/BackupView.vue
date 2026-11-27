@@ -3,7 +3,8 @@
  * „Sicherung“ (wizard spec 8.1, operators only): downloads one JSON file with the stored values of every category of the
  * module. The file holds the encrypted entries and the public key, no secret. The operator check (W3) runs again right
  * before the read, which first adds the operator's own read rights (`collectBackup`); a file the restore would refuse is
- * not offered (`collectBackup`'s self-check, I3). Restoring is `RestorePanel`.
+ * not offered (`collectBackup`'s self-check, I3). An old installation's backup is collected through the migration's
+ * support (`OUTDATED_BACKUP`); without it, the page says the installation is outdated. Restoring is `RestorePanel`.
  */
 import { onBeforeUnmount, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -12,6 +13,7 @@ import { loadContext, loadOperator } from '../setup/facts';
 import { Banner, PageHeader, StatusLine } from 'ct-extension-utils';
 import { collectBackup, downloadBackup } from './collect';
 import { backupFailureText } from './failure-text';
+import { OUTDATED_BACKUP } from './outdated';
 import RestorePanel from './RestorePanel.vue';
 
 const { t } = useI18n();
@@ -35,7 +37,7 @@ async function take(): Promise<void> {
             if (alive) error.value = t('state.needsOperator');
             return;
         }
-        const file = await collectBackup(ct, context, context.me.id, new Date(), services.ctBaseUrl);
+        const file = await collectBackup(ct, context, context.me.id, new Date(), services.ctBaseUrl, OUTDATED_BACKUP);
         downloadBackup(file);
         if (alive) done.value = true;
     } catch (e) {

@@ -4,6 +4,12 @@ import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type Category
 import type { SetupContext } from '../facts';
 import { withRightsRetry } from './retry';
 
+/** A category the four of the current layout don't include (an outdated installation's marker): its name and shorty. */
+export interface ExtraCategory {
+    readonly name: string;
+    readonly shorty: string;
+}
+
 /** The shorty ChurchTools shows next to each category's name. The extension finds categories by name, never by shorty. */
 const SHORTIES: Record<CategoryName | 'setupCompleted', string> = { settings: 'sett', access: 'acc', encryptionSettings: 'eSett', passwordStore: 'pwdSt', setupCompleted: 'setC' };
 

@@ -151,7 +151,7 @@ async function onPick(event: Event): Promise<void> {
             if (alive) error.value = t('state.needsOperator');
             return;
         }
-        const stored = await readStoredTexts(ct, ctx.moduleId, ctx.me.id);
+        const stored = await readStoredTexts(ct, ctx.moduleId, ctx.me.id, OUTDATED_BACKUP);
         const categories: Partial<Record<BackupCategory, unknown[]>> = {};
         for (const name of stored.existing) categories[name] = (stored.texts[name] ?? []).map(parseStored);
         const state: CurrentState = {

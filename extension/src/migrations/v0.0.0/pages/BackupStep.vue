@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * Migration step 2 „Sicherung“ (wizard spec 7, maintainer 2026-11-16): before any write, the backup of every existing
- * category (part C's `collectBackup`, `layout: "old"` on an old instance) is created and handed to the browser as a
- * download. „Weiter“ only after the download **and** the ticked checkbox. Reading only: `collectBackup` adds the
- * operator's own read rights and never revokes any; the operator check (W3) runs right before it.
+ * category (part C's `collectBackup` with this migration's support `V000_BACKUP`, `layout: "old"` on an old instance)
+ * is created and handed to the browser as a download. „Weiter“ only after the download **and** the ticked checkbox.
+ * Reading only: `collectBackup` adds the operator's own read rights and never revokes any; the operator check (W3) runs
+ * right before it.
  *
  * The file is checked by the restore's own reader before it is offered (security review F5, in `collectBackup` since I3):
  * a backup the restore would refuse is never offered nor counted, and the page names the category that doesn't fit.
@@ -14,6 +15,7 @@ import { useServices } from '@/app/services';
 import { collectBackup, downloadBackup } from '@/backup/collect';
 import { backupFailureText } from '@/backup/failure-text';
 import type { SetupContext } from '@/setup/facts';
+import { V000_BACKUP } from '../backup';
 import { Banner, StatusLine } from 'ct-extension-utils';
 
 const props = defineProps<{ context: SetupContext; recheck: () => Promise<boolean> }>();
@@ -34,7 +36,7 @@ async function create(): Promise<void> {
     error.value = null;
     try {
         if (!(await props.recheck())) return;
-        const file = await collectBackup(services.ct, props.context, props.context.me.id, new Date(), services.ctBaseUrl);
+        const file = await collectBackup(services.ct, props.context, props.context.me.id, new Date(), services.ctBaseUrl, V000_BACKUP);
         downloadBackup(file);
         if (!alive) return;
         downloaded.value = true;

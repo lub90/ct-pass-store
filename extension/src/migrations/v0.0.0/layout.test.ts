@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ChurchToolsKv, MemoryKv, type CtValue, type Permissions } from 'ct-utils';
 import { BackupUnreadableError, collectBackup } from '@/backup/collect';
+import { V000_BACKUP } from './backup';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { isCurrentLayoutSettings, isOutdatedLayout } from '@/model/layout';
 import { ExtensionStore } from '@/store/repository';
@@ -62,7 +63,7 @@ describe('the layout call sites agree (F4)', () => {
         const kv = new MemoryKv({ settings: [JSON.stringify(value === V2 ? OLD : V2), JSON.stringify(value)], ...(marker ? { setupCompleted: [] } : {}) });
         const startup = (await new ExtensionStore(kv).readStartup()).outdatedLayout;
         // Two settings values (one of each layout) never pass the restore's reader: the refusal carries the layout (I3).
-        const collected = await collectBackup(ct, context, OPERATOR, new Date(), 'ct.example').catch((e: unknown) => {
+        const collected = await collectBackup(ct, context, OPERATOR, new Date(), 'ct.example', V000_BACKUP).catch((e: unknown) => {
             if (e instanceof BackupUnreadableError) return e;
             throw e;
         });

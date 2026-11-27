@@ -169,7 +169,7 @@ describe('readBackup of an old file (layout old)', () => {
     it.each(['OLD', ' old', 'v1', '__proto__'])('a layout of %j is invalid', (layout) => {
         expect(readBackup(JSON.stringify({ ...header, layout, categories: {} }))).toEqual({ ok: false, problem: { kind: 'invalid' } });
     });
-    it('refuses setupCompleted in a v2 file, with and without the support', () => {
+    it('refuses setupCompleted in a v2 file without the support', () => {
         const text = JSON.stringify({ ...header, layout: 'v2', categories: { setupCompleted: [{ setupCompleted: true }] } });
         expect(readBackup(text)).toEqual({ ok: false, problem: { kind: 'invalid', category: 'setupCompleted' } });
     });
