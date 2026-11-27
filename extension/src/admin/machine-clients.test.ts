@@ -161,6 +161,14 @@ describe('personPageUrl', () => {
 });
 
 describe('sha256 and keyFingerprint (spec 4.7)', () => {
+    it('matches node:crypto on a subarray view, on all byte values and on 200 000 bytes', () => {
+        const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+        const big = Uint8Array.from({ length: 200_000 }, (_, i) => (i * 131 + 17) & 0xff);
+        const view = new Uint8Array([9, 9, ...all]).subarray(2);
+        for (const bytes of [all, big, view]) expect(Buffer.from(sha256(bytes)).toString('hex')).toBe(createHash('sha256').update(bytes).digest('hex'));
+        expect(sha256(all)).toHaveLength(32);
+    });
+
     it.each([0, 1, 3, 32, 55, 56, 63, 64, 65, 200])('sha256 of %i bytes matches node:crypto', (n) => {
         const bytes = Uint8Array.from({ length: n }, (_, i) => (i * 31 + 7) & 0xff);
         expect(Buffer.from(sha256(bytes)).toString('hex')).toBe(createHash('sha256').update(bytes).digest('hex'));
