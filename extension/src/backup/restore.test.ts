@@ -233,7 +233,7 @@ describe('executeRestore', () => {
             expect(await run(ct, planned)).toBeUndefined();
             const kv = new ChurchToolsKv(ct, 'ctpassstore');
             expect(await kv.categoryNames()).not.toContain('setupCompleted');
-            expect((await new ExtensionStore(kv).readStartup()).oldLayout).toBe(false);
+            expect((await new ExtensionStore(kv).readStartup()).outdatedLayout).toBe(false);
         });
 
         it('a second run of a deleteCategory step after the category is gone is a no-op, not a failure', async () => {

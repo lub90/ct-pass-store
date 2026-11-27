@@ -15,7 +15,7 @@ import { sameMajorMinor } from './version';
 export type AppState =
     | 'loading'
     | 'no-access'
-    | 'migration-needed'
+    | 'outdated-installation'
     | 'update-needed'
     | 'setup-needed'
     | 'backend-error'
@@ -39,7 +39,7 @@ export interface AppStateInputs {
      */
     ctFailed: boolean;
     /** Row 3 (spec 6.3). */
-    oldLayout: boolean;
+    outdatedLayout: boolean;
     /** Row 4: `settings` or `access` has a newer `schema`. */
     newerSchema: boolean;
     /**
@@ -65,7 +65,7 @@ export function computeAppState(i: AppStateInputs): AppState {
     if (i.ctFailed) return 'backend-error';
     // Fail closed: rights not known without a recorded failure never pass.
     if (i.view !== true) return 'no-access';
-    if (i.oldLayout) return 'migration-needed';
+    if (i.outdatedLayout) return 'outdated-installation';
     if (i.newerSchema) return 'update-needed';
     if (i.duplicates.length > 0) return 'backend-error';
     if (!i.settingsReady) return 'setup-needed';

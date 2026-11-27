@@ -38,7 +38,7 @@ export type MigrationStep =
 export interface MigrationFacts extends SetupFacts {
     /** The stored `settings` value while it is still layout 1 (its text if it isn't JSON); `null` when missing, unreadable or already layout 2. */
     oldSettings: unknown;
-    /** The newest `settings` value is layout 2 (`isLayout2Settings`; written so at the start of step 9). */
+    /** The newest `settings` value is layout 2 (`isCurrentLayoutSettings`; written so at the start of step 9). */
     settingsIsV2: boolean;
     /** The `setupCompleted` category exists (old marker, or created in step 4; deleted in step 10). */
     setupCompletedExists: boolean;

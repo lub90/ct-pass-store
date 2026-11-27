@@ -58,11 +58,11 @@ const current = computed(() => currentNav(route.path, frame.value.nav));
 /** Q3a: the operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
 const accessWarning = computed(() => app.accessUnconfigured.value && app.operator.value && (state.value === 'user' || state.value === 'admin'));
 const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
-const waiting = computed(() => state.value === 'setup-needed' || state.value === 'migration-needed');
+const waiting = computed(() => state.value === 'setup-needed' || state.value === 'outdated-installation');
 /** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
 const setupWizard = computed(() => state.value === 'setup-needed' && app.operator.value);
 /** Wizard spec 7: an old installation, and the person is the operator: the migration wizard, whatever the path. */
-const migrationWizard = computed(() => state.value === 'migration-needed' && app.operator.value);
+const migrationWizard = computed(() => state.value === 'outdated-installation' && app.operator.value);
 /** Normal users reach „Über“ through a small link in the card's footer (spec 4.1). */
 const footerLink = computed(() =>
     frame.value.mode === 'card' && view.value !== 'state' ? (route.path === '/about' ? { to: '/', label: t('nav.myPassword') } : { to: '/about', label: t('nav.about') }) : null,

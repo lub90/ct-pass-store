@@ -105,7 +105,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
     const anonymous = ref(false);
     const view = ref<boolean | null>(null);
     const ctError = ref<{ error: unknown } | null>(null);
-    const oldLayout = ref(false);
+    const outdatedLayout = ref(false);
     const storedSchema = ref<number | null>(null);
     /** Row 4a: categories with several values (E1). */
     const duplicates = ref<('settings' | 'access')[]>([]);
@@ -134,7 +134,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             anonymous: anonymous.value,
             view: view.value,
             ctFailed: ctError.value !== null,
-            oldLayout: oldLayout.value,
+            outdatedLayout: outdatedLayout.value,
             newerSchema: storedSchema.value !== null,
             duplicates: duplicates.value,
             settingsReady: ready.value,
@@ -191,7 +191,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
                 operatorStatus.value = null;
             }
             operator.value = operatorStatus.value?.operator === true;
-            const [{ oldLayout: old, settings: read }, access, editor] = await Promise.all([
+            const [{ outdatedLayout: old, settings: read }, access, editor] = await Promise.all([
                 store.readStartup(),
                 // `access` matters here only for a newer schema and duplicates (row 4a); people who can't read it
                 // aren't stopped by it here (the backend refuses duplicates anyway).
@@ -199,7 +199,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
                 readEditor(permissions),
             ]);
             settingsEditor.value = editor;
-            oldLayout.value = old;
+            outdatedLayout.value = old;
             // A newer value among several is row 4a, not 4 (S4): editors choose one (the newer one can't be kept).
             const newer = [read, access].find((r): r is Extract<Read<unknown>, { state: 'newer' }> => r?.state === 'newer');
             if (newer) storedSchema.value = newer.schema;
@@ -213,7 +213,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             ctFailed(error);
             return null;
         }
-        if (oldLayout.value || storedSchema.value !== null || duplicates.value.length > 0 || !ready.value) return null;
+        if (outdatedLayout.value || storedSchema.value !== null || duplicates.value.length > 0 || !ready.value) return null;
         const { backendUrl, oauthClientId } = settings.value ?? {};
         if (!backendUrl || !oauthClientId) return null;
         return { personId: person, backendUrl, clientId: oauthClientId };

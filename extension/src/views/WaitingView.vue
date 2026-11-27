@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * `setup-needed` and `migration-needed` for everyone but the operator (who gets the setup or the migration wizard
+ * `setup-needed` and `outdated-installation` for everyone but the operator (who gets the setup or the migration wizard
  * instead, spec 3.3, 5.2): the waiting text.
  */
 import { useI18n } from 'vue-i18n';

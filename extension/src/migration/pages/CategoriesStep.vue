@@ -3,7 +3,7 @@
  * Migration step 4 „Kategorien“ (wizard spec 7): creates what is missing of the four categories (`access` on an old
  * installation; `ensureCategories` reuses what exists, so a resume never creates one twice), grants the operator O1
  * (read back), and makes sure the old layout's marker `setupCompleted` exists with `{"setupCompleted": true}`, so the
- * state stays `migration-needed` after `settings` become layout 2 in step 9. The key in `encryptionSettings` stays.
+ * state stays `outdated-installation` after `settings` become layout 2 in step 9. The key in `encryptionSettings` stays.
  */
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';

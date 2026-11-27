@@ -253,7 +253,7 @@ async function pickPerson(w: VueWrapper, query: string, name: string): Promise<v
 }
 
 describe('the migration wizard: entry', () => {
-    it('opens for the operator in migration-needed and asks for the backup first', async () => {
+    it('opens for the operator in outdated-installation and asks for the backup first', async () => {
         const h = await start(OLD);
         expect(main(h.wrapper)).toContain(TEXT.title);
         expect(heading(h.wrapper)).toBe('Schritt 2 von 11: Sicherung');
@@ -753,7 +753,7 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
         expect(await categoryNames(h)).not.toContain('setupCompleted');
         expect(main(h.wrapper)).toContain('Die Datenumstellung ist abgeschlossen.');
-        // M1: a reload doesn't come back to step 11 (the state is no longer migration-needed).
+        // M1: a reload doesn't come back to step 11 (the state is no longer outdated-installation).
         expect(main(h.wrapper)).toContain('Lädst du die Seite vorher neu, kommt dieser Schritt nicht wieder: Lösch den alten API-Nutzer dann von Hand in der Personenverwaltung von ChurchTools.');
         await click(h.wrapper, TEXT.toOldUser);
         expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
@@ -932,7 +932,7 @@ describe('resuming after a reload (Review Focus 2)', () => {
         expect((await accessValue(h)).machineClients.map((c) => c.id)).toEqual(['ct-radius']);
     });
 
-    it('after step 9 (settings layout 2, setupCompleted still there): still migration-needed, no backup, a new password, nothing created twice', async () => {
+    it('after step 9 (settings layout 2, setupCompleted still there): still outdated-installation, no backup, a new password, nothing created twice', async () => {
         // The backend accepts only the second password: the one made after the reload.
         const h = await start({ ...OLD, setupLogin: { serviceLogin: 'ctpassstore-api', servicePassword: 'GeneratedServicePassword2xY' } });
         const record = recordSetup(h);

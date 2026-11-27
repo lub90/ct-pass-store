@@ -19,27 +19,27 @@ const setup = (values: string[] = [JSON.stringify(settings)]) => {
     return { kv, store: new ExtensionStore(kv) };
 };
 
-describe('ExtensionStore.readStartup().oldLayout (spec 6.3)', () => {
+describe('ExtensionStore.readStartup().outdatedLayout (spec 6.3)', () => {
     const old = JSON.stringify({ adminUsers: [1], readAccessUsers: [2] });
     it('is true for an unversioned settings value with old fields', async () => {
-        expect(await new ExtensionStore(new MemoryKv({ settings: [old] })).readStartup().then((s) => s.oldLayout)).toBe(true);
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ readAccessUsers: [] })] })).readStartup().then((s) => s.oldLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [old] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ readAccessUsers: [] })] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
     });
     it('is true when a setupCompleted category exists', async () => {
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify(settings)], setupCompleted: [] })).readStartup().then((s) => s.oldLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify(settings)], setupCompleted: [] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
     });
     it('reads the newest settings value', async () => {
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify(settings), old] })).readStartup().then((s) => s.oldLayout)).toBe(true);
-        expect(await new ExtensionStore(new MemoryKv({ settings: [old, JSON.stringify(settings)] })).readStartup().then((s) => s.oldLayout)).toBe(false);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify(settings), old] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [old, JSON.stringify(settings)] })).readStartup().then((s) => s.outdatedLayout)).toBe(false);
     });
     it('is false for the new layout, nothing stored and broken JSON', async () => {
-        expect(await setup().store.readStartup().then((s) => s.oldLayout)).toBe(false);
-        expect(await new ExtensionStore(new MemoryKv()).readStartup().then((s) => s.oldLayout)).toBe(false);
-        expect(await new ExtensionStore(new MemoryKv({ settings: ['{nope'] })).readStartup().then((s) => s.oldLayout)).toBe(false);
+        expect(await setup().store.readStartup().then((s) => s.outdatedLayout)).toBe(false);
+        expect(await new ExtensionStore(new MemoryKv()).readStartup().then((s) => s.outdatedLayout)).toBe(false);
+        expect(await new ExtensionStore(new MemoryKv({ settings: ['{nope'] })).readStartup().then((s) => s.outdatedLayout)).toBe(false);
     });
     it('is true for a schema-2 value that still holds the old person lists (F4: the migration converts it, so startup offers it)', async () => {
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ ...settings, adminUsers: [1] })] })).readStartup().then((s) => s.oldLayout)).toBe(true);
-        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ adminUsers: [1], schema: 'x' })] })).readStartup().then((s) => s.oldLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ ...settings, adminUsers: [1] })] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
+        expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ adminUsers: [1], schema: 'x' })] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
     });
 });
 
@@ -60,13 +60,13 @@ describe('ExtensionStore.readStartup (layout and settings in one read)', () => {
             [{}, false],
             [{ settings: ['{nope'] }, false],
         ];
-        for (const [seed, oldLayout] of seeds) {
+        for (const [seed, outdatedLayout] of seeds) {
             const kv = new MemoryKv(seed);
             const listed = counted(kv);
             const store = new ExtensionStore(kv);
             const startup = await store.readStartup();
             expect(listed).toEqual(['settings']);
-            expect(startup).toEqual({ oldLayout, settings: await store.readSettings() });
+            expect(startup).toEqual({ outdatedLayout, settings: await store.readSettings() });
         }
     });
 

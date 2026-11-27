@@ -2,7 +2,7 @@
 /**
  * Migration step 10 „Fertig“ (wizard spec 7, E6): writes `backendUrl` into `settings`, **then** deletes the old marker
  * `setupCompleted` (`deleteSetupCompleted`, whose precondition is the stored `backendUrl`). Until the marker is gone
- * the state stays `migration-needed`.
+ * the state stays `outdated-installation`.
  *
  * - `backendUrl` only after a passed binding check (checked here again, defence in depth) and only while `settings`
  *   still hold the client of step 7 (another tab may have changed it).

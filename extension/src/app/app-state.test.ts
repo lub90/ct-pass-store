@@ -22,7 +22,7 @@ const base = (): AppStateInputs => ({
     anonymous: false,
     view: true,
     ctFailed: false,
-    oldLayout: false,
+    outdatedLayout: false,
     newerSchema: false,
     duplicates: [],
     settingsReady: true,
@@ -38,7 +38,7 @@ const rows: { name: string; apply: (i: AppStateInputs) => void; state: AppState 
     { name: '2 anonymous', apply: (i) => (i.anonymous = true), state: 'no-access' },
     { name: '2 view missing', apply: (i) => (i.view = false), state: 'no-access' },
     { name: '2b ChurchTools read failed', apply: (i) => (i.ctFailed = true), state: 'backend-error' },
-    { name: '3 old layout', apply: (i) => (i.oldLayout = true), state: 'migration-needed' },
+    { name: '3 old layout', apply: (i) => (i.outdatedLayout = true), state: 'outdated-installation' },
     { name: '4 newer schema', apply: (i) => (i.newerSchema = true), state: 'update-needed' },
     { name: '4a duplicates', apply: (i) => (i.duplicates = ['access']), state: 'backend-error' },
     { name: '5 settings not ready', apply: (i) => (i.settingsReady = false), state: 'setup-needed' },
@@ -88,7 +88,7 @@ describe('computeAppState (spec 3.2)', () => {
     });
 
     it('an old layout beats a missing backendUrl (migration, not setup)', () => {
-        expect(computeAppState({ ...base(), oldLayout: true, settingsReady: false })).toBe('migration-needed');
+        expect(computeAppState({ ...base(), outdatedLayout: true, settingsReady: false })).toBe('outdated-installation');
     });
 
     it('everything bad at once is still loading while loading', () => {
@@ -98,7 +98,7 @@ describe('computeAppState (spec 3.2)', () => {
                 anonymous: true,
                 view: false,
                 ctFailed: true,
-                oldLayout: true,
+                outdatedLayout: true,
                 newerSchema: true,
                 duplicates: ['settings', 'access'],
                 settingsReady: false,
@@ -227,7 +227,7 @@ describe('frameFor (E3, spec 3.1)', () => {
         expect(frameFor('backend-error', accessEditor)).toEqual({ mode: 'sidebar', nav: ['/', '/settings'] });
         expect(frameFor('backend-error', none)).toEqual({ mode: 'card', nav: [] });
     });
-    it.each(['loading', 'no-access', 'migration-needed', 'update-needed', 'setup-needed', 'version-mismatch'] as const)(
+    it.each(['loading', 'no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'version-mismatch'] as const)(
         '%s is a card without navigation, also for settings editors',
         (state) => {
             expect(frameFor(state, { settings: true, access: true })).toEqual({ mode: 'card', nav: [] });
@@ -265,7 +265,7 @@ describe('routeView: no page content before the state and the role allow it', ()
         expect(routeView('setup-needed', none, '/settings/setup', 'operator', true)).toBe('state');
     });
     it('the backup page opens for the operator in every app state (wizard spec 8.1 rule 2, 8.2 step 6), not for others', () => {
-        const states = ['no-access', 'migration-needed', 'update-needed', 'setup-needed', 'backend-error', 'version-mismatch', 'user', 'admin'] as const;
+        const states = ['no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'backend-error', 'version-mismatch', 'user', 'admin'] as const;
         for (const state of states) {
             expect(routeView(state, none, '/settings/backup', 'operator', true), state).toBe('page');
             expect(routeView(state, editor, '/settings/backup', 'operator', false), state).toBe(state === 'user' || state === 'admin' || state === 'backend-error' ? 'missing-rights' : 'state');
@@ -289,7 +289,7 @@ describe('routeView: no page content before the state and the role allow it', ()
         }
         for (const path of ['/', '/manage', '/about', '/settingsx', '/x/settings']) expect(routeView('backend-error', editor, path)).toBe('state');
     });
-    it.each(['loading', 'no-access', 'migration-needed', 'update-needed', 'setup-needed', 'version-mismatch'] as const)('%s shows no route', (state) => {
+    it.each(['loading', 'no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'version-mismatch'] as const)('%s shows no route', (state) => {
         for (const path of ['/', '/settings', '/settings/backend', '/about']) {
             for (const requires of [undefined, 'admin', 'editor', 'operator'] as const) expect(routeView(state, { settings: true, access: true }, path, requires, true)).toBe('state');
         }

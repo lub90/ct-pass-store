@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * The migration wizard (wizard spec 7): converts an old CtPassStore installation to layout 2. Shown by `App.vue` in
- * `migration-needed` to the operator only. Like the setup wizard it reads what ChurchTools has (`loadMigrationFacts`),
+ * `outdated-installation` to the operator only. Like the setup wizard it reads what ChurchTools has (`loadMigrationFacts`),
  * asks the planner for the next step and shows its page; every page writes before the next one starts, so a reload or a
  * second tab is the normal path (rule 2). The migration session lives only in this component's memory and is dropped
  * when it unmounts or the migration ends; it never goes to any storage.
@@ -40,7 +40,7 @@ import { grantOperator, OperatorRightsNotEffectiveError, seeAllCategories } from
 import { CATEGORY_NAMES, type CategoryName } from '@/setup/rights';
 import { withRightsRetry } from '@/setup/provision/retry';
 import { adminCandidates, convertSettings, type ConvertResult } from './convert';
-import { isLayout2Settings } from '@/model/layout';
+import { isCurrentLayoutSettings } from '@/model/layout';
 import { loadMigrationFacts, parsedValue } from './facts';
 import { takeBackupRestored } from './handoff';
 import BackupStep from './pages/BackupStep.vue';
@@ -202,14 +202,14 @@ async function convertInPlace(): Promise<void> {
     if (!newest) return;
     const old = parsedValue(newest.value);
     const olderValues = older.map((value) => parsedValue(value.value));
-    if (!isLayout2Settings(old)) {
+    if (!isCurrentLayoutSettings(old)) {
         if (collapseIdentical([old, ...olderValues]).length > 1) throw new Error('The old settings are stored several times with differing content');
         const result = convertSettings(old);
         if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
         await store.replaceOldSettings(newest.id, { ...result.settings, oauthClientId });
     }
     // Only the old-layout copies of the converted value; anything else is never deleted here.
-    if (older.length === 0 || olderValues.some(isLayout2Settings) || collapseIdentical(olderValues).length > 1) return;
+    if (older.length === 0 || olderValues.some(isCurrentLayoutSettings) || collapseIdentical(olderValues).length > 1) return;
     for (const value of older) await withRightsRetry(() => ct.deleteValue(ctx.moduleId, category.id, value.id));
 }
 

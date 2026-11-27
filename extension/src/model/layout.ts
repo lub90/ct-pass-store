@@ -6,10 +6,10 @@ const hasOldLists = (o: Record<string, unknown>): boolean => 'adminUsers' in o |
 /**
  * A stored `settings` value (parsed) that is layout 2: an object with a numeric `schema` and none of the old layout's
  * person lists. An old value that also carries a `schema` key (Review Focus 1, security review F4) is still old: it
- * needs the backup and the conversion of migration step 9. The one rule for startup (`isOldLayout`), the backup's
+ * needs the backup and the conversion (a converted value of an older installation). The one rule for startup (`isOutdatedLayout`), the backup's
  * `layout` and the migration's facts, so all three agree.
  */
-export function isLayout2Settings(value: unknown): boolean {
+export function isCurrentLayoutSettings(value: unknown): boolean {
     return isObject(value) && typeof value.schema === 'number' && !hasOldLists(value);
 }
 
@@ -17,7 +17,7 @@ export function isLayout2Settings(value: unknown): boolean {
  * True for the old data layout (spec 6.3): a `setupCompleted` category, or a newest `settings` value that is not
  * layout 2 and holds the old person lists (`adminUsers` or `readAccessUsers`, with or without a `schema` key).
  */
-export function isOldLayout(settingsRaw: unknown, categoryNames: string[]): boolean {
+export function isOutdatedLayout(settingsRaw: unknown, categoryNames: string[]): boolean {
     if (categoryNames.includes('setupCompleted')) return true;
-    return isObject(settingsRaw) && !isLayout2Settings(settingsRaw) && hasOldLists(settingsRaw);
+    return isObject(settingsRaw) && !isCurrentLayoutSettings(settingsRaw) && hasOldLists(settingsRaw);
 }

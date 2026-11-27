@@ -540,7 +540,7 @@ describe('„Sicherung“: restore', () => {
         expect(h.router.currentRoute.value.path).toBe('/settings/setup');
     });
 
-    it('an old-layout backup ends with migration-needed and grants no group rights', async () => {
+    it('an old-layout backup ends with outdated-installation and grants no group rights', async () => {
         const h = await start(RESTORE_START);
         const old = backupOf(
             {

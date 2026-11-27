@@ -6,7 +6,7 @@
 import { CtForbiddenError, type CtApi, type CtCategory } from 'ct-utils';
 import * as v from 'valibot';
 import { canonicalJson, collapseIdentical } from '@/backup/format';
-import { isLayout2Settings } from '@/model/layout';
+import { isCurrentLayoutSettings } from '@/model/layout';
 import { SettingsSchema, type AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { loadFacts, type SetupContext } from '../setup/facts';
@@ -56,7 +56,7 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
     ]);
     const parsed = (settings ?? []).map(parsedValue);
     const newest = parsed[0] ?? null;
-    const settingsIsV2 = isLayout2Settings(newest);
+    const settingsIsV2 = isCurrentLayoutSettings(newest);
     const oldSettings = settingsIsV2 ? null : newest;
     const older = parsed.slice(1);
     // I2: identical old duplicates are converted together in step 9; differing ones stop the migration.
@@ -67,7 +67,7 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
     // newest counts as the migration's own only when it is exactly what step 9 writes: the older values all identical,
     // convertible, and the newest equal to their conversion plus a non-empty `oauthClientId` (any key order). Anything
     // else (e.g. a planted `backendUrl` or a changed field) leaves `settings` unread, so `settingsTampered` applies (r2).
-    if (settingsIsV2 && v2Settings === null && setup.categories.settings && older.length > 0 && !older.some(isLayout2Settings) && collapseIdentical(older).length === 1) {
+    if (settingsIsV2 && v2Settings === null && setup.categories.settings && older.length > 0 && !older.some(isCurrentLayoutSettings) && collapseIdentical(older).length === 1) {
         const converted = convertSettings(older[0]);
         const read = v.safeParse(SettingsSchema, newest);
         const oauthClientId = read.success ? read.output.oauthClientId : undefined;

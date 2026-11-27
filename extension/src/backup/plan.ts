@@ -95,7 +95,7 @@ export interface RestorePlan {
     /**
      * A layout-2 file into an instance with the category `setupCompleted` whose restored `settings` hold no
      * `backendUrl`: the category stays (deleting it needs `backendUrl` stored first), so the instance stays
-     * `migration-needed`; the page says so.
+     * `outdated-installation`; the page says so.
      */
     markerKept: boolean;
 }
@@ -229,7 +229,7 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
     }
     // A layout-2 file ends the old layout (I1): the category `setupCompleted` goes, after `settings`, but only when the
     // restored `settings` hold `backendUrl` (`deleteSetupCompleted`'s precondition, as migration step 10). Otherwise the
-    // category stays (its values are emptied as before) and the instance stays `migration-needed`.
+    // category stays (its values are emptied as before) and the instance stays `outdated-installation`.
     let markerKept = false;
     if (file.layout === 'v2' && current.categories.setupCompleted !== undefined) {
         const deleteCount = now('setupCompleted').length;

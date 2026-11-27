@@ -85,11 +85,11 @@ describe('collectBackup', () => {
 
     it('detects the layout on the highest-ID settings value, as startup and the migration do (F5)', async () => {
         // Probed below the reader's check: a file with both a v2 and an old settings value is refused by it.
-        const layoutOf = async (ct: CtApi) => (await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e)) as BackupUnreadableError;
+        const outdatedLayoutOf = async (ct: CtApi) => (await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e)) as BackupUnreadableError;
         const newestOld = instance(V2, [v(101, 11, SETTINGS), v(109, 11, OLD_SETTINGS)], [11]);
-        expect((await layoutOf(newestOld)).layout).toBe('old');
+        expect((await outdatedLayoutOf(newestOld)).layout).toBe('old');
         const newestV2 = instance(V2, [v(109, 11, SETTINGS), v(101, 11, OLD_SETTINGS)], [11]);
-        expect((await layoutOf(newestV2)).layout).toBe('v2');
+        expect((await outdatedLayoutOf(newestV2)).layout).toBe('v2');
     });
 
     it('an old instance in the middle of the migration leaves `access` out (the old layout has none; its restore deletes it)', async () => {

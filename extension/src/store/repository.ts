@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { decodeKey, readMachineClients, type ClientReason, type UnusableClient } from '@/model/machine-clients';
-import { isOldLayout } from '@/model/layout';
+import { isOutdatedLayout } from '@/model/layout';
 import { InvalidValueError, ConflictError, ValueTooLargeError } from '@/model/errors';
 import { AccessSchema, isUsableRevision, newBackendUrlProblem, RETIRED_KEYS, SCHEMA_VERSION, SettingsSchema, SettingsTextsSchema, withoutTrailingSlashes, type AccessV2, type MachineClient, type SettingsV2 } from '@/model/schemas';
 import type { CtValue, KvBackend } from 'ct-utils';
@@ -172,7 +172,7 @@ function keepableOf(category: 'settings' | 'access', text: string): { raw: Recor
 }
 
 /** Spec 6.3 on the newest raw `settings` value (broken JSON is no old layout) and the category names. */
-function layoutOf(newest: CtValue | undefined, names: string[]): boolean {
+function outdatedLayoutOf(newest: CtValue | undefined, names: string[]): boolean {
     let raw: unknown = null;
     if (newest) {
         try {
@@ -181,7 +181,7 @@ function layoutOf(newest: CtValue | undefined, names: string[]): boolean {
             raw = null;
         }
     }
-    return isOldLayout(raw, names);
+    return isOutdatedLayout(raw, names);
 }
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -320,9 +320,9 @@ export class ExtensionStore {
     }
 
     /** Startup: spec 6.3 (old layout) and `readSettings()` from one listing of `settings`. KV errors propagate. */
-    async readStartup(): Promise<{ oldLayout: boolean; settings: Read<SettingsV2> }> {
+    async readStartup(): Promise<{ outdatedLayout: boolean; settings: Read<SettingsV2> }> {
         const [names, loaded] = await Promise.all([this.kv.categoryNames(), this.load('settings')]);
-        return { oldLayout: layoutOf(loaded.newest, names), settings: this.parse('settings', SettingsSchema, loaded) };
+        return { outdatedLayout: outdatedLayoutOf(loaded.newest, names), settings: this.parse('settings', SettingsSchema, loaded) };
     }
 
     /** Highest value ID first. */
