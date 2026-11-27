@@ -1,7 +1,7 @@
 import * as v from 'valibot';
-import { OldSettingsSchema } from '../model/old-layout';
-import { conflictingClients, MachineClientSchema, PASSWORD_LENGTH, SCHEMA_VERSION } from '../model/schemas';
-import type { MachineClient, SettingsV2 } from '../model/schemas';
+import { OldSettingsSchema } from '@/model/old-layout';
+import { conflictingClients, MachineClientSchema, PASSWORD_LENGTH, SCHEMA_VERSION } from '@/model/schemas';
+import type { MachineClient, SettingsV2 } from '@/model/schemas';
 
 /** Stable keys the UI maps to texts; no free text here. */
 export type ConvertProblem = 'not-an-object' | 'password-length' | 'invalid-old-settings';

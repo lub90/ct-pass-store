@@ -26,7 +26,7 @@ import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
 import { instanceBaseUrl } from 'ct-utils';
-import { markBackupRestored } from '../migration/handoff';
+import { markBackupRestored } from '../migrations/v0.0.0/handoff';
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';

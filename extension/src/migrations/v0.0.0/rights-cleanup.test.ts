@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CtForbiddenError, CtHttpError, type PermissionChange, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
-import { NotOperatorError } from '../setup/group-change';
-import { changesFor, type RightIds } from '../setup/rights';
+import { NotOperatorError } from '@/setup/group-change';
+import { changesFor, type RightIds } from '@/setup/rights';
 import { applyCleanup, CleanupNotEffectiveError, cleanupCandidates, HoldersForbiddenError, type CleanupItem, type CleanupKeep } from './rights-cleanup';
 
 const NONE: Permissions = {

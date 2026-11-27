@@ -3,7 +3,7 @@
  * part A's it holds the OAuth secret and the service-user password, so it is never serialised: no `toJSON`, no
  * storage, no logging. A reload drops it; the planner then resumes from what ChurchTools has (spec 7 rule 2).
  */
-import { newSession, type SetupSession } from '../setup/session';
+import { newSession, type SetupSession } from '@/setup/session';
 
 export interface MigrationSession extends SetupSession {
     /** Step 2: the backup of the old layout was downloaded. */

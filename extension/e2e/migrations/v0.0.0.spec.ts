@@ -6,7 +6,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import { expect, test, type Page } from '@playwright/test';
-import { DEMO_BACKEND_URL, hideDemoSwitch, openDemo } from './demo';
+import { DEMO_BACKEND_URL, hideDemoSwitch, openDemo } from '../demo';
 
 const RUN_TIMEOUT = 120_000;
 

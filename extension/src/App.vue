@@ -14,7 +14,7 @@ import { SESSION_KEY, createSession } from './app/useSession';
 import { AUTH_KEY, CALLBACK_WINDOW_KEY, callbackWindow } from './backend/auth';
 import { APP_VERSION } from './config';
 import { Banner, ConfirmDialog, PageFrame, StatusLine } from 'ct-extension-utils';
-import MigrationView from './migration/MigrationView.vue';
+import MigrationView from './migrations/v0.0.0/MigrationView.vue';
 import SetupView from './setup/SetupView.vue';
 import type { IconName } from 'ct-extension-utils';
 import StateView from './views/StateView.vue';

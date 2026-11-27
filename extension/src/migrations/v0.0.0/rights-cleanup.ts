@@ -12,9 +12,9 @@
  * fresh right before; only a flag is deleted. A `delete` of a whole assignment is never sent for a selection.
  */
 import { CtForbiddenError, NotAuthenticatedError, type CtApi, type DomainRight, type Holder, type PermissionChange } from 'ct-utils';
-import { chunked, NotOperatorError, revokeChanges } from '../setup/group-change';
-import { withRightsRetry } from '../setup/provision/retry';
-import { authIdOf, CATEGORY_NAMES, dataIdsOf, rowsFor, type CategoryName, type RightHolder, type RightIds } from '../setup/rights';
+import { chunked, NotOperatorError, revokeChanges } from '@/setup/group-change';
+import { withRightsRetry } from '@/setup/provision/retry';
+import { authIdOf, CATEGORY_NAMES, dataIdsOf, rowsFor, type CategoryName, type RightHolder, type RightIds } from '@/setup/rights';
 
 const MODULE = 'ctpassstore';
 /** The module's rights without a selection (`data_id` is forbidden for them, measured). */

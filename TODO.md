@@ -148,7 +148,7 @@ Two later cleanup projects. Both also replace comments and test titles that cite
   - Long table rows in `CONTRIBUTING.md` and `backend/docs/configuration.md`.
 
 - [ ] **KeyPage: 44 px touch target for the confirm checkbox**
-  The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migration/pages/BackupStep.vue`). Check on a phone; no route test covers it.
+  The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migrations/v0.0.0/pages/BackupStep.vue`). Check on a phone; no route test covers it.
 
 ## Documentation
 

@@ -5,10 +5,10 @@
  */
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { SetupBody, SetupDone } from '../backend/api';
+import type { SetupBody, SetupDone } from '@/backend/api';
 import { CtForbiddenError, type Permissions } from 'ct-utils';
-import { keyFingerprint, parsePublicKey } from '../admin/machine-clients';
-import { DEMO_OLD_PUBLIC_KEY } from '../dev/demo-data';
+import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
+import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
 import {
     ACCESS_ID,
     answer,
@@ -25,16 +25,16 @@ import {
     start,
     STORE_ID,
     type HarnessOptions,
-} from '../views/settings/settings-harness';
+} from '@/views/settings/settings-harness';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
-vi.mock('../setup/provision/password', () => ({
+vi.mock('@/setup/provision/password', () => ({
     generateServicePassword: vi.fn(() => `GeneratedServicePassword${++generated.count}xY`),
 }));
 const PASSWORD_1 = 'GeneratedServicePassword1xY';
 
-vi.mock('../crypto/keypair', async (original) => ({
-    ...(await original<typeof import('../crypto/keypair')>()),
+vi.mock('@/crypto/keypair', async (original) => ({
+    ...(await original<typeof import('@/crypto/keypair')>()),
     generateKeyPair: vi.fn(async () => ({ publicKeyPem: 'PUBLIC', encryptedPrivateKeyPem: 'PRIVATE', password: 'KEYPASSWORD' })),
 }));
 

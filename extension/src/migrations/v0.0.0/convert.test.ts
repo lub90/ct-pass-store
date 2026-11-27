@@ -1,6 +1,6 @@
 import * as v from 'valibot';
 import { describe, expect, it } from 'vitest';
-import { SettingsSchema } from '../model/schemas';
+import { SettingsSchema } from '@/model/schemas';
 import { adminCandidates, convertSettings, machineClientsOf } from './convert';
 
 const key = (byte: number) => btoa(String.fromCharCode(...new Array<number>(32).fill(byte)));

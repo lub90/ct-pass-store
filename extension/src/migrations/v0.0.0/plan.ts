@@ -4,7 +4,7 @@
  * ChurchTools wins over the session wherever it can answer. The steps shared with the setup are decided by part A's
  * planner, so both wizards resume them the same way.
  */
-import { nextStep, type SetupFacts } from '../setup/plan';
+import { nextStep, type SetupFacts } from '@/setup/plan';
 import type { MigrationSession } from './session';
 
 export type MigrationStep =

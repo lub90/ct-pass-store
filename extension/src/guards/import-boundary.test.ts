@@ -1,6 +1,6 @@
 /**
  * Import boundaries of the wizard folders (wizard spec 10, extension spec 12.3): the shared steps in `src/wizard/steps/`
- * don't depend on the setup's flow, and `src/migration/` reaches into `src/setup/` only for the provisioning code.
+ * don't depend on the setup's flow, and `src/migrations/` reaches into `src/setup/` only for the provisioning code.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 
-/** What `src/migration/` may import from `src/setup/` (provisioning, rights, plan data), as paths below `src/`. */
+/** What `src/migrations/` may import from `src/setup/` (provisioning, rights, plan data), as paths below `src/`. */
 const MIGRATION_ALLOWED_SETUP = [/^setup\/provision\//, /^setup\/(rights|check-rights|facts|plan|session|group-change)(\.ts)?$/];
 
 /** The module an import specifier points to, as a path below `src/` without a leading `./`; `null` for packages. */
@@ -22,7 +22,7 @@ export function resolveImport(fromFile: string, specifier: string): string | nul
 export function boundaryViolation(fromFile: string, specifier: string): string | null {
     const target = resolveImport(fromFile, specifier);
     if (target === null) return null;
-    if (fromFile.startsWith('migration/') && target.startsWith('setup/')) {
+    if (fromFile.startsWith('migrations/') && target.startsWith('setup/')) {
         if (target.startsWith('setup/pages/') || target.startsWith('setup/SetupView')) return 'migration imports setup pages or flow';
         if (!MIGRATION_ALLOWED_SETUP.some((allowed) => allowed.test(target))) return 'migration imports outside the setup allowlist';
     }
@@ -57,20 +57,25 @@ function violationsIn(folder: string): string[] {
 
 describe('import boundary checker (self-check)', () => {
     it('resolves alias and relative specifiers, ignores packages', () => {
-        expect(resolveImport('migration/A.vue', '@/setup/rights')).toBe('setup/rights');
-        expect(resolveImport('migration/pages/A.vue', '../../setup/rights')).toBe('setup/rights');
-        expect(resolveImport('migration/A.vue', 'vue')).toBeNull();
+        expect(resolveImport('migrations/v0.0.0/A.vue', '@/setup/rights')).toBe('setup/rights');
+        expect(resolveImport('migrations/v0.0.0/pages/A.vue', '../../../setup/rights')).toBe('setup/rights');
+        expect(resolveImport('migrations/v0.0.0/A.vue', 'vue')).toBeNull();
     });
 
     it('allows migration to use provisioning, the listed setup modules and every other folder', () => {
-        for (const spec of ['@/setup/provision/groups', '@/setup/rights', '@/setup/check-rights', '@/setup/facts', '@/setup/plan', '@/setup/session', '@/setup/group-change', '@/wizard/steps/GroupsPage.vue', '@/backup/collect', 'ct-utils', '../setup/rights']) {
-            expect(boundaryViolation('migration/MigrationView.vue', spec), spec).toBeNull();
+        for (const spec of ['@/setup/provision/groups', '@/setup/rights', '@/setup/check-rights', '@/setup/facts', '@/setup/plan', '@/setup/session', '@/setup/group-change', '@/wizard/steps/GroupsPage.vue', '@/backup/collect', 'ct-utils', '../../setup/rights']) {
+            expect(boundaryViolation('migrations/v0.0.0/MigrationView.vue', spec), spec).toBeNull();
         }
     });
 
+    it('applies the migration rules to every migration folder', () => {
+        expect(boundaryViolation('migrations/v0.1.0/MigrationView.vue', '@/setup/SetupView.vue')).not.toBeNull();
+        expect(boundaryViolation('migrations/v0.1.0/MigrationView.vue', '@/setup/provision/groups')).toBeNull();
+    });
+
     it('refuses migration importing setup pages, the setup view or other setup modules', () => {
-        for (const spec of ['@/setup/pages/KeyPage.vue', '../setup/pages/DonePage.vue', '@/setup/SetupView.vue', '@/setup/other', '@/setup/rights-doc']) {
-            expect(boundaryViolation('migration/MigrationView.vue', spec), spec).not.toBeNull();
+        for (const spec of ['@/setup/pages/KeyPage.vue', '../../setup/pages/DonePage.vue', '@/setup/SetupView.vue', '@/setup/other', '@/setup/rights-doc']) {
+            expect(boundaryViolation('migrations/v0.0.0/MigrationView.vue', spec), spec).not.toBeNull();
         }
     });
 
@@ -88,8 +93,9 @@ describe('import boundary checker (self-check)', () => {
 });
 
 describe('import boundaries', () => {
-    it('src/migration/ imports from src/setup/ only the provisioning code and the listed modules', () => {
-        expect(violationsIn('migration')).toEqual([]);
+    it('src/migrations/ imports from src/setup/ only the provisioning code and the listed modules', () => {
+        expect(files(path.join(SRC, 'migrations', 'v0.0.0')).length).toBeGreaterThan(20);
+        expect(violationsIn('migrations')).toEqual([]);
     });
 
     it('src/wizard/steps/ does not depend on the setup flow', () => {

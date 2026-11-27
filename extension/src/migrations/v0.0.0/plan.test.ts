@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { SetupDone } from '../backend/api';
-import type { AccessV2 } from '../model/schemas';
+import type { SetupDone } from '@/backend/api';
+import type { AccessV2 } from '@/model/schemas';
 import { nextMigrationStep, type MigrationFacts } from './plan';
 import { newMigrationSession, type MigrationSession } from './session';
 
@@ -216,7 +216,7 @@ describe('migration session', () => {
         const s = newMigrationSession();
         expect(s).toEqual({ created: [] });
         expect('toJSON' in s).toBe(false);
-        const source = readFileSync('src/migration/session.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+        const source = readFileSync('src/migrations/v0.0.0/session.ts', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
         expect(source).not.toMatch(/JSON\.stringify|toJSON|Storage/);
     });
 });

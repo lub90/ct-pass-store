@@ -9,7 +9,7 @@ import { canonicalJson, collapseIdentical } from '@/backup/format';
 import { isCurrentLayoutSettings } from '@/model/layout';
 import { SettingsSchema, type AccessV2 } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
-import { loadFacts, type SetupContext } from '../setup/facts';
+import { loadFacts, type SetupContext } from '@/setup/facts';
 import { convertSettings, machineClientsOf } from './convert';
 import type { MigrationFacts } from './plan';
 
