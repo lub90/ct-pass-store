@@ -12,7 +12,7 @@
 | Term | German UI | Meaning | Where | How often |
 | --- | --- | --- | --- | --- |
 | **Setup** | Einrichtung | First installation: categories, key pair, groups, rights, service user, OAuth client, connecting the backend | wizard, `src/setup/` | once |
-| **Migration** | Datenumstellung | From an installation of the earlier CtPassStore (old layout, extension spec 6.3) to layout version 2, including the current backend | wizard, `src/migration/` | once per old installation |
+| **Migration** | Datenumstellung | From the old installation (v0.0.0), the earlier CtPassStore (extension spec 6.3), to the layout of v0.1.0, including the current backend | wizard, `src/migrations/v0.0.0/` | once per old installation |
 | **Update** | Aktualisierung | Installing a newer version of the extension (ChurchTools custom modules) or the backend (replace the code by FTP, keep `config/`) | outside the extension | each release |
 | **Backup** | Sicherung | Download one file with all categories | page `/settings/backup` | any time |
 | **Restore** | Wiederherstellung | Load a backup file back into ChurchTools | page `/settings/backup` | rarely |
@@ -199,9 +199,9 @@ or a suspected leak of the service-user token or the OAuth secret.
 
 ## 7. Migration (part B)
 
-Starts when the state is `migration-needed` (`isOldLayout()`, extension spec 6.3) and the person is an operator;
-everyone else sees the waiting text. `src/migration/` reuses the setup's provisioning modules, not its pages
-(extension spec 12).
+Starts when the state is `outdated-installation` (`isOutdatedLayout()`, extension spec 6.3) and the person is an
+operator; everyone else sees the waiting text. `src/migrations/v0.0.0/` reuses the setup's provisioning modules, not
+its pages (extension spec 12).
 
 The old installation has: `settings` (`adminUsers`, `readAccessUsers`, maybe `machineClients`, `passwordLength`,
 `backendUrl`, the two booleans), `encryptionSettings` (`publicKey`), `setupCompleted`, `passwordStore`, rights granted
@@ -212,13 +212,13 @@ by hand, and an old API user, often with administrative rights.
 | 1 | Voraussetzungen | As setup step 1 |
 | 2 | Sicherung | Mandatory backup before any write: the page creates the backup of every existing category in the backup format (section 8) with `layout: "old"` and offers it for download. Continue only after the download **and** a ticked checkbox „Ich habe die Sicherung heruntergeladen und sicher abgelegt.“ |
 | 3 | Backend | Guide: delete **all** files of the old backend, upload the new version, continue right away. Then as setup step 2, with the old `backendUrl` prefilled. |
-| 4 | Kategorien | Create `access`; grant O1. If `setupCompleted` doesn't exist (an old installation detected by `adminUsers`/`readAccessUsers` only), create it with `{setupCompleted: true}` as a marker, so the state stays `migration-needed` after `settings` becomes layout 2 in step 9. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
+| 4 | Kategorien | Create `access`; grant O1. If `setupCompleted` doesn't exist (an old installation detected by `adminUsers`/`readAccessUsers` only), create it with `{setupCompleted: true}` as a marker, so the state stays `outdated-installation` after step 9 writes `settings` in the layout of v0.1.0. `encryptionSettings` must hold a key, which stays. If it's missing while `passwordStore` has entries: stop („Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.“). If both are empty: as setup step 4. |
 | 5 | Gruppen | As setup step 5; the admin group is prefilled with the old `adminUsers` who still exist; missing ones are listed. |
 | 6 | Maschinen-Clients | Valid entries of the old `settings.machineClients` go into `access.machineClients`; invalid ones are listed and dropped. Each valid client is shown with name, ID, permission and key fingerprints, as on the restore page. `readAccessUsers` is dropped, with a note that ct-radius must be registered as a machine client (needs the new ct-radius version). |
 | 7 | Rechte aufräumen | Rights check (section 3.4) over all holders of a `ctpassstore` right. Preselected for removal: every write right and every right on `encryptionSettings` or `passwordStore`, except O1 and S1–S4. View rights are listed, not preselected. One `bulk` call after confirmation. |
 | 8 | Dienstnutzer, OAuth | As setup steps 6 and 7; always a new service user (W10). |
-| 9 | Verbinden | Write `settings` as layout 2: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 and at most 64 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
-| 10 | Fertig | Write `backendUrl`, **then delete `setupCompleted`.** Until then the state stays `migration-needed`. |
+| 9 | Verbinden | Write `settings` in the layout of v0.1.0: drop `adminUsers`, `readAccessUsers`, `machineClients`; `passwordLength` at least 12 and at most 64 (stored passwords stay valid; the changelog says so); add `schema`, `revision`; no `backendUrl`. Then as setup steps 8 and 9. |
+| 10 | Fertig | Write `backendUrl`, **then delete `setupCompleted`.** Until then the state stays `outdated-installation`. |
 | 11 | Alter API-Nutzer | Pick the old API user (person picker); the dialog shows first name, last name, login and ID; confirm by typing the last name; `DELETE /api/persons/{id}`. Refused for the operator, the new service user and members of the users or admins group. Skippable; then a hint to remove its rights. |
 
 **Details beyond the table**
@@ -226,10 +226,10 @@ by hand, and an old API user, often with administrative rights.
 - `MigrationStep` has two more members than the table's pages: `key` (after `categories`; both `encryptionSettings`
   and `passwordStore` empty: as setup step 4, shown only when `passwordStore` is known to be empty) and `keyLost` (the
   terminal stop of step 4).
-- Step 2: the page creates the backup, offers the download, and „Weiter“ needs the download **and** the ticked
-  checkbox (flags `backupDownloaded` and `backupConfirmed` of the in-memory session). A `settings` value that is layout 2
-  already counts as backed up (step 2 precedes every write); after an old-layout restore the restored file counts as the
-  backup.
+- Step 2: the page creates the backup, offers the download, and „Weiter“ needs the download **and** the ticked checkbox
+  (flags `backupDownloaded` and `backupConfirmed` of the in-memory session). A `settings` value in the layout of v0.1.0
+  already counts as backed up (step 2 precedes every write); after a restore of a backup of the old installation the
+  restored file counts as the backup.
 - Step 7 can be skipped only when ChurchTools refuses to list the holders (403); any other error offers a retry. The
   operator's own temporary rights on `setupCompleted` (from the backup and step 4) aren't listed: step 10 deletes the
   category with them. The keep set is wider than „O1 and S1–S4“: it also holds the table rows (3.2) of the two groups'
@@ -239,51 +239,94 @@ by hand, and an old API user, often with administrative rights.
   nobody has, or to a group role of an empty group, isn't listed (threat model; TODO).
 - Step 11 refuses the person when the members of the users and admins groups can't be read (nobody is deleted without
   that check); the refusal and the operator check run again right before the delete.
-- The steps both wizards share live in `src/wizard/steps/` (including `KeyPage`, moved from `src/setup/pages/`), and
+- The steps both wizards share live in `src/wizard/steps/` (including `KeyPage` and `CategoriesPage`), and
   the login rules of both in `src/wizard/useWizardAuth.ts`: after the final `settings` write (`backendUrl`) nothing
   restores the login of the startup state, and secrets (service password, OAuth secret) stay in memory.
-- Demo: scenario `migration` (an old installation with an invalid machine client, a short `passwordLength`, a gone
-  admin, two stored passwords and an old API user with write rights); browser test `e2e/migration.spec.ts` runs the
-  migration end to end in German and English.
-- `settingsTampered`: a terminal stop before the backup when `settings` is layout 2 while
+- Demo: scenario `migration` in `src/migrations/v0.0.0/dev/`, last in the demo switch (an old installation with an
+  invalid machine client, a short `passwordLength`, a gone admin, two stored passwords and an old API user with write
+  rights); browser test `e2e/migrations/v0.0.0.spec.ts` runs the migration end to end in German and English.
+- `settingsTampered`: a terminal stop before the backup when `settings` is in the layout of v0.1.0 while
   `setupCompleted` exists but without what this wizard writes before step 9 (`access` with both groups and the service
   user, and `oauthClientId`). Someone wrote the value outside the migration; the page points to the restore. When
   `access` exists but the operator's rights on it aren't effective yet, the wizard shows a retry banner instead
   (`unreadable`): what can't be read is never taken as missing. Besides the retry it offers to grant the
   operator's own rights on the four categories (step 4's add-only grant, after the operator check) and links to the
   restore.
-- Resuming step 9 with old-layout duplicates left: the newest layout-2 value counts as the migration's own only
-  when it equals step 9's exact conversion of the older values plus `oauthClientId`.
-- The rights step (7) is shown again on every resume: only the in-memory session marks it done, never a layout-2
-  `settings`. Confirming with nothing ticked continues.
-- Step 9 writes `oauthClientId` with the conversion (one write, same value ID), so there is no moment with layout-2
-  `settings` without the client. Identical duplicate old `settings` values (same content, any key order) are converted
-  together: the newest is replaced, the others deleted afterwards (value first, deletions last; a resume deletes what
-  is left). Differing duplicates stop the wizard before any write, like a value that can't be converted; both stops
-  link to the restore.
-- Step 10 confirms a stored `backendUrl` that this session's binding check didn't pass for (same address **and**
-  client) in the backend-address dialog, with the host shown first; declining deletes nothing. Once step 10 is done,
-  a reload doesn't bring step 11 back (the state is no longer `migration-needed`): the done page says to delete the old
-  API user by hand then.
-- A `settings` value of layout 2 that still carries `adminUsers` or `readAccessUsers` is old (extension spec 6.3):
-  the migration runs again on it, with the backup first.
-- Old-layout backups leave `access` out (the old layout has none; an old-layout restore deletes it), also when taken in
-  the middle of the migration. A backup of a half-migrated instance (step 9 done, marker still there) isn't offered:
-  the restore would refuse it; finish the migration or restore the backup of step 2.
+- Resuming step 9 with old duplicates left: the newest value in the layout of v0.1.0 counts as the migration's own
+  only when it equals step 9's exact conversion of the older values plus `oauthClientId`.
+- The rights step (7) is shown again on every resume: only the in-memory session marks it done, never `settings` in
+  the layout of v0.1.0. Confirming with nothing ticked continues.
+- Step 9 writes `oauthClientId` with the conversion (one write, same value ID), so there is no moment with `settings` in
+  the layout of v0.1.0 but without the client. Identical duplicate old `settings` values (same content, any key order)
+  are converted together: the newest is replaced, the others deleted afterwards (value first, deletions last; a resume
+  deletes what is left). Differing duplicates stop the wizard before any write, like a value that can't be converted;
+  both stops link to the restore.
+- Step 10 confirms a stored `backendUrl` that this session's binding check didn't pass for (same address **and** client)
+  in the backend-address dialog, with the host shown first; declining deletes nothing. Once step 10 is done, a reload
+  doesn't bring step 11 back (the state is no longer `outdated-installation`): the done page says to delete the old API
+  user by hand then.
+- A `settings` value with a `schema` key that still carries `adminUsers` or `readAccessUsers` belongs to the old
+  installation (extension spec 6.3): the migration runs again on it, with the backup first.
+- Backups of the old installation (`layout: "old"`) leave `access` out (the old installation has none; restoring such a
+  backup deletes it), also when taken in the middle of the migration. A backup of a half-migrated instance (step 9 done,
+  marker still there) isn't offered: the restore would refuse it; finish the migration or restore the backup of step 2.
 - The setup's backend step tells whoever updates an old installation to stop and check `settings` if the setup shows
-  instead of the migration; operators get a warning banner in `user` and `admin` when layout-2 `settings` have no
-  access configuration (extension spec 12).
+  instead of the migration; operators get a warning banner in `user` and `admin` when `settings` in the layout of v0.1.0
+  have no access configuration (extension spec 12).
 
 **Rules**
 
 1. `passwordStore` isn't touched: same key, same value format. Entries of gone persons are removed later by the
    backend cleanup (backend spec 4.11).
 2. Resuming as in setup rule 1; a page checks what's done (e.g. `access` exists, `settings` has `schema`).
-3. Undoing: the backup of step 2 restores the old layout (section 8.3), which brings back `migration-needed`.
+3. Undoing: the backup of step 2 restores the old installation (section 8.3), which brings back
+   `outdated-installation`.
 4. ct-radius stops working from step 3 until it is updated and registered. The guide (both languages) says to plan a
    short WiFi outage and to run the migration right after the upload.
 5. Brute-force counters and the replay cache start empty after the migration (new `JWT_SECRET`), as on a fresh
    install.
+
+**Folder, hooks and deletion**
+
+Everything that exists only for this migration lives in `extension/src/migrations/v0.0.0/` (named by the version it
+starts from: the old installation is `v0.0.0`): its pages and `MigrationView.vue`, its planner, conversion and rights
+cleanup, the old schemas, its support for „Sicherung“ (`backup.ts`, `marker.ts`), its texts (namespace `migration`),
+its demo scenario (`dev/`) and its tests. Its browser test is `e2e/migrations/v0.0.0.spec.ts`. A later migration gets
+a folder of its own.
+
+Outside the folder, only these hook files import from it, and every line that exists only for the migration carries
+the comment `migration v0.0.0 hook`:
+
+| File | Marked lines |
+| --- | --- |
+| `src/App.vue` | the import of `MigrationView`; the `migrationWizard` computed; `<MigrationView v-else-if="migrationWizard" />`; `<WaitingView v-else-if="state === 'outdated-installation'" />` |
+| `src/backup/outdated.ts` | the import of `V000_BACKUP`; its entry in `SUPPORT` (`OUTDATED_BACKUP`) |
+| `src/setup/SetupView.vue` | the import of `SetupHint`; the `<SetupHint … />` element (the hint on the backend step) |
+| `src/i18n/index.ts` | the import of the migration's texts; their entry in the merged messages |
+| `src/dev/services.ts` (dev code, never built) | the import of `V000_DEMO`; its entry in `EXTRA_SCENARIOS` |
+| `e2e/demo.ts` (not built) | the `'migration'` member of `Scenario`; the `migration` screenshot row |
+
+The guard test `src/guards/migration-hooks.test.ts` keeps it so: only the files of its list `HOOKS` import from the
+folder (tests and dev code included), at most eight of them production files; every such import and every use of an
+imported name sits on a marked line; outside the folder the marker appears only in the hook files, `e2e/demo.ts` (list
+`MARKED_ELSEWHERE`) and the guard itself; no other path string points into the folder; and no file outside the folder
+names a key of the migration's texts.
+
+Without the folder, the core falls back on its own: an outdated installation shows everyone the fixed notice
+(extension spec 3.2 row 3), „Sicherung“ on an outdated installation refuses with the same notice and offers no file
+(8.1), and a backup file of the old installation is refused with „Dateiformat wird nicht mehr unterstützt“ (8.2,
+8.3). `isOutdatedLayout()`, `isCurrentLayoutSettings()` and `RETIRED_KEYS` stay in the core (extension spec 6.3).
+
+Deleting the migration, from `extension/`:
+
+1. Delete `src/migrations/v0.0.0/` and `e2e/migrations/v0.0.0.spec.ts`.
+2. Delete every line that `git grep -n "migration v0.0.0 hook" -- . ':!src/guards/migration-hooks.test.ts'` lists.
+3. Empty `HOOKS` and `MARKED_ELSEWHERE` in `src/guards/migration-hooks.test.ts`.
+4. Run `npm run check`; it must pass.
+
+What deleting costs: backups made before the migration (`layout: "old"`) can no longer be restored, since restoring
+one always ends in the migration. A `v2` restore onto an instance that still has the `setupCompleted` marker leaves the
+marker: the instance stays `outdated-installation` and shows the notice, and the restore page gives no extra hint.
 
 ## 8. Backup and restore (part C)
 
@@ -302,7 +345,9 @@ Page `/settings/backup`, operators only.
 
 1. Each category holds its values as stored (the parsed JSON value, without ChurchTools IDs), duplicates included.
    `layout: "old"` backups also hold `setupCompleted`.
-2. Reading only; allowed in every app state for operators.
+2. Reading only; allowed in every app state for operators. An outdated installation is backed up only through the
+   migration's support (section 7, „Folder, hooks and deletion“); without it, the page refuses with the fixed notice
+   of extension spec 3.2 row 3 and offers no file.
 3. The page says that the file holds only ciphertexts and the public key, but also person IDs and the machine-client
    configuration, and belongs in a safe place.
 
@@ -310,7 +355,7 @@ Page `/settings/backup`, operators only.
 
 | # | Step | What happens |
 | --- | --- | --- |
-| 1 | Datei lesen | Check `format`, `formatVersion`, the size (at most 20 MB, checked on the file size before reading and on the text length), and every value against its schema (old-layout values against the old schemas): `settings` and `access` against the extension's schemas, `encryptionSettings` as `{publicKey}` with the backend's RSA rule, `passwordStore` as `{personId: positive safe integer, secondaryPwd: non-empty base64}`, and every value's JSON text at most 10,000 characters. Anything invalid stops the restore before any write. |
+| 1 | Datei lesen | Check `format`, `formatVersion`, the size (at most 20 MB, checked on the file size before reading and on the text length), and every value against its schema (the values of a `layout: "old"` file against the old installation's schemas, which only the migration's folder supplies; without it, such a file is refused right after the header check with „Dateiformat wird nicht mehr unterstützt“ (`unsupported-format`), before any value is read): `settings` and `access` against the extension's schemas, `encryptionSettings` as `{publicKey}` with the backend's RSA rule, `passwordStore` as `{personId: positive safe integer, secondaryPwd: non-empty base64}`, and every value's JSON text at most 10,000 characters. Anything invalid stops the restore before any write. |
 | 2 | Vergleich | Show, per category, what exists now and what the file would write, and whether values are converted (8.3). Warn if `instance` differs from the current instance. |
 | 3 | Bestätigen | If anything exists: confirm by typing the instance host. A changed `backendUrl` goes through the existing warning dialog. A `publicKey` different from the stored one needs its own confirmation: every entry written since the backup can no longer be decrypted. |
 | 4 | Vorbereiten | Create missing categories (after a reinstall) and grant O1. |
@@ -330,8 +375,8 @@ Page `/settings/backup`, operators only.
 2. The restore's self-check (step 6) runs only with a backend login for the restored address; otherwise it runs after
    the page reload (the page says so and points to „Backend & Status“). A changed address is never contacted before
    the reload.
-3. An old-layout restore also deletes the existing `access` value(s) (the old layout has none), so the restored state
-   is the file's.
+3. Restoring a backup of the old installation also deletes the existing `access` value(s) (the old installation has
+   none), so the restored state is the file's.
 4. An empty `access` category may be created by the restore's preparation (step 4) when the module lacks it.
 5. The comparison shows what changes in `access` (groups and service user with
    ID and name, machine clients added, removed or changed), and the restore starts only once those names are looked up
@@ -339,9 +384,11 @@ Page `/settings/backup`, operators only.
 6. Every collected backup is checked by the restore's own reader before it is offered (on „Sicherung“ and in migration
    step 2): a file the restore would refuse (a half-migrated instance, differing duplicates, a key that isn't RSA
    4096 with exponent 65537, a value above the store's limit) is never handed out; the page names the reason.
-7. A layout-2 restore into an instance that still has `setupCompleted` deletes the whole category after `settings`,
-   but only when the restored `settings` hold `backendUrl` (as migration step 10); otherwise the category stays,
-   the instance stays `migration-needed`, and the comparison says so. Identical duplicate values of `settings`,
+7. A `v2` restore (the layout of v0.1.0) into an instance that still has `setupCompleted` deletes the whole category
+   after `settings`, but only when the restored `settings` hold `backendUrl` (as migration step 10); otherwise the
+   category stays, the instance stays `outdated-installation`, and the comparison says so. Without the migration's
+   folder the marker is neither read nor deleted: the instance stays `outdated-installation` (section 7, „Folder,
+   hooks and deletion“). Identical duplicate values of `settings`,
    `access` and `encryptionSettings` collapse into one; differing ones are refused.
 
 ### 8.3 Versions
@@ -349,8 +396,9 @@ Page `/settings/backup`, operators only.
 | Backup from | Restored into | What happens |
 | --- | --- | --- |
 | the same version | the same | written as is |
-| an older layout-2 `schema` | a newer extension | converted during the restore with the same read conversion the extension uses, checked against the current schema, written in the current version; step 2 says „umgewandelt von Version n“ |
-| an old-layout backup (`layout: "old"`) | the extension | restored as is → `migration-needed`; the page then offers „Datenumstellung jetzt starten“ and opens the migration with step 2 marked done |
+| an older `schema` (`layout: "v2"`) | a newer extension | converted during the restore with the same read conversion the extension uses, checked against the current schema, written in the current version; step 2 says „umgewandelt von Version n“ |
+| a backup of the old installation (`layout: "old"`) | the extension, with the migration's folder | restored as is → `outdated-installation`; the page then offers „Datenumstellung jetzt starten“ and opens the migration with step 2 marked done |
+| a backup of the old installation (`layout: "old"`) | the extension, without the migration's folder | refused before any value is read, compared or written: „Dateiformat wird nicht mehr unterstützt“ |
 | a newer `schema` or `formatVersion` | an older extension | refused before any write: „Diese Sicherung stammt von einer neueren Version. Aktualisiere zuerst die Erweiterung.“ |
 
 Every older `formatVersion` stays readable. The backend isn't touched; a backend older than the extension shows the
@@ -360,7 +408,8 @@ existing `version-mismatch` state.
 
 1. Every text of sections 5–8 is an i18n key with `de` (informal „du“) and `en` (W13). The German quotes in this spec
    are examples; `extension/src/i18n/de.ts` and `en.ts` hold the keys.
-2. The guard tests `no-bare-text` and the key parity check cover `src/setup/`, `src/wizard/`, `src/migration/` and the backup page.
+2. The guard test `no-bare-text` covers every `.vue` file below `src/`; the key parity check covers the core message
+   files (`src/i18n/keys.test.ts`) and the migration's own (`src/migrations/v0.0.0/i18n/keys.test.ts`).
 3. Guide texts in the wizard (FTP steps, the manual password step, ct-radius) come in both languages; the user guides
    (`docs/setup.md`, `backend/docs/configuration.md`, `extension/docs/user-guide.md`) stay in English.
 
@@ -370,9 +419,9 @@ existing `version-mismatch` state.
 | --- | --- |
 | `src/setup/rights.ts` | The rights table of section 3.2 as data; read by the setup, the check and the group change |
 | `src/setup/provision/` | Provisioning modules without UI: `categories`, `rights` (catalog, `bulk`), `groups`, `service-user` (create, password with fallback), `oauth-client`, `operator` (W3), `connect` (`GET`/`POST /v1/setup`, binding check) |
-| `src/wizard/steps/` | Steps shared by setup and migration: `RequirementsPage`, `BackendPage`, `KeyPage`, `GroupsPage`, `ServiceUserPage`, `OAuthPage`, `ConnectPage`, `BindingPage`; import no `src/setup/pages/` or `SetupView.vue` |
-| `src/setup/` | Setup and reconnect pages that only the setup uses (`CategoriesPage`, `DonePage`), `SetupView.vue` as entry |
-| `src/migration/` | Migration pages, `MigrationView.vue` as entry; imports from `src/setup/` only `provision/` and `rights`, `check-rights`, `facts`, `plan`, `session`, `group-change`, never `pages/` or `SetupView.vue` |
+| `src/wizard/steps/` | Steps shared by setup and migration: `RequirementsPage`, `BackendPage`, `CategoriesPage`, `KeyPage`, `GroupsPage`, `ServiceUserPage`, `OAuthPage`, `ConnectPage`, `BindingPage`; import no `src/setup/pages/` or `SetupView.vue`. The migration adds its parts through their extension points: `BackendPage` slot `guide`; `CategoriesPage` props `texts` and `finish` (the `setupCompleted` marker) and slot `note`; `GroupsPage` props `prefillAdmins` and `adminsNote`; `ServiceUserPage` prop `reuseOnlyOwn` (never take over a person the wizard didn't create); `ConnectPage` prop `prepare` (the conversion of step 9). `WizardMode` (`src/wizard/mode.ts`) has only the setup's modes, `setup` and `reconnect` |
+| `src/setup/` | Setup and reconnect pages that only the setup uses (`DonePage`), `SetupView.vue` as entry |
+| `src/migrations/v0.0.0/` | Migration pages, `MigrationView.vue` as entry (section 7, „Folder, hooks and deletion“); imports from `src/setup/` only `provision/` and `rights`, `check-rights`, `facts`, `plan`, `session`, `group-change`, never `pages/` or `SetupView.vue` (guard test `src/guards/import-boundary.test.ts`) |
 | `src/backup/` | Backup format, reader per `formatVersion`, restore planner (pure) and writer; `BackupView.vue` |
 | `src/crypto/keypair.ts` | node-forge key generation and PKCS#8 encryption |
 | `src/backend/api.ts` | `getSetup()`, `postSetup()` |
@@ -432,7 +481,7 @@ on „Zugriff“ (16.4) are available.
 | Fake contract cases | Every ChurchTools call of section 4 in `src/ct/contract-cases.ts`, run against the fake and the test instance; `GET`/`POST /v1/setup` in `src/backend/contract-cases.ts` |
 | Contract (test instance) | One full setup run on throwaway objects (undone last-in first-out); `permissions/bulk` atomicity (one bad entry → nothing changed); the S1–S4 shared case run by the extension's `checkRights` and the backend's 4.8 check (extension spec 16.3) |
 | View tests | Each page: failures, resuming, the manual password step, the binding-check mismatch, the typed confirmations |
-| Guards | i18n parity and `no-bare-text` over `src/setup/`, `src/wizard/`, `src/migration/` and `src/backup/`; `src/migration/` imports no setup views; `rights.ts` matches the user-guide table (13.4.6) |
+| Guards | i18n parity (core and migration texts) and `no-bare-text` over every `.vue` file; `src/migrations/` imports no setup views; the migration's hooks (section 7, `migration-hooks.test.ts`); `rights.ts` matches the user-guide table (13.4.6) |
 | Browser (Playwright, demo) | Setup, migration, backup and restore in the demo mode, including the key download and the confirmation dialogs |
 | Manual | One end-to-end setup on a real HTTPS host (backend spec 4.10) |
 

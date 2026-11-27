@@ -3,11 +3,11 @@
 > This document describes the ChurchTools extension (`extension/`): the backend API it uses, its design, its
 > architecture and its rights model. It is the reference for the extension's tests.
 >
-> **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here):
-> the setup wizard and reconnect (`src/setup/`), the migration (`src/migration/`), „Sicherung“ (`src/backup/`), the
-> rights table in code, the rights check and the group change (16.3, 16.4, 16.5), the „Einrichtung“ page and the user
-> guide's rights table with its guard test (13.4.6). Parts that aren't built yet are marked „*not built yet*“ where
-> they occur.
+> **Setup, migration, backup and restore** are specified in [`wizard-spec.md`](wizard-spec.md) (section 12 here): the
+> setup wizard and reconnect (`src/setup/`), the migration from the old installation (v0.0.0) in
+> `src/migrations/v0.0.0/`, „Sicherung“ (`src/backup/`), the rights table in code, the rights check and the group change
+> (16.3, 16.4, 16.5), the „Einrichtung“ page and the user guide's rights table with its guard test (13.4.6). Parts that
+> aren't built yet are marked „*not built yet*“ where they occur.
 >
 > **Related documents:**
 > - [`backend-spec.md`](backend-spec.md): the backend's API. Section 11 of this spec lists what the extension relies
@@ -55,7 +55,7 @@
 | E8 | **Backend token in `sessionStorage`** (15 minutes, gone with the tab). | No redirect on every reload. A script on the ChurchTools page could read it, but it could already act through the ChurchTools session. |
 | E9 | **Users can't delete their own password in the UI.** The backend still allows it (spec 4.3 matrix unchanged). | The damage is limited to the user's own entry; not worth a backend change. |
 | E10 | **`vue-i18n`, language from the browser** (`navigator.languages`, fallback English). German and English, informal "du". | A standard library that grows with more languages. |
-| E11 | **Migration runs inside the extension,** in its own module `src/migration/`, built with the setup wizard. | Updating an extension keeps its data (`churchtools-platform.md` section 2), so data can be migrated in place, with the wizard's own rights code. |
+| E11 | **Migration runs inside the extension,** one folder per migration, named by the version it starts from (`src/migrations/v0.0.0/` for the old installation), built with the setup wizard and deleted on its own (wizard spec 7). | Updating an extension keeps its data (`churchtools-platform.md` section 2), so data can be migrated in place, with the wizard's own rights code. |
 | E12 | **No Pinia.** Local `ref`s and a few composables. | The app is small. |
 | E13 | **Versioning:** backend and extension share `MAJOR.MINOR` ([`versioning.md`](versioning.md)). | Compatibility is visible in the version number and checked at release and at runtime. |
 | E14 | **Rights model as one table** (section 16): each role maps to a ChurchTools group; the setup creates new groups or uses existing ones; the mapping can be changed later; a check compares the real rights with the table. | Least privilege that's verified, not just described; churches can reuse groups they already have. |
@@ -79,7 +79,7 @@ The app computes one state at startup (`src/app/`), in this order. The first mat
 | --- | --- | --- | --- |
 | 1 | Still loading | `loading` | Frame with a muted „Lade …“ line |
 | 2 | `whoami` is anonymous, or the extension's `view` permission is missing | `no-access` | „Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.“ |
-| 3 | Old data layout (6.3) | `migration-needed` | Operators: the migration wizard (wizard spec part B). Others: the waiting text (3.3). |
+| 3 | Data of an outdated installation (6.3) | `outdated-installation` | Operators: the migration wizard (wizard spec part B). Others: the waiting text (3.3). Without the migration's folder (wizard spec 7), everyone: „Diese Installation stammt von einer älteren CtPassStore-Version. Installiere zuerst die letzte Version mit Datenumstellung (0.x) und stelle die Daten damit um.“ |
 | 4 | Stored data has a newer `schema` than the code (a single value; a newer value among several is row 4a) | `update-needed` | „Bitte aktualisiere die Erweiterung.“ (admins: with the versions) |
 | 4a | `settings`, or `access` if the person can read it, holds more than one value (6.2), also when one of them has a newer `schema` (it can't be kept) | `backend-error` | Users: as row 7. Settings editors: „In ChurchTools sind mehrere Werte für „{Kategorien}“ gespeichert. Die Erweiterung verwendet keinen davon, bis unter „Einstellungen“ ausgewählt ist, welcher bleibt.“ with a link to „Einstellungen“. No login, nothing is sent to any backend address. |
 | 5 | `settings` missing, invalid, or without `backendUrl` or `oauthClientId` | `setup-needed` | Operators: the setup wizard (wizard spec 5, on every path). Others: the waiting text. |
@@ -352,7 +352,9 @@ extension/src/
   app/         app state (3.2), useSession, role, version check
   views/       route pages only
   setup/       setup wizard and reconnect, provisioning, rights table and check (wizard spec part A)
-  migration/   migration (wizard spec part B); this spec: only the entry point and the state hook
+  wizard/      steps shared by setup and migration (wizard spec 10)
+  migrations/  one folder per migration; v0.0.0/: the migration from the old installation (wizard spec part B), with
+               its texts, demo scenario and tests; this spec: only the entry point and the hooks (12)
   dev/         demo mode: FakeBackend for the dev server
 ```
 
@@ -378,13 +380,14 @@ The folders above are the app's own.
   the wizard's business).
 - Copies of the shared libraries (`ct-utils`, `ct-extension-utils`): they come in by Git tag (`docs/architecture.md`).
 - Generated ChurchTools types: `ct/types.ts` declares only the fields we read.
-- A `setupCompleted` category (E6): `setup-needed` shows operators the setup wizard; `migration-needed` shows
-  operators the migration wizard and everyone else the waiting text.
+- A `setupCompleted` category (E6): `setup-needed` shows operators the setup wizard; `outdated-installation` shows
+  operators the migration wizard and everyone else the waiting text, or everyone the fixed notice once the
+  migration's folder is deleted (3.2 row 3).
 - `VITE_BASE_URL`, `VITE_USERNAME`, `VITE_PASSWORD` (13.6).
 
 ## 6. Data model
 
-### 6.1 KV categories (layout version 2)
+### 6.1 KV categories (the layout of v0.1.0)
 
 | Category | Value (one per category, except `passwordStore`) | Read by | Written by |
 | --- | --- | --- | --- |
@@ -393,7 +396,7 @@ The folders above are the app's own.
 | `encryptionSettings` | `{ publicKey }` (unchanged) | service user, operator | setup wizard (operator) |
 | `passwordStore` | `{ personId, secondaryPwd }` per person (unchanged, so ct-radius isn't affected) | service user | service user |
 
-- `schema`: the layout version, `2`. `revision`: an integer raised on every save (4.4).
+- `schema`: `2`, the schema version of the layout of v0.1.0. `revision`: an integer raised on every save (4.4).
 - `oauthClientId`: the client ID of the backend's OAuth application, written by the setup wizard. It isn't secret; the
   extension needs it for `/oauth/authorize` (7.1). Without it, the state is `setup-needed`.
 - `texts`: `{ "de"?: { "title"?: string, "intro"?: string }, "en"?: {…} }`; title ≤ 60, intro ≤ 300 characters.
@@ -453,16 +456,19 @@ The folders above are the app's own.
     state and address, 4.8). If the delete fails after the kept value was written, the error shows and the values stay
     (still not used); the list read before is then stale, and reloading shows the current values.
 
-### 6.3 Detecting the old layout
+### 6.3 Detecting an outdated installation
 
-`isOldLayout()` (a pure function in `src/model/layout.ts`, used by the app state, the backup's `layout` and the
-migration's facts, so all three agree) is true if any of these holds:
+`isOutdatedLayout()` (a pure function in `src/model/layout.ts`, used by the app state, the backup's `layout` and the
+migration, so all three agree) is true if any of these holds:
 - a category `setupCompleted` exists;
 - the newest `settings` value (highest value ID) is an object that holds `adminUsers` or `readAccessUsers`, **with or
-  without** a `schema` key (a value with `schema: 2` that still carries one of the old person lists is old: it needs
-  the backup and the conversion of migration step 9).
+  without** a `schema` key (a value with `schema: 2` that still carries one of the old person lists belongs to an
+  outdated installation: it needs the backup and the conversion of the migration).
 
-A value counts as layout 2 (`isLayout2Settings`) only with a numeric `schema` and neither old list.
+A value counts as the layout of v0.1.0 (`isCurrentLayoutSettings`) only with a numeric `schema` and neither old list.
+Both functions and `RETIRED_KEYS` (the old fields `adminUsers`, `readAccessUsers` and `machineClients` of `settings`,
+left out of every read and removed on every save) belong to the core, not to a migration's folder: they guard
+against old data also once the folder is deleted.
 
 ## 7. Login and backend communication
 
@@ -647,14 +653,17 @@ to `backend-spec.md`.
 **Specified in [`wizard-spec.md`](wizard-spec.md)**; its parts A (setup and reconnect), B (migration) and C (backup and
 restore) are built. This spec keeps only the interfaces:
 
-1. The app states `setup-needed` and `migration-needed` (3.2) and the waiting text (3.3). In `migration-needed` the
-   operator gets the migration wizard (`MigrationView`) on every path; everyone else the waiting text. In `user` and
-   `admin` the operator also gets a warning banner on every page when layout-2 `settings` are stored but `access` is
-   missing or names no admins group (one extra read, operators only).
-2. `isOldLayout()` (6.3) and the schemas of 6.1 are the shared definitions the wizards use.
-3. `src/setup/` and `src/migration/` each have their own entry view. The setup pages both need (requirements, backend,
-   groups, service user, OAuth, connect, binding) are shared steps in `src/wizard/steps/`; they don't import
-   `src/setup/pages/` or `SetupView.vue`. `migration/` doesn't import from `setup/`'s pages or flow, only from
+1. The app states `setup-needed` and `outdated-installation` (3.2) and the waiting text (3.3). In
+   `outdated-installation` the operator gets the migration wizard (`MigrationView`) on every path; everyone else the
+   waiting text; once the migration's folder is deleted, everyone gets the fixed notice of 3.2 row 3. In `user` and
+   `admin` the operator also gets a warning banner on every page when `settings` in the layout of v0.1.0 are stored
+   but `access` is missing or names no admins group (one extra read, operators only).
+2. `isOutdatedLayout()` and `isCurrentLayoutSettings()` (6.3) and the schemas of 6.1 are the shared definitions the
+   wizards use.
+3. `src/setup/` and `src/migrations/v0.0.0/` each have their own entry view. The pages both need (requirements,
+   backend, categories, groups, service user, OAuth, connect, binding) are shared steps in `src/wizard/steps/`; they
+   don't import `src/setup/pages/` or `SetupView.vue`, and the migration fills in its parts through their props and
+   slots (wizard spec 10). `migrations/` doesn't import from `setup/`'s pages or flow, only from
    `src/setup/provision/` and `src/setup/{rights,check-rights,facts,plan,session,group-change}.ts` (guard test
    `src/guards/import-boundary.test.ts`). The key step (`KeyPage`) is a shared step in `src/wizard/steps/` too (the
    migration's step 4 uses it when the key is missing and no passwords are stored).
@@ -664,6 +673,10 @@ restore) are built. This spec keeps only the interfaces:
 6. The setup creates or assigns the role groups and grants their rights **exactly as section 16 and wizard spec 3.2
    say**. The provisioning code (grant, revoke, create group) is in `src/setup/provision/` and `src/setup/rights.ts`;
    the rights check (16.4) and the group change (16.5) use the same code and appear on „Zugriff“.
+7. The migration's hooks: only the hook files of wizard spec 7 import from `src/migrations/v0.0.0/`, and every line that
+   exists only for the migration carries the comment `migration v0.0.0 hook` (guard test
+   `src/guards/migration-hooks.test.ts`). Deleting the folder and those lines must leave a working app that passes
+   `npm run check` (wizard spec 7).
 
 ## 13. Tests and quality
 
@@ -711,12 +724,15 @@ Neither the unit nor the app layer needs network access.
 6. Every right in the rights table (16.2, as code in `setup/rights.ts`) appears in the user guide's rights table, and
    the other way round (as infoscreen's `rights-doc.test.ts`): `src/setup/rights-doc.test.ts` against
    `docs/user-guide.md` „Rights the setup grants“.
+7. Only the migration's hook files import from its folder, on marked lines (12.7).
 
 ### 13.5 Build check (`scripts/check-dist.js`, after every build)
 
 - exactly one JS bundle and no inline `<script>` (ChurchTools' CSP)
 - no instance host (`*.church.tools` except `example.church.tools`), no dev credentials in `dist/`
-- no external fonts, no demo code (`dev/`: the marker `__DEMO__` in every module) and no demo data string
+- no external fonts, no demo code (every file below a `dev/` folder, `src/dev/` and `src/migrations/<version>/dev/`,
+  carries the marker `__DEMO__`) and no demo data string (`DEMO_STRINGS` of `src/dev/demo-data.ts` and of every
+  `src/migrations/<version>/dev/demo-strings.ts`; a missing or empty list fails the check)
 - the third-party license file is present
 
 ### 13.6 Development setup
@@ -726,9 +742,13 @@ Neither the unit nor the app layer needs network access.
 - **Demo mode is the default** for `npm run dev`: `FakeChurchTools` and `FakeBackend` with invented data, so
   development never writes into a real instance. `--mode real` uses the real instance instead, for the ChurchTools
   side only (see below).
-  - Selected in `main.ts` by the literal `import.meta.env.DEV && import.meta.env.MODE !== 'real'`, so a build drops it.
-    A floating switch picks the scenario (user, admin, setup missing, no access, ChurchTools error, version mismatch);
-    the demo state lives in `localStorage` (development only; the production app never uses it).
+  - Selected in `main.ts` by `import.meta.env.DEV && import.meta.env.MODE !== 'real'`, which a production build
+    replaces with `false`. The guard is the build check, not that source line: `vite.config.ts` builds only in mode
+    `production` (13.7), `check-dist` fails on demo code and demo data (13.5), and `scripts/build.test.ts` proves that
+    a production build which starts the demo fails it.
+    A floating switch picks the scenario (user, admin, setup missing, reconnect, backup, no access, ChurchTools error,
+    version mismatch, then the scenarios of the migration folders: `migration`); the demo state lives in
+    `localStorage` (development only; the production app never uses it).
   - `npm run dev -- --mode real` covers the **ChurchTools side only** (KV values, persons, groups, rights) through the
     dev proxy for `/api`. There is no backend login on the dev server: its origin serves no `/oauth/authorize`, and
     proxying `/oauth` with the login token would authorize as the token's user without asking, so it isn't done. The
