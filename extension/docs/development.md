@@ -1,12 +1,14 @@
 # Developing the CtPassStore extension
 
 `npm run dev` starts the Vite development server at `http://localhost:5173/ccm/ctpassstore/`. It runs in one of two
-modes. The choice is made in `src/main.ts` with the literal condition
-`import.meta.env.DEV && import.meta.env.MODE !== 'real'`. A production build replaces it with `false` and drops
-everything under `src/dev/`.
+modes. The choice is made in `src/main.ts` with the condition
+`import.meta.env.DEV && import.meta.env.MODE !== 'real'`. A production build replaces it with `false` and drops all
+dev code: every file below a `dev/` folder (`src/dev/` and a migration's `src/migrations/<version>/dev/`). The build
+check proves it (see [Builds and the demo](#builds-and-the-demo)).
 
 Node.js 23.6 or newer is needed (`engines` in `package.json`): `scripts/check-dist.js` imports
-`src/dev/demo-data.ts` directly, which relies on Node's built-in TypeScript type stripping.
+`src/dev/demo-data.ts` and every `src/migrations/<version>/dev/demo-strings.ts` directly, which relies on Node's
+built-in TypeScript type stripping.
 
 ## Scripts
 
@@ -23,7 +25,7 @@ Run them from `extension/` (`npm install` once). Every script needs Node.js 23.6
 | `npm run lint`          | ESLint                                                           |
 | `npm run typecheck`     | `vue-tsc --noEmit`                                               |
 | `npm run check`         | lint, typecheck, tests and build with its check                  |
-| `npm run deploy`        | build, then `scripts/package.js`: `dist/` without sourcemaps as `releases/ctpassstore-extension-<version>.zip` |
+| `npm run deploy`        | build, then `scripts/package.js` (see [Releases](#releases))     |
 | `node scripts/release-check.js extension-vX.Y.Z` | the release check of the release workflow (versions, CHANGELOG) |
 
 `__APP_VERSION__` is the `package.json` version on an `extension-v<version>` tag, otherwise `<version>+<sha>`
@@ -41,7 +43,9 @@ and a backend address under the reserved `.invalid` domain. No request leaves th
 real instance.
 
 - **Switch:** a small yellow box at the bottom right selects the scenario: user (Bruno), admin (Ada), setup missing,
-  no access, ChurchTools error, versions don't match. Changing it reloads the page.
+  reconnect, backup (operator), no access, ChurchTools error, versions don't match, then the scenarios of the
+  migration folders (the migration from the old installation, in `src/migrations/v0.0.0/dev/`). Changing it reloads
+  the page.
 - **ChurchTools password:** the demo backend asks for `demo-passwort` before a password is changed or deleted (if the
   settings require it). The switch shows it too.
 - **State:** the scenario, the stored settings and access values, and the stored passwords are kept in the browser's
@@ -154,11 +158,21 @@ other than production (only `scripts/build.test.ts` passes it, with `CPS_ALLOW_N
 app in production, development and real mode and check that only the development build contains the demo).
 
 After the build it runs `scripts/check-dist.js`. Among other checks it fails if the build contains the demo marker
-`__DEMO__` (every module under `src/dev/` puts it into its code) or any of the demo data strings (`DEMO_STRINGS` in
-`src/dev/demo-data.ts`). It also reads the local `.env` and `.env.*` files and fails if the value of any `CT_*`
-variable (or of an old `VITE_PASSWORD` or `VITE_BASE_URL`) of 8 or more characters appears in `dist/`; it names the
-variable and the file, never the value. CI has no `.env`, so this is a local safety net; CI scans the repository with
-gitleaks instead.
+`__DEMO__` (every module below a `dev/` folder puts it into its code) or any of the demo data strings (`DEMO_STRINGS` in
+`src/dev/demo-data.ts` and in every `src/migrations/<version>/dev/demo-strings.ts`; a list that is missing, empty or
+malformed fails the check, naming the file). It also reads the local `.env` and `.env.*` files and fails if the value of
+any `CT_*` variable (or of an old `VITE_PASSWORD` or `VITE_BASE_URL`) of 8 or more characters appears in `dist/`; it
+names the variable and the file, never the value. CI has no `.env`, so this is a local safety net; CI scans the
+repository with gitleaks instead.
+
+## The migration from the old installation
+
+The migration (wizard spec part B) lives in `src/migrations/v0.0.0/`, with its texts, its demo scenario (`dev/`) and
+its tests; its browser test is `e2e/migrations/v0.0.0.spec.ts`. Outside the folder only a few hook files import from
+it, each such line marked with the comment `migration v0.0.0 hook`, and `src/guards/migration-hooks.test.ts` enforces
+that. Code the migration needs from a shared wizard step goes through the step's props and slots, never a branch in
+the step. The hook list, the steps for deleting the migration and what deleting costs are in
+[wizard spec 7](../../docs/specs/wizard-spec.md#7-migration-part-b) („Folder, hooks and deletion“).
 
 ## Contract tests
 
@@ -480,13 +494,13 @@ accepts only a real date, so it fails until then. Steps for a release:
 `.github/workflows/extension-release.yml` then runs the release check, the audit and `npm run check`, and compares
 `dist/version.txt` (the app version the build carries, written by `vite.config.ts`) with the tag: a build from anything
 but a clean checkout of the tag carries `X.Y.Z+sha` and is refused. It zips `dist/` with `scripts/package.js`, the
-script of `npm run deploy` (`ctpassstore-extension-X.Y.Z.zip`, without sourcemaps), and publishes a GitHub release with the CHANGELOG section as
-notes. Next to the ZIP it publishes `ctpassstore-extension-X.Y.Z.zip.sha256` (computed in the build job, checked
-again before publishing) and signs a build provenance attestation for the ZIP (`actions/attest`, SLSA provenance via
-GitHub's Sigstore). Three jobs, each with only what it needs: the build (npm packages run here) has read access only;
-`attest` gets `id-token: write` and `attestations: write` and runs no project code, so the OIDC token never reaches npm
-code; `release` gets `contents: write` to create the release and runs no project code either. `backend-release.yml`
-does the same for `ctpassstore-backend-X.Y.Z.zip` (Composer packages instead of npm).
+script of `npm run deploy` (`ctpassstore-extension-X.Y.Z.zip`, without sourcemaps), and publishes a GitHub release with
+the CHANGELOG section as notes. Next to the ZIP it publishes `ctpassstore-extension-X.Y.Z.zip.sha256` (computed in the
+build job, checked again before publishing) and signs a build provenance attestation for the ZIP (`actions/attest`, SLSA
+provenance via GitHub's Sigstore). Three jobs, each with only what it needs: the build (npm packages run here) has read
+access only; `attest` gets `id-token: write` and `attestations: write` and runs no project code, so the OIDC token never
+reaches npm code; `release` gets `contents: write` to create the release and runs no project code either.
+`backend-release.yml` does the same for `ctpassstore-backend-X.Y.Z.zip` (Composer packages instead of npm).
 
 **Checking a downloaded release ZIP** (do this before uploading it to ChurchTools or a web server):
 

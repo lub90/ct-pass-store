@@ -56,7 +56,8 @@ npm run deploy
 ```
 
 `npm run deploy` builds the extension, checks the build (`scripts/check-dist.js`) and writes
-`extension/releases/ctpassstore-extension-X.Y.Z.zip`, the same ZIP the release workflow builds. To build the backend's upload folder yourself, see "Building the backend" in
+`extension/releases/ctpassstore-extension-X.Y.Z.zip`, the same ZIP the release workflow builds. To build the
+backend's upload folder yourself, see "Building the backend" in
 [`backend/docs/development.md`](../backend/docs/development.md#building-the-backend).
 
 Install backend and extension with the same first two version numbers (extension `0.1.x` with backend `0.1.x`; see

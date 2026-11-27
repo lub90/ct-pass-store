@@ -114,8 +114,9 @@ Admins normally use the release zips. Developers and the release workflows build
   releases it. Steps and checks: [`backend/docs/development.md`](backend/docs/development.md#building-the-backend) and
   [Releasing the backend](backend/docs/development.md#releasing-the-backend).
 - **Extension:** `npm run build` builds `dist/`, `npm run deploy` zips it as
-  `extension/releases/ctpassstore-extension-X.Y.Z.zip` (the same script as the release workflow); a tag `extension-vX.Y.Z` releases it. Steps
-  and checks: [Releases](extension/docs/development.md#releases) in the extension's guide.
+  `extension/releases/ctpassstore-extension-X.Y.Z.zip` (the same script as the release workflow); a tag
+  `extension-vX.Y.Z` releases it. Steps and checks: [Releases](extension/docs/development.md#releases) in the
+  extension's guide.
 
 Both parts keep the same `MAJOR.MINOR` ([`docs/specs/versioning.md`](docs/specs/versioning.md)); the release checks
 refuse a mismatch. Ask the maintainer before you push a tag.
