@@ -31,5 +31,11 @@ const SUPPORT: readonly OutdatedBackup[] = [
     V000_BACKUP, // migration v0.0.0 hook
 ];
 
-/** The support of the migration there is; `undefined` once its folder is deleted. */
-export const OUTDATED_BACKUP: OutdatedBackup | undefined = SUPPORT[0];
+/** The one entry of `support`, if any; more than one fails at module load rather than leaving the others unused. */
+export function singleSupport(support: readonly OutdatedBackup[]): OutdatedBackup | undefined {
+    if (support.length > 1) throw new Error(`backup/outdated.ts: SUPPORT holds more than one migration's support (${support.length})`);
+    return support[0];
+}
+
+/** The migration's support, if any. */
+export const OUTDATED_BACKUP: OutdatedBackup | undefined = singleSupport(SUPPORT);

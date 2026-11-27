@@ -64,7 +64,7 @@ describe('„Sicherung“ without the support of an outdated installation', () =
         const wrapper = await h.remount('/');
         expect(wrapper.find('.ceu-frame--card').exists()).toBe(true);
         expect(wrapper.find('nav').exists()).toBe(false);
-        expect(wrapper.find('main h1').exists() && wrapper.find('main h1').text() === 'Mein Zweitpasswort').toBe(false);
+        expect(wrapper.findAll('main h1').map((h) => h.text())).not.toContain('Mein Zweitpasswort');
     });
     it('the English text', async () => {
         expect(en.backup.restore.unsupportedFormat).toBe('File format is no longer supported');

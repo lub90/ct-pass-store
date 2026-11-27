@@ -66,18 +66,31 @@ function files(dir: string): string[] {
 
 const posix = (base: string, f: string) => path.relative(base, f).split(path.sep).join('/');
 const read = (f: string) => fs.readFileSync(path.join(SRC, f), 'utf8');
-/** Every file below `src/` outside the folder and this guard, as paths below `src/`. */
-const srcFilesOutside = () => files(SRC).map((f) => posix(SRC, f)).filter((f) => !f.startsWith(FOLDER) && f !== THIS_FILE);
+
+/** A scanned file: its path and its text. */
+interface Entry {
+    readonly file: string;
+    readonly text: string;
+}
+
+/** Every file below `src/` outside the folder and this guard, with paths below `src/`. */
+const srcEntries = (): Entry[] =>
+    files(SRC)
+        .map((f) => posix(SRC, f))
+        .filter((f) => !f.startsWith(FOLDER) && f !== THIS_FILE)
+        .map((file) => ({ file, text: read(file) }));
+/** Every file below `e2e/`, with paths below `extension/`. */
+const e2eEntries = (): Entry[] => files(path.join(EXTENSION, 'e2e')).map((f) => ({ file: posix(EXTENSION, f), text: fs.readFileSync(f, 'utf8') }));
 
 /** The files below `src/` (tests and dev code included) with an import from the folder. */
 function importers(): string[] {
-    return srcFilesOutside().filter((f) => folderImports(f, read(f)).length > 0).sort();
+    return srcEntries().filter((e) => folderImports(e.file, e.text).length > 0).map((e) => e.file).sort();
 }
 
 function unmarkedImports(): string[] {
-    return srcFilesOutside().flatMap((f) => {
-        const lines = read(f).split('\n');
-        return folderImports(f, read(f)).filter((i) => !lines[i.line - 1]!.includes(MARKER)).map((i) => `${f}:${i.line}`);
+    return srcEntries().flatMap(({ file, text }) => {
+        const lines = text.split('\n');
+        return folderImports(file, text).filter((i) => !lines[i.line - 1]!.includes(MARKER)).map((i) => `${file}:${i.line}`);
     });
 }
 
@@ -89,19 +102,18 @@ function danglingUses(): string[] {
     });
 }
 
-function markedFilesOutside(): string[] {
-    const inSrc = srcFilesOutside().filter((f) => !HOOKS.includes(f)).map((f) => `src/${f}`);
-    const inE2e = files(path.join(EXTENSION, 'e2e')).map((f) => posix(EXTENSION, f));
-    return [...inSrc, ...inE2e].filter((f) => !MARKED_ELSEWHERE.includes(f) && fs.readFileSync(path.join(EXTENSION, f), 'utf8').includes(MARKER));
+/** The files of `entries` (paths below `extension/`) that carry the marker without being in `allowed`. */
+function markedFilesOutside(entries: readonly Entry[], allowed: readonly string[]): string[] {
+    return entries.filter((e) => !allowed.includes(e.file) && e.text.includes(MARKER)).map((e) => e.file);
 }
 
-function otherPathStrings(): string[] {
-    return srcFilesOutside().flatMap((f) => {
-        const text = read(f);
-        const specifiers = new Set(HOOKS.includes(f) ? folderImports(f, text).map((i) => i.specifier) : []);
+/** The path strings into the folder in `entries` (paths below `src/`), except the folder imports of the `hooks` files. */
+function otherPathStrings(entries: readonly Entry[], hooks: readonly string[]): string[] {
+    return entries.flatMap(({ file, text }) => {
+        const specifiers = new Set(hooks.includes(file) ? folderImports(file, text).map((i) => i.specifier) : []);
         return [...text.matchAll(FOLDER_PATH_STRING)]
             .filter((m) => !specifiers.has(m[0].slice(1)))
-            .map((m) => `${f}:${lineOf(text, m.index)}`);
+            .map((m) => `${file}:${lineOf(text, m.index)}`);
     });
 }
 
@@ -110,7 +122,7 @@ export function migrationKeysOutside(texts: readonly string[]): number[];
 export function migrationKeysOutside(): string[];
 export function migrationKeysOutside(texts?: readonly string[]): (number | string)[] {
     if (texts !== undefined) return texts.flatMap((text, i) => (MIGRATION_KEY.test(text) ? [i] : []));
-    return srcFilesOutside().filter((f) => MIGRATION_KEY.test(read(f)));
+    return srcEntries().filter((e) => MIGRATION_KEY.test(e.text)).map((e) => e.file);
 }
 
 describe('migration hook checker (self-check)', () => {
@@ -125,6 +137,33 @@ describe('migration hook checker (self-check)', () => {
         const text = "import { V000_BACKUP } from '@/migrations/v0.0.0/backup'; // migration v0.0.0 hook\nconst a = V000_BACKUP;\nconst b = V000_BACKUPS;";
         expect(unmarkedUses(text, ['V000_BACKUP'])).toEqual([2]);
     });
+    it('finds a path string into the folder in a file that is no hook (vi.mock, import.meta.glob, new URL)', () => {
+        const text = [
+            "vi.mock('@/migrations/v0.0.0/x');",
+            "const pages = import.meta.glob('../migrations/v0.0.0/*.ts');",
+            "const url = new URL('./migrations/v0.0.0/a', import.meta.url);",
+            "vi.mock('@/migrations/v0.1.0/x');",
+        ].join('\n');
+        expect(otherPathStrings([{ file: 'a.ts', text }], [])).toEqual(['a.ts:1', 'a.ts:2', 'a.ts:3']);
+    });
+    it('leaves a hook file\'s own import specifier alone, not another path string in it', () => {
+        const text = "import { V000_BACKUP } from '@/migrations/v0.0.0/backup'; // migration v0.0.0 hook\nvi.mock('@/migrations/v0.0.0/x');";
+        expect(otherPathStrings([{ file: 'a.ts', text }], ['a.ts'])).toEqual(['a.ts:2']);
+        expect(otherPathStrings([{ file: 'a.ts', text }], [])).toEqual(['a.ts:1', 'a.ts:2']);
+    });
+    it('reports a marked line in a file that may not carry the marker', () => {
+        const entries = [
+            { file: 'src/a.ts', text: 'const a = 1; // migration v0.0.0 hook' },
+            { file: 'src/b.ts', text: 'const b = 1;' },
+            { file: 'e2e/c.ts', text: '<!-- migration v0.0.0 hook -->' },
+        ];
+        expect(markedFilesOutside(entries, [])).toEqual(['src/a.ts', 'e2e/c.ts']);
+        expect(markedFilesOutside(entries, ['src/a.ts'])).toEqual(['e2e/c.ts']);
+    });
+    it('scans the real src and e2e folders (a wrong root fails, also with no hook files left)', () => {
+        expect(srcEntries().map((e) => e.file)).toEqual(expect.arrayContaining(['main.ts', 'App.vue']));
+        expect(e2eEntries().map((e) => e.file)).toContain('e2e/demo.ts');
+    });
     it('finds a key of the migration\'s texts, not a path into the folder', () => {
         expect(migrationKeysOutside(["t('migration.groups.x')", "'migrations/v0.0.0'"])).toEqual([0]);
     });
@@ -136,7 +175,10 @@ describe('migration hooks', () => {
     it('every import from the folder sits on a marked line', () => expect(unmarkedImports()).toEqual([]));
     it('every hook file is marked', () => expect(HOOKS.filter((f) => !read(f).includes(MARKER))).toEqual([]));
     it('what a hook file imports from the folder is used only on marked lines', () => expect(danglingUses()).toEqual([]));
-    it('the marker appears only in the hook files, the listed files outside src and the folder', () => expect(markedFilesOutside()).toEqual([]));
-    it('no other path string points into the folder (vi.mock, import.meta.glob, new URL)', () => expect(otherPathStrings()).toEqual([]));
+    it('the marker appears only in the hook files, the listed files outside src and the folder', () => {
+        const scanned = [...srcEntries().map((e) => ({ ...e, file: `src/${e.file}` })), ...e2eEntries()];
+        expect(markedFilesOutside(scanned, [...HOOKS.map((f) => `src/${f}`), ...MARKED_ELSEWHERE])).toEqual([]);
+    });
+    it('no other path string points into the folder (vi.mock, import.meta.glob, new URL)', () => expect(otherPathStrings(srcEntries(), HOOKS)).toEqual([]));
     it('no file outside the folder names a key of the migration\'s texts', () => expect(migrationKeysOutside()).toEqual([]));
 });

@@ -12,10 +12,11 @@
  *    differs (naming the entries that become unreadable), and the warning dialog of „Backend & Status“ when
  *    `backendUrl` changes;
  * 4./5. the operator check, then `executeRestore` (categories, O1, the writes in order, throttled) with a progress bar;
- * 6. a layout-2 restore goes on with the rights and the self-check (`RestoreRights`); an old-layout one ends in
- *    `outdated-installation` (the migration comes next). When this tab started in `outdated-installation` already, „Datenumstellung
- *    jetzt starten“ opens the migration with its backup step done (spec 8.3: the restored file is the backup; the mark
- *    is kept in memory only). Otherwise only a page load brings the migration, which then asks for its own backup.
+ * 6. a layout-2 restore goes on with the rights and the self-check (`RestoreRights`); an old-layout one (only with the
+ *    migration's support, `OUTDATED_BACKUP`) ends in `outdated-installation`. When this tab started in
+ *    `outdated-installation` already, the support's hand-off opens the migration with its backup step done (spec 8.3:
+ *    the restored file is the backup; the mark is kept in memory only). Otherwise only a page load brings the
+ *    migration, which then asks for its own backup.
  * The current state is read with the operator's read rights added first (as the backup does). No value is ever
  * logged or kept beyond the page.
  */

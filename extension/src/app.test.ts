@@ -720,7 +720,11 @@ describe('app states as shown (spec 3.2)', () => {
             for (const folder of folders) {
                 const own = fs.readFileSync(path.join(folder, 'app.test.ts'), 'utf8');
                 expect(own, folder).toContain("from '@/app-harness'");
-                expect(own, folder).toContain("it('row 3");
+                // Its row 3 cases run: none skipped, none commented out.
+                expect(own.match(/\.(?:skip|todo)\w*\b|\bx(?:it|describe|test)\(/g) ?? [], folder).toEqual([]);
+                const rows = own.split('\n').filter((line) => line.includes("it('row 3"));
+                expect(rows.length, folder).toBeGreaterThan(0);
+                expect(rows.filter((line) => !/^\s*it\('row 3/.test(line)), folder).toEqual([]);
             }
             return;
         }

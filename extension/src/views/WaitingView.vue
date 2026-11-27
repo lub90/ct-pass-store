@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * `setup-needed` and `outdated-installation` for everyone but the operator (who gets the setup or the migration wizard
- * instead, spec 3.3, 5.2): the waiting text.
+ * The waiting text for everyone but the operator, who gets the wizard instead (spec 3.3, 5.2): on `setup-needed`, and
+ * on an outdated installation while a migration's hook in `App.vue` shows it there.
  */
 import { useI18n } from 'vue-i18n';
 

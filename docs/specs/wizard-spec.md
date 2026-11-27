@@ -300,7 +300,7 @@ the comment `migration v0.0.0 hook`:
 | File | Marked lines |
 | --- | --- |
 | `src/App.vue` | the import of `MigrationView`; the `migrationWizard` computed and its doc comment; `<MigrationView v-else-if="migrationWizard" />`; `<WaitingView v-else-if="state === 'outdated-installation'" />` |
-| `src/backup/outdated.ts` | the import of `V000_BACKUP`; its entry in `SUPPORT` (`OUTDATED_BACKUP`) |
+| `src/backup/outdated.ts` | the import of `V000_BACKUP`; its entry in `SUPPORT` (`OUTDATED_BACKUP`; `SUPPORT` holds at most one entry, a second fails at module load) |
 | `src/setup/SetupView.vue` | the import of `SetupHint`; the `<SetupHint … />` element (the hint on the backend step) |
 | `src/i18n/index.ts` | the import of the migration's texts; their entry in the merged messages |
 | `src/dev/services.ts` (dev code, never built) | the import of `V000_DEMO`; its entry in `EXTRA_SCENARIOS` |

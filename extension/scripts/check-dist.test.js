@@ -5,20 +5,11 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { checkDist, loadDemoStrings, localSecrets } from './check-dist.js';
+import { migrationDemoStrings } from './migration-demo-strings.js';
 
 let dir;
 
-/**
- * The demo strings of each migration folder (`src/migrations/<version>/dev/demo-strings.ts`), read on their own rather
- * than through `loadDemoStrings`; empty once the migration folders are gone.
- */
-async function migrationDemoStrings() {
-    const src = path.join(import.meta.dirname, '..', 'src');
-    const migrations = path.join(src, 'migrations');
-    const files = (fs.existsSync(migrations) ? fs.readdirSync(migrations) : []).map((name) => path.join(migrations, name, 'dev', 'demo-strings.ts')).filter((f) => fs.existsSync(f));
-    return Object.fromEntries(await Promise.all(files.map(async (f) => [path.relative(src, f), (await import(f)).DEMO_STRINGS])));
-}
-const MIGRATION_DEMO_STRINGS = await migrationDemoStrings();
+const MIGRATION_DEMO_STRINGS = await migrationDemoStrings(path.join(import.meta.dirname, '..', 'src'));
 
 /** Builds a passing dist folder, then applies `mutate` to it. */
 function makeDist(mutate = () => {}) {
