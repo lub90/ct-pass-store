@@ -1,6 +1,7 @@
 /**
  * App layer (mounted): what the support of the old installation (v0.0.0) adds to „Sicherung“ – the restore of an old file
- * ends in `outdated-installation`, hands over to the migration, and the page names the marker a restore keeps.
+ * ends in `outdated-installation`, hands over to the migration, and the page names the marker a restore keeps – and to the
+ * setup, whose backend step carries the old-installation hint.
  */
 import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
@@ -106,5 +107,14 @@ describe('„Sicherung“ with the support: the marker a restore keeps', () => {
         expect(wrapper.find('main .cps-restore__marker-kept').text()).toBe('Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.');
         await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
         expect(wrapper.find('main .cps-restore__marker-kept').exists()).toBe(false);
+    });
+});
+
+describe('the setup with the support of the old installation', () => {
+    it('says on the backend step that an old installation should have got the data migration instead (Q3b)', async () => {
+        const h = await start({ path: '/', operator: true, settings: null, access: null, backendUnconfigured: true });
+        expect(h.wrapper.find('.cps-setup__old-installation').text()).toBe(
+            'Aktualisierst du eine alte CtPassStore-Installation? Dann hätte statt der Einrichtung die „Datenumstellung“ erscheinen müssen. Hör hier auf und prüf, was in der Kategorie „settings“ steht und wer sie in ChurchTools ändern darf.',
+        );
     });
 });

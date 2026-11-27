@@ -132,13 +132,6 @@ describe('the setup wizard: entry', () => {
         expect(h.wrapper.text()).not.toContain(TEXT.waiting);
     });
 
-    it('says on the backend step that an old installation should have got the data migration instead (Q3b)', async () => {
-        const h = await start(FRESH);
-        expect(h.wrapper.find('.cps-setup__old-installation').text()).toBe(
-            'Aktualisierst du eine alte CtPassStore-Installation? Dann hätte statt der Einrichtung die „Datenumstellung“ erscheinen müssen. Hör hier auf und prüf, was in der Kategorie „settings“ steht und wer sie in ChurchTools ändern darf.',
-        );
-    });
-
     it('offers the operator „Sicherung wiederherstellen“ on its first page, which opens the backup page', async () => {
         const h = await start(FRESH);
         const link = h.wrapper.find('.cps-setup a[href$="/settings/backup"]');

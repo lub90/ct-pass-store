@@ -21,6 +21,7 @@ import ConnectPage from '@/wizard/steps/ConnectPage.vue';
 import DonePage from './pages/DonePage.vue';
 import GroupsPage from '@/wizard/steps/GroupsPage.vue';
 import KeyPage from '@/wizard/steps/KeyPage.vue';
+import SetupHint from '@/migrations/v0.0.0/SetupHint.vue'; // migration v0.0.0 hook
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
@@ -176,13 +177,7 @@ onBeforeUnmount(() => (alive = false));
                 <p>{{ t('setup.reconnect.intro') }}</p>
                 <p>{{ t('setup.reconnect.guide') }}</p>
             </Banner>
-            <!-- Security review Q3b: on an old installation a planted layout-2 value can bring the setup instead of the migration. -->
-            <p
-                v-if="mode === 'setup' && step === 'backend'"
-                class="cps-setup__old-installation"
-            >
-                {{ t('setup.backend.oldInstallation') }}
-            </p>
+            <SetupHint v-if="mode === 'setup' && step === 'backend'" /> <!-- migration v0.0.0 hook -->
             <Banner
                 v-if="failed"
                 kind="error"
