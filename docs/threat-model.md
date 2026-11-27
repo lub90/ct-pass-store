@@ -421,6 +421,7 @@ OAuth login with PKCE, the callback route and the backend token in the browser (
 | 15 | The backend token isn't revoked on ChurchTools logout; it stays valid until it expires (15 minutes) | No backend logout; emergency: rotate `JWT_SECRET`. Same-tab reuse is prevented (row above) | proposed |
 | 16 | Login data of an abandoned page login stays in `sessionStorage` until the next callback or the tab closes | The verifier is useless without a code and the client secret | proposed |
 | 17 | Any page that loads the callback with a bogus query during a running page login aborts that login | The login data is single-use; the user reloads, no access is gained | proposed |
+| 77 | vue-router keeps route paths (with query) and scroll offsets in `sessionStorage['vue-router:scroll']`, readable by a script on the ChurchTools page | That script could already read the page (#8); the value holds no secrets, and the wizard leak tests scan it for every secret (`views/settings/storage-spy.ts`) | proposed |
 
 ## Extension: app state, startup and routing
 
@@ -1026,3 +1027,4 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 74 | Backend channel | The settings editors (normally the operator) are trusted with `backendUrl` (extension spec E15) | approved |
 | 75 | Setup, migration, backup | A foreign service user the operator confirmed keeps S1–S4 after a failed check | approved |
 | 76 | Test harnesses | A machine client in ct-radius' contract run reads the shared test instance's entries | approved |
+| 77 | Login | vue-router keeps route paths and scroll offsets in `sessionStorage` | proposed |
