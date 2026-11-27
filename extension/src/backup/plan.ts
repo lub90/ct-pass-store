@@ -4,6 +4,7 @@ import { bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
 import { asNewValue, type NewValueProblem } from '@/store/new-value';
 import { VALUE_LIMIT } from '@/store/repository';
 import { collapseIdentical, SINGLE, type BackupCategory, type BackupLayout, type ParsedBackup } from './format';
+import type { OutdatedBackup } from './outdated';
 
 /** What the instance holds now: the parsed values per category, and the categories that don't exist (yet). */
 export interface CurrentState {
@@ -27,8 +28,8 @@ export interface WriteStep {
     deleteCount: number;
     values: unknown[];
     /**
-     * `setupCompleted` into a layout-2 instance (I1): the whole category is deleted with its values
-     * (`deleteSetupCompleted`), not only the values, since the category alone keeps the layout old.
+     * The outdated installation's marker into a layout-2 instance (I1): the whole category is deleted with its values
+     * (the support's `deleteMarker`), not only the values, since the category alone keeps the layout old.
      */
     deleteCategory?: true;
 }
@@ -93,18 +94,15 @@ export interface RestorePlan {
     /** The restore writes `encryptionSettings` (any layout): the key fingerprints of the file and now. */
     keyFingerprints: { file: KeyShown; current: KeyShown; differs: boolean } | null;
     /**
-     * A layout-2 file into an instance with the category `setupCompleted` whose restored `settings` hold no
-     * `backendUrl`: the category stays (deleting it needs `backendUrl` stored first), so the instance stays
-     * `outdated-installation`; the page says so.
+     * A layout-2 file into an instance with the outdated installation's marker category (`setupCompleted`, known only
+     * through the support) whose restored `settings` hold no `backendUrl`: the category stays (deleting it needs
+     * `backendUrl` stored first), so the instance stays `outdated-installation`; the page says so.
      */
     markerKept: boolean;
 }
 
-const ALL: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore', 'setupCompleted'];
-const ORDER: Record<BackupLayout, readonly BackupCategory[]> = {
-    v2: ['encryptionSettings', 'passwordStore', 'access', 'settings'],
-    old: ['encryptionSettings', 'passwordStore', 'setupCompleted', 'settings'],
-};
+const CURRENT: readonly BackupCategory[] = ['settings', 'access', 'encryptionSettings', 'passwordStore'];
+const V2_ORDER: readonly BackupCategory[] = ['encryptionSettings', 'passwordStore', 'access', 'settings'];
 
 const isRecord = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
 const field = (value: unknown, key: string): unknown => (isRecord(value) && Object.hasOwn(value, key) ? value[key] : undefined);
@@ -202,7 +200,14 @@ function keyShown(value: unknown): KeyShown {
     return fingerprint === null ? { state: 'invalid' } : { state: 'ok', fingerprint };
 }
 
-export function planRestore(file: ParsedBackup, current: CurrentState): RestorePlan {
+/**
+ * Plans the restore of `file` over `current`. Old files (`layout: 'old'`) and the outdated installation's marker are
+ * planned only with the migration's support `outdated`: an old file without it throws (`readBackup` refused it
+ * already), and without it a layout-2 restore neither reads, empties nor deletes a marker category.
+ */
+export function planRestore(file: ParsedBackup, current: CurrentState, outdated?: Pick<OutdatedBackup, 'order' | 'absent' | 'marker'>): RestorePlan {
+    if (file.layout === 'old' && !outdated) throw new Error('old backup file without its support');
+    const all: readonly BackupCategory[] = outdated ? [...CURRENT, outdated.marker.name] : CURRENT;
     const now = (c: BackupCategory): unknown[] => current.categories[c] ?? [];
     // What is stored now, identical duplicates as one value (as `readBackup` does for the file): what the new-value
     // rules compare with and `backendUrlChange.from` reads. Deletions still count every current value.
@@ -222,34 +227,36 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
 
     const pair = inFile('encryptionSettings') !== undefined || inFile('passwordStore') !== undefined;
     const writes: WriteStep[] = [];
-    for (const category of ORDER[file.layout]) {
+    for (const category of file.layout === 'old' && outdated ? outdated.order : V2_ORDER) {
         const values = inFile(category);
         const planned = values !== undefined || (pair && (category === 'encryptionSettings' || category === 'passwordStore'));
         if (planned) writes.push({ category, deleteCount: now(category).length, values: values ?? [] });
     }
-    // A layout-2 file ends the old layout (I1): the category `setupCompleted` goes, after `settings`, but only when the
-    // restored `settings` hold `backendUrl` (`deleteSetupCompleted`'s precondition, as migration step 10). Otherwise the
-    // category stays (its values are emptied as before) and the instance stays `outdated-installation`.
+    // A layout-2 file ends the old layout (I1): the marker category goes, after `settings`, but only when the restored
+    // `settings` hold `backendUrl` (`deleteMarker`'s precondition, as migration step 10). Otherwise the category stays
+    // (its values are emptied as before) and the instance stays `outdated-installation`.
     let markerKept = false;
-    if (file.layout === 'v2' && current.categories.setupCompleted !== undefined) {
-        const deleteCount = now('setupCompleted').length;
+    const marker = outdated?.marker.name;
+    if (file.layout === 'v2' && marker !== undefined && current.categories[marker] !== undefined) {
+        const deleteCount = now(marker).length;
         const restoredSettings = inFile('settings');
         if (restoredSettings !== undefined && (bareUrl(field(restoredSettings[0], 'backendUrl')) ?? '') !== '') {
-            writes.push({ category: 'setupCompleted', deleteCount, values: [], deleteCategory: true });
+            writes.push({ category: marker, deleteCount, values: [], deleteCategory: true });
         } else {
             markerKept = true;
-            if (deleteCount > 0) writes.push({ category: 'setupCompleted', deleteCount, values: [] });
+            if (deleteCount > 0) writes.push({ category: marker, deleteCount, values: [] });
         }
     }
 
-    if (file.layout === 'old' && now('access').length > 0) {
-        writes.push({ category: 'access', deleteCount: now('access').length, values: [] });
+    // An old file holds none of the support's `absent` categories: what the instance has there is emptied, last.
+    if (file.layout === 'old' && outdated) {
+        for (const category of outdated.absent) if (now(category).length > 0) writes.push({ category, deleteCount: now(category).length, values: [] });
     }
 
     // What each category gets: the values of its write step (also an empty one: the pair rule, or a delete-only step),
     // `null` only when no step touches it.
     const comparison: CategoryComparison[] = [];
-    for (const category of ALL) {
+    for (const category of all) {
         const here = current.categories[category];
         const step = writes.find((w) => w.category === category);
         if (here === undefined && step === undefined) continue;
@@ -302,7 +309,7 @@ export function planRestore(file: ParsedBackup, current: CurrentState): RestoreP
         otherInstance: fileInstance !== currentInstance,
         fileInstance,
         currentInstance,
-        needsTypedHost: ALL.some((c) => now(c).length > 0),
+        needsTypedHost: all.some((c) => now(c).length > 0),
         backendUrlChange,
         keyChange,
         converted,

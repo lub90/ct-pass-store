@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChurchToolsKv, CtForbiddenError, CtHttpError, type CtApi, type CtValue, type Permissions } from 'ct-utils';
+import { CtForbiddenError, CtHttpError, type CtApi, type CtValue, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
-import { ExtensionStore } from '@/store/repository';
-import type { ParsedBackup } from './format';
-import { planRestore, type RestorePlan, type WriteStep } from './plan';
+import type { RestorePlan, WriteStep } from './plan';
 import { executeRestore, RestoreError } from './restore';
 
 const OPERATOR = 1;
@@ -208,48 +206,17 @@ describe('executeRestore', () => {
         expect(error.message).not.toContain('AAAA');
     });
 
-    describe('setupCompleted (old layout)', () => {
-        const OLD = [
-            { id: 11, name: 'settings' },
-            { id: 13, name: 'encryptionSettings' },
-            { id: 14, name: 'passwordStore' },
-        ];
-        it('creates the category, grants the data rights on it and writes the values', async () => {
-            const ct = instance(OLD, []);
-            const apply = vi.spyOn(ct, 'applyPermissions');
-            expect(await run(ct, plan([step('setupCompleted', 0, [{ done: true }]), step('settings', 0, [{ adminUsers: [1] }])]))).toBeUndefined();
-            const category = (await ct.categories(MODULE)).find((c) => c.name === 'setupCompleted')!;
-            expect(await stored(ct, category.id)).toEqual([{ done: true }]);
-            const dataChanges = apply.mock.calls.flatMap(([c]) => c).filter((c) => c.dataId?.length === 1 && c.dataId[0] === category.id);
-            expect(dataChanges.length).toBeGreaterThanOrEqual(3);
-        });
-
-        it('a layout-2 restore with backendUrl deletes the setupCompleted category, so the layout is new (I1)', async () => {
-            const ct = instance([...V2, { id: 15, name: 'setupCompleted' }], [...existing(), v(201, 15, { setupCompleted: true })]);
-            const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
-            const parsed = { format: 'ctpassstore-backup', formatVersion: 1, layout: 'v2', createdAt: '2026-11-16T10:00:00.000Z', instance: 'church.example.org', extensionVersion: '1.0.0', categories: { settings: [settings] } } as const;
-            const current = { instance: 'church.example.org', categories: { settings: [{ schema: 2, revision: 1 }], setupCompleted: [{ setupCompleted: true }] }, missingCategories: [] };
-            const planned = planRestore(parsed as unknown as ParsedBackup, current);
-            expect(await run(ct, planned)).toBeUndefined();
-            const kv = new ChurchToolsKv(ct, 'ctpassstore');
-            expect(await kv.categoryNames()).not.toContain('setupCompleted');
-            expect((await new ExtensionStore(kv).readStartup()).outdatedLayout).toBe(false);
-        });
-
-        it('a second run of a deleteCategory step after the category is gone is a no-op, not a failure', async () => {
-            const ct = instance(V2, existing());
-            const settingsStep = step('settings', 1, [{ schema: 2, revision: 3, backendUrl: 'https://pw.example' }]);
-            const markerStep: WriteStep = { category: 'setupCompleted', deleteCount: 1, values: [], deleteCategory: true };
-            expect(await run(ct, plan([settingsStep, markerStep]))).toBeUndefined();
-            expect((await ct.categories(MODULE)).map((c) => c.name)).not.toContain('setupCompleted');
-        });
-
-        it('a delete-only step uses the existing category and never creates one', async () => {
-            const ct = instance([...OLD, { id: 15, name: 'setupCompleted' }], [v(201, 15, { done: true })]);
-            const create = vi.spyOn(ct, 'createCategory');
-            expect(await run(ct, plan([step('setupCompleted', 1, [])]))).toBeUndefined();
-            expect(create).not.toHaveBeenCalledWith(MODULE, expect.objectContaining({ name: 'setupCompleted' }));
-            expect(await stored(ct, 15)).toEqual([]);
-        });
+    it('a marker step without the support writes nothing', async () => {
+        const ct = instance([...V2, { id: 15, name: 'setupCompleted' }], [...existing(), v(201, 15, { setupCompleted: true })]);
+        const writes = [vi.spyOn(ct, 'applyPermissions'), vi.spyOn(ct, 'createCategory'), vi.spyOn(ct, 'deleteCategory'), vi.spyOn(ct, 'createValue'), vi.spyOn(ct, 'updateValue'), vi.spyOn(ct, 'deleteValue')];
+        const error = (await run(ct, { writes: [{ category: 'setupCompleted', deleteCount: 0, values: [{ setupCompleted: true }] }] })) as RestoreError;
+        expect(error).toBeInstanceOf(RestoreError);
+        expect({ step: error.step, reason: error.reason }).toEqual({ step: -1, reason: 'prepare' });
+        // Nor does a step that deletes the marker category, even after the settings.
+        const deleting = (await run(ct, plan([step('settings', 1, [{ schema: 2, revision: 3, backendUrl: 'https://pw.example' }]), { category: 'setupCompleted', deleteCount: 1, values: [], deleteCategory: true }]))) as RestoreError;
+        expect(deleting).toBeInstanceOf(RestoreError);
+        expect({ step: deleting.step, reason: deleting.reason }).toEqual({ step: -1, reason: 'prepare' });
+        for (const write of writes) expect(write).not.toHaveBeenCalled();
+        expect((await ct.categories(MODULE)).map((c) => c.name)).toContain('setupCompleted');
     });
 });

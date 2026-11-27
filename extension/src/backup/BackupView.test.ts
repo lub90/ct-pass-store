@@ -24,7 +24,7 @@ vi.mock('./restore', async (original) => {
     return { ...actual, executeRestore: vi.fn(actual.executeRestore) };
 });
 const planSpy = vi.mocked(planRestore);
-const realPlan: typeof planRestore = (file, current) => real.plan!(file, current);
+const realPlan: typeof planRestore = (file, current, outdated) => real.plan!(file, current, outdated);
 const restoreSpy = vi.mocked(executeRestore);
 
 afterEach(cleanup);
@@ -238,7 +238,7 @@ describe('„Sicherung“: restore', () => {
     });
 
     it('says „umgewandelt von Version n“ for a converted category', async () => {
-        planSpy.mockImplementationOnce((file, current) => ({ ...realPlan(file, current), converted: [{ category: 'access', fromSchema: 1 }] }));
+        planSpy.mockImplementationOnce((file, current, outdated) => ({ ...realPlan(file, current, outdated), converted: [{ category: 'access', fromSchema: 1 }] }));
         const { wrapper } = await start(RESTORE_START);
         await pickFile(wrapper, v2File());
         const access = wrapper.findAll('main .cps-restore__compare tbody tr').find((r) => r.text().includes('(access)'))!;
@@ -288,7 +288,7 @@ describe('„Sicherung“: restore', () => {
 
     it('the same public key needs no key confirmation', async () => {
         const { wrapper } = await start({ ...RESTORE_START, publicKey: 'PEM' });
-        planSpy.mockImplementationOnce((file, current) => ({ ...realPlan(file, current), keyChange: null }));
+        planSpy.mockImplementationOnce((file, current, outdated) => ({ ...realPlan(file, current, outdated), keyChange: null }));
         await pickFile(wrapper, v2File());
         expect(wrapper.find('main .cps-restore__key').exists()).toBe(false);
     });

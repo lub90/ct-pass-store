@@ -127,15 +127,18 @@ export async function collectBackup(
     // Every value parsed above, so the newest one is JSON.
     const newest: unknown = newestSettings === undefined ? undefined : JSON.parse(newestSettings);
     const layout = isOutdatedLayout(newest, names) ? 'old' : 'v2';
+    // The support that serves this file: set for an old file only (without it, no old file is built).
+    let support: OutdatedBackup | null = null;
     if (layout === 'old') {
         if (!outdated) throw new OutdatedInstallationError();
-        for (const name of outdated.absent) delete content[name];
+        support = outdated;
+        for (const name of support.absent) delete content[name];
     }
     const file = buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
     // The restore's own check (F5, I3): a file it would refuse is never handed out, by any caller.
     const check = readBackup(JSON.stringify(file), outdated);
     if (!check.ok) {
-        const outdatedText = layout === 'old' && outdated?.halfMigrated(newest) ? outdated.texts.halfMigrated : null;
+        const outdatedText = support !== null && support.halfMigrated(newest) ? support.texts.halfMigrated : null;
         throw new BackupUnreadableError(layout, check.problem.category, check.problem.duplicates === true, outdatedText);
     }
     return file;

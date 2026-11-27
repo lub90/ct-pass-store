@@ -33,15 +33,6 @@ describe('planRestore write order', () => {
         expect(plan.layout).toBe('v2');
     });
 
-    it('plans the old layout with setupCompleted before settings', () => {
-        const plan = planRestore(
-            file({ settings: [{}], setupCompleted: [{}], passwordStore: [pw(1)], encryptionSettings: [{ publicKey: 'k' }] }, { layout: 'old' }),
-            state(),
-        );
-        expect(plan.writes.map((w) => w.category)).toEqual(['encryptionSettings', 'passwordStore', 'setupCompleted', 'settings']);
-        expect(plan.layout).toBe('old');
-    });
-
     it('neither deletes nor writes a category the file lacks', () => {
         const plan = planRestore(file({ settings: [{ x: 1 }] }), state({ access: [{}], settings: [{}, {}] }));
         expect(plan.writes).toEqual([{ category: 'settings', deleteCount: 2, values: [{ x: 1, revision: 1 }] }]);
@@ -68,51 +59,18 @@ describe('planRestore write order', () => {
         const plan = planRestore(file({ access: [{ a: 1 }] }), state({}, { missingCategories: ['access'] }));
         expect(plan.writes).toEqual([{ category: 'access', deleteCount: 0, values: [{ a: 1, revision: 1 }] }]);
     });
-
-    it('deletes setupCompleted last when a v2 file goes into an instance that has it', () => {
-        const plan = planRestore(file({ settings: [{}], access: [{}] }), state({ setupCompleted: [{}, {}] }));
-        expect(plan.writes.map((w) => w.category)).toEqual(['access', 'settings', 'setupCompleted']);
-        expect(plan.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 2, values: [] });
-        expect(plan.layout).toBe('v2');
-    });
-
-    it('deletes the setupCompleted category (I1) after settings when the restored settings hold backendUrl', () => {
-        const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
-        const plan = planRestore(file({ settings: [settings], access: [{}] }), state({ setupCompleted: [{}] }));
-        expect(plan.writes.map((w) => w.category)).toEqual(['access', 'settings', 'setupCompleted']);
-        expect(plan.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 1, values: [], deleteCategory: true });
-        expect(plan.markerKept).toBe(false);
-        // An empty marker category is deleted too: the category alone makes the layout old.
-        const empty = planRestore(file({ settings: [settings] }), state({ setupCompleted: [] }));
-        expect(empty.writes.at(-1)).toEqual({ category: 'setupCompleted', deleteCount: 0, values: [], deleteCategory: true });
-    });
-
-    it('keeps the setupCompleted category, and says so, when the restored settings hold no backendUrl', () => {
-        const plan = planRestore(file({ settings: [{ schema: 2, revision: 1 }] }), state({ setupCompleted: [{}] }));
-        expect(plan.writes.some((w) => w.deleteCategory)).toBe(false);
-        expect(plan.markerKept).toBe(true);
-        const noSettings = planRestore(file({ access: [{}] }), state({ setupCompleted: [], settings: [{ schema: 2, backendUrl: 'https://pw.example' }] }));
-        expect(noSettings.writes.some((w) => w.deleteCategory)).toBe(false);
-        expect(noSettings.markerKept).toBe(true);
-        expect(planRestore(file({ settings: [{}] }), state()).markerKept).toBe(false);
-        expect(planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state({ setupCompleted: [{}] })).markerKept).toBe(false);
-    });
-
-    it('does not plan setupCompleted when the instance has none or the file is old', () => {
-        expect(planRestore(file({ settings: [{}] }), state({ setupCompleted: [] })).writes.map((w) => w.category)).toEqual(['settings']);
-        const old = planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state({ setupCompleted: [{}] }));
-        expect(old.writes).toEqual([{ category: 'setupCompleted', deleteCount: 1, values: [{}] }]);
-    });
 });
 
-describe('planRestore old layout into an instance with access', () => {
-    it('deletes the access values last', () => {
-        const plan = planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [{}, {}, {}] }));
-        expect(plan.writes.map((w) => w.category)).toEqual(['settings', 'access']);
-        expect(plan.writes.at(-1)).toEqual({ category: 'access', deleteCount: 3, values: [] });
+describe('planRestore without the support of an outdated installation', () => {
+    const v2Settings = { schema: 2, revision: 1 };
+    it('without the support a v2 restore leaves any marker alone', () => {
+        const plan = planRestore(file({ settings: [{ ...v2Settings, backendUrl: 'https://b.example' }] }), state({ setupCompleted: [{ setupCompleted: true }] }));
+        expect(plan.writes.map((w) => w.category)).not.toContain('setupCompleted');
+        expect(plan.markerKept).toBe(false);
+        expect(plan.comparison.map((c) => c.category)).not.toContain('setupCompleted');
     });
-    it('plans nothing for access when the instance has none', () => {
-        expect(planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [] })).writes.map((w) => w.category)).toEqual(['settings']);
+    it('an old file without the support is never planned', () => {
+        expect(() => planRestore(file({ setupCompleted: [{}] }, { layout: 'old' }), state())).toThrow('old backup file without its support');
     });
 });
 
@@ -197,9 +155,8 @@ describe('planRestore converted', () => {
             { category: 'access', fromSchema: 1 },
         ]);
     });
-    it('ignores values without a numeric schema and other categories and old-layout files', () => {
+    it('ignores values without a numeric schema and other categories', () => {
         expect(planRestore(file({ settings: [{}, { schema: 'x' }], passwordStore: [{ schema: 1 }] }), state()).converted).toEqual([]);
-        expect(planRestore(file({ settings: [{ schema: 1 }] }, { layout: 'old' }), state()).converted).toEqual([]);
     });
     it('does not convert the values to write (only the revision is raised)', () => {
         const values = [{ schema: 1, a: 1 }];
@@ -226,10 +183,6 @@ describe('planRestore comparison', () => {
         expect(plan.comparison.find((c) => c.category === 'encryptionSettings')).toEqual({ category: 'encryptionSettings', current: 1, file: 0 });
         const other = planRestore(file({ encryptionSettings: [{ publicKey: 'k' }] }), state({ passwordStore: [pw(2)] }));
         expect(other.comparison.find((c) => c.category === 'passwordStore')).toEqual({ category: 'passwordStore', current: 1, file: 0 });
-    });
-    it('a category only deleted (setupCompleted into v2, access into the old layout) shows 0 from the file', () => {
-        expect(planRestore(file({ settings: [{}] }), state({ setupCompleted: [{}] })).comparison.find((c) => c.category === 'setupCompleted')).toEqual({ category: 'setupCompleted', current: 1, file: 0 });
-        expect(planRestore(file({ settings: [{}] }, { layout: 'old' }), state({ access: [{}] })).comparison.find((c) => c.category === 'access')).toEqual({ category: 'access', current: 1, file: 0 });
     });
     it('is empty when nothing is anywhere', () => {
         expect(planRestore(file({}), state()).comparison).toEqual([]);
@@ -319,14 +272,6 @@ describe('planRestore: settings and access as the store would write them (F2, F8
         const plan = planRestore(file({ settings: [fits] }), state({ settings: [{ revision: 10 }] }));
         expect(plan.refusal).toEqual({ category: 'settings', problem: { key: 'too-large' } });
     });
-
-    it('is not refused and changes nothing else for other categories and the old layout', () => {
-        const old = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
-        const plan = planRestore(file({ settings: [old], passwordStore: [pw(1)] }, { layout: 'old' }), state());
-        expect(plan.refusal).toBeNull();
-        expect(valuesOf(plan, 'settings')).toEqual([old]);
-        expect(valuesOf(plan, 'passwordStore')).toEqual([pw(1)]);
-    });
 });
 
 describe('planRestore accessChange (F1): what the restore changes in access', () => {
@@ -401,13 +346,10 @@ describe('planRestore accessChange (F1): what the restore changes in access', ()
         expect(planRestore(file({ access: [access()] }), state({ access: ['not json'] })).accessChange!.noCurrent).toBe(true);
     });
 
-    it('is null for a file without access; a v2 one says so (m17), an old-layout one does not', () => {
+    it('is null for a file without access; a v2 one says so (m17)', () => {
         const v2 = planRestore(file({ settings: [{}] }), state({ access: [access()] }));
         expect(v2.accessChange).toBeNull();
         expect(v2.accessMissing).toBe(true);
-        const old = planRestore(file({ settings: [{}] }, { layout: 'old' }), state());
-        expect(old.accessChange).toBeNull();
-        expect(old.accessMissing).toBe(false);
     });
 
     it('is null for a refused file', () => {
@@ -435,11 +377,9 @@ describe('planRestore keyFingerprints (F1)', () => {
         expect(plan.keyFingerprints?.differs).toBe(false);
     });
 
-    it('no key now (after a reinstall) is „none“, in any layout', () => {
-        for (const layout of ['v2', 'old'] as const) {
-            const plan = planRestore(file({ encryptionSettings: [{ publicKey: pemA }] }, { layout }), state());
-            expect(plan.keyFingerprints).toEqual({ file: { state: 'ok', fingerprint: rsaKeyFingerprint(pemA) }, current: { state: 'none' }, differs: true });
-        }
+    it('no key now (after a reinstall) is „none“', () => {
+        const plan = planRestore(file({ encryptionSettings: [{ publicKey: pemA }] }), state());
+        expect(plan.keyFingerprints).toEqual({ file: { state: 'ok', fingerprint: rsaKeyFingerprint(pemA) }, current: { state: 'none' }, differs: true });
     });
 
     it('a file that empties encryptionSettings (pair rule) shows „none“ from the file; an unreadable key is „invalid“', () => {

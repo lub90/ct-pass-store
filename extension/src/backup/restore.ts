@@ -1,10 +1,10 @@
 import type { CtApi } from 'ct-utils';
-import { EXTENSION_KEY } from '@/config';
-import { deleteSetupCompleted, ensureCategories, grantCategoryRights, grantOperator, SETUP_COMPLETED } from '@/setup/provision/categories';
+import { ensureCategories, grantOperator } from '@/setup/provision/categories';
 import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
-import { rightKey } from '@/setup/rights';
+import { CATEGORY_NAMES } from '@/setup/rights';
 import type { BackupCategory } from './format';
+import type { OutdatedBackup } from './outdated';
 import type { RestorePlan } from './plan';
 import { throttle } from './throttle';
 
@@ -43,25 +43,15 @@ function throttled(ct: CtApi, schedule: ReturnType<typeof throttle>): CtApi {
     });
 }
 
-const SETUP_COMPLETED_RIGHTS = ['view custom data', 'create custom data', 'edit custom data', 'delete custom data'] as const;
-
-/**
- * The data rights on `setupCompleted` (old layout), which O1 doesn't cover: `save` only adds (never revokes), one bulk
- * call, read back from the effective rights like the backup does. `edit custom data` only if the catalog has it.
- */
-async function grantSetupCompleted(ct: CtApi, operatorId: number, categoryId: number): Promise<void> {
-    const catalog = await ct.permissionDefinitions();
-    const rights = SETUP_COMPLETED_RIGHTS.filter((key) => catalog.has(rightKey({ module: EXTENSION_KEY, key })));
-    await grantCategoryRights(ct, operatorId, [categoryId], rights);
-}
-
 /**
  * Writes a restore plan (wizard spec 8.2 steps 4 and 5): creates missing categories, grants the operator O1 (read back,
  * 403 retried), then per `WriteStep` in the plan's order: `recheck()` (the operator check), a fresh read of the
  * category, delete of every current value, then each file value created as its JSON text. Stops at the first failure
- * with a `RestoreError`; a `deleteCategory` step deletes the category `setupCompleted` instead (I1, a no-op when it
- * is gone). A second run with the same plan ends with exactly the file's values, as every step deletes what is there
- * first. At most 9 ChurchTools calls start per second. No value is ever logged.
+ * with a `RestoreError`; a `deleteCategory` step deletes the marker category instead (I1, the support's `deleteMarker`,
+ * a no-op when it is gone). A step on the outdated installation's marker is written only with the migration's support
+ * `outdated`; without it, or a step on any other category outside the four, the restore stops while preparing, before
+ * any ChurchTools call. A second run with the same plan ends with exactly the file's values, as every step deletes what
+ * is there first. At most 9 ChurchTools calls start per second. No value is ever logged.
  */
 export async function executeRestore(
     rawCt: CtApi,
@@ -70,6 +60,7 @@ export async function executeRestore(
     plan: Pick<RestorePlan, 'writes'>,
     onProgress: (done: number, total: number) => void,
     recheck: () => Promise<boolean>,
+    outdated?: Pick<OutdatedBackup, 'marker' | 'grantMarker' | 'deleteMarker'>,
 ): Promise<void> {
     const schedule = throttle(PER_SECOND);
     const ct = throttled(rawCt, schedule);
@@ -79,21 +70,30 @@ export async function executeRestore(
     let done = 0;
     const progress = () => onProgress(done, total());
 
-    // Prepare: categories, O1, and the rights on setupCompleted when the plan touches it.
+    // Prepare: categories, O1, and the rights on the marker when the plan touches it.
     let ids: Record<string, number>;
     try {
-        // A `deleteCategory` step needs neither the ID nor data rights (`deleteSetupCompleted` finds the category itself).
-        const touchesMarker = writes.some((w) => w.category === 'setupCompleted' && w.deleteCategory !== true);
-        const createMarker = writes.some((w) => w.category === 'setupCompleted' && w.values.length > 0);
-        const ensured = await ensureCategories(ct, context.moduleId, createMarker ? [SETUP_COMPLETED] : []);
+        const marker = outdated?.marker;
+        // Before any ChurchTools call: only the four and, with the support, its marker (deleted as a category only).
+        for (const w of writes) {
+            const isMarker = marker !== undefined && w.category === marker.name;
+            if (!isMarker && !(CATEGORY_NAMES as readonly string[]).includes(w.category)) throw new Error(`No step on ${w.category} without its support`);
+            if (w.deleteCategory === true && !isMarker) throw new Error(`The category ${w.category} is never deleted`);
+        }
+        // A `deleteCategory` step needs neither the ID nor data rights (`deleteMarker` finds the category itself).
+        const onMarker = writes.filter((w) => w.category === marker?.name);
+        const touchesMarker = onMarker.some((w) => w.deleteCategory !== true);
+        const createMarker = onMarker.some((w) => w.values.length > 0);
+        const ensured = await ensureCategories(ct, context.moduleId, marker !== undefined && createMarker ? [marker] : []);
         ids = { ...ensured.ids };
-        if (touchesMarker) {
-            const marker = ensured.extraIds.setupCompleted ?? (await ct.categories(context.moduleId)).find((c) => c.name === 'setupCompleted')?.id;
-            if (marker === undefined) throw new Error('The category setupCompleted does not exist');
-            ids.setupCompleted = marker;
+        if (marker !== undefined && touchesMarker) {
+            const id = ensured.extraIds[marker.name] ?? (await ct.categories(context.moduleId)).find((c) => c.name === marker.name)?.id;
+            if (id === undefined) throw new Error(`The category ${marker.name} does not exist`);
+            ids[marker.name] = id;
         }
         await grantOperator(ct, operatorId, { catalog: await ct.permissionDefinitions(), categories: ensured.ids, departmentIds: [] });
-        if (ids.setupCompleted !== undefined) await grantSetupCompleted(ct, operatorId, ids.setupCompleted);
+        const markerId = marker === undefined ? undefined : ids[marker.name];
+        if (outdated !== undefined && markerId !== undefined) await outdated.grantMarker(ct, operatorId, markerId);
     } catch (error) {
         throw new RestoreError(-1, writes[0]?.category ?? 'settings', 0, 'prepare', error);
     }
@@ -112,8 +112,9 @@ export async function executeRestore(
         try {
             if (write.deleteCategory) {
                 // The category goes with its values (I1); the plan puts this step after `settings`, which hold
-                // `backendUrl` (`deleteSetupCompleted`'s precondition).
-                await deleteSetupCompleted(ct, context, operatorId);
+                // `backendUrl` (`deleteMarker`'s precondition). Prepare checked that only the support's marker gets here.
+                if (outdated === undefined) throw new Error(`No step on ${category} without its support`);
+                await outdated.deleteMarker(ct, context, operatorId);
                 done += estimates[index] ?? 0;
                 progress();
                 continue;

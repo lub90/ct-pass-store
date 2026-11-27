@@ -20,7 +20,7 @@ import { useServices } from '@/app/services';
 import type { SelfTestResult } from '@/backend/api';
 import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
-import { deleteSetupCompleted } from '@/setup/provision/categories';
+import { deleteSetupCompleted } from '../marker';
 import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { boundHere, storedHostToConfirm } from '../bound';
 import type { MigrationSession } from '../session';

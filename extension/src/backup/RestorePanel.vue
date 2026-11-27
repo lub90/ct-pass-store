@@ -160,7 +160,7 @@ async function onPick(event: Event): Promise<void> {
             missingCategories: CATEGORY_NAMES.filter((name) => !stored.existing.includes(name)),
         };
         if (!alive) return;
-        const planned = planRestore(read.file, state);
+        const planned = planRestore(read.file, state, OUTDATED_BACKUP);
         // A value the store would refuse as new: refused here, before any write (the plan has none either).
         if (planned.refusal) {
             error.value = refusalText(planned.refusal);
@@ -234,6 +234,7 @@ async function run(): Promise<void> {
                 if (alive) progress.value = { done, total };
             },
             () => isOperator(ctx),
+            OUTDATED_BACKUP,
         );
         if (!alive) return;
         // A layout-2 restore: the pages follow the restored settings at once (the address and client of startup stay;
@@ -351,10 +352,10 @@ function reloadPage(): void {
                 {{ t('backup.restore.noAccess') }}
             </p>
             <p
-                v-if="plan.markerKept"
+                v-if="plan.markerKept && OUTDATED_BACKUP"
                 class="cps-restore__marker-kept"
             >
-                {{ t('backup.restore.markerKept') }}
+                {{ t(OUTDATED_BACKUP.texts.markerKept) }}
             </p>
             <div
                 v-if="plan.keyFingerprints"

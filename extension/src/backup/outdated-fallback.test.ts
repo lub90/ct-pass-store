@@ -4,10 +4,12 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import en from '../i18n/en';
-import { button, cleanup, click, permissions, SETUP_COMPLETED_ID, start } from '../views/settings/settings-harness';
+import { ACCESS, button, cleanup, click, permissions, settle, SETTINGS, SETUP_COMPLETED_ID, start } from '../views/settings/settings-harness';
 import { backupOf, FULL, pickFile } from './backup-harness';
 
 vi.mock('@/backup/outdated', () => ({ OUTDATED_BACKUP: undefined }));
+// The throttle (9 per second) is tested in throttle.test.ts and restore.test.ts; here it would only slow the page down.
+vi.mock('./throttle', () => ({ throttle: () => <T>(call: () => Promise<T>) => call() }));
 
 afterEach(cleanup);
 
@@ -28,6 +30,37 @@ describe('„Sicherung“ without the support of an outdated installation', () =
         expect(wrapper.find('main .cps-restore__compare').exists()).toBe(false);
         expect(button(wrapper, 'Sicherung zurückspielen')).toBeUndefined();
         expect(writes).toEqual([]);
+    });
+    it('a v2 file onto an instance that still has setupCompleted leaves the marker alone: the state stays outdated-installation', async () => {
+        const h = await start({
+            ...FULL,
+            categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories,
+            values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }],
+            // `view custom data` on the marker only so the test can read it afterwards; the restore needs none there.
+            permissions: { ...FULL.permissions, 'view custom category': [...FULL.permissions['view custom category'], SETUP_COMPLETED_ID], 'view custom data': [...FULL.permissions['view custom data'], SETUP_COMPLETED_ID] },
+        });
+        const deletes = { values: [] as number[], categories: [] as number[] };
+        const deleteValue = h.ct.deleteValue.bind(h.ct);
+        const deleteCategory = h.ct.deleteCategory.bind(h.ct);
+        h.ct.deleteValue = (m, c, id) => (deletes.values.push(c), deleteValue(m, c, id));
+        h.ct.deleteCategory = (m, c) => (deletes.categories.push(c), deleteCategory(m, c));
+        await pickFile(h.wrapper, backupOf({ settings: [SETTINGS], access: [ACCESS] }));
+        expect(h.wrapper.find('main .cps-restore__marker-kept').exists()).toBe(false);
+        expect(h.wrapper.find('main .cps-restore__compare').text()).not.toContain('setupCompleted');
+        await h.wrapper.find<HTMLInputElement>('main .cps-restore__host input').setValue('ct.example');
+        await settle();
+        await click(h.wrapper, 'Sicherung zurückspielen');
+        await settle();
+        expect(h.writes.map((w) => w.categoryId)).toContain(11);
+        expect(h.writes.filter((w) => w.categoryId === SETUP_COMPLETED_ID)).toEqual([]);
+        expect(deletes.values).not.toContain(SETUP_COMPLETED_ID);
+        expect(deletes.categories).toEqual([]);
+        expect((await h.fakeCt.categories(7)).map((c) => c.name)).toContain('setupCompleted');
+        expect((await h.fakeCt.values(7, SETUP_COMPLETED_ID)).map((x) => JSON.parse(x.value) as unknown)).toEqual([{ setupCompleted: true }]);
+        expect((await h.store.readStartup()).outdatedLayout).toBe(true);
+        // A page load: the app state is outdated-installation again (the operator gets the migration of `App.vue`).
+        const wrapper = await h.remount('/');
+        expect(wrapper.find('.cps-migration').exists()).toBe(true);
     });
     it('the English text', async () => {
         expect(en.backup.restore.unsupportedFormat).toBe('File format is no longer supported');
