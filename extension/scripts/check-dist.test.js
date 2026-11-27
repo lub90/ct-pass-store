@@ -266,6 +266,14 @@ describe('checkDist', () => {
             await expect(loadDemoStrings(src)).rejects.toThrow(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
         });
 
+        it('keeps the import error as the cause when a module cannot be loaded', async () => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
+            put(MIGRATION, 'export const DEMO_STRINGS = [;\n');
+            const error = await loadDemoStrings(src).catch((e) => e);
+            expect(error.message).toMatch(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
+            expect(error.cause).toBeInstanceOf(Error);
+        });
+
         it('fails closed on a migration dev folder without demo-strings.ts, naming the missing file', async () => {
             put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
             put('migrations/v9.9.9/dev/demo.ts', 'export const x = 1;\n');

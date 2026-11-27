@@ -143,8 +143,8 @@ export async function loadDemoStrings(srcDir) {
         try {
             if (!fs.statSync(file).isFile()) throw new Error('not a file');
             ({ DEMO_STRINGS: list } = await import(/* @vite-ignore */ pathToFileURL(file).href));
-        } catch {
-            throw new Error(`the demo data strings could not be loaded from ${name(file)}`);
+        } catch (cause) {
+            throw new Error(`the demo data strings could not be loaded from ${name(file)}`, { cause });
         }
         if (!Array.isArray(list) || list.length === 0 || !list.every((s) => typeof s === 'string' && s !== '')) {
             throw new Error(`no demo data strings in ${name(file)} (DEMO_STRINGS must be a non-empty list of non-empty strings)`);
