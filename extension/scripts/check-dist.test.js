@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { checkDist, localSecrets } from './check-dist.js';
+import { checkDist, loadDemoStrings, localSecrets } from './check-dist.js';
 
 let dir;
 
@@ -221,18 +221,86 @@ describe('checkDist', () => {
         });
     });
 
+    describe('loadDemoStrings', () => {
+        let src;
+        beforeEach(() => {
+            src = fs.mkdtempSync(path.join(os.tmpdir(), 'check-dist-src-'));
+        });
+        afterEach(() => {
+            fs.rmSync(src, { recursive: true, force: true });
+        });
+        const put = (file, source) => {
+            fs.mkdirSync(path.dirname(path.join(src, file)), { recursive: true });
+            fs.writeFileSync(path.join(src, file), source);
+        };
+        const MIGRATION = 'migrations/v9.9.9/dev/demo-strings.ts';
+
+        it('loads the demo strings of every migration folder', async () => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS: string[] = ['Aaaaaaa1'];\n");
+            put(MIGRATION, "export const DEMO_STRINGS: string[] = ['Bbbbbbb2'];\n");
+            put('migrations/v9.9.9/other.ts', 'export const x = 1;\n');
+            expect(await loadDemoStrings(src)).toEqual(['Aaaaaaa1', 'Bbbbbbb2']);
+        });
+
+        it('loads the core strings alone when no migration folder has dev code', async () => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
+            put('migrations/v9.9.9/backup.ts', 'export const x = 1;\n');
+            expect(await loadDemoStrings(src)).toEqual(['Aaaaaaa1']);
+        });
+
+        it('fails closed on an empty migration list', async () => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
+            put(MIGRATION, 'export const DEMO_STRINGS = [];\n');
+            await expect(loadDemoStrings(src)).rejects.toThrow(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
+        });
+
+        it.each([
+            ['without DEMO_STRINGS', 'export const OTHER = ["Bbbbbbb2"];\n'],
+            ['with a list holding an empty string', 'export const DEMO_STRINGS = ["Bbbbbbb2", ""];\n'],
+            ['with a list holding a number', 'export const DEMO_STRINGS = ["Bbbbbbb2", 7];\n'],
+            ['with a string instead of a list', 'export const DEMO_STRINGS = "Bbbbbbb2";\n'],
+            ['that cannot be loaded', 'export const DEMO_STRINGS = [;\n'],
+        ])('fails closed on a migration module %s, naming the file', async (_case, source) => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
+            put(MIGRATION, source);
+            await expect(loadDemoStrings(src)).rejects.toThrow(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
+        });
+
+        it('fails closed on a migration dev folder without demo-strings.ts, naming the missing file', async () => {
+            put('dev/demo-data.ts', "export const DEMO_STRINGS = ['Aaaaaaa1'];\n");
+            put('migrations/v9.9.9/dev/demo.ts', 'export const x = 1;\n');
+            await expect(loadDemoStrings(src)).rejects.toThrow(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
+        });
+
+        it('fails closed on a missing or empty core list, naming the file', async () => {
+            await expect(loadDemoStrings(src)).rejects.toThrow(/dev\/demo-data\.ts/);
+            put('dev/demo-data.ts', 'export const DEMO_STRINGS = [];\n');
+            await expect(loadDemoStrings(src)).rejects.toThrow(/dev\/demo-data\.ts/);
+        });
+
+        it('reads the real src folder: the core strings and the old installation\'s', async () => {
+            const strings = await loadDemoStrings(path.join(import.meta.dirname, '..', 'src'));
+            expect(strings).toContain('Beispielmann');
+            expect(strings).toContain('Altschnittstelle');
+        });
+    });
+
     describe('as a command', () => {
         const run = (d, ...more) => spawnSync(process.execPath, [path.join(import.meta.dirname, 'check-dist.js'), d, ...more], { encoding: 'utf8' });
-        /** A stand-in for src/dev/demo-data.ts (test only), next to the dist folder. */
-        const stub = (source) => {
-            const file = path.join(dir, '..', `${path.basename(dir)}-demo-data.mjs`);
-            fs.writeFileSync(file, source);
-            stubs.push(file);
-            return file;
+        const SRC = path.join(import.meta.dirname, '..', 'src');
+        /** A stand-in src folder (test only), next to the dist folder: `files` maps paths below it to their source. */
+        const stub = (files) => {
+            const src = path.join(dir, '..', `${path.basename(dir)}-src`);
+            for (const [file, source] of Object.entries(files)) {
+                fs.mkdirSync(path.dirname(path.join(src, file)), { recursive: true });
+                fs.writeFileSync(path.join(src, file), source);
+            }
+            stubs.push(src);
+            return src;
         };
         const stubs = [];
         afterEach(() => {
-            while (stubs.length) fs.rmSync(stubs.pop(), { force: true });
+            while (stubs.length) fs.rmSync(stubs.pop(), { recursive: true, force: true });
         });
 
         it('passes a clean build', () => {
@@ -247,22 +315,36 @@ describe('checkDist', () => {
             expect(result.stderr).toContain('demo data "Beispielmann" in assets/index-abc.js');
         });
 
+        it('a dist with a migration demo string fails', () => {
+            const result = run(makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), '"Alter Altschnittstelle"')));
+            expect(result.status).toBe(1);
+            expect(result.stderr).toContain('demo data "Altschnittstelle" in assets/index-abc.js');
+        });
+
         it('fails closed when the demo data module has no strings', () => {
-            const result = run(makeDist(), stub('export const DEMO_STRINGS = [];\n'));
+            const result = run(makeDist(), stub({ 'dev/demo-data.ts': 'export const DEMO_STRINGS = [];\n' }));
             expect(result.status).toBe(1);
             expect(result.stderr).toContain('no demo data strings');
+            expect(result.stderr).toMatch(/dev\/demo-data\.ts/);
         });
 
         it('fails closed when DEMO_STRINGS is not a list', () => {
-            const result = run(makeDist(), stub('export const DEMO_STRINGS = "Beispielmann";\n'));
+            const result = run(makeDist(), stub({ 'dev/demo-data.ts': 'export const DEMO_STRINGS = "Beispielmann";\n' }));
             expect(result.status).toBe(1);
             expect(result.stderr).toContain('no demo data strings');
         });
 
         it('fails closed when the demo data module is missing', () => {
-            const result = run(makeDist(), path.join(dir, 'no-such-demo-data.ts'));
+            const result = run(makeDist(), path.join(dir, 'no-such-src'));
             expect(result.status).toBe(1);
             expect(result.stderr).toContain('demo data strings could not be loaded');
+        });
+
+        it('fails closed when a migration folder\'s list is empty, naming the file', () => {
+            const src = stub({ 'dev/demo-data.ts': 'export const DEMO_STRINGS = ["Zyxwvutsrq"];\n', 'migrations/v9.9.9/dev/demo-strings.ts': 'export const DEMO_STRINGS = [];\n' });
+            const result = run(makeDist(), src);
+            expect(result.status).toBe(1);
+            expect(result.stderr).toMatch(/migrations\/v9\.9\.9\/dev\/demo-strings\.ts/);
         });
 
         it('fails on a local .env value in the build, names the variable and never prints the value', () => {
@@ -271,7 +353,7 @@ describe('checkDist', () => {
                 fs.writeFileSync(path.join(envDir, '.env.real'), 'CT_LOGIN_TOKEN=dummy-local-token-value\n');
                 const result = run(
                     makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), '"dummy-local-token-value"')),
-                    path.join(import.meta.dirname, '..', 'src', 'dev', 'demo-data.ts'),
+                    SRC,
                     envDir,
                 );
                 expect(result.status).toBe(1);
@@ -282,10 +364,12 @@ describe('checkDist', () => {
             }
         });
 
-        it('uses the strings of the given demo data module', () => {
-            const result = run(makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), '"Zyxwvutsrq"')), stub('export const DEMO_STRINGS = ["Zyxwvutsrq"];\n'));
+        it('uses the strings of the given src folder, its migration folders included', () => {
+            const src = stub({ 'dev/demo-data.ts': 'export const DEMO_STRINGS = ["Zyxwvutsrq"];\n', 'migrations/v9.9.9/dev/demo-strings.ts': 'export const DEMO_STRINGS = ["Qrstuvwxyz"];\n' });
+            const result = run(makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), '"Zyxwvutsrq Qrstuvwxyz"')), src);
             expect(result.status).toBe(1);
             expect(result.stderr).toContain('demo data "Zyxwvutsrq"');
+            expect(result.stderr).toContain('demo data "Qrstuvwxyz"');
         });
     });
 });

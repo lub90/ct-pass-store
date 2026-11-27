@@ -12,7 +12,7 @@ import type { BackendApi } from '../backend/api';
 import { Auth, POPUP_MESSAGE, TOKEN_KEY, type AuthEnv, type MessageLike, type PopupLike, type StorageLike } from '../backend/auth';
 import { backendBase } from '../backend/http';
 import { APP_VERSION, BASE_PATH, CALLBACK_PATH, EXTENSION_KEY } from '../config';
-import { ChurchToolsKv, CtHttpError, type CtApi, type CtValue } from 'ct-utils';
+import { ChurchToolsKv, CtHttpError, type CtApi, type CtCategory, type CtValue, type Permissions } from 'ct-utils';
 import type { Language } from '../i18n';
 import { ExtensionStore } from '../store/repository';
 import type { Services } from '../app/services';
@@ -26,40 +26,76 @@ import {
     DEMO_ENCRYPTION_CATEGORY,
     DEMO_FOREIGN_BACKEND_URL,
     DEMO_FOREIGN_CT_ORIGIN,
-    DEMO_MIGRATION_PERMISSIONS,
     DEMO_MODULE_ID,
-    DEMO_OLD_API_GRANTS,
-    DEMO_OLD_PUBLIC_KEY,
-    DEMO_OLD_SEED,
     DEMO_OAUTH_CLIENT,
     DEMO_OPERATOR_PERMISSIONS,
     DEMO_PERMISSIONS,
     DEMO_PUBLIC_KEY,
     DEMO_SEED,
     DEMO_SETTINGS_CATEGORY,
-    DEMO_SETUP_COMPLETED_CATEGORY,
     DEMO_STORAGE_KEY,
-    DEMO_STORE_CATEGORY,
     DEMO_USER_ID,
 } from './demo-data';
 import { createFakeBackend } from './fake-backend';
 import { createFakeChurchTools } from 'ct-utils/fake';
 import { tagDemo } from './marker';
+import { V000_DEMO } from '../migrations/v0.0.0/dev/demo'; // migration v0.0.0 hook
 
-export const DEMO_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'migration', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
-export type DemoScenario = (typeof DEMO_SCENARIOS)[number];
+type FakeSeed = Parameters<typeof createFakeChurchTools>[0];
+type FakePerson = FakeSeed['persons'][number];
+type FakeGrant = NonNullable<FakeSeed['grants']>[number];
 
-const SCENARIO_LABELS: Record<DemoScenario, string> = {
+/**
+ * A demo scenario a migration folder adds (`migrations/<version>/dev/demo.ts`): an installation the migration starts
+ * from. It is a setup scenario like `setup-needed`: Ada is the operator, ChurchTools has an `https` address, the
+ * backend waits for its setup, and it starts fresh on every load.
+ */
+export interface ExtraDemoScenario<Id extends string = string> {
+    id: Id;
+    /** The name in the demo switch. */
+    label: string;
+    /** The stored values it starts with. */
+    values(): CtValue[];
+    /** The persons it has besides the demo seed's (`DEMO_SEED.persons`). */
+    persons: FakePerson[];
+    /** All categories of the extension. */
+    categories: CtCategory[];
+    /** What Ada may do. */
+    permissions: Permissions;
+    /** Rights granted from the start. */
+    grants: FakeGrant[];
+    /** Ada may view every group. */
+    viewAllGroups: boolean;
+}
+
+const CORE_SCENARIOS = ['user', 'admin', 'setup-needed', 'reconnect', 'backup', 'no-access', 'churchtools-error', 'version-mismatch'] as const;
+type CoreScenario = (typeof CORE_SCENARIOS)[number];
+const EXTRA_SCENARIOS = [
+    V000_DEMO, // migration v0.0.0 hook
+] as const;
+export type DemoScenario = CoreScenario | (typeof EXTRA_SCENARIOS)[number]['id'];
+const EXTRAS: readonly ExtraDemoScenario[] = EXTRA_SCENARIOS;
+/**
+ * The demo switch's list: the core scenarios, then those of the migration folders. A function, like `stateSchema`: a
+ * computation at the top level (a spread, a call) would stay in a production build and keep every scenario with it.
+ */
+export function demoScenarios(): DemoScenario[] {
+    return [...CORE_SCENARIOS, ...EXTRAS.map((s) => s.id as DemoScenario)];
+}
+
+const SCENARIO_LABELS: Record<CoreScenario, string> = {
     user: 'Nutzer (Bruno)',
     admin: 'Admin (Ada)',
     'setup-needed': 'Einrichtung fehlt',
     reconnect: 'Backend neu verbinden',
     backup: 'Sicherung (Betreiber)',
-    migration: 'Datenumstellung (alte Installation)',
     'no-access': 'Kein Zugriff',
     'churchtools-error': 'ChurchTools-Fehler',
     'version-mismatch': 'Versionen passen nicht',
 };
+
+const extraScenario = (scenario: DemoScenario): ExtraDemoScenario | undefined => EXTRAS.find((s) => s.id === scenario);
+const labelOf = (scenario: DemoScenario): string => extraScenario(scenario)?.label ?? SCENARIO_LABELS[scenario as CoreScenario];
 
 export interface DemoControls {
     readonly scenario: DemoScenario;
@@ -80,12 +116,13 @@ export interface DemoEnv {
     appVersion: string;
 }
 
-const StateSchema = v.object({
-    scenario: v.optional(v.picklist(DEMO_SCENARIOS)),
-    values: v.optional(v.array(v.object({ id: v.pipe(v.number(), v.safeInteger()), dataCategoryId: v.pipe(v.number(), v.safeInteger()), value: v.string() }))),
-    entries: v.optional(v.record(v.pipe(v.string(), v.regex(/^[1-9][0-9]*$/)), v.string())),
-});
-type DemoState = v.InferOutput<typeof StateSchema>;
+const stateSchema = () =>
+    v.object({
+        scenario: v.optional(v.picklist(demoScenarios())),
+        values: v.optional(v.array(v.object({ id: v.pipe(v.number(), v.safeInteger()), dataCategoryId: v.pipe(v.number(), v.safeInteger()), value: v.string() }))),
+        entries: v.optional(v.record(v.pipe(v.string(), v.regex(/^[1-9][0-9]*$/)), v.string())),
+    });
+type DemoState = v.InferOutput<ReturnType<typeof stateSchema>>;
 
 /** The kept state; anything unreadable counts as nothing kept (the invented data). */
 function loadState(storage: StorageLike | null): DemoState {
@@ -97,7 +134,7 @@ function loadState(storage: StorageLike | null): DemoState {
     }
     if (raw === null) return {};
     try {
-        const parsed = v.safeParse(StateSchema, JSON.parse(raw));
+        const parsed = v.safeParse(stateSchema(), JSON.parse(raw));
         return parsed.success ? parsed.output : {};
     } catch {
         return {};
@@ -128,14 +165,6 @@ class MemoryStorage implements StorageLike {
 const seedValues = (): CtValue[] => [
     { id: 1, dataCategoryId: DEMO_SETTINGS_CATEGORY, value: JSON.stringify(DEMO_SEED.settings) },
     { id: 2, dataCategoryId: DEMO_ACCESS_CATEGORY, value: JSON.stringify(DEMO_SEED.access) },
-];
-
-/** The `migration` scenario's old installation (wizard spec 7): layout 1 values, see `DEMO_OLD_SEED`. */
-const oldValues = (): CtValue[] => [
-    { id: 1, dataCategoryId: DEMO_SETTINGS_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.settings) },
-    { id: 2, dataCategoryId: DEMO_SETUP_COMPLETED_CATEGORY, value: JSON.stringify(DEMO_OLD_SEED.setupCompleted) },
-    { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_OLD_PUBLIC_KEY }) },
-    ...DEMO_OLD_SEED.passwordStore.map((entry, i) => ({ id: 4 + i, dataCategoryId: DEMO_STORE_CATEGORY, value: JSON.stringify(entry) })),
 ];
 
 const isObject = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -197,18 +226,19 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
      * The wizard's scenarios (wizard spec 5, 6): Ada is the operator (a super admin), ChurchTools has an `https`
      * address, and the backend waits for its setup. `setup-needed` is a fresh instance (no values at all);
      * `reconnect` a running installation whose backend lost its credentials. Both start fresh on every load and keep
-     * nothing they write (the other scenarios stay intact).
+     * nothing they write (the other scenarios stay intact). A migration folder's scenario (`ExtraDemoScenario`) is one
+     * too.
      */
-    const migration = scenario === 'migration';
-    const setupScenario = scenario === 'setup-needed' || scenario === 'reconnect' || migration;
+    const extra = extraScenario(scenario);
+    const setupScenario = scenario === 'setup-needed' || scenario === 'reconnect' || extra !== undefined;
     const keepCt = !setupScenario;
     const values: CtValue[] =
         scenario === 'setup-needed'
             ? []
             : scenario === 'reconnect'
               ? [...seedValues(), { id: 3, dataCategoryId: DEMO_ENCRYPTION_CATEGORY, value: JSON.stringify({ publicKey: DEMO_PUBLIC_KEY }) }]
-              : migration
-                ? oldValues()
+              : extra
+                ? extra.values()
                 : (state.values ?? seedValues());
     const ctOrigin = setupScenario ? DEMO_CT_ORIGIN : env.origin;
     const entries: Record<number, string> = state.entries
@@ -217,21 +247,19 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
 
     /** `reconnect` and `backup`: a running installation with all four categories, Ada holds the operator rights. */
     const installed = scenario === 'reconnect' || scenario === 'backup';
-    const permissions = migration ? DEMO_MIGRATION_PERMISSIONS : installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
+    const permissions = extra ? extra.permissions : installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
     const fakeCt = createFakeChurchTools({
         moduleKey: EXTENSION_KEY,
         moduleId: DEMO_MODULE_ID,
         currentPersonId: me,
-        persons: migration ? [...DEMO_SEED.persons, DEMO_OLD_SEED.oldApiUser] : DEMO_SEED.persons,
+        persons: extra ? [...DEMO_SEED.persons, ...extra.persons] : DEMO_SEED.persons,
         groups: DEMO_SEED.groups,
-        categories: migration
-            ? [DEMO_SEED.categories[0]!, ...DEMO_SEED.installedCategories, { id: DEMO_SETUP_COMPLETED_CATEGORY, name: 'setupCompleted', shorty: 'setupC' }]
-            : installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
+        categories: extra ? extra.categories : installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
         values,
         permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
         viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
         ...(setupScenario || scenario === 'backup' ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
-        ...(migration ? { grants: [...DEMO_OLD_API_GRANTS], viewAllGroups: true } : {}),
+        ...(extra ? { grants: extra.grants, viewAllGroups: extra.viewAllGroups } : {}),
         ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
     });
     /**
@@ -388,10 +416,10 @@ export function mountDemoSwitch(doc: Document, controls: DemoControls): HTMLElem
     const label = doc.createElement('label');
     label.textContent = 'Demo: ';
     const select = doc.createElement('select');
-    for (const scenario of DEMO_SCENARIOS) {
+    for (const scenario of demoScenarios()) {
         const option = doc.createElement('option');
         option.value = scenario;
-        option.textContent = SCENARIO_LABELS[scenario];
+        option.textContent = labelOf(scenario);
         select.append(option);
     }
     select.value = controls.scenario;

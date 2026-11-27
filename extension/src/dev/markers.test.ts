@@ -1,8 +1,10 @@
 // @vitest-environment node
 /**
- * Security F4: every module under `src/dev/` carries the demo marker in its code (not in a comment), so that
- * `check-dist` notices any of them in a production build. Each module is bundled and minified on its own, with only
- * its main export used, and the marker must survive.
+ * Security F4: every dev module (below `src/dev/` and below a migration folder's `dev/`) carries the demo marker in
+ * its code (not in a comment), so that `check-dist` notices any of them in a production build. Each module is bundled
+ * and minified on its own, with only its main export used, and the marker must survive. A migration's
+ * `dev/demo-strings.ts` is plain data without imports: its strings are what `check-dist` looks for, so they must
+ * survive instead.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -13,14 +15,31 @@ import { describe, expect, it } from 'vitest';
 
 const DEV = import.meta.dirname;
 const SRC = path.resolve(DEV, '..');
+const MIGRATIONS = path.join(SRC, 'migrations');
 
-/** The main export of each dev module: what a leaked import would pull into a bundle. */
-const MAIN_EXPORT: Record<string, string> = {
-    'marker.ts': 'tagDemo',
-    'demo-data.ts': 'DEMO_SEED',
-    'fake-backend.ts': 'createFakeBackend',
-    'services.ts': 'createDemoServices',
+/** The main export of each module below src/dev/ (paths below `src/`): what a leaked import would pull into a bundle. */
+const CORE_MAIN_EXPORT: Record<string, string> = {
+    'dev/marker.ts': 'tagDemo',
+    'dev/demo-data.ts': 'DEMO_SEED',
+    'dev/fake-backend.ts': 'createFakeBackend',
+    'dev/services.ts': 'createDemoServices',
 };
+
+/**
+ * The dev modules a migration folder may have, with their main export: `dev/demo.ts` exports its demo scenario
+ * (`V000_DEMO` for `v0.0.0`), `dev/demo-strings.ts` the strings `check-dist` looks for.
+ */
+function migrationMainExports(): Record<string, string> {
+    const folders = fs.existsSync(MIGRATIONS) ? fs.readdirSync(MIGRATIONS, { withFileTypes: true }).filter((e) => e.isDirectory()) : [];
+    return Object.fromEntries(
+        folders.flatMap(({ name }) => [
+            [`migrations/${name}/dev/demo.ts`, `V${name.replace(/\D/g, '')}_DEMO`],
+            [`migrations/${name}/dev/demo-strings.ts`, 'DEMO_STRINGS'],
+        ]).filter(([file]) => fs.existsSync(path.join(SRC, file!))),
+    );
+}
+
+const MAIN_EXPORT: Record<string, string> = { ...CORE_MAIN_EXPORT, ...migrationMainExports() };
 
 /** Bundles `export default <name>` of the module (an absolute path), minified, and returns the code. */
 async function bundle(module: string, name: string): Promise<string> {
@@ -54,21 +73,35 @@ async function bundle(module: string, name: string): Promise<string> {
     }
 }
 
-describe('demo markers in src/dev', () => {
-    /** Every file below src/dev (any depth, any kind) except tests. */
+describe('demo markers in the dev code', () => {
+    /** Every file below `dir` (any depth, any kind), as paths below `src/`. */
     const walk = (dir: string): string[] =>
-        fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.relative(DEV, path.join(dir, e.name))]));
-    const modules = walk(DEV).filter((f) => !/\.test\.[jt]s$/.test(f));
+        fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.relative(SRC, path.join(dir, e.name)).split(path.sep).join('/')]));
+    const devFolders = [
+        DEV,
+        ...(fs.existsSync(MIGRATIONS) ? fs.readdirSync(MIGRATIONS).map((name) => path.join(MIGRATIONS, name, 'dev')) : []).filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory()),
+    ];
+    const modules = devFolders.flatMap(walk).filter((f) => !/\.test\.[jt]s$/.test(f));
 
-    it('knows every dev module', () => {
+    it('knows every dev module, those of the migration folders included', () => {
         expect(modules.sort()).toEqual(Object.keys(MAIN_EXPORT).sort());
+        expect(modules.some((f) => f.startsWith('migrations/'))).toBe(true);
     });
 
     for (const [file, name] of Object.entries(MAIN_EXPORT)) {
-        it(`${file}: the marker survives a minified build of ${name}`, async () => {
-            const code = await bundle(path.join(DEV, file), name);
-            expect(code).toContain('__DEMO__');
-        }, 30_000);
+        if (file.endsWith('/demo-strings.ts')) {
+            it(`${file}: every string survives a minified build of ${name}`, async () => {
+                const { DEMO_STRINGS } = (await import(/* @vite-ignore */ path.join(SRC, file))) as { DEMO_STRINGS: string[] };
+                const code = await bundle(path.join(SRC, file), name);
+                expect(DEMO_STRINGS.length).toBeGreaterThan(0);
+                for (const s of DEMO_STRINGS) expect(code, s).toContain(s);
+            }, 30_000);
+        } else {
+            it(`${file}: the marker survives a minified build of ${name}`, async () => {
+                const code = await bundle(path.join(SRC, file), name);
+                expect(code).toContain('__DEMO__');
+            }, 30_000);
+        }
     }
 
     // The fake ChurchTools of the demo comes from ct-utils, with ct-utils' own marker (check-dist looks for both).

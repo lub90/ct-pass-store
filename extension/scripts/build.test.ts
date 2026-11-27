@@ -2,17 +2,18 @@
 /**
  * The demo branch of `main.ts` (spec 13.6, security F4): the app's own Vite config builds it in only when
  * `import.meta.env.DEV` is true and the mode is not `real`. A production build must pass `check-dist` with the demo
- * data strings; a development build must fail it (proving the markers reach a bundle that contains the demo).
+ * data strings (`loadDemoStrings`: those of `src/dev/` and of every migration folder's `dev/`); a development build
+ * must fail it (proving the markers reach a bundle that contains the demo).
  */
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { build } from 'vite';
 import { afterEach, describe, expect, it } from 'vitest';
-import { DEMO_STRINGS } from '../src/dev/demo-data';
-import { checkDist } from './check-dist.js';
+import { checkDist, loadDemoStrings } from './check-dist.js';
 
 const ROOT = path.resolve(import.meta.dirname, '..');
+const SRC = path.join(ROOT, 'src');
 const dirs: string[] = [];
 const nodeEnv = process.env.NODE_ENV;
 
@@ -29,7 +30,7 @@ afterEach(() => {
  * leak into other files. `afterEach` restores it.
  */
 async function buildApp(mode: string, env: 'production' | 'development'): Promise<string[]> {
-    return checkDist(await buildInto(mode, env, { allowNonProduction: true }), { demoStrings: DEMO_STRINGS });
+    return checkDist(await buildInto(mode, env, { allowNonProduction: true }), { demoStrings: await loadDemoStrings(SRC) });
 }
 
 /**
@@ -61,6 +62,8 @@ describe('the demo in builds', () => {
         const failures = await buildApp('development', 'development');
         expect(failures.some((f) => f.startsWith('demo code (__DEMO__)'))).toBe(true);
         expect(failures.some((f) => f.startsWith('demo data "Platzhalterberg"'))).toBe(true);
+        // The old installation's scenario (migrations/v0.0.0/dev/): its strings come from its own folder.
+        expect(failures.some((f) => f.startsWith('demo data "Altschnittstelle"'))).toBe(true);
     }, 60_000);
 
     it('real mode never contains the demo, also with DEV on', async () => {

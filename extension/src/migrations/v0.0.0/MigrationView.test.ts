@@ -8,7 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '@/backend/api';
 import { CtForbiddenError, type Permissions } from 'ct-utils';
 import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
-import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
+import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
 import {
     ACCESS_ID,
     answer,

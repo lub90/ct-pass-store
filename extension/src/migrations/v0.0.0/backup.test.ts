@@ -7,7 +7,7 @@ import { buildBackup, readBackup, type BackupCategory, type ParsedBackup } from 
 import { planRestore, type CurrentState, type RestorePlan, type WriteStep } from '@/backup/plan';
 import { executeRestore, RestoreError } from '@/backup/restore';
 import { rsaKeyFingerprint } from '@/crypto/fingerprint';
-import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
+import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
 import { ExtensionStore } from '@/store/repository';
 import { V000_BACKUP } from './backup';
 import { deleteSetupCompleted, grantSetupCompleted, SETUP_COMPLETED } from './marker';

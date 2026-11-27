@@ -1,16 +1,17 @@
 /**
  * The demo stays in development (spec 13.6, security F4 and the Task 8 carry): production code reaches `src/dev/`
- * only through the literal demo condition in `main.ts`, never uses `localStorage`, and never turns on local http for
- * the backend client.
+ * only through the literal demo condition in `main.ts`, never imports a migration folder's dev code, never uses
+ * `localStorage`, and never turns on local http for the backend client. Dev code is every file below a `dev/` folder:
+ * `src/dev/` and `src/migrations/<version>/dev/`.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createServices } from '@/app/services';
 import { BackendConfigError } from '@/backend/problems';
+import { resolveImport } from './import-paths';
 
 const SRC = path.resolve(import.meta.dirname, '..');
-const DEV = path.join(SRC, 'dev');
 /** The mounted tests' harnesses: test code outside `*.test.ts`. */
 const HARNESSES = [path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'backup', 'backup-harness.ts')];
 
@@ -22,9 +23,21 @@ function files(dir: string): string[] {
     });
 }
 
-/** Modules that can end up in a build: not tests, not `dev/`, not the test harnesses. */
-const production = files(SRC).filter((f) => !f.endsWith('.test.ts') && !f.startsWith(DEV + path.sep) && !HARNESSES.includes(f));
+/** Dev code (`path` below `src/`, posix): every file below `src/dev/` or below a migration folder's `dev/`. */
+export function isDevFile(file: string): boolean {
+    return /^(dev|migrations\/[^/]+\/dev)\//.test(file);
+}
+
+/** Whether `specifier`, imported by `fromFile` (below `src/`, posix), points into a migration folder's `dev/`. */
+function importsMigrationDev(fromFile: string, specifier: string): boolean {
+    const target = resolveImport(fromFile, specifier);
+    return target !== null && /^migrations\/[^/]+\/dev(\/|$)/.test(target);
+}
+
 const rel = (f: string) => path.relative(SRC, f);
+const posix = (f: string) => rel(f).split(path.sep).join('/');
+/** Modules that can end up in a build: not tests, not dev code, not the test harnesses. */
+const production = files(SRC).filter((f) => !f.endsWith('.test.ts') && !isDevFile(posix(f)) && !HARNESSES.includes(f));
 /** `from '…'`, bare `import '…'` and `import('…')`. */
 const imports = (f: string) =>
     [...fs.readFileSync(f, 'utf8').matchAll(/\bfrom\s+['"]([^'"]+)['"]|\bimport\s*\(?\s*['"]([^'"]+)['"]/g)].map((m) => m[1] ?? m[2]!);
@@ -35,9 +48,39 @@ describe('dev boundary', () => {
         expect(production.map(rel)).toContain(path.join('backend', 'api.ts'));
     });
 
+    it('tells dev code by its dev/ folder (self-check)', () => {
+        expect(isDevFile('dev/services.ts')).toBe(true);
+        expect(isDevFile('migrations/v0.0.0/dev/demo.ts')).toBe(true);
+        expect(isDevFile('migrations/v9.9.9/dev/sub/x.ts')).toBe(true);
+        expect(isDevFile('migrations/v0.0.0/MigrationView.vue')).toBe(false);
+        expect(isDevFile('migrations/v0.0.0/devices.ts')).toBe(false);
+        expect(isDevFile('main.ts')).toBe(false);
+        expect(production.map(posix).some((f) => f.startsWith('migrations/'))).toBe(true);
+        expect(production.map(posix).filter((f) => /(^|\/)dev\//.test(f))).toEqual([]);
+    });
+
     it('only main.ts imports from dev/, and only the demo services', () => {
         const found = production.flatMap((f) => imports(f).filter((i) => /(^|\/)dev\//.test(i)).map((i) => `${rel(f)} -> ${i}`));
         expect(found).toEqual(['main.ts -> ./dev/services']);
+    });
+
+    it('production code never imports a migration folder\'s dev code', () => {
+        const found = production.flatMap((f) => imports(f).filter((i) => importsMigrationDev(posix(f), i)).map((i) => `${posix(f)} -> ${i}`));
+        expect(found).toEqual([]);
+    });
+
+    it('the migration dev import check finds every spelling (self-check)', () => {
+        for (const [from, spec] of [
+            ['migrations/v0.0.0/MigrationView.vue', './dev/demo'],
+            ['migrations/v0.0.0/MigrationView.vue', './dev'],
+            ['migrations/v0.0.0/pages/A.vue', '../dev/demo-strings'],
+            ['App.vue', '@/migrations/v9.9.9/dev/demo'],
+            ['backup/outdated.ts', '../migrations/v9.9.9/dev/x'],
+        ]) {
+            expect(importsMigrationDev(from!, spec!), `${from} -> ${spec}`).toBe(true);
+        }
+        expect(importsMigrationDev('migrations/v0.0.0/MigrationView.vue', './devices')).toBe(false);
+        expect(importsMigrationDev('migrations/v0.0.0/MigrationView.vue', './backup')).toBe(false);
     });
 
     it('no production code points at dev/ any other way (import.meta.glob, new URL, a path string)', () => {

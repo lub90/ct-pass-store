@@ -3,7 +3,7 @@ const de = {
     // The migration wizard (wizard spec 7, part B).
     migration: {
         title: 'Datenumstellung',
-        // „Sicherung“ for the old installation (wizard spec 8.1, 8.2).
+        // Backup page texts for the old installation (wizard spec 8.1, 8.2).
         backupHalfMigrated: 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.',
         restore: {
             markerKept: 'Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.',

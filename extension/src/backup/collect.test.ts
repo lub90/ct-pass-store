@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import forge from 'node-forge';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CtApi, CtValue, Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
-import { DEMO_OLD_PUBLIC_KEY } from '@/dev/demo-data';
 import { VALUE_LIMIT } from '@/store/repository';
 import { BackupUnreadableError, collectBackup, downloadBackup, BackupValueError, OutdatedInstallationError } from './collect';
 import { buildBackup, readBackup } from './format';
@@ -49,7 +49,11 @@ const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } 
 const SETTINGS = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16, backendUrl: 'https://pw.example' };
 const ACCESS = { schema: 2, revision: 1, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [] };
 const OLD_SETTINGS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
-const KEY = { publicKey: DEMO_OLD_PUBLIC_KEY };
+// A real RSA-4096 key with e = 65537: the restore's reader checks it.
+let KEY: { publicKey: string };
+beforeAll(() => {
+    KEY = { publicKey: forge.pki.publicKeyToPem(forge.pki.rsa.generateKeyPair({ bits: 4096, e: 0x10001 }).publicKey) };
+}, 120_000);
 const MARKER = { setupCompleted: true };
 
 beforeEach(() => vi.useFakeTimers());

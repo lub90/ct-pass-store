@@ -17,7 +17,7 @@ const FOLDER = 'migrations/v0.0.0/';
 const MARKER = 'migration v0.0.0 hook';
 
 /** The production and dev files that import from the folder, as paths below `src/`. */
-export const HOOKS: readonly string[] = ['App.vue', 'backup/outdated.ts', 'i18n/index.ts', 'setup/SetupView.vue'];
+export const HOOKS: readonly string[] = ['App.vue', 'backup/outdated.ts', 'dev/services.ts', 'i18n/index.ts', 'setup/SetupView.vue'];
 /** Files outside `src/` that carry the marker, as paths below `extension/`. */
 const MARKED_ELSEWHERE = ['e2e/demo.ts'];
 

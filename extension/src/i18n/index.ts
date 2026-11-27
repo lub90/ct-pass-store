@@ -23,7 +23,7 @@ export function mergeMessages(
     const merge = (language: Language): Messages =>
         extra.reduce<Messages>((merged, m) => {
             for (const key of Object.keys(m[language])) {
-                if (key in merged) throw new Error(`message namespace ${key} exists`);
+                if (Object.hasOwn(merged, key)) throw new Error(`message namespace ${key} exists`);
             }
             return { ...merged, ...m[language] };
         }, base[language]);

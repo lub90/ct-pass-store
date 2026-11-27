@@ -52,7 +52,7 @@ export function localSecrets(envDir) {
 
 /**
  * Checks a build folder and returns the list of failures (empty when it passes). `demoStrings`: texts of the demo data
- * (`src/dev/demo-data.ts`) that must not appear anywhere in the build. `secrets`: values of local `.env` files
+ * (`loadDemoStrings`) that must not appear anywhere in the build. `secrets`: values of local `.env` files
  * (`localSecrets`) that must not appear either; a failure names the variable, never the value.
  */
 export function checkDist(dist, { demoStrings = [], secrets = [] } = {}) {
@@ -102,8 +102,8 @@ export function checkDist(dist, { demoStrings = [], secrets = [] } = {}) {
         if (hit) failures.push(`external font source "${hit}" in ${rel(file)}`);
     }
 
-    // 5. No demo code or data: every module under src/dev/ carries the marker, the ct-utils fake its own; they exist
-    // for development only.
+    // 5. No demo code or data: every dev module (below src/dev/ and a migration folder's dev/) carries the marker, the
+    // ct-utils fake its own; they exist for development only.
     for (const file of text) {
         const content = fs.readFileSync(file, 'utf8');
         if (content.includes('__DEMO__')) failures.push(`demo code (__DEMO__) in ${rel(file)}`);
@@ -120,24 +120,53 @@ export function checkDist(dist, { demoStrings = [], secrets = [] } = {}) {
     return failures;
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    // `node scripts/check-dist.js [dist] [demo data module] [.env folder]`; the last two exist for the tests.
-    const dist = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..', 'dist'));
-    const demoData = path.resolve(process.argv[3] ?? path.join(import.meta.dirname, '..', 'src', 'dev', 'demo-data.ts'));
-    // Fails closed: without the demo data strings the check would pass silently.
-    let DEMO_STRINGS;
-    try {
-        ({ DEMO_STRINGS } = await import(/* @vite-ignore */ pathToFileURL(demoData).href));
-    } catch {
-        console.error(`dist check failed: the demo data strings could not be loaded from ${path.relative(process.cwd(), demoData)}`);
-        process.exit(1);
+/**
+ * The demo data strings a build must not contain: `DEMO_STRINGS` of `<srcDir>/dev/demo-data.ts` and of every
+ * `<srcDir>/migrations/<version>/dev/demo-strings.ts` (a migration's demo scenario lives in its folder). Fails closed:
+ * each list must be a non-empty list of non-empty strings, and a migration folder with a `dev/` folder must have its
+ * `dev/demo-strings.ts`; otherwise it throws, naming the file, since without the strings the check would pass silently.
+ */
+export async function loadDemoStrings(srcDir) {
+    const name = (file) => path.join(path.basename(srcDir), path.relative(srcDir, file)).split(path.sep).join('/');
+    const migrations = path.join(srcDir, 'migrations');
+    const migrationDevFolders = fs.existsSync(migrations)
+        ? fs
+              .readdirSync(migrations, { withFileTypes: true })
+              .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(migrations, entry.name, 'dev')))
+              .map((entry) => path.join(migrations, entry.name, 'dev'))
+              .sort()
+        : [];
+    const modules = [path.join(srcDir, 'dev', 'demo-data.ts'), ...migrationDevFolders.map((dev) => path.join(dev, 'demo-strings.ts'))];
+    const strings = [];
+    for (const file of modules) {
+        let list;
+        try {
+            if (!fs.statSync(file).isFile()) throw new Error('not a file');
+            ({ DEMO_STRINGS: list } = await import(/* @vite-ignore */ pathToFileURL(file).href));
+        } catch {
+            throw new Error(`the demo data strings could not be loaded from ${name(file)}`);
+        }
+        if (!Array.isArray(list) || list.length === 0 || !list.every((s) => typeof s === 'string' && s !== '')) {
+            throw new Error(`no demo data strings in ${name(file)} (DEMO_STRINGS must be a non-empty list of non-empty strings)`);
+        }
+        strings.push(...list);
     }
-    if (!Array.isArray(DEMO_STRINGS) || DEMO_STRINGS.length === 0 || !DEMO_STRINGS.every((s) => typeof s === 'string' && s !== '')) {
-        console.error('dist check failed: no demo data strings in the demo data module');
+    return strings;
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+    // `node scripts/check-dist.js [dist] [src folder] [.env folder]`; the last two exist for the tests.
+    const dist = path.resolve(process.argv[2] ?? path.join(import.meta.dirname, '..', 'dist'));
+    const srcDir = path.resolve(process.argv[3] ?? path.join(import.meta.dirname, '..', 'src'));
+    let demoStrings;
+    try {
+        demoStrings = await loadDemoStrings(srcDir);
+    } catch (error) {
+        console.error(`dist check failed: ${error instanceof Error ? error.message : String(error)}`);
         process.exit(1);
     }
     const envDir = path.resolve(process.argv[4] ?? path.join(import.meta.dirname, '..'));
-    const failures = checkDist(dist, { demoStrings: DEMO_STRINGS, secrets: localSecrets(envDir) });
+    const failures = checkDist(dist, { demoStrings, secrets: localSecrets(envDir) });
     if (failures.length) {
         console.error('dist check failed:\n  - ' + failures.join('\n  - '));
         process.exit(1);

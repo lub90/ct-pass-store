@@ -3,7 +3,7 @@ import type { MigrationTexts } from './de';
 const en: MigrationTexts = {
     migration: {
         title: 'Data migration',
-        // „Sicherung“ for the old installation (wizard spec 8.1, 8.2).
+        // Backup page texts for the old installation (wizard spec 8.1, 8.2).
         backupHalfMigrated: 'The backup isn’t offered: the data migration only ran part of the way (the settings are already in the new format, the marker of the old version is still there), and a backup of that couldn’t be restored. Finish the data migration or restore the backup from its step 2. Nothing was changed.',
         restore: {
             markerKept: 'The file holds no backend address, so the setup marker of the old version (setupCompleted) stays: afterwards the extension is still in the state “data migration needed”.',
