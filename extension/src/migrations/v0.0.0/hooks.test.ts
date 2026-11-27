@@ -1,11 +1,11 @@
 /**
  * App layer (mounted): what the support of the old installation (v0.0.0) adds to „Sicherung“ – the restore of an old file
- * ends in `outdated-installation`, hands over to the migration, and the page names the marker a restore keeps – and to the
- * setup, whose backend step carries the old-installation hint.
+ * ends in `outdated-installation`, hands over to the migration, the page names the marker a restore keeps, and the backup
+ * of a half-migrated instance gets its own text – and to the setup, whose backend step carries the old-installation hint.
  */
 import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { backupOf, FULL, pickFile } from '@/backup/backup-harness';
 import { ENCRYPTION_ID, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, button, cleanup, click, permissions, settle, start } from '@/views/settings/settings-harness';
 
@@ -106,6 +106,27 @@ describe('„Sicherung“ with the support: the marker a restore keeps', () => {
         expect(wrapper.find('main .cps-restore__marker-kept').text()).toBe('Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.');
         await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
         expect(wrapper.find('main .cps-restore__marker-kept').exists()).toBe(false);
+    });
+});
+
+describe('„Sicherung“ with the support: the backup of a half-migrated instance', () => {
+    const HALF_MIGRATED = 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.';
+    let blobs: Blob[];
+    beforeEach(() => {
+        blobs = [];
+        Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((b: Blob) => (blobs.push(b), 'blob:x/1')) });
+    });
+
+    it('a half-migrated instance (settings already v2, the old marker still there) gets its own text (I3)', async () => {
+        const { wrapper } = await start({
+            ...FULL,
+            publicKey: pem,
+            categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories,
+            values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }],
+        });
+        await click(wrapper, 'Sicherung herunterladen');
+        expect(blobs).toHaveLength(0);
+        expect(wrapper.find('main .ceu-banner--error').text()).toBe(HALF_MIGRATED);
     });
 });
 

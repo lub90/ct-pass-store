@@ -29,7 +29,6 @@ const restoreSpy = vi.mocked(executeRestore);
 
 afterEach(cleanup);
 
-const HALF_MIGRATED = 'Die Sicherung wird nicht angeboten: Die Datenumstellung ist nur zum Teil gelaufen (die Einstellungen sind schon im neuen Format, die Marke der alten Version gibt es noch), und eine Sicherung davon ließe sich nicht zurückspielen. Schließe die Datenumstellung ab oder spiel die Sicherung aus ihrem Schritt 2 zurück. Es wurde nichts verändert.';
 const NEEDS_OPERATOR = 'Diese Seite ist nur für Betreiber: Super-Admins, die sich selbst „Ansehen“ und „Eigene Kategorien erstellen“ für CtPassStore gegeben haben.';
 
 let blobs: Blob[];
@@ -89,7 +88,8 @@ describe('„Sicherung“', () => {
         expect(wrapper.find('main').text()).not.toContain('Die Sicherung wurde heruntergeladen.');
     });
 
-    it('a half-migrated instance (settings already v2, the old marker still there) gets its own text (I3)', async () => {
+    // Why it is refused (its own text) is the migration's support; without it, the outdated installation's notice.
+    it('a half-migrated instance (settings already v2, the old marker still there) is not offered (I3)', async () => {
         const { wrapper } = await start({
             ...FULL,
             publicKey: pem,
@@ -98,7 +98,8 @@ describe('„Sicherung“', () => {
         });
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
-        expect(wrapper.find('main .ceu-banner--error').text()).toBe(HALF_MIGRATED);
+        expect(wrapper.find('main .ceu-banner--error').exists()).toBe(true);
+        expect(wrapper.find('main').text()).not.toContain('Die Sicherung wurde heruntergeladen.');
     });
 
     it('differing duplicates in settings name the category and ask to resolve them (I3)', async () => {

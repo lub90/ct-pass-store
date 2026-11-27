@@ -88,7 +88,10 @@ describe('import boundary checker (self-check)', () => {
 
 describe('import boundaries', () => {
     it('src/migrations/ imports from src/setup/ only the provisioning code and the listed modules', () => {
-        expect(files(path.join(SRC, 'migrations', 'v0.0.0')).length).toBeGreaterThan(20);
+        // Every module of every migration folder is scanned (none once the folders are gone).
+        const migrations = path.join(SRC, 'migrations');
+        const listed = (fs.existsSync(migrations) ? fs.readdirSync(migrations, { recursive: true, encoding: 'utf8' }) : []).filter((f) => /\.(ts|vue)$/.test(f)).map((f) => path.join(migrations, f));
+        expect(files(migrations).sort()).toEqual(listed.sort());
         expect(violationsIn('migrations')).toEqual([]);
     });
 

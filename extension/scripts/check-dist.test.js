@@ -8,6 +8,18 @@ import { checkDist, loadDemoStrings, localSecrets } from './check-dist.js';
 
 let dir;
 
+/**
+ * The demo strings of each migration folder (`src/migrations/<version>/dev/demo-strings.ts`), read on their own rather
+ * than through `loadDemoStrings`; empty once the migration folders are gone.
+ */
+async function migrationDemoStrings() {
+    const src = path.join(import.meta.dirname, '..', 'src');
+    const migrations = path.join(src, 'migrations');
+    const files = (fs.existsSync(migrations) ? fs.readdirSync(migrations) : []).map((name) => path.join(migrations, name, 'dev', 'demo-strings.ts')).filter((f) => fs.existsSync(f));
+    return Object.fromEntries(await Promise.all(files.map(async (f) => [path.relative(src, f), (await import(f)).DEMO_STRINGS])));
+}
+const MIGRATION_DEMO_STRINGS = await migrationDemoStrings();
+
 /** Builds a passing dist folder, then applies `mutate` to it. */
 function makeDist(mutate = () => {}) {
     fs.mkdirSync(path.join(dir, 'assets'), { recursive: true });
@@ -286,10 +298,12 @@ describe('checkDist', () => {
             await expect(loadDemoStrings(src)).rejects.toThrow(/dev\/demo-data\.ts/);
         });
 
-        it('reads the real src folder: the core strings and the old installation\'s', async () => {
+        it('reads the real src folder: the core strings and every migration folder\'s', async () => {
             const strings = await loadDemoStrings(path.join(import.meta.dirname, '..', 'src'));
             expect(strings).toContain('Beispielmann');
-            expect(strings).toContain('Altschnittstelle');
+            for (const [file, own] of Object.entries(MIGRATION_DEMO_STRINGS)) {
+                for (const s of own) expect(strings, `${file}: ${s}`).toContain(s);
+            }
         });
     });
 
@@ -323,11 +337,13 @@ describe('checkDist', () => {
             expect(result.stderr).toContain('demo data "Beispielmann" in assets/index-abc.js');
         });
 
-        it('a dist with a migration demo string fails', () => {
-            const result = run(makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), '"Alter Altschnittstelle"')));
-            expect(result.status).toBe(1);
-            expect(result.stderr).toContain('demo data "Altschnittstelle" in assets/index-abc.js');
-        });
+        for (const [file, own] of Object.entries(MIGRATION_DEMO_STRINGS)) {
+            it(`a dist with a migration demo string fails (${file})`, () => {
+                const result = run(makeDist((d) => fs.writeFileSync(path.join(d, 'assets', 'index-abc.js'), own.map((s) => `"Alter ${s}"`).join(';'))));
+                expect(result.status).toBe(1);
+                for (const s of own) expect(result.stderr).toContain(`demo data "${s}" in assets/index-abc.js`);
+            });
+        }
 
         it('fails closed when the demo data module has no strings', () => {
             const result = run(makeDist(), stub({ 'dev/demo-data.ts': 'export const DEMO_STRINGS = [];\n' }));

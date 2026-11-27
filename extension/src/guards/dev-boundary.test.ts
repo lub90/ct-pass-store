@@ -14,7 +14,7 @@ import { resolveImport } from './import-paths';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 /** The mounted tests' harnesses: test code outside `*.test.ts`. */
-const HARNESSES = [path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'views', 'settings', 'storage-spy.ts'), path.join(SRC, 'backup', 'backup-harness.ts')];
+const HARNESSES = [path.join(SRC, 'app-harness.ts'), path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'views', 'settings', 'storage-spy.ts'), path.join(SRC, 'backup', 'backup-harness.ts')];
 
 function files(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -56,7 +56,12 @@ describe('dev boundary', () => {
         expect(isDevFile('migrations/v0.0.0/MigrationView.vue')).toBe(false);
         expect(isDevFile('migrations/v0.0.0/devices.ts')).toBe(false);
         expect(isDevFile('main.ts')).toBe(false);
-        expect(production.map(posix).some((f) => f.startsWith('migrations/'))).toBe(true);
+        // Every module of a migration folder outside its dev/ counts as production (none once the folders are gone).
+        const migrations = path.join(SRC, 'migrations');
+        const migrationCode = (fs.existsSync(migrations) ? fs.readdirSync(migrations, { recursive: true, encoding: 'utf8' }) : [])
+            .map((f) => `migrations/${f.split(path.sep).join('/')}`)
+            .filter((f) => /\.(ts|vue)$/.test(f) && !f.endsWith('.test.ts') && !isDevFile(f));
+        expect(production.map(posix).filter((f) => f.startsWith('migrations/')).sort()).toEqual(migrationCode.sort());
         expect(production.map(posix).filter((f) => /(^|\/)dev\//.test(f))).toEqual([]);
     });
 

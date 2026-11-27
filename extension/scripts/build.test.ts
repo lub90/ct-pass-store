@@ -70,6 +70,16 @@ function bundleOf(outDir: string): string {
     return fs.readFileSync(path.join(assets, js!), 'utf8');
 }
 
+/**
+ * The demo strings of each migration folder (`src/migrations/<version>/dev/demo-strings.ts`), read on their own rather
+ * than through `loadDemoStrings`; empty once the migration folders are gone.
+ */
+async function migrationDemoStrings(): Promise<Record<string, string[]>> {
+    const migrations = path.join(SRC, 'migrations');
+    const files = (fs.existsSync(migrations) ? fs.readdirSync(migrations) : []).map((name) => path.join(migrations, name, 'dev', 'demo-strings.ts')).filter((f) => fs.existsSync(f));
+    return Object.fromEntries(await Promise.all(files.map(async (f) => [path.relative(SRC, f), ((await import(f)) as { DEMO_STRINGS: string[] }).DEMO_STRINGS] as const)));
+}
+
 describe('the demo in builds', () => {
     it('a production build has no demo code and no demo data', async () => {
         expect(await buildApp('production', 'production')).toEqual([]);
@@ -79,8 +89,10 @@ describe('the demo in builds', () => {
         const failures = await buildApp('development', 'development');
         expect(failures.some((f) => f.startsWith('demo code (__DEMO__)'))).toBe(true);
         expect(failures.some((f) => f.startsWith('demo data "Platzhalterberg"'))).toBe(true);
-        // The old installation's scenario (migrations/v0.0.0/dev/): its strings come from its own folder.
-        expect(failures.some((f) => f.startsWith('demo data "Altschnittstelle"'))).toBe(true);
+        // A migration's scenario (migrations/<version>/dev/): its strings come from its own folder, every one is found.
+        for (const [file, strings] of Object.entries(await migrationDemoStrings())) {
+            for (const s of strings) expect(failures.some((f) => f.startsWith(`demo data "${s}"`)), `${file}: ${s}`).toBe(true);
+        }
     }, 60_000);
 
     it('real mode never contains the demo, also with DEV on', async () => {

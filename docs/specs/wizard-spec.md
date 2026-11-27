@@ -299,7 +299,7 @@ the comment `migration v0.0.0 hook`:
 
 | File | Marked lines |
 | --- | --- |
-| `src/App.vue` | the import of `MigrationView`; the `migrationWizard` computed; `<MigrationView v-else-if="migrationWizard" />`; `<WaitingView v-else-if="state === 'outdated-installation'" />` |
+| `src/App.vue` | the import of `MigrationView`; the `migrationWizard` computed and its doc comment; `<MigrationView v-else-if="migrationWizard" />`; `<WaitingView v-else-if="state === 'outdated-installation'" />` |
 | `src/backup/outdated.ts` | the import of `V000_BACKUP`; its entry in `SUPPORT` (`OUTDATED_BACKUP`) |
 | `src/setup/SetupView.vue` | the import of `SetupHint`; the `<SetupHint … />` element (the hint on the backend step) |
 | `src/i18n/index.ts` | the import of the migration's texts; their entry in the merged messages |
@@ -312,6 +312,11 @@ imported name sits on a marked line; outside the folder the marker appears only 
 `MARKED_ELSEWHERE`) and the guard itself; no other path string points into the folder; and no file outside the folder
 names a key of the migration's texts.
 
+The tests outside the folder pass with and without it: a case that holds only while the migration exists lives in
+the folder (`app.test.ts` for what app state row 3 shows, `hooks.test.ts` for what its support adds to „Sicherung“
+and the setup), and the self-checks of the guards and of the build check (`check-dist`) cover every migration folder
+there is, none once it is gone.
+
 Without the folder, the core falls back on its own: an outdated installation shows everyone the fixed notice
 (extension spec 3.2 row 3), „Sicherung“ on an outdated installation refuses with the same notice and offers no file
 (8.1), and a backup file of the old installation is refused with „Dateiformat wird nicht mehr unterstützt“ (8.2,
@@ -320,7 +325,9 @@ Without the folder, the core falls back on its own: an outdated installation sho
 Deleting the migration, from `extension/`:
 
 1. Delete `src/migrations/v0.0.0/` and `e2e/migrations/v0.0.0.spec.ts`.
-2. Delete every line that `git grep -n "migration v0.0.0 hook" -- . ':!src/guards/migration-hooks.test.ts'` lists.
+2. Delete every line that `git grep -n "migration v0.0.0 hook" -- src e2e ':!src/guards/migration-hooks.test.ts'`
+   lists. These are the paths the guard checks; the guard itself is left out, since its comment, its `MARKER` and its
+   self-check samples spell out the marker.
 3. Empty `HOOKS` and `MARKED_ELSEWHERE` in `src/guards/migration-hooks.test.ts`.
 4. Run `npm run check`; it must pass.
 

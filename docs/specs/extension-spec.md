@@ -376,8 +376,7 @@ The folders above are the app's own.
 
 ### 5.2 What the extension doesn't contain
 
-- Vuetify, `vite-plugin-vuetify`, `@fontsource/roboto`, `@mdi/font`, `angular-route`, `node-forge` (the key pair is
-  the wizard's business).
+- Vuetify, `vite-plugin-vuetify`, `@fontsource/roboto`, `@mdi/font`, `angular-route`.
 - Copies of the shared libraries (`ct-utils`, `ct-extension-utils`): they come in by Git tag (`docs/architecture.md`).
 - Generated ChurchTools types: `ct/types.ts` declares only the fields we read.
 - A `setupCompleted` category (E6): `setup-needed` shows operators the setup wizard; `outdated-installation` shows

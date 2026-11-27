@@ -85,7 +85,9 @@ describe('demo markers in the dev code', () => {
 
     it('knows every dev module, those of the migration folders included', () => {
         expect(modules.sort()).toEqual(Object.keys(MAIN_EXPORT).sort());
-        expect(modules.some((f) => f.startsWith('migrations/'))).toBe(true);
+        // Every module below a migration folder's dev/, found by walking all of src/ (none once the folders are gone).
+        const inMigrations = walk(SRC).filter((f) => /^migrations\/[^/]+\/dev\//.test(f) && !/\.test\.[jt]s$/.test(f));
+        expect(modules.filter((f) => f.startsWith('migrations/'))).toEqual(inMigrations.sort());
     });
 
     for (const [file, name] of Object.entries(MAIN_EXPORT)) {
