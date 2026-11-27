@@ -5,7 +5,16 @@
  */
 import { expect, type Page } from '@playwright/test';
 
-export type Scenario = 'user' | 'admin' | 'setup-needed' | 'reconnect' | 'backup' | 'migration' | 'no-access' | 'churchtools-error' | 'version-mismatch';
+export type Scenario =
+    | 'user'
+    | 'admin'
+    | 'setup-needed'
+    | 'reconnect'
+    | 'backup'
+    | 'migration' // migration v0.0.0 hook
+    | 'no-access'
+    | 'churchtools-error'
+    | 'version-mismatch';
 
 /** `localStorage` key of the demo state (`DEMO_STORAGE_KEY`). */
 const DEMO_STORAGE_KEY = 'cps-demo-state';
@@ -75,7 +84,7 @@ export const ROUTES: { path: string; scenario: Scenario }[] = [
     { path: 'settings', scenario: 'user' },
     { path: './', scenario: 'setup-needed' },
     { path: 'settings/setup', scenario: 'reconnect' },
-    { path: './', scenario: 'migration' },
+    { path: './', scenario: 'migration' }, // migration v0.0.0 hook
     { path: './', scenario: 'no-access' },
     { path: './', scenario: 'churchtools-error' },
     { path: './', scenario: 'version-mismatch' },

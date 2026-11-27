@@ -14,7 +14,7 @@ import { SESSION_KEY, createSession } from './app/useSession';
 import { AUTH_KEY, CALLBACK_WINDOW_KEY, callbackWindow } from './backend/auth';
 import { APP_VERSION } from './config';
 import { Banner, ConfirmDialog, PageFrame, StatusLine } from 'ct-extension-utils';
-import MigrationView from './migrations/v0.0.0/MigrationView.vue';
+import MigrationView from './migrations/v0.0.0/MigrationView.vue'; // migration v0.0.0 hook
 import SetupView from './setup/SetupView.vue';
 import type { IconName } from 'ct-extension-utils';
 import StateView from './views/StateView.vue';
@@ -58,11 +58,11 @@ const current = computed(() => currentNav(route.path, frame.value.nav));
 /** Q3a: the operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
 const accessWarning = computed(() => app.accessUnconfigured.value && app.operator.value && (state.value === 'user' || state.value === 'admin'));
 const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
-const waiting = computed(() => state.value === 'setup-needed' || state.value === 'outdated-installation');
+const waiting = computed(() => state.value === 'setup-needed');
 /** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
 const setupWizard = computed(() => state.value === 'setup-needed' && app.operator.value);
 /** Wizard spec 7: an old installation, and the person is the operator: the migration wizard, whatever the path. */
-const migrationWizard = computed(() => state.value === 'outdated-installation' && app.operator.value);
+const migrationWizard = computed(() => state.value === 'outdated-installation' && app.operator.value); // migration v0.0.0 hook
 /** Normal users reach „Über“ through a small link in the card's footer (spec 4.1). */
 const footerLink = computed(() =>
     frame.value.mode === 'card' && view.value !== 'state' ? (route.path === '/about' ? { to: '/', label: t('nav.myPassword') } : { to: '/about', label: t('nav.about') }) : null,
@@ -133,7 +133,8 @@ function navigate(to: string): void {
             </p>
         </template>
         <SetupView v-else-if="setupWizard" />
-        <MigrationView v-else-if="migrationWizard" />
+        <MigrationView v-else-if="migrationWizard" /> <!-- migration v0.0.0 hook -->
+        <WaitingView v-else-if="state === 'outdated-installation'" /> <!-- migration v0.0.0 hook -->
         <WaitingView v-else-if="waiting" />
         <StateView v-else />
         <footer

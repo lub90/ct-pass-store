@@ -26,7 +26,7 @@ import { confirmBackendUrlChange } from '../admin/backend-url-confirm';
 import { useServices } from '../app/services';
 import { useAppState } from '../app/useAppState';
 import { instanceBaseUrl } from 'ct-utils';
-import { markBackupRestored } from '../migrations/v0.0.0/handoff';
+import { markBackupRestored } from '../migrations/v0.0.0/handoff'; // migration v0.0.0 hook
 import { bareUrl, type AccessV2 } from '../model/schemas';
 import { loadContext, loadOperator, type SetupContext } from '../setup/facts';
 import { CATEGORY_NAMES } from '../setup/rights';
@@ -265,7 +265,7 @@ const needsReload = computed(() => plan.value?.layout === 'old' || plan.value?.b
 const migrationNow = computed(() => plan.value?.layout === 'old' && app.state.value === 'outdated-installation');
 
 function startMigration(): void {
-    markBackupRestored();
+    markBackupRestored(); // migration v0.0.0 hook
     void router.push('/');
 }
 
