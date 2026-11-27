@@ -243,11 +243,33 @@ step, for one maintainer).
 
 ### Wizard steps shared by setup and migration
 
-**Decision:** the steps that setup and migration have in common (requirements, backend, key, groups, service user,
-OAuth client, connect, binding) are components in `src/wizard/steps/`, used by both views (extension spec 12).
+**Decision:** the steps that setup and migration have in common (requirements, backend, categories, key, groups,
+service user, OAuth client, connect, binding) are components in `src/wizard/steps/`, used by both views (extension
+spec 12). A step has no branch for the migration. Where the migration needs more, the step offers a neutral extension
+point that the migration fills: the slot `guide` of the backend step, the props `texts` and `finish` and the slot
+`note` of the categories step, the props `prefillAdmins` and `adminsNote` of the groups step, the prop `reuseOnlyOwn`
+of the service-user step and the prop `prepare` of the connect step (wizard spec 10).
 
 **Reason:** they carry the security logic of the setup (the binding check, the rule for reusing a stored service user,
-the write order). Copying them into the migration would duplicate that logic.
+the write order). Copying them into the migration would duplicate that logic. Extension points instead of branches
+keep the steps free of the migration, so deleting it changes no shared step.
+
+### One folder per migration, enforced hooks
+
+**Decision:** everything that exists only for a migration lives in one folder, named by the version it starts from
+(`extension/src/migrations/v0.0.0/` for the old installation). Outside it, a fixed list of hook files imports from
+the folder, each such line marked `migration v0.0.0 hook`; a guard test enforces the list and the marks (wizard spec
+7, „Folder, hooks and deletion“). The core keeps what guards against old data (`isOutdatedLayout`, `RETIRED_KEYS`)
+and falls back to a fixed notice and a refused old backup file when the folder is gone.
+
+**Reason:** the migration is needed only for a transition period. Deleting it should mean deleting one folder and the
+lines `git grep` lists, not following a list of places that drifts. A later migration gets its own folder and is
+deleted on its own.
+
+**Rejected:** a registration interface (the migration registers itself with a startup check, old backups, texts and
+demo, and the core knows only the interface). For a single migration it adds an abstraction, makes the code harder
+to follow and leaves an empty shell after the deletion. It is worth it only once several migrations live at the same
+time.
 
 ### Reads list the whole `passwordStore`
 
