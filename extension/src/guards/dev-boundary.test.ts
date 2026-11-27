@@ -1,7 +1,8 @@
 /**
  * The demo stays in development (spec 13.6, security F4 and the Task 8 carry): production code reaches `src/dev/`
- * only through the literal demo condition in `main.ts`, never imports a migration folder's dev code, never uses
- * `localStorage`, and never turns on local http for the backend client. Dev code is every file below a `dev/` folder:
+ * only through the demo services imported by `main.ts` (whether a build keeps them is `scripts/build.test.ts`'s
+ * check), never imports a migration folder's dev code, never uses `localStorage`, and never turns on local http for
+ * the backend client. Dev code is every file below a `dev/` folder:
  * `src/dev/` and `src/migrations/<version>/dev/`.
  */
 import fs from 'node:fs';
@@ -95,14 +96,6 @@ describe('dev boundary', () => {
         for (const sample of samples) expect(sample.match(pathToDev), sample).not.toBeNull();
         expect("'./devices/x'".match(pathToDev)).toBeNull();
         expect("'https://x.dev/a'".match(pathToDev)).toBeNull();
-    });
-
-    it('main.ts chooses the demo with the literal build condition', () => {
-        const main = fs.readFileSync(path.join(SRC, 'main.ts'), 'utf8');
-        expect(main).toContain(
-            "import.meta.env.DEV && import.meta.env.MODE !== 'real' ? startDemo(language) : createServices(language, { backendLogin: !import.meta.env.DEV })",
-        );
-        expect(main.match(/startDemo\(/g)).toHaveLength(1);
     });
 
     it('the test harnesses are imported by tests only', () => {

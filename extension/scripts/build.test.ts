@@ -3,7 +3,8 @@
  * The demo branch of `main.ts` (spec 13.6, security F4): the app's own Vite config builds it in only when
  * `import.meta.env.DEV` is true and the mode is not `real`. A production build must pass `check-dist` with the demo
  * data strings (`loadDemoStrings`: those of `src/dev/` and of every migration folder's `dev/`); a development build
- * must fail it (proving the markers reach a bundle that contains the demo).
+ * must fail it (proving the markers reach a bundle that contains the demo), and so must a production build whose entry
+ * starts the demo unconditionally: the build check, not a source line of `main.ts`, is the demo guard.
  */
 import fs from 'node:fs';
 import os from 'node:os';
@@ -46,6 +47,22 @@ async function buildInto(mode: string, env: 'production' | 'development', { allo
     return outDir;
 }
 
+/**
+ * Builds `entryCode` as the entry of a temporary `index.html`, with the app's config in a real production build
+ * (mode `production`, `NODE_ENV` production, the guard variable unset); returns the out folder.
+ */
+async function buildEntry(entryCode: string): Promise<string> {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cps-entry-'));
+    dirs.push(root);
+    fs.writeFileSync(path.join(root, 'index.html'), '<!DOCTYPE html>\n<script type="module" src="./entry.ts"></script>\n');
+    fs.writeFileSync(path.join(root, 'entry.ts'), entryCode + '\n');
+    const outDir = path.join(root, 'dist');
+    process.env.NODE_ENV = 'production';
+    delete process.env.CPS_ALLOW_NON_PRODUCTION_BUILD;
+    await build({ root, configFile: path.join(ROOT, 'vite.config.ts'), mode: 'production', logLevel: 'silent', build: { outDir, emptyOutDir: true } });
+    return outDir;
+}
+
 /** The one JavaScript bundle of a build. */
 function bundleOf(outDir: string): string {
     const assets = path.join(outDir, 'assets');
@@ -68,6 +85,11 @@ describe('the demo in builds', () => {
 
     it('real mode never contains the demo, also with DEV on', async () => {
         expect(await buildApp('real', 'development')).toEqual([]);
+    }, 60_000);
+
+    it('a production build that starts the demo unconditionally fails the build check', async () => {
+        const out = await buildEntry(`import { startDemo } from '${path.join(SRC, 'dev', 'services').split(path.sep).join('/')}'; startDemo('de');`);
+        expect(checkDist(out, { demoStrings: await loadDemoStrings(SRC) }).some((f) => f.startsWith('demo code (__DEMO__)'))).toBe(true);
     }, 60_000);
 
     it('a production build keeps the backend login (main.ts passes backendLogin: true, minified !0)', async () => {
