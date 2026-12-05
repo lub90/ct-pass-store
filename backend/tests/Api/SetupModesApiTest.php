@@ -74,7 +74,7 @@ final class SetupModesApiTest extends ApiTestCase
     {
         $previous = ini_set('error_log', '/dev/null');
         try {
-            return Kernel::bootstrap($this->credentials, $this->dir, $this->dir . '/logs/app.log');
+            return Kernel::bootstrap($this->credentials, $this->dir, $this->dir . '/logs/app.log', $this->dir . '/tuning.php');
         } finally {
             ini_set('error_log', (string) $previous);
         }

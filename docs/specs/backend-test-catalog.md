@@ -768,6 +768,9 @@ tester has; it's documented in `backend/docs/development.md`.
 - [x] **DP-04** (! · U) The real entry scripts (`public/index.php`, `bin/cleanup.php`), run from a deploy-like
   copy, read `config/tuning.php`: an out-of-range value stops each with a configuration error naming the key; without
   the file both run with the defaults — 3.1, 6.1
+- [x] **DP-05** (! · U) No PHP file outside `backend/tests/` constructs `KernelSeams` (any spelling: leading
+  backslash, full name, alias, spacing); the detector's own patterns are checked against examples; the entry scripts
+  pass no seams — threat model "A test-only seam reaches production"
 
 ## 16. (unused)
 

@@ -39,7 +39,7 @@ final class MisconfiguredApiTest extends TestCase
         file_put_contents($credentials, "<?php return ['CT_API_URL' => 'https://example.church.tools/api', 'CT_API_TOKEN' => 'x', 'CORS' => '*'];");
         $previous = ini_set('error_log', '/dev/null');
         try {
-            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null')->handle($request);
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning')->handle($request);
         } finally {
             ini_set('error_log', (string) $previous);
             unlink($credentials);
@@ -61,7 +61,7 @@ final class MisconfiguredApiTest extends TestCase
     public function testAMissingCredentialsFileStartsTheSetupModeNotMisconfigured(): void
     {
         $dir = sys_get_temp_dir() . '/ctps-nocred-' . bin2hex(random_bytes(6));
-        $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log')
+        $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log', $dir . '/tuning.php')
             ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on']));
 
         self::assertSame(503, $response->getStatusCode());
@@ -90,7 +90,7 @@ final class MisconfiguredApiTest extends TestCase
         file_put_contents($tuning, $tuningSource);
         $previous = ini_set('error_log', '/dev/null');
         try {
-            $app = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning);
+            $app = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $tuning);
             foreach (self::requests() as [$method, $path]) {
                 $response = $app->handle((new ServerRequestFactory())->createServerRequest($method, 'https://backend.example.org' . $path)
                     ->withHeader('Origin', 'https://example.church.tools')
@@ -117,7 +117,7 @@ final class MisconfiguredApiTest extends TestCase
         file_put_contents($tuning, '<?php return [');
         $previous = ini_set('error_log', '/dev/null');
         try {
-            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $tuning)
                 ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
         } finally {
             ini_set('error_log', (string) $previous);
@@ -140,7 +140,7 @@ final class MisconfiguredApiTest extends TestCase
         file_put_contents($tuning, '<?php return [');
         $previous = ini_set('error_log', $log);
         try {
-            Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $tuning)
+            Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $tuning)
                 ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1'));
         } finally {
             ini_set('error_log', (string) $previous);
@@ -159,7 +159,7 @@ final class MisconfiguredApiTest extends TestCase
     {
         $credentials = $this->validCredentials();
         try {
-            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', null, $credentials . '.no-tuning')
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning')
                 ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/nothing', ['HTTPS' => 'on']));
         } finally {
             unlink($credentials);
@@ -175,7 +175,7 @@ final class MisconfiguredApiTest extends TestCase
         $tuning = $dir . '/tuning.php';
         file_put_contents($tuning, "<?php return ['FOO' => 1];");
         try {
-            $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log', null, $tuning)
+            $response = Kernel::bootstrap($dir . '/credentials.php', $dir, $dir . '/logs/app.log', $tuning)
                 ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/setup', ['HTTPS' => 'on']));
         } finally {
             unlink($tuning);
@@ -241,7 +241,7 @@ final class MisconfiguredApiTest extends TestCase
         $previous = ini_set('error_log', '/dev/null');
 
         try {
-            $app = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null');
+            $app = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning');
             foreach ([['GET', '/v1/entries/1'], ['POST', '/v1/auth/token'], ['GET', '/nothing']] as [$method, $path]) {
                 $response = $app->handle((new ServerRequestFactory())->createServerRequest($method, 'https://backend.example.org' . $path));
                 $body = (string) $response->getBody();

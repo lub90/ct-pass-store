@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace CtPassStore\Tests\Unit\Security;
+
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\TestCase;
+
+/**
+ * Catalog DP-05: the test-only inputs of the kernel exist only as `KernelSeams`, and only code under `tests/`
+ * constructs it (threat model "A test-only seam reaches production").
+ */
+final class KernelSeamsGuardTest extends TestCase
+{
+    private const BACKEND = __DIR__ . '/../../..';
+
+    public function testNoFileOutsideTestsConstructsKernelSeams(): void
+    {
+        $backend = (string) realpath(self::BACKEND);
+        $skipped = [$backend . '/tests/', $backend . '/vendor/', $backend . '/src/KernelSeams.php'];
+        $hits = [];
+        $files = 0;
+        $iterator = new \RecursiveIteratorIterator(new \RecursiveDirectoryIterator($backend, \FilesystemIterator::SKIP_DOTS));
+        foreach ($iterator as $file) {
+            if (!$file instanceof \SplFileInfo || $file->getExtension() !== 'php') {
+                continue;
+            }
+            $path = $file->getPathname();
+            foreach ($skipped as $prefix) {
+                if ($path === $prefix || str_starts_with($path, $prefix)) {
+                    continue 2;
+                }
+            }
+            ++$files;
+            foreach (self::seamUses((string) file_get_contents($path)) as $line) {
+                $hits[] = substr($path, strlen($backend) + 1) . ':' . $line;
+            }
+        }
+
+        self::assertGreaterThan(0, $files, 'No PHP files found to scan.');
+        self::assertSame([], $hits, 'Only code under tests/ may construct KernelSeams.');
+    }
+
+    /**
+     * @return iterable<string, array{string, int}>
+     */
+    public static function spellings(): iterable
+    {
+        yield 'plain' => ['<?php $s = new KernelSeams();', 1];
+        yield 'leading backslash' => ['<?php $s = new \KernelSeams();', 1];
+        yield 'fully qualified' => ['<?php $s = new \CtPassStore\KernelSeams(httpHandler: null);', 1];
+        yield 'qualified' => ['<?php $s = new CtPassStore\KernelSeams();', 1];
+        yield 'spacing and newlines' => ["<?php \$s = new\n\t \\CtPassStore\\KernelSeams\n(\n);", 1];
+        yield 'alias' => ['<?php use CtPassStore\KernelSeams as Seams; $s = new Seams();', 1];
+        yield 'alias in a group use' => ['<?php use CtPassStore\{Kernel, KernelSeams as Seams}; $s = new Seams();', 1];
+        yield 'static call' => ['<?php $s = \CtPassStore\KernelSeams::fromEnv();', 1];
+        yield 'aliased static call' => ['<?php use CtPassStore\KernelSeams as Seams; $s = Seams::fromEnv();', 1];
+        yield 'import alone is no construction' => ['<?php use CtPassStore\KernelSeams; function f(?KernelSeams $s): void {}', 0];
+        yield 'comment' => ['<?php // new KernelSeams(' . "\n" . '/* new \CtPassStore\KernelSeams() */', 0];
+        yield 'string' => ["<?php \$s = 'new KernelSeams';", 0];
+        yield 'other class with the suffix' => ['<?php $s = new MyKernelSeams(); $t = new KernelSeamsFactory();', 0];
+    }
+
+    #[DataProvider('spellings')]
+    public function testTheDetectorFindsEverySpelling(string $source, int $expected): void
+    {
+        self::assertCount($expected, self::seamUses($source), $source);
+    }
+
+    /**
+     * @return array<string, array{string, string, int}>
+     */
+    public static function entryScripts(): array
+    {
+        return [
+            'public/index.php' => ['public/index.php', 'bootstrap', 4],
+            'bin/cleanup.php' => ['bin/cleanup.php', 'runCleanup', 5],
+        ];
+    }
+
+    #[DataProvider('entryScripts')]
+    public function testTheEntryScriptsPassNoSeams(string $script, string $method, int $arguments): void
+    {
+        $tokens = token_get_all((string) file_get_contents(self::BACKEND . '/' . $script));
+        $calls = 0;
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token) || $token[0] !== T_DOUBLE_COLON) {
+                continue;
+            }
+            $name = self::nextSignificant($tokens, $i);
+            if ($name === null || !is_array($tokens[$name]) || $tokens[$name][1] !== $method) {
+                continue;
+            }
+            $open = self::nextSignificant($tokens, $name);
+            self::assertTrue($open !== null && $tokens[$open] === '(', "$script calls $method without an argument list.");
+            ++$calls;
+            self::assertSame($arguments, self::countArguments($tokens, $open), "$script passes the production inputs and nothing else.");
+        }
+        self::assertSame(1, $calls, "$script calls Kernel::$method once.");
+    }
+
+    /**
+     * The lines at which the source constructs `KernelSeams` (`new`, or a static call), however the name is spelled.
+     *
+     * @return list<int>
+     */
+    private static function seamUses(string $source): array
+    {
+        $tokens = token_get_all($source);
+        $names = ['KernelSeams' => true];
+        // Aliases: `use ...\KernelSeams as X;`, also inside a group use.
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token) || $token[0] !== T_USE) {
+                continue;
+            }
+            $seen = false;
+            for ($j = $i + 1; $j < count($tokens) && $tokens[$j] !== ';'; ++$j) {
+                $t = $tokens[$j];
+                if (!is_array($t) || in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                    continue;
+                }
+                if (self::isSeamsName($t)) {
+                    $seen = true;
+                } elseif ($t[0] === T_AS && $seen) {
+                    $alias = self::nextSignificant($tokens, $j);
+                    if ($alias !== null && is_array($tokens[$alias])) {
+                        $names[$tokens[$alias][1]] = true;
+                    }
+                    $seen = false;
+                } else {
+                    $seen = false;
+                }
+            }
+        }
+
+        $lines = [];
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token)) {
+                continue;
+            }
+            if ($token[0] === T_NEW) {
+                $name = self::nextSignificant($tokens, $i);
+                if ($name !== null && is_array($tokens[$name]) && self::resolvesToSeams($tokens[$name], $names)) {
+                    $lines[] = $token[2];
+                }
+            } elseif ($token[0] === T_DOUBLE_COLON) {
+                $name = self::previousSignificant($tokens, $i);
+                if ($name !== null && is_array($tokens[$name]) && self::resolvesToSeams($tokens[$name], $names)) {
+                    $lines[] = $token[2];
+                }
+            }
+        }
+
+        return $lines;
+    }
+
+    /**
+     * @param array{int, string, int} $token
+     */
+    private static function isSeamsName(array $token): bool
+    {
+        return in_array($token[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)
+            && preg_match('/(?:^|\\\\)KernelSeams$/', $token[1]) === 1;
+    }
+
+    /**
+     * @param array{int, string, int} $token
+     * @param array<string, true> $names
+     */
+    private static function resolvesToSeams(array $token, array $names): bool
+    {
+        if (!in_array($token[0], [T_STRING, T_NAME_QUALIFIED, T_NAME_FULLY_QUALIFIED], true)) {
+            return false;
+        }
+
+        return self::isSeamsName($token) || isset($names[$token[1]]);
+    }
+
+    /**
+     * @param list<mixed> $tokens
+     */
+    private static function nextSignificant(array $tokens, int $from): ?int
+    {
+        for ($i = $from + 1; $i < count($tokens); ++$i) {
+            if (!is_array($tokens[$i]) || !in_array($tokens[$i][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param list<mixed> $tokens
+     */
+    private static function previousSignificant(array $tokens, int $from): ?int
+    {
+        for ($i = $from - 1; $i >= 0; --$i) {
+            if (!is_array($tokens[$i]) || !in_array($tokens[$i][0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                return $i;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * The arguments of the call whose `(` is at `$open`: commas at depth 1, a trailing comma not counted.
+     *
+     * @param list<mixed> $tokens
+     */
+    private static function countArguments(array $tokens, int $open): int
+    {
+        $depth = 0;
+        $count = 0;
+        $pending = false;
+        for ($i = $open; $i < count($tokens); ++$i) {
+            $t = $tokens[$i];
+            if ($t === '(' || $t === '[' || $t === '{') {
+                ++$depth;
+                if ($depth > 1) {
+                    $pending = true;
+                }
+                continue;
+            }
+            if ($t === ')' || $t === ']' || $t === '}') {
+                --$depth;
+                if ($depth === 0) {
+                    return $count + ($pending ? 1 : 0);
+                }
+                continue;
+            }
+            if ($depth === 1 && $t === ',') {
+                ++$count;
+                $pending = false;
+                continue;
+            }
+            if (is_array($t) && in_array($t[0], [T_WHITESPACE, T_COMMENT, T_DOC_COMMENT], true)) {
+                continue;
+            }
+            $pending = true;
+        }
+
+        return -1;
+    }
+}

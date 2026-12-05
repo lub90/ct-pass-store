@@ -19,9 +19,6 @@ exit(CtPassStore\Kernel::runCleanup(
     __DIR__ . '/../config/credentials.php',
     __DIR__ . '/../cache',
     __DIR__ . '/../logs/app.log',
-    array_slice($argv, 1),
-    null,
-    null,
-    null,
     __DIR__ . '/../config/tuning.php',
+    array_slice($argv, 1),
 ));

@@ -272,11 +272,11 @@ final class Kernel
     /**
      * The normal-mode ChurchTools client of the web app and of `bin/cleanup.php`, with the operator's timeout.
      *
-     * @param callable|null $handler a Guzzle handler replacing the transport; only for tests
+     * @param KernelSeams|null $seams only tests pass it (KernelSeamsGuardTest); its Guzzle handler replaces the transport
      */
-    public static function churchToolsClient(BackendConfig $config, Tuning $tuning, ?callable $handler = null): GuzzleChurchToolsClient
+    public static function churchToolsClient(BackendConfig $config, Tuning $tuning, ?KernelSeams $seams = null): GuzzleChurchToolsClient
     {
-        return new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds, handler: $handler);
+        return new GuzzleChurchToolsClient($config->apiUrl, Credential::loginToken($config->apiToken), (float) $tuning->ctTimeoutSeconds, handler: $seams?->httpHandler);
     }
 
     /**
@@ -284,21 +284,20 @@ final class Kernel
      * Anything unexpected is logged by class only and ends the run with 2.
      *
      * @param list<string> $arguments
-     * @param resource|null $out defaults to STDOUT
-     * @param resource|null $err defaults to STDERR
-     * @param Clock|null $clock replaces the system clock; only for tests
-     * @param callable|null $httpHandler the Guzzle handler of the real ChurchTools client; only for tests, unused when `$churchTools` is given
+     * @param string $tuningPath `config/tuning.php`; a path without a file gives the defaults
+     * @param KernelSeams|null $seams only tests pass it (KernelSeamsGuardTest): the client, the Guzzle handler, the
+     *                                clock and the output streams (defaults: the real client, the system clock, STDOUT, STDERR)
      */
-    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, array $arguments, ?ChurchToolsClient $churchTools = null, $out = null, $err = null, ?string $tuningPath = null, ?Clock $clock = null, ?callable $httpHandler = null): int
+    public static function runCleanup(string $credentialsPath, string $cacheDir, string $logFile, string $tuningPath, array $arguments, ?KernelSeams $seams = null): int
     {
-        $out ??= STDOUT;
-        $err ??= STDERR;
+        $out = $seams->out ?? STDOUT;
+        $err = $seams->err ?? STDERR;
         try {
             if (!is_readable($credentialsPath)) {
                 throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
             }
             $config = BackendConfig::fromArray(require $credentialsPath, $credentialsPath, $cacheDir);
-            $tuning = $tuningPath === null ? Tuning::defaults() : Tuning::load($tuningPath);
+            $tuning = Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
             fwrite($err, 'Configuration error: ' . $e->getMessage() . "\n");
 
@@ -306,8 +305,8 @@ final class Kernel
         }
         $logger = self::logger($logFile, $config->logLevel, Version::current(dirname(__DIR__)));
         try {
-            $churchTools ??= self::churchToolsClient($config, $tuning, $httpHandler);
-            $services = self::cleanupServices($config, $churchTools, $logger, $clock, $tuning);
+            $churchTools = $seams->churchTools ?? self::churchToolsClient($config, $tuning, $seams);
+            $services = self::cleanupServices($config, $churchTools, $logger, $seams?->clock, $tuning);
 
             return (new CleanupCommand($services['cleanup'], $services['lock'], $logger))->run($arguments, $out, $err);
         } catch (\Throwable $e) {
@@ -329,11 +328,12 @@ final class Kernel
      * The contract sandbox (`backend/tests/Sandbox/SandboxApp.php`, test code) builds the normal-mode client the same
      * way from the same `credentials.php` values; keep the two in step.
      *
-     * @param ChurchToolsClient|null $churchTools replaces the real client of the normal app; only for tests
-     * @param callable|null $httpHandler the Guzzle handler of the real client; only for tests, unused when `$churchTools` is given
+     * @param string $tuningPath `config/tuning.php`; a path without a file gives the defaults
+     * @param KernelSeams|null $seams only tests pass it (KernelSeamsGuardTest): a client replacing the real one, or a
+     *                                Guzzle handler for it
      * @return App<null>
      */
-    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile, ?ChurchToolsClient $churchTools = null, ?string $tuningPath = null, ?callable $httpHandler = null): App
+    public static function bootstrap(string $credentialsPath, string $cacheDir, string $logFile, string $tuningPath, ?KernelSeams $seams = null): App
     {
         $version = Version::current(dirname(__DIR__));
         // No file at all is the one state that starts the setup mode. Anything else that is wrong with the file is
@@ -355,7 +355,7 @@ final class Kernel
             }
             $config = BackendConfig::fromArray($credentials, $credentialsPath, $cacheDir);
             // Only here, after the setup-mode return: a fresh installation never reads tuning.php.
-            $tuning = $tuningPath === null ? Tuning::defaults() : Tuning::load($tuningPath);
+            $tuning = Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
             // Without a valid configuration there's no trustworthy logger either; PHP's error log is the fallback.
             error_log('ctpassstore: misconfigured: ' . $e->getMessage());
@@ -363,7 +363,7 @@ final class Kernel
             return self::misconfigured($e->getMessage());
         }
 
-        $churchTools ??= self::churchToolsClient($config, $tuning, $httpHandler);
+        $churchTools = $seams->churchTools ?? self::churchToolsClient($config, $tuning, $seams);
 
         return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version), null, null, $tuning);
     }

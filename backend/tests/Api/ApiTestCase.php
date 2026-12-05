@@ -13,6 +13,7 @@ use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
 use CtPassStore\Infrastructure\Kv\KvSchema;
 use CtPassStore\Kernel;
+use CtPassStore\KernelSeams;
 use CtPassStore\Tests\Support\FakeChurchToolsClient;
 use CtPassStore\Tests\Support\FrozenClock;
 use Firebase\JWT\JWT;
@@ -490,6 +491,6 @@ abstract class ApiTestCase extends TestCase
         file_put_contents($tuning, "<?php\nreturn " . var_export($tuningValues, true) . ";\n");
         $this->tempFiles[] = $tuning;
 
-        return Kernel::bootstrap($credentials, $this->cacheDir, $this->logDir . '/app.log', $this->httpHandler === null ? $this->churchTools : null, $tuning, httpHandler: $this->httpHandler);
+        return Kernel::bootstrap($credentials, $this->cacheDir, $this->logDir . '/app.log', $tuning, $this->httpHandler === null ? new KernelSeams($this->churchTools) : new KernelSeams(httpHandler: $this->httpHandler));
     }
 }

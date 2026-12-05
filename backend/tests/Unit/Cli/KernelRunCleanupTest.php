@@ -6,6 +6,7 @@ namespace CtPassStore\Tests\Unit\Cli;
 
 use CtPassStore\Infrastructure\Kv\KvSchema;
 use CtPassStore\Kernel;
+use CtPassStore\KernelSeams;
 use CtPassStore\Tests\Support\FakeChurchToolsClient;
 use CtPassStore\Tests\Support\FrozenClock;
 use PHPUnit\Framework\TestCase;
@@ -60,7 +61,7 @@ final class KernelRunCleanupTest extends TestCase
         self::assertIsResource($out);
         self::assertIsResource($err);
 
-        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err);
+        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams($fake, null, null, $out, $err));
 
         self::assertSame(2, $exit);
         rewind($err);
@@ -82,7 +83,7 @@ final class KernelRunCleanupTest extends TestCase
         self::assertIsResource($out);
         self::assertIsResource($err);
 
-        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php');
+        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams($fake, null, null, $out, $err));
 
         self::assertSame(2, $exit);
         rewind($err);
@@ -101,7 +102,7 @@ final class KernelRunCleanupTest extends TestCase
 
         $previous = ini_set('error_log', '/dev/null');
         try {
-            $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php');
+            $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams($fake, null, null, $out, $err));
         } finally {
             ini_set('error_log', (string) $previous);
         }
@@ -134,7 +135,7 @@ final class KernelRunCleanupTest extends TestCase
             self::assertIsResource($out);
             self::assertIsResource($err);
 
-            return Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], $fake, $out, $err, $this->folder . '/config/tuning.php', $clock);
+            return Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams($fake, null, $clock, $out, $err));
         };
 
         self::assertSame(0, $run());
@@ -164,7 +165,7 @@ final class KernelRunCleanupTest extends TestCase
         self::assertIsResource($out);
         self::assertIsResource($err);
 
-        Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', [], null, $out, $err, $this->folder . '/config/tuning.php', null, $handler);
+        Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams(null, \Closure::fromCallable($handler), null, $out, $err));
 
         self::assertNotSame([], $seen, 'The cleanup made no ChurchTools request.');
         self::assertSame(9.0, $seen[0][\GuzzleHttp\RequestOptions::TIMEOUT]);

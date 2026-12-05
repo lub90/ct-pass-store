@@ -8,6 +8,7 @@ use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Kernel;
+use CtPassStore\KernelSeams;
 use Slim\App;
 
 /**
@@ -42,6 +43,6 @@ final class SandboxApp
             $inner = new GuzzleChurchToolsClient($credentials['CT_API_URL'], Credential::loginToken($credentials['CT_API_TOKEN']));
         }
 
-        return Kernel::bootstrap($credentialsPath, $cache, dirname($cache) . '/logs/app.log', SandboxChurchTools::wrap($inner, $env));
+        return Kernel::bootstrap($credentialsPath, $cache, dirname($cache) . '/logs/app.log', $credentialsPath . '.no-tuning', new KernelSeams(SandboxChurchTools::wrap($inner, $env)));
     }
 }

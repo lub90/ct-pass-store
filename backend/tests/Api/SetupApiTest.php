@@ -13,6 +13,7 @@ use CtPassStore\Infrastructure\Kv\KvSchema;
 use CtPassStore\Infrastructure\Setup\FileInstaller;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use CtPassStore\Kernel;
+use CtPassStore\KernelSeams;
 use CtPassStore\Tests\Support\PinnedClientAssertions;
 use Firebase\JWT\JWT;
 use Psr\Http\Message\ResponseInterface;
@@ -101,7 +102,7 @@ final class SetupApiTest extends ApiTestCase
     /** @return App<null> */
     private function bootstrapped(): App
     {
-        return $this->quietly(fn(): App => Kernel::bootstrap($this->credentials, $this->cache, $this->logFile, $this->churchTools));
+        return $this->quietly(fn(): App => Kernel::bootstrap($this->credentials, $this->cache, $this->logFile, $this->credentials . '.no-tuning', new KernelSeams($this->churchTools)));
     }
 
     /**

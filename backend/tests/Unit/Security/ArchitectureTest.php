@@ -17,14 +17,14 @@ final class ArchitectureTest extends TestCase
 
     /**
      * The one pattern for references to other parts of src/: imports, fully qualified names in code and docblocks,
-     * and the composition root `Kernel`, which has no namespace below it.
+     * and the composition root `Kernel` with its test inputs `KernelSeams`, which have no namespace below them.
      *
      * @param list<string> $parts top-level parts of the namespace, e.g. `Http`, or `Kernel`
      */
     private static function pattern(array $parts): string
     {
         $alternatives = array_map(
-            static fn(string $part): string => $part === 'Kernel' ? 'Kernel\b' : $part . '\\\\[A-Za-z]',
+            static fn(string $part): string => $part === 'Kernel' ? 'Kernel(?:Seams)?\b' : $part . '\\\\[A-Za-z]',
             $parts,
         );
 
@@ -81,6 +81,8 @@ final class ArchitectureTest extends TestCase
             '@throws \CtPassStore\Config\BackendConfig',
             'use CtPassStore\Kernel;',
             '\CtPassStore\Kernel::create(',
+            'new \CtPassStore\KernelSeams(',
+            'use CtPassStore\KernelSeams;',
         ];
         foreach ($references as $line) {
             self::assertSame(1, preg_match($pattern, $line), $line);
