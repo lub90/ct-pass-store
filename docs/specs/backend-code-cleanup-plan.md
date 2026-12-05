@@ -504,3 +504,21 @@ only), `backend/tests/Load/LoadTest.php`; Test `backend/tests/Unit/LiveInstance/
   and a guarded web dry run does not unlock `cliCleanup(apply)`; tests for both directions; docblocks match.
 - [ ] `LoadTest` anomaly message: correct singular/plural ("after 1 call").
 - [ ] `composer check`, `composer test:build`, docs check; commit `Backend: point B review minors`
+
+### Task 16: Point B round 2 test minors
+
+**Files:** `backend/tests/Unit/LiveInstance/LiveRunTest.php`, `FakeLiveSandbox.php`, `TestPersonsTest.php`,
+`backend/tests/Unit/KernelRunCleanupTest.php` (or wherever `Kernel::runCleanup` is tested); production code only if a
+test shows a defect.
+
+- [ ] `LiveRun::sandboxRemoved`: a case where the sandbox folder survives teardown reports `false`.
+- [ ] `FakeLiveSandbox` can script a status per request; `webDryRun()` and `webApply()` stop the run on a non-200
+  answer (one test each).
+- [ ] The cleanup token differs between two runs (not only its 64-hex format).
+- [ ] `webDryRun()`/`webApply()` plant the settings and clear the cooldown before the request (the fake sandbox's
+  real folder shows both); `cooldownRecordFound` is reported.
+- [ ] `teardown()` also removes the `$alsoOwn` persons' values passed to it (a test at the `LiveRun` level).
+- [ ] `Kernel::runCleanup` writes its dry-run summary to the `KernelSeams` output stream (asserted on that stream).
+- [ ] `TestPersonsTest.php:59`: the expected date is taken before the call and the assertion accepts the date before or
+  after it, so a run across midnight cannot fail.
+- [ ] `composer check`, `composer test:build`, docs check; commit `Backend tests: point B round 2 minors`
