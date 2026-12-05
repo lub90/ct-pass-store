@@ -14,7 +14,7 @@ import { resolveImport } from './import-paths';
 
 const SRC = path.resolve(import.meta.dirname, '..');
 /** The mounted tests' harnesses: test code outside `*.test.ts`. */
-const HARNESSES = [path.join(SRC, 'app-harness.ts'), path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'views', 'settings', 'storage-spy.ts'), path.join(SRC, 'backup', 'backup-harness.ts')];
+const HARNESSES = [path.join(SRC, 'app-harness.ts'), path.join(SRC, 'views', 'settings', 'settings-harness.ts'), path.join(SRC, 'views', 'settings', 'storage-spy.ts'), path.join(SRC, 'backup', 'backup-harness.ts'), path.join(SRC, 'guards', 'ct-server.ts')];
 
 function files(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
