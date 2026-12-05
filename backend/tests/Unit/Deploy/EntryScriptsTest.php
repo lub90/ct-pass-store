@@ -8,7 +8,7 @@ use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Catalog DP-04: the real entry scripts, run from a deploy-like copy, read `config/tuning.php`.
+ * Catalog DP-04: the real entry scripts, run from a deploy-like copy, read `config/tuning.php`, and write to the `cache/` and `logs/` folders next to them.
  */
 final class EntryScriptsTest extends TestCase
 {
@@ -68,15 +68,16 @@ final class EntryScriptsTest extends TestCase
     }
 
     /**
+     * @param array<string, string> $extra environment variables that add to or replace the default GET /v1/test request
      * @return array{exit: int, output: string}
      */
-    private function runWebEntry(): array
+    private function runWebEntry(array $extra = []): array
     {
-        return PhpProcess::run([$this->folder . '/public/index.php'], [
+        return PhpProcess::run([$this->folder . '/public/index.php'], array_merge([
             'REQUEST_METHOD' => 'GET',
             'REQUEST_URI' => '/v1/test',
             'HTTPS' => 'on',
-        ], $this->folder . '/public');
+        ], $extra), $this->folder . '/public');
     }
 
     public function testTheWebEntryStopsOnAnOutOfRangeTuningValue(): void
@@ -97,6 +98,27 @@ final class EntryScriptsTest extends TestCase
         self::assertStringNotContainsString('misconfigured', $result['output']);
     }
 
+    public function testTheWebEntryLogsIntoTheLogsFolderOfTheCopy(): void
+    {
+        $result = $this->runWebEntry();
+
+        self::assertStringContainsString('#missing-token', $result['output']);
+        $logs = glob($this->folder . '/logs/app-*.log') ?: [];
+        self::assertCount(1, $logs);
+        self::assertStringContainsString('missing Authorization header', (string) file_get_contents($logs[0]));
+        self::assertSame([], glob($this->folder . '/cache/*'));
+    }
+
+    public function testTheWebEntryWritesTheSecurityStoreIntoTheCacheFolderOfTheCopy(): void
+    {
+        // A login attempt is counted per client address in the security store before the body is read.
+        $result = $this->runWebEntry(['REQUEST_METHOD' => 'POST', 'REQUEST_URI' => '/v1/auth/token', 'REMOTE_ADDR' => '203.0.113.7']);
+
+        self::assertStringContainsString('#invalid-body', $result['output']);
+        self::assertNotSame([], glob($this->folder . '/cache/*'));
+        self::assertSame([], glob($this->folder . '/logs/*'));
+    }
+
     public function testTheCleanupCommandStopsOnAnOutOfRangeTuningValue(): void
     {
         $this->writeConfig('tuning.php', ['CT_TIMEOUT_SECONDS' => 99]);
@@ -112,6 +134,11 @@ final class EntryScriptsTest extends TestCase
     {
         $result = PhpProcess::run([$this->folder . '/bin/cleanup.php'], [], $this->folder);
 
+        // The defaults reach the network step: ChurchTools is not reachable here, so nothing is deleted.
+        self::assertSame(2, $result['exit']);
         self::assertStringNotContainsString('Configuration error:', $result['output']);
+        self::assertStringContainsString('Aborted, nothing was deleted: GET permissions/global: ChurchTools is unreachable', $result['output']);
+        self::assertFileExists($this->folder . '/cache/cleanup.lock');
+        self::assertCount(1, glob($this->folder . '/logs/app-*.log') ?: []);
     }
 }
