@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Security M3: the self-check reports whether OPcache is on and checks for changed files, and nothing else about the
+ * TS-13: the self-check reports whether OPcache is on and checks for changed files, and nothing else about the
  * host (no paths, no memory figures, no version). It never fails: OPcache is optional.
  */
 final class OpcacheCheckTest extends TestCase

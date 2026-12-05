@@ -12,7 +12,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Point-B audit trail: a rate-limited usage summary per machine client, the first request of each hour (backend spec
+ * Audit trail (spec 6.4): a rate-limited usage summary per machine client, the first request of each hour (backend spec
  * 6.4), with bounded state that keeps no address longer than the log does (14 days).
  */
 final class FileMachineClientUsageTest extends TestCase

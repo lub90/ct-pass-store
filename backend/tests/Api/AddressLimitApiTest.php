@@ -10,7 +10,7 @@ use Firebase\JWT\JWT;
 use Psr\Http\Message\ResponseInterface;
 
 /**
- * The per-address limit on logins and rejected tokens (spec 6.3, 4.1, 6.2; catalog RX-06, review focus 3).
+ * The per-address limit on logins and rejected tokens (spec 6.3, 4.1, 6.2; catalog RX-06).
  */
 final class AddressLimitApiTest extends ApiTestCase
 {

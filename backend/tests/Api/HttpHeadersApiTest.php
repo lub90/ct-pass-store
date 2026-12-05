@@ -253,7 +253,7 @@ final class HttpHeadersApiTest extends ApiTestCase
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
     }
 
-    // ---------------------------------------------------------------- HT-05 HTTPS (spec 4.1, Review Focus 4)
+    // ---------------------------------------------------------------- HT-05 HTTPS (spec 4.1)
 
     /**
      * Exactly the values for which `.htaccess` redirects (`%{HTTPS}` is `off`): the server param is missing, empty or

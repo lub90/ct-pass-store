@@ -16,7 +16,7 @@ use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Point-B audit trail: a change of the enabled machine clients or of the backend address is logged at notice, once
+ * Audit trail (spec 6.4): a change of the enabled machine clients or of the backend address is logged at notice, once
  * (backend spec 6.4).
  */
 final class SettingsChangeLogTest extends TestCase
@@ -216,7 +216,7 @@ final class SettingsChangeLogTest extends TestCase
         self::assertSame(['Changes of the machine clients, the admin group and the backend address can\'t be checked, because the cache folder can\'t be used.'], $this->warnings());
     }
 
-    /** I2: a missing address is remembered as such; the first address after it is a change, not a first sighting. */
+    /** A missing address is remembered as such; the first address after it is a change, not a first sighting. */
     public function testAnAddressAfterNoneIsAChange(): void
     {
         $this->observe(self::settings([], null));
@@ -257,7 +257,7 @@ final class SettingsChangeLogTest extends TestCase
         self::assertStringStartsWith('Enabled machine clients, first seen: ct-radius', $this->notices()[0]);
     }
 
-    /** I3: a tampered record is a warning naming the cause; nothing is compared and the request goes on. */
+    /** A tampered record is a warning naming the cause; nothing is compared and the request goes on. */
     public function testATamperedRecordIsAWarningWithTheCause(): void
     {
         $this->observe(self::settings([self::radius('entries:read')]));
@@ -273,7 +273,7 @@ final class SettingsChangeLogTest extends TestCase
         }
     }
 
-    /** I3: the write fails after the record was read: a change that wasn't stored isn't logged either. */
+    /** The write fails after the record was read: a change that wasn't stored isn't logged either. */
     public function testAWriteThatFailsAfterTheReadLogsNoChange(): void
     {
         $this->observe(self::settings([self::radius('entries:read')]));

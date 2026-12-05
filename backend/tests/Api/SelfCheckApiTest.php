@@ -219,7 +219,7 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertStringContainsString('entries:write', $message);
     }
 
-    /** The checks bypass the cache, so a fix shows at once (controller ruling). */
+    /** The checks bypass the cache, so a fix shows at once. */
     public function testSettingsFixedInChurchToolsShowWithoutWaitingForTheCache(): void
     {
         $this->setSettings(['machineClients' => [['id' => 'radius-door', 'name' => 'Door', 'publicKeys' => [], 'permissions' => [], 'createdAt' => '2026-11-01']]]);
@@ -404,7 +404,7 @@ final class SelfCheckApiTest extends ApiTestCase
     }
 
     /**
-     * Security M3: the OPcache check is registered for admins and has the shape of every check. Which messages it can
+     * TS-13: the OPcache check is registered for admins and has the shape of every check. Which messages it can
      * give (and that they hold no host details) is pinned in OpcacheCheckTest.
      */
     public function testTheOpcacheCheckIsRegisteredAndNeverFails(): void
@@ -435,7 +435,7 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame('Changed in config/tuning.php: CT_TIMEOUT_SECONDS=10 (default 5), PERSON_CACHE_SECONDS=300 (default 600).', $check['message']);
     }
 
-    /** Security M3: the OPcache status is for admins only. */
+    /** TS-13: the OPcache status is for admins only. */
     public function testNonAdminsGetNoOpcacheStatus(): void
     {
         $notAdmin = ['Authorization' => 'Bearer ' . $this->tokenOf(self::ADMIN, admin: false)];

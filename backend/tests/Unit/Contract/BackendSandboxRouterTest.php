@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The router script of the contract and load tests' built-in server (test review M13): it sets `HTTPS=on` as a TLS
+ * The router script of the contract and load tests' built-in server: it sets `HTTPS=on` as a TLS
  * front end would, serves existing files as they are and sends everything else to `index.php`. Run here in-process
  * against a temporary web root, without starting a server.
  */

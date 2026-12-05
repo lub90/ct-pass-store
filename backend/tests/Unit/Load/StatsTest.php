@@ -9,7 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Min, median, p95 (nearest rank) and max of the load test's durations (test review M14).
+ * Min, median, p95 (nearest rank) and max of the load test's durations.
  */
 final class StatsTest extends TestCase
 {

@@ -9,7 +9,7 @@ use CtPassStore\Infrastructure\Kv\KvSettingsRepository;
 use Monolog\Logger;
 
 /**
- * Point-B audit trail end to end (backend spec 6.4): changes of the enabled machine clients and of the backend address
+ * Audit trail (backend spec 6.4) end to end: changes of the enabled machine clients and of the backend address
  * are logged once, when the settings are loaded from ChurchTools; machine clients get an hourly usage summary.
  */
 final class AuditLogApiTest extends ApiTestCase
@@ -165,7 +165,7 @@ final class AuditLogApiTest extends ApiTestCase
         self::assertSame($written, fileinode($this->securityRecord('audit:settings')));
     }
 
-    /** I3: tampered records never cost a request; the log says why nothing is compared or counted. */
+    /** Tampered records never cost a request; the log says why nothing is compared or counted. */
     public function testTamperedAuditRecordsAreWarningsAndTheRequestGoesOn(): void
     {
         $this->seedEntry(self::USER);

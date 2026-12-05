@@ -49,7 +49,7 @@ final class PhpIniTemplateTest extends TestCase
     }
 
     /**
-     * Security M1: when `public/` is the web root, `../.htaccess` isn't read, so `public/.htaccess` must deny hidden
+     * When `public/` is the web root, `../.htaccess` isn't read, so `public/.htaccess` must deny hidden
      * files (`.user.ini`, `.htaccess`) and `php.ini` itself, independent of the rewrite rules.
      *
      * @return iterable<string, array{string, bool}>
@@ -109,7 +109,7 @@ final class PhpIniTemplateTest extends TestCase
     }
 
     /**
-     * Security M2: a folder php.ini may replace the host's whole configuration, so it sets the safe values itself.
+     * A folder php.ini may replace the host's whole configuration, so it sets the safe values itself.
      */
     public function testTheTemplateHardensErrorOutputAndSharedCaches(): void
     {
@@ -124,7 +124,7 @@ final class PhpIniTemplateTest extends TestCase
     }
 
     /**
-     * Security M3: no phpinfo() step; GET /v1/test reports the OPcache status instead.
+     * TS-13: no phpinfo() step; GET /v1/test reports the OPcache status instead.
      */
     public function testTheTemplateDoesNotAskForPhpinfo(): void
     {

@@ -94,7 +94,7 @@ final class CacheApiTest extends ApiTestCase
     }
 
     /**
-     * Review Focus 2, CA-08: a settings entry planted by another webspace user, with the current key ID and a wrong
+     * CA-08: a settings entry planted by another webspace user, with the current key ID and a wrong
      * MAC, grants nothing; the settings come from ChurchTools and an error is logged.
      */
     public function testAPlantedSettingsCacheGrantsNothing(): void
@@ -116,7 +116,7 @@ final class CacheApiTest extends ApiTestCase
     }
 
     /**
-     * Review Focus 1: the test helper's setSettings() takes effect at once, even after a request filled the cache.
+     * Spec 6.1: the test helper's setSettings() takes effect at once, even after a request filled the cache.
      */
     public function testChangedSettingsApplyAfterSetSettings(): void
     {

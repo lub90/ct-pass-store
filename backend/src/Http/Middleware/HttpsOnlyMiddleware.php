@@ -15,7 +15,7 @@ use Psr\Http\Server\RequestHandlerInterface;
  * Rejects plain HTTP with `400 https-required` (spec 4.1, Q17), for hosts that ignore `.htaccess`.
  *
  * The condition is exactly the one of the `.htaccess` redirect: the server variable `HTTPS` is missing, empty or `off`
- * (any case). So a host where the redirect works never gets this answer from PHP (Review Focus 4). Forwarding headers
+ * (any case). So a host where the redirect works never gets this answer from PHP (spec 4.1). Forwarding headers
  * such as `X-Forwarded-Proto` are ignored, like everywhere (spec 6.3).
  */
 final class HttpsOnlyMiddleware implements MiddlewareInterface

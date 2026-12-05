@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Load\Helpers;
 
 /**
- * The load test's results file (security review M7). It is always created new, with `O_CREAT | O_EXCL` (`fopen` mode
+ * The load test's results file. It is always created new, with `O_CREAT | O_EXCL` (`fopen` mode
  * `x`) under umask `077`, so it is `600` from the first moment and an existing file is never overwritten. PHP resolves
  * symlinks before it opens, so `x` alone would create the target of a dangling symlink: a link at the path is
  * therefore refused before the open, and after it the open file must be the path itself (same inode, not a link),

@@ -175,7 +175,7 @@ abstract class ApiTestCase extends TestCase
      * Replaces the settings value. Unset keys get these defaults: no primary password required, custom passwords
      * allowed, length 12, the backend URL and the two machine clients.
      *
-     * Takes effect with the next request: the settings cache is cleared (spec 6.1; Review Focus 1).
+     * Takes effect with the next request: the settings cache is cleared (spec 6.1).
      *
      * @param array<string, mixed> $overrides
      */
