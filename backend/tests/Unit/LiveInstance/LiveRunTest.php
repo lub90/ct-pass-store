@@ -133,4 +133,25 @@ final class LiveRunTest extends TestCase
         $this->expectExceptionMessage('Run the guarded dry run right before the apply.');
         $this->run->cliCleanup(true, [501]);
     }
+
+    public function testAServiceCallForTimingStopsTheRunWhenItFails(): void
+    {
+        self::assertSame(200, $this->run->serviceCall('GET', 'persons/7')['status']);
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('GET persons/{n} answered 404.');
+        $this->run->serviceCall('GET', 'persons/999');
+    }
+
+    public function testTheTeardownReportNamesTheLabelAndShoutsWhenTheBaselineIsNotVerified(): void
+    {
+        $verified = $this->run->teardown();
+        self::assertSame("\n[Label] teardown: " . json_encode($verified) . "\n", LiveRun::teardownReport('Label', $verified));
+
+        $failed = ['verified' => false] + $verified;
+        self::assertStringEndsWith(
+            "\n[Label] !!! TEARDOWN VERIFICATION FAILED: passwordStore doesn't equal the baseline. Check it by hand. !!!\n",
+            LiveRun::teardownReport('Label', $failed),
+        );
+    }
 }

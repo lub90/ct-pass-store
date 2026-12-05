@@ -141,8 +141,8 @@ Machine tokens are signed with a test key. This only works for test systems whos
 CPS_CLEANUP_CONTRACT=1 composer test:contract
 ```
 
-`CleanupContractTest` (catalog LS-03) checks the real cleanup of spec 4.11 and 4.12 against the test instance; it
-asserts and measures nothing (the load test measures). `CPS_CLEANUP_CONTRACT=1` is its explicit opt-in, exactly like
+`CleanupContractTest` (catalog LS-03) checks the real cleanup of spec 4.11 and 4.12 against the test instance. It
+asserts; it measures nothing (the load test measures). `CPS_CLEANUP_CONTRACT=1` is its explicit opt-in, exactly like
 `CPS_LOAD_TEST=1` for the load test: without it (or with any other value) the class is skipped before it checks its
 prerequisites, reads `config/credentials.php` or sends any request, so a plain `composer test:contract` runs the other
 contract tests as before. Set it on the command line for each run, never in your local `phpunit.xml`.
@@ -162,8 +162,13 @@ It needs what the load test needs (`admin_users.json` and an admin login token i
 
 Both destructive runs share their rails (`tests/Support/LiveInstance/LiveRun`): the opt-in, the same-instance check,
 the admin token and `admin_users.json`, the baseline, and the teardown of exactly what the run created. Before every
-apply, a dry run must find no gone person the run didn't make gone (the CLI names person IDs; the web cron's count
-must not exceed the run's gone persons); otherwise the run stops before anything is deleted.
+apply, a dry run must have checked every person and found no gone person the run didn't make gone; otherwise the run
+stops before anything is deleted. For the CLI, the dry run must end with exit code 0, and its summary must count exactly
+the persons it names, each of them one of the run's gone persons. For the web cron, whose answer holds counts only, the
+dry run must be `complete` and its `gone` count must not exceed the run's gone persons. A web dry run that hits the
+cleanup deadline (`complete: false`) therefore stops the run, which is most likely in a load run at 500 entries. The
+sandbox already runs with the longest deadline, 20 seconds (`CLEANUP_DEADLINE_SECONDS` can only lower it, spec 4.12),
+so the remedy is a test instance with fewer persons with entries, e.g. after cleaning it up.
 
 ## Load test
 
@@ -211,7 +216,8 @@ What it does, strictly sequentially and paced below the ChurchTools rate limit (
    `complete`, removing the sandbox's cooldown record between calls), then `bin/cleanup.php` (dry run, then a few
    gone entries again, dry run and `--apply`). It doesn't check what the cleanup removed (the
    [cleanup contract case](#cleanup-contract-case) does); a failed request still stops the run, and so does a dry
-   run that finds gone persons the run didn't make gone.
+   run that is incomplete or finds gone persons the run didn't make gone (see the rails under
+   [Cleanup contract case](#cleanup-contract-case)).
 5. Teardown, also after a failure: deletes the values it created, deletes the 20 persons, removes the sandbox and
    checks that `passwordStore` equals the baseline. A failed check is printed loudly.
 

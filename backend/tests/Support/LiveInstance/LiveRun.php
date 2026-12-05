@@ -126,13 +126,16 @@ final class LiveRun
     }
 
     /**
-     * A direct call as the service user, for timing.
+     * A direct call as the service user, for timing. It must answer 200; a failed request stops the run.
      *
      * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
      */
     public function serviceCall(string $method, string $path): array
     {
-        return $this->ct->call($method, $path, $this->serviceToken);
+        $response = $this->ct->call($method, $path, $this->serviceToken);
+        Assert::assertSame(200, $response['status'], $method . ' ' . preg_replace('/\d+/', '{n}', explode('?', $path)[0]) . " answered {$response['status']}.");
+
+        return $response;
     }
 
     /**
@@ -258,8 +261,8 @@ final class LiveRun
 
     /**
      * The web cron's dry run (spec 4.12) on the sandbox, after removing its cooldown record. It must answer 200, and
-     * {@see DryRunGuard} stops the run if it finds more gone persons than `$maxGone`; only then may
-     * {@see webApply()} follow.
+     * {@see DryRunGuard} stops the run unless it is `complete` and found at most `$maxGone` gone persons; only then
+     * may {@see webApply()} follow.
      *
      * @return array{ms: float, body: array<mixed>|null}
      */
@@ -299,8 +302,9 @@ final class LiveRun
     }
 
     /**
-     * `bin/cleanup.php` (spec 4.11) in the sandbox. A dry run is stopped by {@see DryRunGuard} if it names a person
-     * outside `$gone`; `--apply` runs only right after such a dry run.
+     * `bin/cleanup.php` (spec 4.11) in the sandbox. {@see DryRunGuard} stops a dry run unless it ends with exit 0, its
+     * summary counts exactly the persons it names, and all of them are in `$gone`; `--apply` runs only right after such
+     * a dry run.
      *
      * @param list<int> $gone the persons the run made gone
      * @return array{exit: int, output: string, ms: float}
@@ -314,7 +318,7 @@ final class LiveRun
         $this->sandbox()->plantSettings($this->settings);
         $run = $this->sandbox()->runCleanupScript($apply ? ['--apply'] : []);
         if (!$apply) {
-            DryRunGuard::assertCliOnly($run['output'], $gone);
+            DryRunGuard::assertCliOnly($run['exit'], $run['output'], $gone);
             $this->guardedDryRun = true;
         }
 
@@ -353,6 +357,22 @@ final class LiveRun
             throw new \LogicException('Run the guarded dry run right before the apply.');
         }
         $this->guardedDryRun = false;
+    }
+
+    /**
+     * What a run prints to STDERR after its teardown: the result, and a loud line if `passwordStore` doesn't equal the
+     * baseline. Names value and person IDs only.
+     *
+     * @param array{verified: bool} $teardown the result of {@see teardown()}
+     */
+    public static function teardownReport(string $label, array $teardown): string
+    {
+        $report = "\n[$label] teardown: " . json_encode($teardown) . "\n";
+        if (!$teardown['verified']) {
+            $report .= "\n[$label] !!! TEARDOWN VERIFICATION FAILED: passwordStore doesn't equal the baseline. Check it by hand. !!!\n";
+        }
+
+        return $report;
     }
 
     /**

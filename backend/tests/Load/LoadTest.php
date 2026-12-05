@@ -277,10 +277,7 @@ final class LoadTest extends TestCase
         self::$run = null;
         self::writeResults();
         self::$resultsFile?->close();
-        fwrite(STDERR, "\n[Load] teardown: " . json_encode($teardown) . "\n");
-        if (!$teardown['verified']) {
-            fwrite(STDERR, "\n[Load] !!! TEARDOWN VERIFICATION FAILED: passwordStore doesn't equal the baseline. Check it by hand. !!!\n");
-        }
+        fwrite(STDERR, LiveRun::teardownReport('Load', $teardown));
     }
 
     private static function liveRun(): LiveRun

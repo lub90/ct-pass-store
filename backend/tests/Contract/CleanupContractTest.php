@@ -141,10 +141,7 @@ final class CleanupContractTest extends TestCase
         }
         $teardown = self::$run->teardown();
         self::$run = null;
-        fwrite(STDERR, "\n[" . self::LABEL . '] teardown: ' . json_encode($teardown) . "\n");
-        if (!$teardown['verified']) {
-            fwrite(STDERR, "\n[" . self::LABEL . "] !!! TEARDOWN VERIFICATION FAILED: passwordStore doesn't equal the baseline. Check it by hand. !!!\n");
-        }
+        fwrite(STDERR, LiveRun::teardownReport(self::LABEL, $teardown));
 
         return $teardown;
     }
