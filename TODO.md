@@ -119,7 +119,6 @@ Comments and test titles should cite the spec rule they mean, never a process ID
 - [ ] **Backend code cleanup**
   - `Kernel::runCleanup` takes 10 parameters; an entry-script regex test exists only because of it.
   - The tuning-example comment-wording test.
-  - `FileMachineClientUsage` writes an hourly usage log line and puts every machine read through one locked file.
   - A self-check that can't fail in production.
   - The load-test suite: its question is answered (fast enough up to 500 entries from a hosted server); remove it or keep only what still earns its place.
   - The `CORS` key in `credentials.php` could be derived by the backend from `CT_API_URL`. The threat model keeps their equality a tested invariant (`FileInstallerTest`).

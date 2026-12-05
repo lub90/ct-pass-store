@@ -20,6 +20,7 @@ use CtPassStore\Application\GonePersons;
 use CtPassStore\Application\Login;
 use CtPassStore\Application\Port\Clock;
 use CtPassStore\Application\Port\Installer;
+use CtPassStore\Application\Port\MachineClientUsage;
 use CtPassStore\Application\SelfCheck\SelfCheck;
 use CtPassStore\Application\SetPassword;
 use CtPassStore\Cli\CleanupCommand;
@@ -184,7 +185,7 @@ final class Kernel
             $group->put('/entries/{id}', [$entries, 'put']);
             $group->delete('/entries/{id}', [$entries, 'delete']);
             $group->get('/test', [$selfCheck, 'get']);
-        })->add(new AuthMiddleware($authenticator, $addressLimiter, $logger, new FileMachineClientUsage($securityStore, $clock, $logger)));
+        })->add(new AuthMiddleware($authenticator, $addressLimiter, $logger, $shared['usage']));
 
         // Slim calls the middleware added last first. Resulting order (spec 4.1, 4.2, 5.7):
         // security headers → setup CORS (only /v1/setup, answers its preflights) → CORS (answers preflights) → HTTPS check
@@ -242,7 +243,7 @@ final class Kernel
      * the cleanup with its lock (spec 5.8.6, 5.8.8). The person lookups here are never cached: a cached "active"
      * would hide a person who was deleted minutes ago. The web app puts its own cached directory in front of GET and PUT.
      *
-     * @return array{cleanup: CleanupOrphans, lock: CleanupLock, cache: SignedFileCache, extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore}
+     * @return array{cleanup: CleanupOrphans, lock: CleanupLock, cache: SignedFileCache, extensionData: ExtensionData, settings: KvSettingsRepository, passwords: KvPasswordRepository, securityStore: SignedFileStore, usage: MachineClientUsage}
      */
     public static function cleanupServices(BackendConfig $config, ChurchToolsClient $churchTools, LoggerInterface $logger, ?Clock $clock = null, ?Tuning $tuning = null): array
     {
@@ -251,7 +252,8 @@ final class Kernel
         $cache = new SignedFileCache($config->cacheDir, new RecordSigner($config->jwtSecret, SignedFileCache::PURPOSE), $clock, $logger);
         $extensionData = new ExtensionData($churchTools, cache: $cache, idsCacheSeconds: $tuning->kvIdsCacheSeconds);
         $securityStore = new SignedFileStore($config->cacheDir, $config->jwtSecret, $logger);
-        $settings = new KvSettingsRepository($extensionData, $logger, $cache, $clock, new SettingsChangeLog($securityStore, $logger, new FileMachineClientUsage($securityStore, $clock, $logger)), $tuning->settingsCacheSeconds);
+        $usage = new FileMachineClientUsage($securityStore, $clock, $logger);
+        $settings = new KvSettingsRepository($extensionData, $logger, $cache, $clock, new SettingsChangeLog($securityStore, $logger, $usage), $tuning->settingsCacheSeconds);
         $passwords = new KvPasswordRepository($extensionData, $logger);
         $persons = new ChurchToolsPersonDirectory($churchTools);
         $gonePersons = new GonePersons($persons, $clock);
@@ -264,6 +266,7 @@ final class Kernel
             'settings' => $settings,
             'passwords' => $passwords,
             'securityStore' => $securityStore,
+            'usage' => $usage,
         ];
     }
 

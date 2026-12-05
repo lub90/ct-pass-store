@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Unit\Infrastructure\Kv;
 
+use CtPassStore\Application\Port\MachineClientUsage;
 use CtPassStore\Domain\MachineClient;
 use CtPassStore\Domain\Settings;
 use CtPassStore\Infrastructure\Auth\FileMachineClientUsage;
@@ -298,6 +299,31 @@ final class SettingsChangeLogTest extends TestCase
         $file = json_decode((string) file_get_contents($this->recordPath(FileMachineClientUsage::RECORD)), true);
         self::assertIsArray($file);
         self::assertSame(['c:ct-radius'], array_keys((array) json_decode((string) $file['data'], true)));
+    }
+
+    /** Spec 6.4: the change log prunes through the port, not through the concrete recorder. */
+    public function testItPrunesThroughThePort(): void
+    {
+        $usage = new class implements MachineClientUsage {
+            /** @var list<list<string>> */
+            public array $pruned = [];
+
+            public function record(string $clientId, string $address): void {}
+
+            public function prune(array $clientIds): void
+            {
+                $this->pruned[] = $clientIds;
+            }
+        };
+        $logger = new Logger('test', [$this->log]);
+        $store = new SignedFileStore($this->dir, self::SECRET, $logger);
+
+        (new SettingsChangeLog($store, $logger, $usage))->observe(self::settings([
+            self::radius('entries:read'),
+            new MachineClient('client-b', 'B', [self::key(2)], []),
+        ]));
+
+        self::assertSame([['ct-radius', 'client-b']], $usage->pruned);
     }
 
     /**

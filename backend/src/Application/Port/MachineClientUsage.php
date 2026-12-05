@@ -15,4 +15,12 @@ interface MachineClientUsage
      * request. (Only values that always encode as JSON are stored: client IDs, REMOTE_ADDR, counts and times.)
      */
     public function record(string $clientId, string $address): void;
+
+    /**
+     * Drops the entries of clients that are no longer configured. Never creates the record; a failure is a warning in
+     * the log, never an exception.
+     *
+     * @param list<string> $clientIds the configured (enabled) clients
+     */
+    public function prune(array $clientIds): void;
 }

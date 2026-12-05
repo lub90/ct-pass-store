@@ -6,9 +6,9 @@ namespace CtPassStore\Infrastructure\Kv;
 
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Application\Failure\Reason;
+use CtPassStore\Application\Port\MachineClientUsage;
 use CtPassStore\Domain\MachineClient;
 use CtPassStore\Domain\Settings;
-use CtPassStore\Infrastructure\Auth\FileMachineClientUsage;
 use CtPassStore\Infrastructure\Store\SignedFileStore;
 use Psr\Log\LoggerInterface;
 
@@ -37,7 +37,7 @@ final class SettingsChangeLog
     public function __construct(
         private readonly SignedFileStore $store,
         private readonly LoggerInterface $logger,
-        private readonly ?FileMachineClientUsage $usage = null,
+        private readonly ?MachineClientUsage $usage = null,
     ) {}
 
     public function observe(Settings $settings): void
