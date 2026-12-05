@@ -7,8 +7,9 @@ namespace CtPassStore\Tests\Unit\LiveInstance;
 use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
 
 /**
- * The persons endpoints of a ChurchTools instance, in memory, for {@see TestPersonsTest}. Records every call and
- * sends nothing. Like ChurchTools, it refuses to delete an archived person until it is brought back.
+ * The persons endpoints and one category's values of a ChurchTools instance, in memory, for {@see TestPersonsTest}
+ * and {@see RunEntriesTest}. Records every call and sends nothing. Like ChurchTools, it refuses to delete an archived
+ * person until it is brought back.
  */
 final class FakeChurchToolsCalls extends ChurchToolsCalls
 {
@@ -31,6 +32,16 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
     public ?int $undeletable = null;
 
     public int $masterdataStatus = 200;
+
+    public const VALUES = 'custommodules/1/customdatacategories/2/customdatavalues';
+
+    /** @var array<int, string> value ID => raw value of the category at {@see VALUES} */
+    public array $values = [];
+
+    public int $valuesStatus = 200;
+
+    /** @var array<int, int> value ID => the status its DELETE answers instead */
+    public array $valueDeleteStatus = [];
 
     private int $nextId = 500;
 
@@ -58,6 +69,8 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
             (bool) preg_match('#^persons/(\d+)/(archive|unarchive)$#', $path, $m) && $method === 'POST' => $this->archive((int) $m[1], $m[2] === 'archive'),
             (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'DELETE' => $this->delete((int) $m[1]),
             (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'GET' => self::answer(isset($this->people[(int) $m[1]]) ? 200 : 404, null),
+            $method === 'GET' && $path === self::VALUES => $this->listValues(),
+            $method === 'DELETE' && str_starts_with($path, self::VALUES . '/') => $this->deleteValue((int) substr($path, strlen(self::VALUES) + 1)),
             default => throw new \LogicException("Unexpected call $method $path."),
         };
     }
@@ -68,6 +81,38 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
     public function requests(): array
     {
         return array_map(static fn(array $call): string => $call['method'] . ' ' . $call['path'], $this->calls);
+    }
+
+    /**
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function listValues(): array
+    {
+        if ($this->valuesStatus !== 200) {
+            return self::answer($this->valuesStatus, null);
+        }
+        $data = [];
+        foreach ($this->values as $id => $value) {
+            $data[] = ['id' => $id, 'dataCategoryId' => 2, 'value' => $value];
+        }
+
+        return self::answer(200, ['data' => $data]);
+    }
+
+    /**
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function deleteValue(int $id): array
+    {
+        if (isset($this->valueDeleteStatus[$id])) {
+            return self::answer($this->valueDeleteStatus[$id], null);
+        }
+        if (!isset($this->values[$id])) {
+            return self::answer(404, null);
+        }
+        unset($this->values[$id]);
+
+        return self::answer(204, null);
     }
 
     /**

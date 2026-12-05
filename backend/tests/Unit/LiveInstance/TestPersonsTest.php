@@ -40,6 +40,15 @@ final class TestPersonsTest extends TestCase
         self::assertFalse($this->persons->privacyFieldsNeeded());
     }
 
+    public function testALaterCreateContinuesTheNumbering(): void
+    {
+        self::assertSame([500, 501], $this->persons->create(2));
+        self::assertSame([502], $this->persons->create(1));
+
+        self::assertSame('Prefix 03', $this->ct->calls[array_key_last($this->ct->calls)]['json']['lastName'] ?? null);
+        self::assertSame([500, 501, 502], $this->persons->ids());
+    }
+
     public function testCreateAddsThePrivacyFieldsNamedInA400AndKeepsThem(): void
     {
         $this->ct->needsPrivacy = true;

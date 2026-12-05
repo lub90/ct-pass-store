@@ -33,7 +33,7 @@ final class TestPersons
     ) {}
 
     /**
-     * Creates `$count` persons. Each is remembered as soon as ChurchTools confirms it, so teardown also removes the
+     * Creates `$count` persons, numbered on from the ones created before. Each is remembered as soon as ChurchTools confirms it, so teardown also removes the
      * ones created before a failure.
      *
      * @return list<int> the IDs of the persons created by this call
@@ -51,7 +51,8 @@ final class TestPersons
         ];
         $privacy = null;
         $created = [];
-        for ($i = 1; $i <= $count; $i++) {
+        for ($n = 1; $n <= $count; $n++) {
+            $i = count($this->ids) + 1;
             $body = $base + ['lastName' => sprintf('%s %02d', $this->namePrefix, $i)] + ($privacy ?? []);
             $response = $this->ct->call('POST', 'persons', $this->adminLoginToken, $body);
             if ($response['status'] === 400 && $privacy === null) {

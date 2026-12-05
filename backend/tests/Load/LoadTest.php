@@ -15,6 +15,8 @@ use CtPassStore\Tests\Load\Helpers\Stats;
 use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
 use CtPassStore\Tests\Support\LiveInstance\LiveSandbox;
 use CtPassStore\Tests\Support\LiveInstance\OptIn;
+use CtPassStore\Tests\Support\LiveInstance\RunEntries;
+use CtPassStore\Tests\Support\LiveInstance\SameInstance;
 use CtPassStore\Tests\Support\LiveInstance\TestPersons;
 use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
@@ -31,7 +33,8 @@ use Random\Randomizer;
  * The backend runs from a temporary sandbox ({@see LiveSandbox}) with the minimal service user's token from the local
  * phpunit.xml; the admin login token from `config/credentials.php` is used only to create, archive and delete the 20
  * load persons ({@see TestPersons}). All requests are sequential. Values that existed before the run (the baseline)
- * are never changed; teardown deletes exactly what the run created and checks that the baseline is what remains.
+ * are never changed; teardown deletes exactly what the run created and checks that the baseline is what remains
+ * ({@see RunEntries}).
  *
  * It runs only with the explicit opt-in `CPS_LOAD_TEST=1` ({@see OptIn}); without it the class is skipped before
  * anything is read or sent.
@@ -56,6 +59,7 @@ final class LoadTest extends TestCase
     private static ChurchToolsCalls $ct;
     private static ?LiveSandbox $sandbox = null;
     private static ?TestPersons $persons = null;
+    private static ?RunEntries $entries = null;
     private static ?ResultsFile $resultsFile = null;
     private static string $serviceToken = '';
     private static string $adminLoginToken = '';
@@ -63,9 +67,6 @@ final class LoadTest extends TestCase
     private static string $cleanupToken = '';
     private static string $valuesPath = '';
     private static int $categoryId = 0;
-
-    /** @var array<int, string> value ID => raw value, before the run */
-    private static array $baseline = [];
 
     /** @var array<int, int> value ID => person ID, for every value this run created */
     private static array $created = [];
@@ -129,7 +130,7 @@ final class LoadTest extends TestCase
         self::$serviceToken = (string) getenv('CT_API_TOKEN');
         /** @var array<string, mixed> $real */
         $real = require __DIR__ . '/../../config/credentials.php';
-        self::assertSame(rtrim($apiUrl, '/'), rtrim((string) ($real['CT_API_URL'] ?? ''), '/'), 'config/credentials.php and phpunit.xml must point to the same test instance.');
+        SameInstance::assert($apiUrl, $real);
         self::$adminLoginToken = (string) ($real['CT_API_TOKEN'] ?? '');
         self::$jwtSecret = (string) ($real['JWT_SECRET'] ?? '');
         self::$cleanupToken = bin2hex(random_bytes(32));
@@ -149,8 +150,9 @@ final class LoadTest extends TestCase
         self::$valuesPath = "custommodules/$moduleId/customdatacategories/" . self::$categoryId . '/customdatavalues';
 
         // Step 1: baseline.
-        self::$baseline = array_map(static fn(array $v): string => $v['value'], $this->values());
-        self::$results['baselineCount'] = count(self::$baseline);
+        self::$entries = new RunEntries(self::$ct, self::$serviceToken, self::$valuesPath);
+        self::$entries->snapshot();
+        self::$results['baselineCount'] = count(self::baseline());
 
         // The admin of the fixture: its token carries `admin: true`, so it needs no entry in the instance's settings.
         $admins = json_decode((string) file_get_contents(self::FIXTURES . 'admin_users.json'), true, 512, JSON_THROW_ON_ERROR);
@@ -182,7 +184,7 @@ final class LoadTest extends TestCase
         }
         $who = $this->ok('GET', 'whoami', self::$serviceToken);
         $excluded[(int) ($who['data']['id'] ?? 0)] = true;
-        foreach (self::$baseline as $value) {
+        foreach (self::baseline() as $value) {
             $excluded[(int) (json_decode($value, true)['personId'] ?? 0)] = true;
         }
 
@@ -261,7 +263,7 @@ final class LoadTest extends TestCase
         $id = (int) ($response['body']['data']['id'] ?? 0);
         self::assertContains($response['status'], [200, 201], "Creating an entry failed with {$response['status']}.");
         self::assertGreaterThan(0, $id);
-        self::assertArrayNotHasKey($id, self::$baseline);
+        self::assertArrayNotHasKey($id, self::baseline());
         self::$created[$id] = $person;
         self::$stored[$person] = $ciphertext;
     }
@@ -275,10 +277,11 @@ final class LoadTest extends TestCase
     private function checkStore(): array
     {
         $now = [];
+        $baseline = self::baseline();
         foreach ($this->values() as $id => $value) {
             $now[$id] = (int) (json_decode($value['value'], true)['personId'] ?? 0);
-            if (isset(self::$baseline[$id])) {
-                self::assertSame(self::$baseline[$id], $value['value'], "Baseline value $id changed by someone else; stopping.");
+            if (isset($baseline[$id])) {
+                self::assertSame($baseline[$id], $value['value'], "Baseline value $id changed by someone else; stopping.");
 
                 continue;
             }
@@ -287,7 +290,7 @@ final class LoadTest extends TestCase
                 self::$created[$id] = $now[$id];
             }
         }
-        foreach (array_keys(self::$baseline) as $id) {
+        foreach (array_keys($baseline) as $id) {
             self::assertArrayHasKey($id, $now, "Baseline value $id disappeared; stopping.");
         }
 
@@ -558,34 +561,12 @@ final class LoadTest extends TestCase
             return;
         }
         $teardown = ['deletedValues' => 0, 'notFound' => 0, 'deletedPersons' => 0, 'errors' => []];
-        try {
-            $current = [];
-            foreach (self::$ct->call('GET', self::$valuesPath, self::$serviceToken)['body']['data'] ?? [] as $value) {
-                $current[(int) $value['id']] = (int) (json_decode((string) $value['value'], true)['personId'] ?? 0);
-            }
-            // Values the backend created for this run's persons (a PUT) count as created.
-            $ours = self::$created;
-            foreach ($current as $id => $person) {
-                if (!isset(self::$baseline[$id]) && (isset(self::$stored[$person]) || in_array($person, self::loadPersons(), true))) {
-                    $ours[$id] = $person;
-                }
-            }
-            foreach (array_keys($ours) as $id) {
-                if (isset(self::$baseline[$id])) {
-                    continue; // never
-                }
-                $status = self::$ct->call('DELETE', self::$valuesPath . '/' . $id, self::$serviceToken)['status'];
-                if ($status === 404) {
-                    $teardown['notFound']++;
-                } elseif ($status >= 200 && $status < 300) {
-                    $teardown['deletedValues']++;
-                } else {
-                    $teardown['errors'][] = "DELETE value $id: $status";
-                }
-            }
-        } catch (\Throwable $e) {
-            $teardown['errors'][] = 'values: ' . $e->getMessage();
-        }
+        // Values the backend created for this run's persons (a PUT) count as created.
+        $values = self::$entries?->teardown(array_keys(self::$created), [...array_keys(self::$stored), ...self::loadPersons()])
+            ?? ['deletedValues' => 0, 'notFound' => 0, 'errors' => []];
+        $teardown['deletedValues'] = $values['deletedValues'];
+        $teardown['notFound'] = $values['notFound'];
+        $teardown['errors'] = $values['errors'];
         if (self::$persons !== null) {
             self::$persons->teardown();
             $teardown['deletedPersons'] = self::$persons->deletedCount();
@@ -594,20 +575,12 @@ final class LoadTest extends TestCase
         self::$sandbox?->stopAndRemove();
         $teardown['sandboxRemoved'] = self::$sandbox === null || !is_dir(self::$sandbox->folder);
 
-        try {
-            $final = [];
-            foreach (self::$ct->call('GET', self::$valuesPath, self::$serviceToken)['body']['data'] ?? [] as $value) {
-                $final[(int) $value['id']] = (string) $value['value'];
-            }
-            ksort($final);
-            $baseline = self::$baseline;
-            ksort($baseline);
-            $teardown['verified'] = $final === $baseline;
-            $teardown['finalCount'] = count($final);
-        } catch (\Throwable $e) {
-            $teardown['verified'] = false;
-            $teardown['errors'][] = 'verify: ' . $e->getMessage();
+        $check = self::$entries?->verify() ?? ['verified' => false, 'finalCount' => null, 'differences' => [], 'errors' => ['verify: no baseline was taken']];
+        $teardown['verified'] = $check['verified'];
+        if ($check['finalCount'] !== null) {
+            $teardown['finalCount'] = $check['finalCount'];
         }
+        $teardown['errors'] = [...$teardown['errors'], ...$check['errors']];
         self::$results['teardown'] = $teardown;
         self::$results['events'] = self::$ct->events;
         self::$results['finished'] = date('c');
@@ -638,6 +611,14 @@ final class LoadTest extends TestCase
     private function sandbox(): LiveSandbox
     {
         return self::$sandbox ?? throw new \LogicException('No sandbox.');
+    }
+
+    /**
+     * @return array<int, string> value ID => raw value, before the run
+     */
+    private static function baseline(): array
+    {
+        return (self::$entries ?? throw new \LogicException('No baseline.'))->baseline();
     }
 
     private static function persons(): TestPersons
