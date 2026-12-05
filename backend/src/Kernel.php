@@ -67,7 +67,6 @@ use CtPassStore\Infrastructure\SelfCheck\CleanupTokenCheck;
 use CtPassStore\Infrastructure\SelfCheck\CredentialsFileCheck;
 use CtPassStore\Infrastructure\SelfCheck\LogFolderCheck;
 use CtPassStore\Infrastructure\SelfCheck\OAuthClientCheck;
-use CtPassStore\Infrastructure\SelfCheck\OAuthConfigurationCheck;
 use CtPassStore\Infrastructure\SelfCheck\OpcacheCheck;
 use CtPassStore\Infrastructure\SelfCheck\PasswordStoreReadCheck;
 use CtPassStore\Infrastructure\SelfCheck\PublicKeyCheck;
@@ -219,7 +218,6 @@ final class Kernel
             new CredentialsFileCheck($config->credentialsPath, $config->corsKeyLeftover),
             new LogFolderCheck(dirname($config->cacheDir) . '/logs'),
             new CacheFolderCheck($config->cacheDir, $shared['securityStore']),
-            new OAuthConfigurationCheck($config),
             new SettingsCheck($settings),
             new AccessCheck($extensionData, $logger),
             new PublicKeyCheck($settings, new RsaPasswordCipher($settings)),

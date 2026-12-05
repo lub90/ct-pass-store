@@ -576,7 +576,6 @@ Deletes the entry of person `{id}`.
     taken, and a second, non-blocking attempt from the same request is refused
   - the security stores stay bounded (6.1): the number of files in the cache folder is reported, and the check fails
     above the limit of 6.1
-  - `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` and `JWT_SECRET` are present, and `JWT_SECRET` is long enough
   - the public key loads and a test encryption succeeds
   - the service user can read `passwordStore`
   - the service user has **no more rights than needed**. The check fails if the service user has

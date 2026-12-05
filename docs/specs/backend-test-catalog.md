@@ -480,7 +480,7 @@ normal case names it ("→ PV-05").
 - [x] **TS-02** (N · A) Each check fails on its own → `207` with exactly that check `fail`:
   - `credentials.php` readable by others; `logs/` not writable
   - cache folder not writable by PHP, or writable by others
-  - settings invalid; `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` or `JWT_SECRET` missing or `JWT_SECRET` too short
+  - settings invalid
   - public key unusable; `passwordStore` not readable
   - a disabled machine client, an empty key list or unknown permissions; each reported **by client name and value**
   — 4.8

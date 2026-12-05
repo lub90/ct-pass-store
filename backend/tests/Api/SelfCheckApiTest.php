@@ -63,7 +63,7 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame('0.1.0+test', $body['version']);
         self::assertIsString($body['summary']);
         self::assertSame(
-            ['Credentials file', 'Log folder', 'Cache folder', 'OAuth and token configuration', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'Service user write rights', 'OAuth client', 'Web cron token', 'OPcache', 'Tuning'],
+            ['Credentials file', 'Log folder', 'Cache folder', 'Settings', 'access', 'Public key', 'Password store readable', 'Service user rights', 'Service user write rights', 'OAuth client', 'Web cron token', 'OPcache', 'Tuning'],
             array_keys($this->checks($response)),
         );
         foreach ($this->checks($response) as $name => $test) {
@@ -180,17 +180,6 @@ final class SelfCheckApiTest extends ApiTestCase
         $response = $this->request('GET', '/v1/test', self::ADMIN);
 
         self::assertMatchesRegularExpression('/\d+ files/', $this->checks($response)['Cache folder']['message']);
-    }
-
-    public function testShortJwtSecretFails(): void
-    {
-        // The configuration is validated at startup; the check also covers a config built another way.
-        $config = new \CtPassStore\Config\BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, 'short');
-
-        $result = (new \CtPassStore\Infrastructure\SelfCheck\OAuthConfigurationCheck($config))->run();
-
-        self::assertFalse($result->ok);
-        self::assertStringNotContainsString('short', $result->message);
     }
 
     /** TS-04 */
