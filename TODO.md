@@ -140,6 +140,15 @@ Comments and test titles should cite the spec rule they mean, never a process ID
   - The sub-points of "Leftover minor review findings of the migration and the backup" above were checked only by sample; check each one before fixing it.
   - Long table rows in `CONTRIBUTING.md` and `backend/docs/configuration.md`.
 
+- [ ] **Leftover minor review findings of the extension cleanup**
+  None affects security.
+  - Leak check (`extension/src/views/settings/storage-spy.ts`): a property-assigned storage write that is removed again before the end of a run is not seen (end-state check); `cookieStore` and `caches.match`/`has` are not covered; the negative self-checks use a bare `toThrow()` and don't say which expectation failed; an object logged twice in one value is printed in full only once.
+  - Tests that read internals: the second barrier in `ServiceUserPage.test.ts` reads `<script setup>` computeds through `vm`; `backup/outdated.test.ts` pins the `singleSupport` wiring with a regex on the source line.
+  - The skip check in `extension/src/app.test.ts` (folder's row-3 tests) reads the file as text and misses `.runIf(false)` and cases inside `/* */`.
+  - Slow tests: three test files generate an RSA-4096 key in `beforeAll` (`collect.test.ts`, `format.test.ts`, `migrations/v0.0.0/backup.test.ts`); a fixed test-only PEM or one shared fixture would be faster and deterministic.
+  - Duplication kept so the migration folder stays self-contained: `PersonId` in `model/schemas.ts` and `migrations/v0.0.0/schemas.ts`, backup test fixtures, `MemoryStorage` in demo tests.
+  - `MigrationView.vue` builds its own `ChurchToolsKv` for the in-place settings conversion instead of using the injected store (same behaviour).
+
 - [ ] **KeyPage: 44 px touch target for the confirm checkbox**
   The label of the key step's confirm checkbox (`KeyPage.vue`) has no 44 px minimum height like the one on the migration's backup step (`src/migrations/v0.0.0/pages/BackupStep.vue`). Check on a phone; no route test covers it.
 
