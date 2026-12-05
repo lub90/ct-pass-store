@@ -120,7 +120,7 @@ Notes:
 
 The ChurchTools layer, the KV store and the fake come from [`lub90/ct-utils`](https://github.com/lub90/ct-utils), the
 design system (prefix `ceu`) from [`lub90/ct-extension-utils`](https://github.com/lub90/ct-extension-utils). Both are
-pinned by tag in `package.json` (`github:lub90/<name>#v0.1.0`); the lockfile records the commit. Entries:
+pinned by tag in `package.json` (`ct-utils` `github:lub90/ct-utils#v0.1.1`, `ct-extension-utils` `github:lub90/ct-extension-utils#v0.1.0`); the lockfile records the commit. Entries:
 
 - `ct-utils`: `.` (production code), `./fake` (the fake, for dev and demo code; needs no vitest), `./testing` (contract
   helpers, only for tests).
@@ -128,6 +128,15 @@ pinned by tag in `package.json` (`github:lub90/<name>#v0.1.0`); the lockfile rec
 
 The extension's config needs two settings for `ct-extension-utils` (it ships `.vue` files): `test.server.deps.inline`
 in `vitest.config.ts` and `optimizeDeps.exclude` in `vite.config.ts`. Keep them when you add a library entry.
+
+### Lockfile
+
+`npm install` and `npm audit fix` may rewrite `git+https` to `git+ssh` in `package-lock.json` (CI runners and Docker have
+no SSH key) and drop the optional `@emnapi/core` / `@emnapi/runtime` entries that npm 11.19.1 on CI needs for `npm ci`
+(`@rolldown/binding-wasm32-wasi` needs them). So bump git dependencies and security fixes by editing the lockfile by
+hand: take `resolved` and `integrity` from `npm view <pkg>@<ver> dist.tarball dist.integrity` and git SHAs from
+`git ls-remote <repo> refs/tags/<tag>^{}`. Verify with `npm ci` and `npx -y npm@11.19.1 ci --dry-run`, and check that
+`grep git+ssh package-lock.json` prints nothing.
 
 ### Working on a library locally
 
