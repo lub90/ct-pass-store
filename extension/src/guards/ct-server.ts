@@ -16,6 +16,8 @@ export type Failure = '401' | '403' | '404' | '500' | 'drop' | 'hang';
 
 export interface TestCt {
     baseUrl: string;
+    /** The bodies of the writes (not GET, not OPTIONS) that reached the failure branch. */
+    writes: string[];
     close(): Promise<void>;
 }
 
@@ -23,8 +25,9 @@ const CATEGORIES = ['settings', 'access', 'encryptionSettings', 'passwordStore']
 
 export async function startTestCt(failure: Failure): Promise<TestCt> {
     const sockets = new Set<Socket>();
+    const writes: string[] = [];
     const server = http.createServer((req, res) => {
-        res.setHeader('Access-Control-Allow-Origin', String(req.headers.origin));
+        if (req.headers.origin) res.setHeader('Access-Control-Allow-Origin', req.headers.origin);
         res.setHeader('Access-Control-Allow-Credentials', 'true');
         res.setHeader('Access-Control-Allow-Headers', String(req.headers['access-control-request-headers'] ?? ''));
         res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,DELETE');
@@ -37,10 +40,15 @@ export async function startTestCt(failure: Failure): Promise<TestCt> {
         }
         if (req.method === 'GET' && /\/customdatacategories\/\d+\/customdatavalues$/.test(url)) return void res.end(JSON.stringify({ data: [] }));
         if (url === '/api/csrftoken') return void res.end(JSON.stringify({ data: SENTINEL_CSRF }));
-        if (failure === 'drop') return void req.socket.destroy();
-        if (failure === 'hang') return; // the client's timeout ends it
-        res.statusCode = Number(failure);
-        res.end(JSON.stringify({ message: `ChurchTools said ${failure}` }));
+        const chunks: Buffer[] = [];
+        req.on('data', (c: Buffer) => chunks.push(c));
+        req.on('end', () => {
+            if (req.method !== 'GET') writes.push(Buffer.concat(chunks).toString('utf8'));
+            if (failure === 'drop') return void req.socket.destroy();
+            if (failure === 'hang') return; // the client's timeout ends it
+            res.statusCode = Number(failure);
+            res.end(JSON.stringify({ message: `ChurchTools said ${failure}` }));
+        });
     });
     server.on('connection', (s) => {
         sockets.add(s);
@@ -50,6 +58,7 @@ export async function startTestCt(failure: Failure): Promise<TestCt> {
     const { port } = server.address() as { port: number };
     return {
         baseUrl: `http://127.0.0.1:${port}`,
+        writes,
         close: () =>
             new Promise((resolve) => {
                 sockets.forEach((s) => s.destroy());
@@ -60,7 +69,7 @@ export async function startTestCt(failure: Failure): Promise<TestCt> {
 
 /** Every rendering of a value that could end up in a log, a dialog or the console. */
 export function renderings(value: unknown): string[] {
-    const out = [util.inspect(value, { depth: null }), util.format('%O', value), util.format('%s', value), asText(value)];
+    const out = [util.inspect(value, { depth: null }), util.inspect(value, { depth: null, showHidden: true }), util.format('%O', value), util.format('%s', value), asText(value)];
     try {
         out.push(JSON.stringify(value) ?? '');
     } catch {
@@ -70,7 +79,7 @@ export function renderings(value: unknown): string[] {
     return out;
 }
 
-/** The secrets that must not be in any rendering: the sentinels, and a header named `Authorization` or the CSRF header. */
+/** The secrets that must not be in any rendering: the sentinels, and a header named `Authorization`, `CSRF-Token` or `Cookie`. */
 export function leaksIn(texts: string[], secrets: string[]): string[] {
     const hits: string[] = [];
     for (const text of texts) {
@@ -78,6 +87,7 @@ export function leaksIn(texts: string[], secrets: string[]): string[] {
         // A header named so (`Authorization: ...`, `'CSRF-Token': ...`, `"authorization":`), not the word in a method name or text.
         if (/['"]?authorization['"]?\s*[:=]/i.test(text)) hits.push('Authorization header');
         if (/['"]?csrf-token['"]?\s*[:=]/i.test(text)) hits.push('CSRF-Token header');
+        if (/['"]?cookie['"]?\s*[:=]/i.test(text)) hits.push('Cookie header');
     }
     return [...new Set(hits)];
 }

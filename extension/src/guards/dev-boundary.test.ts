@@ -146,3 +146,39 @@ describe('dev boundary', () => {
         expect(() => services.backend('https://pw.example')).not.toThrow();
     });
 });
+
+/**
+ * One ChurchTools client (threat model „Extension: ChurchTools layer and KV store“, rejected-request errors): ct-utils scrubs
+ * the error of a rejected request, but the client's logging and `onUnauthenticated` see it before the scrub. So production
+ * code builds the client only in `app/services.ts` and never touches axios, the churchtools-client or those two hooks.
+ */
+describe('one ChurchTools client', () => {
+    const code = (f: string) => fs.readFileSync(f, 'utf8');
+    const CLIENT_FILES = ['app/services.ts'];
+    const BANNED_IMPORT = /^(axios|@churchtools\/churchtools-client)(\/|$)/;
+    const BANNED_CALL = /\b(activateLogging|onUnauthenticated)\s*\(/;
+    const CREATE = /\bcreateClient\s*\(/;
+    const violations = (name: string, text: string, specifiers: string[]): string[] => [
+        ...specifiers.filter((i) => BANNED_IMPORT.test(i)).map((i) => `${name} imports ${i}`),
+        ...(BANNED_CALL.test(text) ? [`${name} uses activateLogging/onUnauthenticated`] : []),
+        ...(CREATE.test(text) && !CLIENT_FILES.includes(name) ? [`${name} creates a client`] : []),
+    ];
+
+    it('finds the violations (self-check)', () => {
+        expect(violations('x.ts', "import axios from 'axios';", ['axios'])).toEqual(['x.ts imports axios']);
+        expect(violations('x.ts', '', ['@churchtools/churchtools-client'])).toHaveLength(1);
+        expect(violations('x.ts', 'client.activateLogging(true)', [])).toHaveLength(1);
+        expect(violations('x.ts', 'onUnauthenticated (() => 1)', [])).toHaveLength(1);
+        expect(violations('x.ts', 'createClient({})', [])).toEqual(['x.ts creates a client']);
+        expect(violations('app/services.ts', 'createClient({})', [])).toEqual([]);
+    });
+
+    it('builds the only client in app/services.ts', () => {
+        expect(CLIENT_FILES.every((f) => CREATE.test(code(path.join(SRC, f))))).toBe(true);
+    });
+
+    it('production code builds no other client and turns on neither logging nor onUnauthenticated', () => {
+        const found = production.flatMap((f) => violations(posix(f), code(f), imports(f)));
+        expect(found).toEqual([]);
+    });
+});

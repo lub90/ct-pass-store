@@ -3,6 +3,7 @@
 import { ChurchToolsKv, createClient, createCtApi, type CtApi, type CtValue, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { RestorePlan } from '@/backup/plan';
 import { executeRestore, RestoreError } from '@/backup/restore';
 import { EXTENSION_KEY } from '@/config';
 import type { SettingsV2 } from '@/model/schemas';
@@ -21,10 +22,10 @@ afterEach(async () => {
     await Promise.all(open.splice(0).map((s) => s.close()));
 });
 
-async function realApi(failure: Failure): Promise<CtApi> {
+async function realApi(failure: Failure): Promise<{ api: CtApi; server: TestCt }> {
     const server = await startTestCt(failure);
     open.push(server);
-    return createCtApi(createClient({ baseUrl: server.baseUrl, timeoutMs: 300 }), EXTENSION_KEY);
+    return { api: createCtApi(createClient({ baseUrl: server.baseUrl, timeoutMs: 300 }), EXTENSION_KEY), server };
 }
 
 const NONE: Permissions = {
@@ -46,7 +47,7 @@ const V2 = [
 ];
 
 /** The fake for everything the restore prepares, except the one write the guard watches: `createValue` goes to the real client. */
-async function restoreCt(failure: Failure): Promise<CtApi> {
+async function restoreCt(failure: Failure): Promise<{ api: CtApi; server: TestCt }> {
     const fake = createFakeChurchTools({
         moduleKey: EXTENSION_KEY,
         moduleId: MODULE,
@@ -58,8 +59,8 @@ async function restoreCt(failure: Failure): Promise<CtApi> {
         permissions: { ...NONE, 'view custom category': V2.map((c) => c.id) },
         superAdminIds: [OPERATOR],
     });
-    const real = await realApi(failure);
-    return { ...fake, createValue: real.createValue.bind(real) };
+    const { api: real, server } = await realApi(failure);
+    return { api: { ...fake, createValue: real.createValue.bind(real) }, server };
 }
 
 const SETTINGS: SettingsV2 = {
@@ -72,66 +73,66 @@ const SETTINGS: SettingsV2 = {
     texts: { en: { title: SENTINEL_PASSWORD, intro: SENTINEL_PASSWORD } },
 };
 
-async function failedRestore(failure: Failure): Promise<unknown> {
-    const ct = await restoreCt(failure);
-    const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
-    const plan = { writes: [{ category: 'passwordStore' as const, deleteCount: 0, values: [{ personId: 1, secondaryPwd: SENTINEL_PASSWORD }] }] };
-    return executeRestore(ct, context, OPERATOR, plan as never, () => undefined, async () => true).then(
-        () => undefined,
-        (e: unknown) => e,
-    );
+interface Outcome {
+    error: unknown;
+    /** The bodies of the writes that reached the failing server (proves the secret was really in flight). */
+    writes: string[];
 }
 
-async function failedSave(failure: Failure): Promise<unknown> {
-    const store = new ExtensionStore(new ChurchToolsKv(await realApi(failure), EXTENSION_KEY));
-    return store.saveSettings(SETTINGS, 0).then(
+async function failedRestore(failure: Failure): Promise<Outcome> {
+    const { api, server } = await restoreCt(failure);
+    const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
+    const plan = { writes: [{ category: 'passwordStore' as const, deleteCount: 0, values: [{ personId: 1, secondaryPwd: SENTINEL_PASSWORD }] }] } satisfies Pick<RestorePlan, 'writes'>;
+    const error = await executeRestore(api, context, OPERATOR, plan, () => undefined, async () => true).then(
         () => undefined,
         (e: unknown) => e,
     );
+    return { error, writes: server.writes };
+}
+
+async function failedSave(failure: Failure): Promise<Outcome> {
+    const { api, server } = await realApi(failure);
+    const store = new ExtensionStore(new ChurchToolsKv(api, EXTENSION_KEY));
+    const error = await store.saveSettings(SETTINGS, 0).then(
+        () => undefined,
+        (e: unknown) => e,
+    );
+    return { error, writes: server.writes };
 }
 
 type Coded = Error & { code?: string; status?: number };
 
+/** What the (scrubbed) error of each failure still says: the error itself for a settings save, the `cause` of the `RestoreError` for a restore. */
+const SHAPES: Record<Failure, Record<string, unknown>> = {
+    '401': { name: 'NotAuthenticatedError' },
+    '403': { name: 'CtForbiddenError' },
+    '404': { status: 404 },
+    '500': { status: 500 },
+    drop: { name: 'AxiosError', message: 'Network Error', code: 'ERR_NETWORK' },
+    hang: { code: 'ERR_CANCELED' }, // the client's abort signal ends it
+};
+
 describe('a failed restore write', () => {
     for (const failure of FAILURES) {
-        it(`never carries the password entry or the CSRF token (${failure})`, async () => {
-            const e = await failedRestore(failure);
-            expect(e).toBeInstanceOf(RestoreError);
-            expect((e as RestoreError).reason).toBe('write');
-            expect(leaksIn(renderings(e), SECRETS)).toEqual([]);
+        it(`never carries the password entry or the CSRF token, and still tells what happened (${failure})`, async () => {
+            const { error, writes } = await failedRestore(failure);
+            expect(writes.some((body) => body.includes(SENTINEL_PASSWORD))).toBe(true);
+            expect(error).toBeInstanceOf(RestoreError);
+            expect((error as RestoreError).reason).toBe('write');
+            expect((error as RestoreError).cause).toMatchObject(SHAPES[failure]);
+            expect(leaksIn(renderings(error), SECRETS)).toEqual([]);
         }, SLOW);
     }
 });
 
 describe('a failed settings save', () => {
     for (const failure of FAILURES) {
-        it(`never carries the settings text or the CSRF token (${failure})`, async () => {
-            const e = await failedSave(failure);
-            expect(e).toBeInstanceOf(Error);
-            expect(leaksIn(renderings(e), SECRETS)).toEqual([]);
+        it(`never carries the settings text or the CSRF token, and still tells what happened (${failure})`, async () => {
+            const { error, writes } = await failedSave(failure);
+            expect(writes.some((body) => body.includes(SENTINEL_PASSWORD))).toBe(true);
+            expect(error).toBeInstanceOf(Error);
+            expect(error as Coded).toMatchObject(SHAPES[failure]);
+            expect(leaksIn(renderings(error), SECRETS)).toEqual([]);
         });
     }
-});
-
-describe('the scrubbed error still tells what happened', () => {
-    it('keeps the type, the message and the code of a write without an answer', async () => {
-        const dropped = ((await failedRestore('drop')) as RestoreError).cause as Coded;
-        expect(dropped.name).toBe('AxiosError');
-        expect(dropped.message).toBe('Network Error');
-        expect(dropped.code).toBe('ERR_NETWORK');
-        const timedOut = ((await failedRestore('hang')) as RestoreError).cause as Coded;
-        expect(timedOut.code).toBe('ERR_CANCELED'); // the client's abort signal ends it
-        const droppedSave = (await failedSave('drop')) as Coded;
-        expect(droppedSave.name).toBe('AxiosError');
-        expect(droppedSave.message).toBe('Network Error');
-        expect(droppedSave.code).toBe('ERR_NETWORK');
-        expect(((await failedSave('hang')) as Coded).code).toBe('ERR_CANCELED');
-    });
-
-    it('keeps the status of an answered failure', async () => {
-        expect(((await failedRestore('403')) as RestoreError).cause).toMatchObject({ name: 'CtForbiddenError' });
-        expect(((await failedSave('403')) as Coded).name).toBe('CtForbiddenError');
-        expect(((await failedRestore('404')) as RestoreError).cause).toMatchObject({ status: 404 });
-        expect(((await failedSave('404')) as Coded).status).toBe(404);
-    }, SLOW);
 });
