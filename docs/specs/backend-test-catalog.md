@@ -765,6 +765,9 @@ tester has; it's documented in `backend/docs/development.md`.
   files don't ship; `vendor/` has no dev tools; `public/` holds only `index.php` and `.htaccess` (`BuildScriptTest`) — 6.6
 - [x] **DP-02** (N · U) The version string is `x.y.z` for a commit tagged `backend-v<VERSION>` on `HEAD`, else `x.y.z+<sha>` (`BuildScriptTest`) — 6.5
 - [x] **DP-03** (N · U) The release check fails if tag, version and dated CHANGELOG section disagree — 6.6
+- [x] **DP-04** (! · U) The real entry scripts (`public/index.php`, `bin/cleanup.php`), run from a deploy-like
+  copy, read `config/tuning.php`: an out-of-range value stops each with a configuration error naming the key; without
+  the file both run with the defaults — 3.1, 6.1
 
 ## 16. (unused)
 
