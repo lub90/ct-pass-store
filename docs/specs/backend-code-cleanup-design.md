@@ -3,7 +3,7 @@
 ## Intent
 
 The backend carries test seams in its production entry points, a configuration key that only ever repeats another
-one, a self-check that can't fail, a load suite whose question is answered, and comments that cite review IDs no
+one, a self-check that can't fail, a load test that mixes timing with behaviour checks in one long method, and comments that cite review IDs no
 document defines. The maintainer wants it as lean and clear as the extension after its cleanup, with no change for
 admins, users or ct-radius beyond what is listed here.
 
@@ -34,17 +34,22 @@ admins, users or ct-radius beyond what is listed here.
    never fail in a running backend. The self-check list in spec 4.8 and its tests are updated; the self-test
    response loses that one check (the extension shows checks generically; verify that no extension code or text
    names it).
-4. **The load suite goes; its behaviour checks stay.** The timing measurements are dropped (the question "is reading
-   the whole store fast enough" is answered: fine up to 500 entries from a hosted server; spec 6.1 keeps the numbers
-   as a recorded measurement). What still checks behaviour moves into the Contract suite as one opt-in case: the
-   real cleanup (web cron and CLI) against a real ChurchTools test instance removes exactly the entries of archived
-   and deleted persons and leaves the baseline untouched. The load-only helpers (`LoadOptIn`, `ResultsFile`,
-   `Stats`, `ChurchToolsCalls`, `LoadSandbox`) and their unit tests go, unless the moved case needs one;
-   `composer test:load`, the `Load` suite in `phpunit.xml.dist`/`phpunit-example.xml` and the docs that describe it
-   (`backend/docs/development.md`, `CONTRIBUTING.md`, backend spec 6.6, the threat-model rows that cite the load
-   helpers) are updated or removed. The threat-model rows about the load suite's opt-in and results file go with it
-   (row text only; an accepted risk that only concerned the load suite's timing output is marked withdrawn, for the
-   maintainer to confirm).
+4. **The load suite is split into a behaviour check and a timing measurement (maintainer decision: the timing
+   stays).** Today one 718-line test method (`tests/Load/LoadTest.php`) both measures and checks behaviour.
+   - **Contract: the real cleanup.** A new opt-in Contract case checks the real cleanup (web cron, dry run then
+     apply until complete, and CLI) against the ChurchTools test instance with a small data set: it removes
+     exactly the entries of archived and deleted persons and leaves every other entry and the baseline untouched.
+     It asserts; it measures nothing.
+   - **Load: timing only.** `LoadTest` keeps the stages (50/200/500 entries), the measured operations (KV list,
+     person lookup, reads, writes, cleanup duration), `Stats`, the results file and `composer test:load`. It no longer
+     asserts what the cleanup removes (the Contract case owns that); it still stops on a failed request.
+   - **Shared, not copied.** Setup both need (sandbox, creating/archiving/deleting test persons, baseline protection,
+     teardown of exactly what a run created, the same-instance check, the opt-in) lives in shared helpers that both
+     use. What only one of them needs stays with it. Helpers nobody uses any more go, with their unit tests.
+   - The test is split into readable steps (no 700-line class); docs (`backend/docs/development.md`,
+     `CONTRIBUTING.md`, backend spec 6.1/6.6, the test catalog, `phpunit.xml.dist`/`phpunit-example.xml` comments)
+     and the threat-model rows that cite the load helpers are updated to the new names. No threat-model row is lost;
+     rows move with the helper they describe.
 5. **The tuning-example test checks content, not wording.** `TuningExampleTest` keeps what matters: the example
    returns `[]`, it names every key of `Tuning::RANGES` exactly once with its default and allowed range, and
    `config/tuning.php` is gitignored. The exact comment phrasing (en dash, "default X, allowed min–max") is no longer
@@ -74,7 +79,7 @@ admins, users or ct-radius beyond what is listed here.
 ## Anti-goals
 
 - Weaker security checks: the seam guard and the CORS test must be at least as strong as what they replace.
-- Losing the only end-to-end check of the real cleanup against ChurchTools.
+- Losing the only end-to-end check of the real cleanup against ChurchTools, or the timing measurement.
 - A configuration change an admin has to make: existing `credentials.php` files keep working unchanged.
 
 ## Constraints
@@ -107,9 +112,10 @@ admins, users or ct-radius beyond what is listed here.
   seam guard must cover every seam that row names: either those parameters also come only from `KernelSeams`, or a
   guard proves that no file outside `tests/` (and outside `Kernel` itself, passing on what it got from `KernelSeams`)
   passes them. The builder picks the cheaper of the two; the guard must not be weaker than today's regex test.
-- **Safety rails of the destructive cleanup contract case.** It keeps every rail the load suite has today, unchanged:
-  its own explicit opt-in variable (the load suite's `CPS_LOAD_TEST=1` is renamed for the new case; `LoadOptIn`
-  survives under a matching name), the check that `config/credentials.php` and `phpunit.xml` point to the same test
-  instance, the admin token and `admin_users.json` prerequisites, baseline protection and teardown of exactly what it
-  created. The threat-model rows about that opt-in are rewritten for the new case, not deleted; only rows about pure
-  timing output (`ResultsFile`, `Stats`) go.
+- **Safety rails of both destructive runs.** The cleanup contract case and the load test each keep every rail the load
+  suite has today: an explicit opt-in variable (`CPS_LOAD_TEST=1` stays for the load test; the contract case gets its
+  own, e.g. `CPS_CLEANUP_CONTRACT=1`, through the same shared opt-in helper), the check that
+  `config/credentials.php` and `phpunit.xml` point to the same test instance, the admin token and `admin_users.json`
+  prerequisites, baseline protection and teardown of exactly what the run created. Without its opt-in a run is
+  skipped before anything is read or sent. `composer test:contract` without the new variable behaves as today.
+- Where the shared helpers live (e.g. `tests/Support/LiveInstance/`) and how the load test is cut into steps.
