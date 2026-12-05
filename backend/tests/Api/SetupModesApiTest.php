@@ -92,7 +92,6 @@ final class SetupModesApiTest extends ApiTestCase
         file_put_contents($this->credentials, '<?php return ' . var_export([
             'CT_API_URL' => self::ORIGIN . '/api',
             'CT_API_TOKEN' => 'service-token-value',
-            'CORS' => [self::ORIGIN],
             'OAUTH_CLIENT_ID' => 'client-id-value',
             'OAUTH_CLIENT_SECRET' => 'client-secret-value',
             'JWT_SECRET' => 'jwt-secret-value-with-at-least-32-bytes',

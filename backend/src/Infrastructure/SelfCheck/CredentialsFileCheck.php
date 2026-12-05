@@ -13,7 +13,10 @@ use CtPassStore\Application\SelfCheck\CheckOutcome;
  */
 final class CredentialsFileCheck implements Check
 {
-    public function __construct(private readonly string $path) {}
+    /**
+     * @param bool $corsKeyLeftover the file still has the `CORS` key, which is no longer read (spec 3.1)
+     */
+    public function __construct(private readonly string $path, private readonly bool $corsKeyLeftover = false) {}
 
     public function name(): string
     {
@@ -31,6 +34,8 @@ final class CredentialsFileCheck implements Check
             return CheckOutcome::fail(sprintf('config/credentials.php is writable by its group or accessible to other users (mode %04o). Set it to 0600 or 0640.', $mode & 0o777));
         }
 
-        return CheckOutcome::ok(sprintf('config/credentials.php is readable by PHP and closed to other users (mode %04o).', $mode & 0o777));
+        $message = sprintf('config/credentials.php is readable by PHP and closed to other users (mode %04o).', $mode & 0o777);
+
+        return CheckOutcome::ok($this->corsKeyLeftover ? $message . ' The key CORS is no longer used and can be deleted.' : $message);
     }
 }

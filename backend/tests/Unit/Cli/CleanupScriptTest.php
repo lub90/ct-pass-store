@@ -59,7 +59,6 @@ final class CleanupScriptTest extends TestCase
         file_put_contents($this->folder . '/config/credentials.php', "<?php\nreturn " . var_export([
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => 'service-token',
-            'CORS' => ['https://example.church.tools'],
             'OAUTH_CLIENT_ID' => 'client',
             'OAUTH_CLIENT_SECRET' => 'secret',
             'JWT_SECRET' => str_repeat('s', 40),

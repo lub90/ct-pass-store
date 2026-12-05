@@ -51,7 +51,6 @@ final class CredentialsWriterTest extends TestCase
         return [
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => 'service-token',
-            'CORS' => ['https://example.church.tools'],
             'OAUTH_CLIENT_ID' => 'client-id',
             'OAUTH_CLIENT_SECRET' => $secret,
             'JWT_SECRET' => str_repeat('j', 64),

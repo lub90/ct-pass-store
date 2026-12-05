@@ -13,6 +13,9 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 - **Breaking for existing installations:** the service user needs the persons right (`churchdb` `view`, `view alldata` for
   every department, `view archive` and `view hidden persons`; see `docs/configuration.md`). Without it `GET /v1/test` fails and
   every read of another person's entry fails with `500 misconfigured`, RADIUS logins included.
+- `CORS` is no longer read from `credentials.php`: the backend allows only the ChurchTools instance of `CT_API_URL`
+  (`https://host[:port]`). An old `CORS` line is ignored and can be deleted; `GET /v1/test` says so. The setup no longer
+  writes it.
 - All routes live under `/v1/`; the old paths `/entries/{id}` and `/test` answer `404 not-found`.
 - Users log in once with ChurchTools OAuth (`POST /v1/auth/token`) and get a 15-minute backend token. The backend no
   longer receives the permanent ChurchTools login token and makes no ChurchTools call per request.

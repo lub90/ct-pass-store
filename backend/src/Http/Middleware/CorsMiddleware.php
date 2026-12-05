@@ -10,18 +10,18 @@ use Psr\Http\Server\MiddlewareInterface;
 use Psr\Http\Server\RequestHandlerInterface as Handler;
 
 /**
- * CORS for the configured origins (spec 4.2).
+ * CORS for the one allowed origin, the ChurchTools instance of `CT_API_URL` (spec 4.2).
  *
- * The `Origin` header is compared exactly with the `CORS` list and echoed back; `*` and `Access-Control-Allow-Credentials`
+ * The `Origin` header is compared exactly with that origin and echoed back; `*` and `Access-Control-Allow-Credentials`
  * are never sent (bearer tokens, no cookies). Preflights (`OPTIONS`) are answered here with `204`, before any other
  * check, and never reach an endpoint. Every response varies by `Origin`.
  */
 final class CorsMiddleware implements MiddlewareInterface
 {
     /**
-     * @param list<string> $allowedOrigins
+     * @param string $allowedOrigin `https://host[:port]`, see {@see \CtPassStore\Config\BackendConfig::instanceOrigin()}
      */
-    public function __construct(private readonly array $allowedOrigins) {}
+    public function __construct(private readonly string $allowedOrigin) {}
 
     public function process(Request $request, Handler $handler): Response
     {
@@ -35,7 +35,7 @@ final class CorsMiddleware implements MiddlewareInterface
     private function withCorsHeaders(Response $response, string $origin): Response
     {
         $response = $response->withAddedHeader('Vary', 'Origin');
-        if (!in_array($origin, $this->allowedOrigins, true)) {
+        if ($origin !== $this->allowedOrigin) {
             return $response;
         }
 

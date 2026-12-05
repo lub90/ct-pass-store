@@ -10,7 +10,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Catalog CF-01, CF-02 (unit part), CF-03, CF-04, LG-05.
+ * Catalog CF-01, CF-02 (unit part), CF-03, CF-04, CF-07, LG-05.
  */
 final class BackendConfigTest extends TestCase
 {
@@ -24,7 +24,6 @@ final class BackendConfigTest extends TestCase
         return [
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => self::TOKEN,
-            'CORS' => ['https://example.church.tools', 'http://localhost:5173'],
             'OAUTH_CLIENT_ID' => 'oauth-client-id',
             'OAUTH_CLIENT_SECRET' => 'oauth-client-SECRET-4711',
             'JWT_SECRET' => str_repeat('j', 40),
@@ -37,7 +36,7 @@ final class BackendConfigTest extends TestCase
 
         self::assertSame('https://example.church.tools/api', $config->apiUrl);
         self::assertSame(self::TOKEN, $config->apiToken);
-        self::assertSame(['https://example.church.tools', 'http://localhost:5173'], $config->corsOrigins);
+        self::assertFalse($config->corsKeyLeftover);
         self::assertSame('warning', $config->logLevel);
         self::assertSame('/path/credentials.php', $config->credentialsPath);
         self::assertSame('oauth-client-id', $config->oauthClientId);
@@ -51,11 +50,33 @@ final class BackendConfigTest extends TestCase
         self::assertSame('https://example.church.tools:8443', BackendConfig::fromArray(['CT_API_URL' => 'https://Example.church.tools:8443/api'] + self::valid(), 'x', '/cache')->instanceOrigin());
     }
 
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function leftoverCorsValues(): iterable
+    {
+        yield 'valid list' => [['https://a.example']];
+        yield 'wildcard string' => ['*'];
+        yield 'plain string' => ['https://x'];
+        yield 'empty list' => [[]];
+    }
+
+    /** CF-07 */
+    #[DataProvider('leftoverCorsValues')]
+    public function testALeftoverCorsKeyIsIgnored(mixed $value): void
+    {
+        $config = BackendConfig::fromArray(['CORS' => $value] + self::valid(), 'x', '/cache');
+
+        self::assertTrue($config->corsKeyLeftover);
+        self::assertSame('https://example.church.tools', $config->instanceOrigin());
+    }
+
     public function testDefaultsForOptionalKeys(): void
     {
         $config = BackendConfig::fromArray(self::valid(), 'x', '/cache');
 
         self::assertSame('info', $config->logLevel);
+        self::assertFalse($config->corsKeyLeftover);
     }
 
     /**
@@ -64,7 +85,7 @@ final class BackendConfigTest extends TestCase
     public static function invalidConfigurations(): iterable
     {
         $v = self::valid();
-        foreach (['CT_API_URL', 'CT_API_TOKEN', 'CORS', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
+        foreach (['CT_API_URL', 'CT_API_TOKEN', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
             $missing = $v;
             unset($missing[$key]);
             yield "$key missing" => [$missing, $key];
@@ -77,13 +98,6 @@ final class BackendConfigTest extends TestCase
         yield 'URL with fragment' => [['CT_API_URL' => 'https://example.church.tools/api#x'] + $v, 'CT_API_URL'];
         yield 'token with whitespace' => [['CT_API_TOKEN' => 'abc def'] + $v, 'CT_API_TOKEN'];
         yield 'token not a string' => [['CT_API_TOKEN' => 12345] + $v, 'CT_API_TOKEN'];
-        yield 'CORS not a list' => [['CORS' => 'https://example.church.tools'] + $v, 'CORS'];
-        yield 'CORS map' => [['CORS' => ['a' => 'https://example.church.tools']] + $v, 'CORS'];
-        yield 'CORS wildcard' => [['CORS' => ['*']] + $v, 'CORS'];
-        yield 'CORS with path' => [['CORS' => ['https://example.church.tools/path']] + $v, 'CORS'];
-        yield 'CORS with trailing slash' => [['CORS' => ['https://example.church.tools/']] + $v, 'CORS'];
-        yield 'CORS without scheme' => [['CORS' => ['example.church.tools']] + $v, 'CORS'];
-        yield 'CORS non-string' => [['CORS' => [42]] + $v, 'CORS'];
         yield 'JWT secret 31 bytes' => [['JWT_SECRET' => str_repeat('x', 31)] + $v, 'JWT_SECRET'];
         yield 'empty OAuth client ID' => [['OAUTH_CLIENT_ID' => ''] + $v, 'OAUTH_CLIENT_ID'];
         yield 'LOG_LEVEL unknown' => [['LOG_LEVEL' => 'verbose'] + $v, 'LOG_LEVEL'];

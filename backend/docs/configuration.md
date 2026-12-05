@@ -100,7 +100,6 @@ Copy `config/credentials-example.php` to `config/credentials.php` in the new fol
 return [
     'CT_API_URL' => 'https://your.church.tools/api',
     'CT_API_TOKEN' => 'LOGIN_TOKEN_OF_THE_SERVICE_USER',
-    'CORS' => ['https://your.church.tools'],
     'OAUTH_CLIENT_ID' => 'CLIENT_ID_OF_THE_OAUTH_APPLICATION',
     'OAUTH_CLIENT_SECRET' => 'CLIENT_SECRET_OF_THE_OAUTH_APPLICATION',
     'JWT_SECRET' => 'RANDOM_SECRET_OF_AT_LEAST_32_BYTES',
@@ -113,11 +112,13 @@ return [
 | --- | --- |
 | `CT_API_URL` | The API base URL of your instance, `https://...`, including the trailing `/api`, without credentials, query or fragment. |
 | `CT_API_TOKEN` | Login token of the service user (see [Create the service user](#create-the-service-user)). |
-| `CORS` | Allowed origins, a non-empty list like `https://host[:port]`, no path, no `*`. It must include your ChurchTools instance, or the extension cannot reach the backend. |
 | `OAUTH_CLIENT_ID`, `OAUTH_CLIENT_SECRET` | From the OAuth application (see [Create the OAuth application and the login right](#create-the-oauth-application-and-the-login-right)). |
 | `JWT_SECRET` | Signs the backend's own access tokens. Generate it, at least 32 bytes: `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` |
 | `CLEANUP_TOKEN` | Optional. Turns on the web-cron endpoint `POST /v1/cleanup` (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)). At least 43 characters; generate it, do not choose it. |
 | `LOG_LEVEL` | Optional. `debug`, `info` (default), `notice`, `warning` or `error`. Anything else makes the backend answer `500 misconfigured`. Keep `info`: `notice` or higher hides the `info` audit lines (who set or deleted whose password, machine-client usage summaries; see [Logs and personal data](#logs-and-personal-data)). |
+
+The backend answers the browser only for the ChurchTools instance in `CT_API_URL`. There is no key for allowed origins; an old
+`CORS` line is ignored and can be deleted.
 
 A missing or invalid key never fails silently: every request answers `500 misconfigured` and names the key (never its
 value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file

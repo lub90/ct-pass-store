@@ -463,7 +463,7 @@ abstract class ApiTestCase extends TestCase
         $logger->pushProcessor(new \CtPassStore\Infrastructure\Logging\AddVersionToErrors(self::VERSION));
 
         return Kernel::create(
-            new BackendConfig('https://example.church.tools/api', 'service-token', [self::ORIGIN], $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, self::JWT_SECRET, cleanupToken: $this->cleanupToken),
+            new BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, self::JWT_SECRET, cleanupToken: $this->cleanupToken),
             $this->churchTools,
             $logger,
             $this->clock,
@@ -482,7 +482,6 @@ abstract class ApiTestCase extends TestCase
         file_put_contents($credentials, "<?php\nreturn " . var_export([
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => 'service-token',
-            'CORS' => [self::ORIGIN],
             'OAUTH_CLIENT_ID' => self::OAUTH_CLIENT_ID,
             'OAUTH_CLIENT_SECRET' => self::OAUTH_CLIENT_SECRET,
             'JWT_SECRET' => self::JWT_SECRET,

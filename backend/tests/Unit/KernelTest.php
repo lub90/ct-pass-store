@@ -19,7 +19,7 @@ final class KernelTest extends TestCase
 {
     public function testTheChurchToolsClientUsesTheConfiguredTimeout(): void
     {
-        $config = new BackendConfig('https://example.church.tools/api', 'service-token', ['https://example.church.tools'], '/nonexistent/credentials.php', sys_get_temp_dir(), 'client', 'secret', str_repeat('s', 40));
+        $config = new BackendConfig('https://example.church.tools/api', 'service-token', '/nonexistent/credentials.php', sys_get_temp_dir(), 'client', 'secret', str_repeat('s', 40));
         $history = [];
         $stack = HandlerStack::create(new MockHandler([new Response(200, ['Content-Type' => 'application/json'], '{"data":[]}')]));
         $stack->push(Middleware::history($history));

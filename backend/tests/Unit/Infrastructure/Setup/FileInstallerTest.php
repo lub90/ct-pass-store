@@ -219,7 +219,7 @@ final class FileInstallerTest extends TestCase
         $values = $this->writtenCredentials();
         $config = BackendConfig::fromArray($values, $path, $this->cache);
         self::assertSame('https://example.church.tools/api', $config->apiUrl);
-        self::assertSame(['https://example.church.tools'], $config->corsOrigins);
+        self::assertSame('https://example.church.tools', $config->instanceOrigin());
         self::assertSame(self::TOKEN, $config->apiToken);
         self::assertSame(self::CLIENT_ID, $config->oauthClientId);
         self::assertSame(self::CLIENT_SECRET, $config->oauthClientSecret);
@@ -228,7 +228,7 @@ final class FileInstallerTest extends TestCase
         self::assertSame(43, strlen($values['CLEANUP_TOKEN']));
         self::assertSame(32, self::base64urlBytes($values['CLEANUP_TOKEN']));
         self::assertSame($values['CLEANUP_TOKEN'], $report->cleanupToken);
-        self::assertSame(['CT_API_URL', 'CT_API_TOKEN', 'CORS', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET', 'CLEANUP_TOKEN'], array_keys($values));
+        self::assertSame(['CT_API_URL', 'CT_API_TOKEN', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET', 'CLEANUP_TOKEN'], array_keys($values));
         self::assertSame(0o600, fileperms($path) & 0o777);
 
         self::assertSame(self::ORIGIN, $report->instanceUrl);
@@ -266,7 +266,8 @@ final class FileInstallerTest extends TestCase
 
         $values = $this->writtenCredentials();
         self::assertSame('https://example.church.tools:8443/api', $values['CT_API_URL']);
-        self::assertSame(['https://example.church.tools:8443'], $values['CORS']);
+        self::assertArrayNotHasKey('CORS', $values);
+        self::assertSame('https://example.church.tools:8443', BackendConfig::fromArray($values, '/x', sys_get_temp_dir())->instanceOrigin());
     }
 
     public function testTheSecretsDifferBetweenInstallations(): void

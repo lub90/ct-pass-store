@@ -11,7 +11,7 @@ use Psr\Http\Message\ResponseInterface;
 
 /**
  * HTTP behavior shared by every route (spec 4.1, 4.2): security headers, exact CORS, the HTTPS check at the PHP level
- * and `405` for methods the API doesn't define. Catalog HT-02 to HT-09, EP-06, HP-02, RX-07.
+ * and `405` for methods the API doesn't define. Catalog HT-02 to HT-09, HT-11, EP-06, HP-02, RX-07.
  */
 final class HttpHeadersApiTest extends ApiTestCase
 {
@@ -70,6 +70,54 @@ final class HttpHeadersApiTest extends ApiTestCase
         self::assertSame([], self::corsHeaders($response));
 
         self::assertSame([], self::corsHeaders($this->preflight($origin)), 'Preflight');
+    }
+
+    // ---------------------------------------------------------------- HT-11 the instance is the only origin (spec 4.2)
+
+    /**
+     * The `Access-Control-Allow-Origin` an `OPTIONS` request from `$origin` gets from a backend whose credentials.php has these values.
+     *
+     * @param array<string, mixed> $extra
+     */
+    private function allowedOriginFor(string $apiUrl, string $origin, array $extra = []): string
+    {
+        $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-cors-');
+        file_put_contents($credentials, "<?php\nreturn " . var_export([
+            'CT_API_URL' => $apiUrl,
+            'CT_API_TOKEN' => 'service-token',
+            'OAUTH_CLIENT_ID' => 'client',
+            'OAUTH_CLIENT_SECRET' => 'secret',
+            'JWT_SECRET' => str_repeat('s', 40),
+        ] + $extra, true) . ";\n");
+        try {
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning', new \CtPassStore\KernelSeams(churchTools: $this->churchTools))
+                ->handle((new \Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest('OPTIONS', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on'])
+                    ->withHeader('Origin', $origin)
+                    ->withHeader('Access-Control-Request-Method', 'PUT'));
+        } finally {
+            unlink($credentials);
+        }
+
+        return $response->getHeaderLine('Access-Control-Allow-Origin');
+    }
+
+    /** HT-11 */
+    public function testTheInstanceOfCtApiUrlIsTheOnlyAllowedOrigin(): void
+    {
+        // Upper-case host and the default port are normalised the way the browser sends the origin.
+        self::assertSame('https://example.church.tools', $this->allowedOriginFor('https://Example.church.tools:443/api', 'https://example.church.tools'));
+        self::assertSame('', $this->allowedOriginFor('https://Example.church.tools:443/api', 'https://example.church.tools:443'));
+        self::assertSame('https://example.church.tools:8443', $this->allowedOriginFor('https://example.church.tools:8443/api', 'https://example.church.tools:8443'));
+        self::assertSame('', $this->allowedOriginFor('https://example.church.tools:8443/api', 'https://example.church.tools'));
+    }
+
+    /** HT-11 */
+    public function testALeftoverCorsListDoesNotAllowItsOrigins(): void
+    {
+        $extra = ['CORS' => ['https://other.example']];
+
+        self::assertSame('', $this->allowedOriginFor('https://example.church.tools/api', 'https://other.example', $extra));
+        self::assertSame('https://example.church.tools', $this->allowedOriginFor('https://example.church.tools/api', 'https://example.church.tools', $extra));
     }
 
     // ---------------------------------------------------------------- HT-03, HT-07 preflight (spec 4.2)

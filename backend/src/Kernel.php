@@ -194,7 +194,7 @@ final class Kernel
         $app->addRoutingMiddleware();
         $app->add(new ErrorMiddleware($logger));
         $app->add(new HttpsOnlyMiddleware());
-        $app->add(new CorsMiddleware($config->corsOrigins));
+        $app->add(new CorsMiddleware($config->instanceOrigin()));
         $app->add(new SetupCorsMiddleware());
         $app->add(new SecurityHeadersMiddleware());
 
@@ -216,7 +216,7 @@ final class Kernel
 
         // The log folder is `logs/` next to the cache folder, as `public/index.php` lays them out (spec 3.1).
         $checks = [
-            new CredentialsFileCheck($config->credentialsPath),
+            new CredentialsFileCheck($config->credentialsPath, $config->corsKeyLeftover),
             new LogFolderCheck(dirname($config->cacheDir) . '/logs'),
             new CacheFolderCheck($config->cacheDir, $shared['securityStore']),
             new OAuthConfigurationCheck($config),

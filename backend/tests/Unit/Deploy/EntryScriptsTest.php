@@ -31,7 +31,6 @@ final class EntryScriptsTest extends TestCase
         $this->writeConfig('credentials.php', [
             'CT_API_URL' => 'https://ct.invalid/api',
             'CT_API_TOKEN' => 'service-token',
-            'CORS' => ['https://example.church.tools'],
             'OAUTH_CLIENT_ID' => 'client',
             'OAUTH_CLIENT_SECRET' => 'secret',
             'JWT_SECRET' => str_repeat('s', 40),

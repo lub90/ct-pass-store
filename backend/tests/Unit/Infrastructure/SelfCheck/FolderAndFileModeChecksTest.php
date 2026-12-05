@@ -86,4 +86,33 @@ final class FolderAndFileModeChecksTest extends TestCase
 
         self::assertSame($passes, $outcome->ok, $outcome->message);
     }
+
+    /** CF-07 */
+    public function testALeftoverCorsKeyIsReportedAsANoteOnAnOkFile(): void
+    {
+        $path = $this->dir . '/credentials.php';
+        file_put_contents($path, "<?php\nreturn [];\n");
+        chmod($path, 0o600);
+
+        $plain = (new CredentialsFileCheck($path))->run();
+        $leftover = (new CredentialsFileCheck($path, corsKeyLeftover: true))->run();
+
+        self::assertTrue($leftover->ok);
+        self::assertStringEndsNotWith('deleted.', $plain->message);
+        self::assertStringNotContainsString('CORS', $plain->message);
+        self::assertSame($plain->message . ' The key CORS is no longer used and can be deleted.', $leftover->message);
+    }
+
+    /** CF-07 */
+    public function testAFailingFileNeverMentionsTheLeftoverCorsKey(): void
+    {
+        $path = $this->dir . '/credentials.php';
+        file_put_contents($path, "<?php\nreturn [];\n");
+        chmod($path, 0o666);
+
+        $outcome = (new CredentialsFileCheck($path, corsKeyLeftover: true))->run();
+
+        self::assertFalse($outcome->ok);
+        self::assertStringNotContainsString('CORS', $outcome->message);
+    }
 }

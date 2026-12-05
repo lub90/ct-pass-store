@@ -11,7 +11,7 @@ use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
 
 /**
- * Catalog CF-02 and CF-05: with a broken credentials.php every request, also a preflight, answers
+ * Catalog CF-02: with a broken credentials.php every request, also a preflight, answers
  * 500 misconfigured without CORS headers.
  */
 final class MisconfiguredApiTest extends TestCase
@@ -34,9 +34,9 @@ final class MisconfiguredApiTest extends TestCase
             ->withHeader('Origin', 'https://example.church.tools')
             ->withHeader('Access-Control-Request-Method', 'PUT');
 
-        // A real credentials.php whose CORS key is broken, loaded the way public/index.php loads it.
+        // A real credentials.php that misses most keys, loaded the way public/index.php loads it.
         $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-broken-');
-        file_put_contents($credentials, "<?php return ['CT_API_URL' => 'https://example.church.tools/api', 'CT_API_TOKEN' => 'x', 'CORS' => '*'];");
+        file_put_contents($credentials, "<?php return ['CT_API_URL' => 'https://example.church.tools/api', 'CT_API_TOKEN' => 'x'];");
         $previous = ini_set('error_log', '/dev/null');
         try {
             $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning')->handle($request);
@@ -50,7 +50,7 @@ final class MisconfiguredApiTest extends TestCase
         $body = json_decode((string) $response->getBody(), true);
         self::assertIsArray($body);
         self::assertSame(ProblemType::Misconfigured->uri(), $body['type']);
-        self::assertStringContainsString('CORS', (string) $body['detail']);
+        self::assertStringContainsString('OAUTH_CLIENT_ID', (string) $body['detail']);
         self::assertFalse($response->hasHeader('Access-Control-Allow-Origin'));
     }
 
@@ -70,6 +70,39 @@ final class MisconfiguredApiTest extends TestCase
         self::assertSame(ProblemType::NotConfigured->uri(), $body['type']);
         @unlink($dir . '/logs/app.log');
         @rmdir($dir . '/logs');
+    }
+
+    /**
+     * CF-07: a leftover `CORS` key, whatever its value, doesn't make the backend misconfigured.
+     *
+     * @return iterable<string, array{mixed}>
+     */
+    public static function leftoverCorsValues(): iterable
+    {
+        yield 'wildcard' => ['*'];
+        yield 'list' => [['https://other.example']];
+        yield 'empty list' => [[]];
+    }
+
+    #[DataProvider('leftoverCorsValues')]
+    public function testALeftoverCorsKeyIsNotMisconfigured(mixed $cors): void
+    {
+        $credentials = $this->validCredentials(['CORS' => $cors]);
+        $logDir = sys_get_temp_dir() . '/ctps-cors-log-' . bin2hex(random_bytes(6));
+        mkdir($logDir, 0o700);
+        $previous = ini_set('error_log', '/dev/null');
+        try {
+            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), $logDir . '/app.log', $credentials . '.no-tuning')
+                ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on']));
+        } finally {
+            ini_set('error_log', (string) $previous);
+            unlink($credentials);
+            array_map('unlink', glob($logDir . '/*') ?: []);
+            rmdir($logDir);
+        }
+
+        self::assertSame(401, $response->getStatusCode());
+        self::assertStringNotContainsString('misconfigured', (string) $response->getBody());
     }
 
     /**
@@ -192,17 +225,19 @@ final class MisconfiguredApiTest extends TestCase
         self::assertArrayHasKey('tests', $body);
     }
 
-    private function validCredentials(): string
+    /**
+     * @param array<string, mixed> $extra
+     */
+    private function validCredentials(array $extra = []): string
     {
         $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-valid-');
         file_put_contents($credentials, "<?php\nreturn " . var_export([
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => 'service-token',
-            'CORS' => ['https://example.church.tools'],
             'OAUTH_CLIENT_ID' => 'client',
             'OAUTH_CLIENT_SECRET' => 'secret',
             'JWT_SECRET' => str_repeat('s', 40),
-        ], true) . ";\n");
+        ] + $extra, true) . ";\n");
 
         return $credentials;
     }
@@ -214,7 +249,7 @@ final class MisconfiguredApiTest extends TestCase
      */
     public static function brokenKeys(): iterable
     {
-        foreach (['CT_API_URL', 'CT_API_TOKEN', 'CORS', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
+        foreach (['CT_API_URL', 'CT_API_TOKEN', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
             yield "$key missing" => [$key, 'missing'];
             yield "$key empty" => [$key, 'empty'];
         }
@@ -226,7 +261,6 @@ final class MisconfiguredApiTest extends TestCase
         $values = [
             'CT_API_URL' => 'https://example.church.tools/api',
             'CT_API_TOKEN' => 'service-TOKEN-value-1',
-            'CORS' => ['https://example.church.tools'],
             'OAUTH_CLIENT_ID' => 'client-ID-value-2',
             'OAUTH_CLIENT_SECRET' => 'client-SECRET-value-3',
             'JWT_SECRET' => 'jwt-SECRET-value-with-at-least-32-bytes-4',
@@ -234,7 +268,7 @@ final class MisconfiguredApiTest extends TestCase
         if ($how === 'missing') {
             unset($values[$key]);
         } else {
-            $values[$key] = $key === 'CORS' ? [] : '';
+            $values[$key] = '';
         }
         $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-broken-');
         file_put_contents($credentials, '<?php return ' . var_export($values, true) . ';');
@@ -249,7 +283,7 @@ final class MisconfiguredApiTest extends TestCase
                 self::assertSame(500, $response->getStatusCode(), "$method $path");
                 self::assertStringContainsString($key, $body);
                 foreach ($values as $value) {
-                    if (is_string($value) && str_contains($value, '-value-')) {
+                    if (str_contains($value, '-value-')) {
                         self::assertStringNotContainsString($value, $body, 'No configured value in the response.');
                     }
                 }

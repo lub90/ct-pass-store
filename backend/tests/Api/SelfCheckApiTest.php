@@ -124,6 +124,18 @@ final class SelfCheckApiTest extends ApiTestCase
         self::assertSame(200, $this->request('GET', '/v1/test', self::ADMIN)->getStatusCode());
     }
 
+    /** CF-07 */
+    public function testALeftoverCorsKeyIsANoteOnTheCredentialsCheck(): void
+    {
+        $config = new \CtPassStore\Config\BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, self::JWT_SECRET, corsKeyLeftover: true);
+
+        $result = \CtPassStore\Kernel::selfCheck($config, $this->churchTools, new \Psr\Log\NullLogger())->run();
+        $credentials = array_values(array_filter($result['tests'], static fn(array $t): bool => $t['name'] === 'Credentials file'))[0];
+
+        self::assertSame('ok', $credentials['status']);
+        self::assertStringEndsWith('The key CORS is no longer used and can be deleted.', $credentials['message']);
+    }
+
     public function testUnwritableLogFolderFails(): void
     {
         chmod($this->logDir, 0o500);
@@ -173,7 +185,7 @@ final class SelfCheckApiTest extends ApiTestCase
     public function testShortJwtSecretFails(): void
     {
         // The configuration is validated at startup; the check also covers a config built another way.
-        $config = new \CtPassStore\Config\BackendConfig('https://example.church.tools/api', 'service-token', [self::ORIGIN], $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, 'short');
+        $config = new \CtPassStore\Config\BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, 'short');
 
         $result = (new \CtPassStore\Infrastructure\SelfCheck\OAuthConfigurationCheck($config))->run();
 

@@ -18,7 +18,9 @@ final class CredentialsExampleTest extends TestCase
     {
         $example = require self::EXAMPLE;
         self::assertIsArray($example);
-        foreach (['CT_API_URL', 'CT_API_TOKEN', 'CORS', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
+        self::assertArrayNotHasKey('CORS', $example);
+        self::assertStringNotContainsString('CORS', (string) file_get_contents(self::EXAMPLE));
+        foreach (['CT_API_URL', 'CT_API_TOKEN', 'OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET', 'JWT_SECRET'] as $key) {
             self::assertArrayHasKey($key, $example);
         }
         self::assertArrayNotHasKey('LOG_LEVEL', $example, 'LOG_LEVEL is optional and only a comment.');
@@ -26,7 +28,6 @@ final class CredentialsExampleTest extends TestCase
         self::assertStringContainsString('LOG_LEVEL', (string) file_get_contents(self::EXAMPLE));
 
         $example['CT_API_URL'] = 'https://example.church.tools/api';
-        $example['CORS'] = ['https://example.church.tools'];
         $example['JWT_SECRET'] = bin2hex(random_bytes(32));
         $config = BackendConfig::fromArray($example, '/x/config/credentials.php', sys_get_temp_dir());
 

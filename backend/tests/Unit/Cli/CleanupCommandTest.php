@@ -51,7 +51,7 @@ final class CleanupCommandTest extends TestCase
         $this->seedValidSettings();
         $this->log = new TestHandler();
         $logger = new Logger('test', [$this->log]);
-        $config = new BackendConfig('https://example.church.tools/api', 'service-token', [], $this->cacheDir . '/credentials.php', $this->cacheDir, 'client', 'secret', 'jwt-secret-for-the-cli-tests-0123456789');
+        $config = new BackendConfig('https://example.church.tools/api', 'service-token', $this->cacheDir . '/credentials.php', $this->cacheDir, 'client', 'secret', 'jwt-secret-for-the-cli-tests-0123456789');
         $services = Kernel::cleanupServices($config, $this->fake, $logger, new FrozenClock());
         $this->command = new CleanupCommand($services['cleanup'], $services['lock'], $logger);
     }
@@ -235,7 +235,7 @@ final class CleanupCommandTest extends TestCase
     {
         $blocker = $this->cacheDir . '/not-a-folder';
         touch($blocker);
-        $services = Kernel::cleanupServices(new BackendConfig('https://example.church.tools/api', 'service-token', [], $blocker . '/credentials.php', $blocker, 'client', 'secret', 'jwt-secret-for-the-cli-tests-0123456789'), $this->fake, new Logger('test', [$this->log]));
+        $services = Kernel::cleanupServices(new BackendConfig('https://example.church.tools/api', 'service-token', $blocker . '/credentials.php', $blocker, 'client', 'secret', 'jwt-secret-for-the-cli-tests-0123456789'), $this->fake, new Logger('test', [$this->log]));
         $command = new CleanupCommand($services['cleanup'], $services['lock'], new Logger('test', [$this->log]));
         $out = fopen('php://memory', 'w+');
         $err = fopen('php://memory', 'w+');

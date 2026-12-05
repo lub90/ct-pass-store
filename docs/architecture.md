@@ -30,8 +30,8 @@ extension spec 16.2 with wizard spec 3.2.
 ### Trust boundaries
 
 1. **Browser ↔ backend.** The backend never accepts a ChurchTools credential from a user as authentication. (The `primaryPwd` of `PUT` and `DELETE` is only a confirmation: it is checked against ChurchTools and never stored or logged.) It issues its own 15-minute
-   token after an OAuth login and trusts only that token (backend spec 4.3, 4.4). CORS answers only the configured
-   ChurchTools origin, exactly. Every request is validated before anything happens (backend spec 4.1).
+   token after an OAuth login and trusts only that token (backend spec 4.3, 4.4). CORS answers only the ChurchTools
+   instance of `CT_API_URL`, exactly. Every request is validated before anything happens (backend spec 4.1).
 2. **Machine client ↔ backend.** A machine client signs a short-lived JWT per request with its own Ed25519 key; the
    backend knows only public keys, registered in `access` (backend spec 4.4a, D5).
 3. **Backend ↔ ChurchTools.** The backend talks to ChurchTools as its service user, with TLS verification and without

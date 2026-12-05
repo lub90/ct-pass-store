@@ -5,12 +5,6 @@ return [
     'CT_API_URL' => 'https://your.church.tools/api',
     'CT_API_TOKEN' => 'LOGIN_TOKEN_OF_THE_SERVICE_USER',
 
-    // CORS must include at least the ChurchTools instance you put in CT_API_URL.
-    // Otherwise, the ChurchTools extension will fail to access your PHP backend.
-    'CORS' => [
-        'https://your.church.tools',
-    ],
-
     // From the OAuth application in ChurchTools (docs/configuration.md, "Create the OAuth application and the login right").
     'OAUTH_CLIENT_ID' => 'CLIENT_ID_OF_THE_OAUTH_APPLICATION',
     'OAUTH_CLIENT_SECRET' => 'CLIENT_SECRET_OF_THE_OAUTH_APPLICATION',

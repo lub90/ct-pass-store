@@ -149,7 +149,6 @@ final class FileInstaller implements Installer
         $credentials = [
             'CT_API_URL' => $origin . '/api',
             'CT_API_TOKEN' => $token,
-            'CORS' => [$origin],
             'OAUTH_CLIENT_ID' => $values->oauthClientId,
             'OAUTH_CLIENT_SECRET' => $values->oauthClientSecret,
             'JWT_SECRET' => self::randomToken(48),

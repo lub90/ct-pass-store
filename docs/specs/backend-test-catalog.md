@@ -146,17 +146,19 @@ normal case names it ("→ PV-05").
 ## 4. Settings and configuration (spec 3)
 
 - [x] **CF-01** (N · U) A complete, valid `credentials.php` is accepted — 3.1
-- [x] **CF-02** (! · A) Each required key missing or empty (`CT_API_URL`, `CT_API_TOKEN`, `CORS`, `OAUTH_CLIENT_ID`,
+- [x] **CF-02** (! · A) Each required key missing or empty (`CT_API_URL`, `CT_API_TOKEN`, `OAUTH_CLIENT_ID`,
   `OAUTH_CLIENT_SECRET`, `JWT_SECRET`) → every request answers `500 misconfigured` naming the key, without its value
   — 3.1
 - [x] **CF-03** (! · U) `JWT_SECRET` shorter than 32 bytes → `misconfigured`; exactly 32 bytes is accepted — 3.1
-- [x] **CF-05** (S · A) The `CORS` key itself is broken → every request, also `OPTIONS`, gets `500 misconfigured`
-  without CORS headers — 3.1
+- [-] **CF-05** (unused: there is no `CORS` key; the origin comes from `CT_API_URL`)
 - [x] **CF-06** (E · U) `CLEANUP_TOKEN`: absent or `''` → null; a short string is kept (the endpoint stays off, the
   configuration is still valid); 43 characters are usable; a non-string → `misconfigured` naming the key — 3.1,
   4.12
+- [x] **CF-07** (S · U, A) A leftover `CORS` key with any value (a valid list, `'*'`, a string, `[]`) is ignored: the
+  configuration loads, and "Credentials file" stays `ok` with the note that `CORS` is no longer used and can be
+  deleted — 3.1
 - [x] **CF-04** (! · U) Wrong types and formats: `CT_API_URL` not a URL, with `http://`, with a query string or with
-  credentials in it; `CORS` not a list or containing non-origins (`*`, a path); keys with wrong types → `misconfigured`
+  credentials in it; keys with wrong types → `misconfigured`
   naming the key — 3.1
 - [x] **SE-01** (N · U) Valid settings are loaded and typed correctly — 3.2
 - [x] **SE-02** (E · U) Missing `access.machineClients` means an empty list; a leftover `readAccessUsers` grants nothing
@@ -545,6 +547,8 @@ normal case names it ("→ PV-05").
 - [x] **HT-09** (N · A) `Vary: Origin` is present on every response — 4.2
 - [x] **HT-10** (! · A) Error responses (`400`, `401`, `403`, `404`, `500`) to an allowed origin carry the same CORS
   headers as successful ones, so the extension can read the problem details — 4.2
+- [x] **HT-11** (! · A) The only allowed origin is `CT_API_URL`'s `https://host[:port]` (lower-case host, no `:443`):
+  it gets CORS headers, also with a leftover `CORS` list naming other origins, which get none — 4.2
 - [x] **HT-07** (! · A) Counterparts of HT-03: a preflight from a foreign origin gets no `Access-Control-Allow-*`
   headers, and a preflight never runs the endpoint's logic — 4.2
 
@@ -812,7 +816,7 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
   without an absolute path and leaves no file, no temp file; a `config/` with mode `300` writes once and then refuses;
   `ensureFolder()` creates with `700` whatever the umask and leaves an existing folder alone — 4.10.7
 - [x] **SU-13** (! · U) `FileInstaller::install()` happy path: `credentials.php` loads through `BackendConfig::fromArray()`,
-  `CT_API_URL` = `<Origin>/api`, `CORS` = `[<Origin>]` exactly as received, `JWT_SECRET` decodes (base64url) to 48 bytes,
+  `CT_API_URL` = `<Origin>/api` exactly as received, no `CORS` key, `JWT_SECRET` decodes (base64url) to 48 bytes,
   `CLEANUP_TOKEN` to 32 bytes and equals the report's `cleanupToken`; `cache/` and `logs/` exist; the report has
   `instanceUrl`, `oauthClientId` and the tests of the self-check run with the new values; success is logged as `info`
   with origin and IP — 4.10.4, 4.10.7, 4.10.8, 4.10.9, wizard 11.1

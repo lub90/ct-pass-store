@@ -18,13 +18,12 @@ final class BackendConfig
     public const MIN_CLEANUP_TOKEN_LENGTH = 43;
 
     /**
-     * @param list<string> $corsOrigins
+     * @param bool $corsKeyLeftover whether credentials.php still has the unused `CORS` key (the self-test reports it)
      */
     public function __construct(
         public readonly string $apiUrl,
         #[\SensitiveParameter]
         public readonly string $apiToken,
-        public readonly array $corsOrigins,
         public readonly string $credentialsPath,
         public readonly string $cacheDir,
         public readonly string $oauthClientId,
@@ -35,6 +34,7 @@ final class BackendConfig
         public readonly string $logLevel = 'info',
         #[\SensitiveParameter]
         public readonly ?string $cleanupToken = null,
+        public readonly bool $corsKeyLeftover = false,
     ) {}
 
     /**
@@ -46,7 +46,7 @@ final class BackendConfig
     }
 
     /**
-     * The ChurchTools instance as `https://host[:port]`, taken from CT_API_URL. Login redirect URIs must point there.
+     * The ChurchTools instance as `https://host[:port]`, taken from CT_API_URL. It is the only origin CORS allows (spec 4.2) and where login redirect URIs must point.
      */
     public function instanceOrigin(): string
     {
@@ -72,7 +72,6 @@ final class BackendConfig
         return new self(
             self::apiUrl($credentials['CT_API_URL'] ?? null),
             self::token($credentials['CT_API_TOKEN'] ?? null, 'CT_API_TOKEN'),
-            self::corsOrigins($credentials['CORS'] ?? null),
             $credentialsPath,
             $cacheDir,
             self::token($credentials['OAUTH_CLIENT_ID'] ?? null, 'OAUTH_CLIENT_ID'),
@@ -80,6 +79,7 @@ final class BackendConfig
             self::jwtSecret($credentials['JWT_SECRET'] ?? null),
             self::logLevel($credentials['LOG_LEVEL'] ?? null),
             self::cleanupToken($credentials['CLEANUP_TOKEN'] ?? null),
+            array_key_exists('CORS', $credentials),
         );
     }
 
@@ -133,23 +133,6 @@ final class BackendConfig
         }
 
         return $secret;
-    }
-
-    /**
-     * @return list<string>
-     */
-    private static function corsOrigins(mixed $value): array
-    {
-        if (!is_array($value) || !array_is_list($value) || $value === []) {
-            throw new ConfigurationException('CORS in credentials.php must be a non-empty list of origins, e.g. [\'https://example.church.tools\'].');
-        }
-        foreach ($value as $index => $origin) {
-            if (!is_string($origin) || preg_match('#^https?://[a-z0-9.-]+(:[0-9]{1,5})?\z#i', $origin) !== 1) {
-                throw new ConfigurationException("CORS entry $index in credentials.php isn't an origin. An origin is scheme, host and optional port, without path or wildcard, e.g. https://example.church.tools.");
-            }
-        }
-
-        return $value;
     }
 
     private static function logLevel(mixed $value): string
