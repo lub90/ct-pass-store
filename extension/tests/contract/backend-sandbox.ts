@@ -196,7 +196,6 @@ export function sandboxChildEnv(env: ContractEnv, options: ConfiguredSandboxOpti
         CPS_SANDBOX_CACHE_DIR: cacheDir,
         CPS_SANDBOX_CT_API_URL: env.apiUrl,
         CPS_SANDBOX_CT_API_TOKEN: env.apiToken,
-        CPS_SANDBOX_CORS_ORIGIN: env.root,
         CPS_SANDBOX_OAUTH_CLIENT_ID: options.oauthClientId,
         CPS_SANDBOX_OAUTH_CLIENT_SECRET: options.oauthClientSecret,
         CPS_SANDBOX_JWT_SECRET: jwtSecret,

@@ -338,7 +338,6 @@ describe('sandboxChildEnv', () => {
             CPS_SANDBOX_CACHE_DIR: '/tmp/cps-unit-7f3a/cache',
             CPS_SANDBOX_CT_API_URL: env.apiUrl,
             CPS_SANDBOX_CT_API_TOKEN: TOKEN,
-            CPS_SANDBOX_CORS_ORIGIN: env.root,
             CPS_SANDBOX_OAUTH_CLIENT_ID: 'cid-51c8',
             CPS_SANDBOX_OAUTH_CLIENT_SECRET: 'csecret-e07d',
             CPS_SANDBOX_JWT_SECRET: 'jwt-4b9e2c71d0a5',

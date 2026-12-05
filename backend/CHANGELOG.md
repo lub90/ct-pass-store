@@ -16,6 +16,9 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 - `CORS` is no longer read from `credentials.php`: the backend allows only the ChurchTools instance of `CT_API_URL`
   (`https://host[:port]`). An old `CORS` line is ignored and can be deleted; `GET /v1/test` says so. The setup no longer
   writes it.
+- The contract sandbox (`tests/Sandbox/`) no longer reads `CPS_SANDBOX_CORS_ORIGIN`; its origin comes from
+  `CPS_SANDBOX_CT_API_URL`. A caller that still sets the variable keeps working (it is unused); ct-radius may drop it from
+  its contract tests.
 - All routes live under `/v1/`; the old paths `/entries/{id}` and `/test` answer `404 not-found`.
 - Users log in once with ChurchTools OAuth (`POST /v1/auth/token`) and get a 15-minute backend token. The backend no
   longer receives the permanent ChurchTools login token and makes no ChurchTools call per request.

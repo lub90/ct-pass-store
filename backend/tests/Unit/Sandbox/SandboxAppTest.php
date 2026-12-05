@@ -42,7 +42,6 @@ final class SandboxAppTest extends TestCase
         file_put_contents($this->dir . '/credentials.php', '<?php return ' . var_export([
             'CT_API_URL' => 'https://ct.invalid/api',
             'CT_API_TOKEN' => 'dummy-service-token',
-            'CORS' => ['https://ct.invalid'],
             'OAUTH_CLIENT_ID' => 'dummy-client',
             'OAUTH_CLIENT_SECRET' => 'dummy-secret',
             'JWT_SECRET' => str_repeat('x', 64),

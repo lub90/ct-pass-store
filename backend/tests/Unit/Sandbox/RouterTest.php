@@ -79,7 +79,6 @@ final class RouterTest extends TestCase
             // Dummy values: `.invalid` never resolves, and an unknown route never reaches ChurchTools.
             'CPS_SANDBOX_CT_API_URL' => 'https://ct.invalid/api',
             'CPS_SANDBOX_CT_API_TOKEN' => self::DUMMY_TOKEN,
-            'CPS_SANDBOX_CORS_ORIGIN' => 'https://ct.invalid',
             'CPS_SANDBOX_OAUTH_CLIENT_ID' => 'dummy-client',
             'CPS_SANDBOX_OAUTH_CLIENT_SECRET' => 'dummy-secret',
             'CPS_SANDBOX_JWT_SECRET' => str_repeat('x', 64),
@@ -129,6 +128,16 @@ final class RouterTest extends TestCase
         $logs = glob($dir . '/logs/app*.log') ?: [];
         self::assertCount(1, $logs, 'the refused request must write the app log');
         self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($logs[0]));
+    }
+
+    public function testTheSandboxAllowsTheOriginOfItsChurchToolsUrl(): void
+    {
+        $dir = $this->tempDir();
+
+        [$status, $stderr, , $headers] = $this->routerAnswer(self::normalEnv($dir), '/v1/no-such-route', '', null, 'https://ct.invalid');
+
+        self::assertSame(404, $status, $stderr);
+        self::assertContains('Access-Control-Allow-Origin: https://ct.invalid', $headers);
     }
 
     public function testWithoutACacheFolderTheRouterAnswers500WithoutABody(): void
@@ -315,9 +324,10 @@ final class RouterTest extends TestCase
      * @param array<string, string> $env the complete environment of the server process
      * @param string $authorization the value of an Authorization header to send, '' for none
      * @param string|null $routerPath the router to start, null for the real one
-     * @return array{int, string, string} the status, everything the server wrote to stderr and the body
+     * @param string $origin the value of an Origin header to send, '' for none
+     * @return array{int, string, string, list<string>} the status, everything the server wrote to stderr, the body and the response header lines
      */
-    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = '', ?string $routerPath = null): array
+    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = '', ?string $routerPath = null, string $origin = ''): array
     {
         $root = dirname(__DIR__, 3);
         $routerPath ??= $root . '/tests/Sandbox/router.php';
@@ -342,7 +352,7 @@ final class RouterTest extends TestCase
                     usleep(50_000);
                 }
             }
-            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS, 'header' => $authorization === '' ? '' : 'Authorization: ' . $authorization]]);
+            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS, 'header' => implode("\r\n", array_filter([$authorization === '' ? '' : 'Authorization: ' . $authorization, $origin === '' ? '' : 'Origin: ' . $origin]))]]);
             do {
                 $stream = @fopen('http://127.0.0.1:' . $port . $path, 'r', false, $context);
                 if ($stream === false) {
@@ -358,7 +368,7 @@ final class RouterTest extends TestCase
             self::assertIsArray($wrapperData);
             self::assertSame(1, preg_match('~^HTTP/\S+ (\d{3})~', (string) ($wrapperData[0] ?? ''), $status));
 
-            return [(int) $status[1], (string) file_get_contents($errors), $body];
+            return [(int) $status[1], (string) file_get_contents($errors), $body, array_values(array_map('strval', $wrapperData))];
         } finally {
             proc_terminate($process, 9);
             proc_close($process);

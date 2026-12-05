@@ -203,7 +203,7 @@ route. Poll an unknown route until it answers 404, and treat a 500 as a refused 
 `backend/tests/Sandbox/credentials.php` holds no values; everything comes from the PHP process's environment. The
 variables, all read by the router and `credentials.php`:
 
-`CPS_SANDBOX_CACHE_DIR`, `CPS_SANDBOX_CT_API_URL`, `CPS_SANDBOX_CT_API_TOKEN`, `CPS_SANDBOX_CORS_ORIGIN`,
+`CPS_SANDBOX_CACHE_DIR`, `CPS_SANDBOX_CT_API_URL`, `CPS_SANDBOX_CT_API_TOKEN`,
 `CPS_SANDBOX_OAUTH_CLIENT_ID`, `CPS_SANDBOX_OAUTH_CLIENT_SECRET`, `CPS_SANDBOX_JWT_SECRET`, `CPS_SANDBOX_SETTINGS`,
 `CPS_SANDBOX_SETTINGS_CATEGORY_ID`, `CPS_SANDBOX_ADMIN_GROUP_ID`, `CPS_SANDBOX_MACHINE_CLIENTS`.
 
