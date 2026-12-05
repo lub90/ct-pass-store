@@ -150,6 +150,31 @@ final class KernelRunCleanupTest extends TestCase
         self::assertSame($lookups + 1, $fake->countCalls(['getModuleByKey']), 'The IDs were looked up again.');
     }
 
+    public function testTheDryRunSummaryGoesToTheOutputStreamOfTheSeams(): void
+    {
+        $fake = new FakeChurchToolsClient();
+        $fake->setServiceUserPermissions(['churchdb' => ['view' => true, 'view alldata' => [1], 'view archive' => true, 'view hidden persons' => true]]);
+        $categories = $fake->addModule(KvSchema::EXTENSION_KEY, [KvSchema::PASSWORD_CATEGORY, KvSchema::SETTINGS_CATEGORY, KvSchema::ENCRYPTION_CATEGORY, KvSchema::ACCESS_CATEGORY]);
+        $fake->seedValue($categories[KvSchema::SETTINGS_CATEGORY], json_encode([
+            KvSchema::SETTING_REQUIRE_PRIMARY_PASSWORD => true,
+            KvSchema::SETTING_ALLOW_CUSTOM_PASSWORD => false,
+            KvSchema::SETTING_PASSWORD_LENGTH => 16,
+            KvSchema::SETTING_BACKEND_URL => 'https://backend.example.org/ctpassstore',
+        ], JSON_THROW_ON_ERROR));
+        $out = fopen('php://memory', 'w+');
+        $err = fopen('php://memory', 'w+');
+        self::assertIsResource($out);
+        self::assertIsResource($err);
+
+        $exit = Kernel::runCleanup($this->folder . '/config/credentials.php', $this->folder . '/cache', $this->folder . '/logs/app.log', $this->folder . '/config/tuning.php', [], new KernelSeams($fake, null, new FrozenClock(), $out, $err));
+
+        self::assertSame(0, $exit);
+        rewind($out);
+        self::assertSame("checked 0 persons, would delete 0 entries (dry run)\n", stream_get_contents($out));
+        rewind($err);
+        self::assertSame('', stream_get_contents($err));
+    }
+
     public function testTheConfiguredTimeoutReachesTheRealClient(): void
     {
         file_put_contents($this->folder . '/config/tuning.php', "<?php return ['CT_TIMEOUT_SECONDS' => 9];");

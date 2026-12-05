@@ -144,6 +144,79 @@ final class LiveRunTest extends TestCase
         self::assertCount(1, $apply['calls']);
     }
 
+    public function testEachSandboxGetsItsOwnCleanupToken(): void
+    {
+        $first = $this->startedSandbox();
+        $firstToken = $first->credentials['CLEANUP_TOKEN'];
+        $first->stopAndRemove();
+
+        $second = $this->run->startSandbox();
+
+        self::assertNotSame($first, $second);
+        self::assertNotSame($firstToken, $second->credentials['CLEANUP_TOKEN'] ?? null);
+    }
+
+    public function testAWebDryRunPlantsTheSettingsAndClearsTheCooldownBeforeTheRequest(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY];
+        $sandbox->plantCooldownRecord();
+
+        $this->run->webDryRun(2);
+
+        self::assertSame([['settingsPlanted' => true, 'cooldownRecordPresent' => false]], $sandbox->folderAtRequest);
+    }
+
+    public function testAWebApplyPlantsTheSettingsAndClearsTheCooldownBeforeEachCallAndReportsWhatItFound(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY, ['complete' => false] + self::WEB_APPLIED, self::WEB_APPLIED];
+        $this->run->webDryRun(2);
+        $sandbox->plantCooldownRecord();
+
+        $apply = $this->run->webApply(3);
+
+        self::assertSame([true, false], $apply['cooldownRecordFound']);
+        self::assertCount(2, $apply['calls']);
+        self::assertSame(
+            array_fill(0, 3, ['settingsPlanted' => true, 'cooldownRecordPresent' => false]),
+            $sandbox->folderAtRequest,
+        );
+    }
+
+    public function testAWebDryRunThatIsNotAnsweredWith200StopsTheRun(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY];
+        $sandbox->statuses = [500];
+
+        try {
+            $this->run->webDryRun(2);
+            self::fail('The run went on after the dry run answered 500.');
+        } catch (AssertionFailedError $e) {
+            self::assertStringStartsWith('POST /v{n}/cleanup: ', $e->getMessage());
+            self::assertStringContainsString('500 is identical to 200', $e->getMessage());
+        }
+        $this->assertApplyRefused(fn() => $this->run->webApply(3));
+    }
+
+    public function testAWebApplyThatIsNotAnsweredWith200StopsTheRun(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY, ['complete' => false] + self::WEB_APPLIED, self::WEB_APPLIED];
+        $sandbox->statuses = [200, 500];
+        $this->run->webDryRun(2);
+
+        try {
+            $this->run->webApply(3);
+            self::fail('The run went on after the apply answered 500.');
+        } catch (AssertionFailedError $e) {
+            self::assertStringStartsWith('POST /v{n}/cleanup?apply={n}: ', $e->getMessage());
+            self::assertStringContainsString('500 is identical to 200', $e->getMessage());
+        }
+        self::assertCount(2, $sandbox->requests, 'No call after the failed one.');
+    }
+
     /**
      * @return iterable<string, array{array<mixed>, string}>
      */
@@ -358,6 +431,31 @@ final class LiveRunTest extends TestCase
         self::assertDirectoryDoesNotExist($folder);
         self::assertTrue($teardown['sandboxRemoved']);
         self::assertTrue($teardown['verified']);
+    }
+
+    public function testTeardownReportsASandboxFolderThatSurvivesAsNotRemoved(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->keepFolder = true;
+
+        try {
+            $teardown = $this->run->teardown();
+            self::assertDirectoryExists($sandbox->folder);
+            self::assertFalse($teardown['sandboxRemoved']);
+        } finally {
+            $sandbox->keepFolder = false;
+        }
+    }
+
+    public function testTeardownAlsoRemovesTheValuesOfThePersonsItIsGiven(): void
+    {
+        $this->ct->values[9] = '{"personId":60}';
+        $this->ct->values[10] = '{"personId":70}';
+
+        $teardown = $this->run->teardown([60]);
+
+        self::assertSame([3, 4, 10], array_keys($this->ct->values));
+        self::assertSame(1, $teardown['deletedValues']);
     }
 
     public function testTeardownRemovesExactlyTheRunsValuesAndPersonsAndVerifiesTheBaseline(): void

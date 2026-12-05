@@ -53,12 +53,18 @@ final class TestPersonsTest extends TestCase
     {
         $this->ct->needsPrivacy = true;
 
+        $before = date('Y-m-d');
         self::assertSame([500, 501], $this->persons->create(2));
+        $after = date('Y-m-d');
 
         self::assertSame(['GET person/masterdata', 'POST persons', 'POST persons', 'POST persons'], $this->ct->requests());
-        $privacy = ['privacyPolicyAgreementDate' => date('Y-m-d'), 'privacyPolicyAgreementTypeId' => 3, 'privacyPolicyAgreementWhoId' => 5];
-        self::assertSame(['lastName' => 'Prefix 01'] + $privacy, array_diff_key((array) $this->ct->calls[2]['json'], array_flip(['firstName', 'departmentIds', 'campusId', 'statusId'])));
-        self::assertSame(['lastName' => 'Prefix 02'] + $privacy, array_diff_key((array) $this->ct->calls[3]['json'], array_flip(['firstName', 'departmentIds', 'campusId', 'statusId'])));
+        $others = array_flip(['firstName', 'departmentIds', 'campusId', 'statusId']);
+        foreach ([2 => 'Prefix 01', 3 => 'Prefix 02'] as $call => $lastName) {
+            $sent = array_diff_key((array) $this->ct->calls[$call]['json'], $others);
+            self::assertContains($sent['privacyPolicyAgreementDate'] ?? null, [$before, $after], 'The agreement date is the day of the call.');
+            unset($sent['privacyPolicyAgreementDate']);
+            self::assertSame(['lastName' => $lastName, 'privacyPolicyAgreementTypeId' => 3, 'privacyPolicyAgreementWhoId' => 5], $sent);
+        }
         self::assertTrue($this->persons->privacyFieldsNeeded());
     }
 
