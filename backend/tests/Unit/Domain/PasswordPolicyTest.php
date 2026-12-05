@@ -45,14 +45,13 @@ final class PasswordPolicyTest extends TestCase
     #[DataProvider('validPasswords')]
     public function testAcceptsValidPasswords(string $password): void
     {
-        self::assertTrue($this->policy->isValid($password, 12));
         self::assertSame([], $this->policy->violations($password, 12));
     }
 
     public function testEveryAllowedCharacterIsAccepted(): void
     {
         foreach (str_split(self::ALLOWED_SET) as $char) {
-            self::assertTrue($this->policy->isValid('Aa1!bbbbbbbb' . $char, 12), "Character '$char' must be allowed.");
+            self::assertSame([], $this->policy->violations('Aa1!bbbbbbbb' . $char, 12), "Character '$char' must be allowed.");
         }
     }
 
@@ -120,7 +119,7 @@ final class PasswordPolicyTest extends TestCase
     {
         $password = 'Aa1!' . str_repeat('b', $setting - 4);
 
-        self::assertTrue($this->policy->isValid($password, $setting));
+        self::assertSame([], $this->policy->violations($password, $setting));
         self::assertSame([PasswordPolicy::TOO_SHORT], $this->policy->violations($password, $setting + 1));
     }
 
@@ -153,7 +152,7 @@ final class PasswordPolicyTest extends TestCase
     public function testEveryViolationIsReported(string $password, array $expected): void
     {
         self::assertSame($expected, $this->policy->violations($password, 12));
-        self::assertFalse($this->policy->isValid($password, 12));
+        self::assertNotSame([], $this->policy->violations($password, 12));
     }
 
     // ---------------------------------------------------------------- characters (PV-07, PV-08, PV-12, PV-15, EC-03)
@@ -289,7 +288,7 @@ final class PasswordPolicyTest extends TestCase
 
             self::assertSame($length, strlen($password));
             self::assertMatchesRegularExpression(self::ALLOWED, $password);
-            self::assertTrue($this->policy->isValid($password, $length), "Generated password failed validation: $password");
+            self::assertSame([], $this->policy->violations($password, $length), "Generated password failed validation: $password");
         }
     }
 

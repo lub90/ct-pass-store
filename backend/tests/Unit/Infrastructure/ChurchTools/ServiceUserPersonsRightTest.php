@@ -35,7 +35,6 @@ final class ServiceUserPersonsRightTest extends TestCase
     public function testGrantedRightHasNothingMissing(): void
     {
         self::assertSame([], ServiceUserPersonsRight::missingIn(self::permissions(), [1, 2]));
-        self::assertTrue(ServiceUserPersonsRight::isGrantedIn(self::permissions(), [1, 2]));
     }
 
     /**
@@ -58,7 +57,7 @@ final class ServiceUserPersonsRightTest extends TestCase
         $permissions = self::permissions($override);
 
         self::assertSame([$text], ServiceUserPersonsRight::missingIn($permissions, [1, 2]));
-        self::assertFalse(ServiceUserPersonsRight::isGrantedIn($permissions, [1, 2]));
+        self::assertNotSame([], ServiceUserPersonsRight::missingIn($permissions, [1, 2]));
     }
 
     /**

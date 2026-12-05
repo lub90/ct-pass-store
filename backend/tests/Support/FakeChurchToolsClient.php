@@ -546,7 +546,7 @@ final class FakeChurchToolsClient implements ChurchToolsClient, ServiceTokenFetc
 
     private function hasPersonsRight(): bool
     {
-        return ServiceUserPersonsRight::isGrantedIn(new Permissions($this->servicePermissions), $this->personDepartments);
+        return ServiceUserPersonsRight::missingIn(new Permissions($this->servicePermissions), $this->personDepartments) === [];
     }
 
     private function assertPersonsRight(string $what): void

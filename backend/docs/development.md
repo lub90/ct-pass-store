@@ -30,7 +30,7 @@ need is missing, they abort with a message that says what's missing.
 Other checks:
 
 - `composer cs` / `composer cs:fix`: check or fix the code style (PHP-CS-Fixer)
-- `composer stan`: static analysis (PHPStan). The baseline `phpstan-baseline.neon` is empty; keep it that way.
+- `composer stan`: static analysis (PHPStan, level 6, no baseline: every finding is fixed).
 
 ## API tests
 

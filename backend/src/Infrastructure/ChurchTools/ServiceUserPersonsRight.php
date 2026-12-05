@@ -40,12 +40,4 @@ final class ServiceUserPersonsRight
 
         return $missing;
     }
-
-    /**
-     * @param list<int> $departmentIds every department of the instance
-     */
-    public static function isGrantedIn(Permissions $permissions, array $departmentIds): bool
-    {
-        return self::missingIn($permissions, $departmentIds) === [];
-    }
 }

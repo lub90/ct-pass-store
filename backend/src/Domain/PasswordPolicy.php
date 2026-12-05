@@ -76,11 +76,6 @@ final class PasswordPolicy
         return $violations;
     }
 
-    public function isValid(#[\SensitiveParameter] string $pwd, int $minLength): bool
-    {
-        return $this->violations($pwd, $minLength) === [];
-    }
-
     /**
      * A random password of exactly `$length` characters that passes the policy: one letter, one digit and one
      * symbol, the rest from the whole set, shuffled. All randomness comes from the randomizer.

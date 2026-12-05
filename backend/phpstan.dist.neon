@@ -1,8 +1,5 @@
 # PHPStan configuration (backend spec 6.6).
-# Existing findings are recorded in phpstan-baseline.neon; new code must not add any.
-# Raise the level step by step; shrink the baseline as code gets cleaned up.
 includes:
-    - phpstan-baseline.neon
     - phpstan-security.neon
 
 parameters:
