@@ -8,8 +8,10 @@ import { describe, expect, it } from 'vitest';
 import { EncryptionSettingsSchema } from '../model/schemas';
 import { rsaKeyFingerprint } from './fingerprint';
 
-// A public key written by node-forge 1.4.0 (generated for this test, the private key was discarded). Read as bytes
-// so the CRLF line ends stay exact, as stored keys have them.
+// A public key written by node-forge 1.4.0 (generated for this test, the private key was discarded). Provenance:
+// generated once with node-forge 1.4.0 (`forge.pki.rsa.generateKeyPair({ bits: 4096, e: 0x10001 })`, then
+// `publicKeyToPem` and `publicKeyToRSAPublicKeyPem`). The file is read without newline conversion, and
+// `.gitattributes` (-text) keeps the CRLF line ends exactly as stored keys have them.
 const fixtureDir = resolve(__dirname, 'fixtures');
 const pem = readFileSync(resolve(fixtureDir, 'forge-1.4.0-public-key.pem'), 'utf8');
 const fixture = JSON.parse(readFileSync(resolve(fixtureDir, 'forge-1.4.0-public-key.json'), 'utf8')) as {
@@ -51,7 +53,9 @@ describe('node-forge upgrade: fixed advisories', () => {
 
     it('a hostile publicKey is rejected quickly', { timeout: 60_000 }, () => {
         const start = performance.now();
-        const result = v.safeParse(EncryptionSettingsSchema, { publicKey: hostile });
+        const result = v.safeParse(EncryptionSettingsSchema, {
+            publicKey: hostile,
+        });
         const elapsed = performance.now() - start;
         expect(result.success).toBe(false);
         expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
@@ -60,6 +64,45 @@ describe('node-forge upgrade: fixed advisories', () => {
     it('a hostile publicKey gives no fingerprint, quickly', { timeout: 60_000 }, () => {
         const start = performance.now();
         const result = rsaKeyFingerprint(hostile);
+        const elapsed = performance.now() - start;
+        expect(result).toBeNull();
+        expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
+    });
+
+    // node-forge <= 1.4.0 decoded nested BIT STRINGs recursively in asn1.fromDer, quadratic in the nesting depth.
+    const derLength = (n: number): Buffer =>
+        n < 0x80 ? Buffer.from([n]) : Buffer.from([0x82, (n >> 8) & 0xff, n & 0xff]);
+    const der = (tag: number, content: Buffer): Buffer =>
+        Buffer.concat([Buffer.from([tag]), derLength(content.length), content]);
+
+    function nestedBitStringPem(depth: number): string {
+        // Innermost content: an ASN.1 NULL. Each level is a BIT STRING: 0x00 (unused bits) + the inner BIT STRING.
+        let inner: Buffer = Buffer.from([0x05, 0x00]);
+        for (let i = 0; i < depth; i++) inner = der(0x03, Buffer.concat([Buffer.from([0x00]), inner]));
+        const algorithm = der(0x30, Buffer.from('06092a864886f70d0101010500', 'hex')); // rsaEncryption, NULL
+        const spki = der(0x30, Buffer.concat([algorithm, inner]));
+        const b64 = spki
+            .toString('base64')
+            .match(/.{1,64}/g)!
+            .join('\n');
+        return `-----BEGIN PUBLIC KEY-----\n${b64}\n-----END PUBLIC KEY-----`;
+    }
+
+    const nested = nestedBitStringPem(5_000);
+
+    it('a deeply nested BIT STRING publicKey is rejected quickly', { timeout: 60_000 }, () => {
+        const start = performance.now();
+        const result = v.safeParse(EncryptionSettingsSchema, {
+            publicKey: nested,
+        });
+        const elapsed = performance.now() - start;
+        expect(result.success).toBe(false);
+        expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
+    });
+
+    it('a deeply nested BIT STRING publicKey gives no fingerprint, quickly', { timeout: 60_000 }, () => {
+        const start = performance.now();
+        const result = rsaKeyFingerprint(nested);
         const elapsed = performance.now() - start;
         expect(result).toBeNull();
         expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
