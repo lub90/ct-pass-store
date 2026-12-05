@@ -5,32 +5,248 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Unit\LiveInstance;
 
 use CtPassStore\Tests\Support\LiveInstance\LiveRun;
+use CtPassStore\Tests\Support\LiveInstance\LiveSandbox;
 use PHPUnit\Framework\AssertionFailedError;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
  * What the cleanup contract case and the load test share in a run against a live instance: entries are written with
  * the service user's token and remembered for teardown; the store check stops the run when the baseline changed or a
  * value appeared that the run didn't create; teardown removes exactly the run's values and persons and checks the
- * baseline. Nothing is sent: the ChurchTools calls are a fake.
+ * baseline. The rails are tested as {@see LiveRun} wires them: the same-instance check before the first call, and a
+ * guarded dry run right before each cleanup apply. Nothing is sent: the ChurchTools calls and the sandbox's backend
+ * and cleanup script are fakes.
  */
 final class LiveRunTest extends TestCase
 {
     private const SERVICE = 'service-token';
     private const ADMIN = 'admin-login-token';
     private const VALUES = FakeChurchToolsCalls::VALUES;
+    private const URL = 'https://test.church.tools.invalid/api';
+    private const JWT = 'jjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjjj';
+    private const SETTINGS = ['requirePasswordForPasswordChange' => true];
+
+    private const WEB_DRY = ['applied' => false, 'gone' => 2, 'deleted' => 0, 'complete' => true];
+    private const WEB_APPLIED = ['applied' => true, 'gone' => 2, 'deleted' => 2, 'complete' => true];
+    private const CLI_DRY = ['exit' => 0, 'output' => "would delete entry of person 501 (dry run)\nchecked 3 persons, would delete 1 entry (dry run)\n"];
+    private const CLI_APPLIED = ['exit' => 0, 'output' => "deleted entry of person 501\nchecked 3 persons, deleted 1 entry\n"];
 
     private FakeChurchToolsCalls $ct;
 
     private LiveRun $run;
 
+    private ?FakeLiveSandbox $sandbox = null;
+
     protected function setUp(): void
     {
         $this->ct = new FakeChurchToolsCalls();
         $this->ct->values = [3 => '{"personId":30}', 4 => '{"personId":40}'];
-        $this->run = new LiveRun($this->ct, ['CT_API_TOKEN' => self::ADMIN, 'JWT_SECRET' => str_repeat('j', 64)], self::SERVICE, self::VALUES, 2, [], 'Prefix');
+        $this->run = new LiveRun($this->ct, self::credentials(), self::SERVICE, self::VALUES, 2, self::SETTINGS, 'Prefix', $this->newSandbox(...));
         $this->run->entries->snapshot();
         $this->ct->calls = [];
+    }
+
+    /**
+     * Stops whatever sandbox the run holds, not only the fake: if the run ever made a real one, its server and folder
+     * never outlive the test.
+     */
+    protected function tearDown(): void
+    {
+        try {
+            $this->run->sandbox()->stopAndRemove();
+        } catch (\LogicException) {
+            // No sandbox was started.
+        }
+        $this->sandbox?->stopAndRemove();
+    }
+
+    /**
+     * @param array<string, mixed> $credentials
+     */
+    private function newSandbox(array $credentials, string $jwtSecret): LiveSandbox
+    {
+        return $this->sandbox = new FakeLiveSandbox($credentials, $jwtSecret);
+    }
+
+    private function startedSandbox(): FakeLiveSandbox
+    {
+        $this->run->startSandbox();
+        self::assertSame($this->sandbox, $this->run->sandbox(), 'The run must use the injected sandbox.');
+
+        return $this->sandbox ?? throw new \LogicException('No sandbox was made.');
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private static function credentials(): array
+    {
+        return ['CT_API_URL' => self::URL, 'CT_API_TOKEN' => self::ADMIN, 'JWT_SECRET' => self::JWT, 'OAUTH_CLIENT_ID' => 'client', 'OAUTH_CLIENT_SECRET' => 'secret'];
+    }
+
+    public function testOpenChecksTheInstanceThenFindsTheCategoryAndTheSettingsAndTakesTheBaseline(): void
+    {
+        $ct = new FakeChurchToolsCalls();
+        $ct->values = [3 => '{"personId":30}'];
+
+        $run = LiveRun::openWith($ct, self::credentials(), self::URL . '/', self::SERVICE, 'Prefix', $this->newSandbox(...));
+
+        self::assertSame(['GET custommodules/ctpassstore', 'GET custommodules/1/customdatacategories', 'GET ' . FakeChurchToolsCalls::SETTINGS, 'GET ' . self::VALUES], $ct->requests());
+        self::assertSame([self::SERVICE], array_values(array_unique(array_column($ct->calls, 'token'))));
+        self::assertSame(self::VALUES, $run->valuesPath);
+        self::assertSame(2, $run->categoryId);
+        self::assertSame(self::SETTINGS, $run->settings);
+        self::assertSame([3 => '{"personId":30}'], $run->entries->baseline());
+    }
+
+    public function testAMismatchedInstanceStopsOpenBeforeAnyCall(): void
+    {
+        $ct = new FakeChurchToolsCalls();
+
+        try {
+            LiveRun::openWith($ct, self::credentials(), 'https://other.church.tools.invalid/api', self::SERVICE, 'Prefix', $this->newSandbox(...));
+            self::fail('open went on with two instances.');
+        } catch (AssertionFailedError $e) {
+            self::assertSame('config/credentials.php and phpunit.xml must point to the same test instance.', $e->getMessage());
+        }
+        self::assertSame([], $ct->calls);
+    }
+
+    public function testOpenWithoutAnAdminLoginTokenStopsBeforeAnyCall(): void
+    {
+        $ct = new FakeChurchToolsCalls();
+
+        try {
+            LiveRun::openWith($ct, ['CT_API_TOKEN' => ''] + self::credentials(), self::URL, self::SERVICE, 'Prefix', $this->newSandbox(...));
+            self::fail('open went on without an admin login token.');
+        } catch (AssertionFailedError $e) {
+            self::assertStringStartsWith('config/credentials.php needs CT_API_TOKEN', $e->getMessage());
+        }
+        self::assertSame([], $ct->calls);
+    }
+
+    public function testTheSandboxGetsTheServiceTokenAndARandomCleanupTokenThatEveryCleanupCallCarries(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY, self::WEB_APPLIED];
+
+        self::assertTrue($sandbox->started);
+        self::assertSame(self::SERVICE, $sandbox->credentials['CT_API_TOKEN']);
+        self::assertMatchesRegularExpression('/^[0-9a-f]{64}$/', (string) $sandbox->credentials['CLEANUP_TOKEN']);
+        self::assertSame(self::JWT, $sandbox->credentials['JWT_SECRET']);
+
+        $this->run->webDryRun(2);
+        $apply = $this->run->webApply(3);
+
+        self::assertSame(['POST /v1/cleanup', 'POST /v1/cleanup?apply=1'], $sandbox->paths());
+        self::assertSame([$sandbox->credentials['CLEANUP_TOKEN']], array_values(array_unique(array_column($sandbox->requests, 'bearer'))));
+        self::assertCount(1, $apply['calls']);
+    }
+
+    /**
+     * @return iterable<string, array{array<mixed>, string}>
+     */
+    public static function unguardedWebDryRuns(): iterable
+    {
+        yield 'incomplete' => [['complete' => false] + self::WEB_DRY, 'The web cron dry run did not complete within its deadline; stopping before the apply.'];
+        yield 'more gone persons than the run made gone' => [['gone' => 3] + self::WEB_DRY, 'The cleanup would delete the entries of 3 gone persons, more than the 2 this run made gone; stopping before the apply.'];
+    }
+
+    /**
+     * @param array<mixed> $dryRun
+     */
+    #[DataProvider('unguardedWebDryRuns')]
+    public function testAWebDryRunThatFailsTheGuardRefusesTheApplyAndNothingIsApplied(array $dryRun, string $reason): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [$dryRun, self::WEB_APPLIED];
+
+        try {
+            $this->run->webDryRun(2);
+            self::fail('The dry run passed the guard.');
+        } catch (AssertionFailedError $e) {
+            self::assertSame($reason, $e->getMessage());
+        }
+        $this->assertApplyRefused(fn() => $this->run->webApply(3));
+        self::assertSame(['POST /v1/cleanup'], $sandbox->paths());
+    }
+
+    public function testAFailedWebDryRunAfterAGuardedOneDoesNotUnlockTheApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY, ['complete' => false] + self::WEB_DRY, self::WEB_APPLIED];
+
+        $this->run->webDryRun(2);
+        try {
+            $this->run->webDryRun(2);
+            self::fail('The incomplete dry run passed the guard.');
+        } catch (AssertionFailedError) {
+        }
+        $this->assertApplyRefused(fn() => $this->run->webApply(3));
+        self::assertSame(['POST /v1/cleanup', 'POST /v1/cleanup'], $sandbox->paths());
+    }
+
+    public function testAGuardedWebDryRunUnlocksExactlyOneApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY, self::WEB_APPLIED, self::WEB_APPLIED];
+
+        $this->run->webDryRun(2);
+        $this->run->webApply(3);
+        $this->assertApplyRefused(fn() => $this->run->webApply(3));
+        self::assertSame(['POST /v1/cleanup', 'POST /v1/cleanup?apply=1'], $sandbox->paths());
+    }
+
+    public function testACliDryRunNamingAPersonTheRunDidNotMakeGoneRefusesTheApplyAndNothingIsApplied(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->cliAnswers = [self::CLI_DRY, self::CLI_APPLIED];
+
+        try {
+            $this->run->cliCleanup(false, [502]);
+            self::fail('The dry run passed the guard.');
+        } catch (AssertionFailedError $e) {
+            self::assertSame("The cleanup would delete the entries of persons this run didn't make gone (501); stopping before the apply.", $e->getMessage());
+        }
+        $this->assertApplyRefused(fn() => $this->run->cliCleanup(true, [502]));
+        self::assertSame([[]], $sandbox->scriptRuns);
+    }
+
+    public function testAFailedCliDryRunAfterAGuardedOneDoesNotUnlockTheApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->cliAnswers = [self::CLI_DRY, ['exit' => 2] + self::CLI_DRY, self::CLI_APPLIED];
+
+        $this->run->cliCleanup(false, [501]);
+        try {
+            $this->run->cliCleanup(false, [501]);
+            self::fail('The failed dry run passed the guard.');
+        } catch (AssertionFailedError) {
+        }
+        $this->assertApplyRefused(fn() => $this->run->cliCleanup(true, [501]));
+        self::assertSame([[], []], $sandbox->scriptRuns);
+    }
+
+    public function testAGuardedCliDryRunUnlocksExactlyOneApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->cliAnswers = [self::CLI_DRY, self::CLI_APPLIED, self::CLI_APPLIED];
+
+        $this->run->cliCleanup(false, [501]);
+        self::assertSame(0, $this->run->cliCleanup(true, [501])['exit']);
+        $this->assertApplyRefused(fn() => $this->run->cliCleanup(true, [501]));
+        self::assertSame([[], ['--apply']], $sandbox->scriptRuns);
+    }
+
+    private function assertApplyRefused(\Closure $apply): void
+    {
+        try {
+            $apply();
+            self::fail('The apply ran without a guarded dry run right before it.');
+        } catch (\LogicException $e) {
+            self::assertSame('Run the guarded dry run right before the apply.', $e->getMessage());
+        }
     }
 
     public function testAnEntryIsWrittenWithTheServiceTokenAndRemembered(): void
@@ -41,6 +257,14 @@ final class LiveRunTest extends TestCase
         self::assertSame(self::SERVICE, $this->ct->calls[0]['token']);
         self::assertSame(['dataCategoryId' => 2, 'value' => '{"personId":60,"secondaryPwd":"ciphertext"}'], $this->ct->calls[0]['json']);
         self::assertSame([3 => 30, 4 => 40, $id => 60], $this->run->store());
+    }
+
+    public function testAnEntryWriteAnsweringTheIdOfABaselineValueStopsTheRun(): void
+    {
+        $this->ct->valueCreateId = 3;
+
+        $this->expectException(AssertionFailedError::class);
+        $this->run->createEntry(60, 'ciphertext');
     }
 
     public function testAFailedEntryWriteStopsTheRun(): void
@@ -91,6 +315,18 @@ final class LiveRunTest extends TestCase
         self::assertSame([3, 4], array_keys($this->ct->values));
     }
 
+    public function testTeardownRemovesTheSandbox(): void
+    {
+        $folder = $this->startedSandbox()->folder;
+        self::assertDirectoryExists($folder);
+
+        $teardown = $this->run->teardown();
+
+        self::assertDirectoryDoesNotExist($folder);
+        self::assertTrue($teardown['sandboxRemoved']);
+        self::assertTrue($teardown['verified']);
+    }
+
     public function testTeardownRemovesExactlyTheRunsValuesAndPersonsAndVerifiesTheBaseline(): void
     {
         [$gone, $active] = $this->run->persons->create(2);
@@ -105,7 +341,7 @@ final class LiveRunTest extends TestCase
         self::assertSame([7], array_keys($this->ct->people));
         self::assertSame(2, $teardown['deletedValues']);
         self::assertSame(2, $teardown['deletedPersons']);
-        self::assertTrue($teardown['sandboxRemoved']);
+        self::assertTrue($teardown['sandboxRemoved'], 'No sandbox was started.');
         self::assertFalse($teardown['verified'], 'A value of someone else is left over.');
         self::assertSame(['value 9 is left over'], $teardown['differences']);
         self::assertSame([], $teardown['errors']);

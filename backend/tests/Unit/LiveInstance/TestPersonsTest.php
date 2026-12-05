@@ -144,6 +144,29 @@ final class TestPersonsTest extends TestCase
         $this->persons->delete([501]);
     }
 
+    public function testArchiveFailsOnARefusal(): void
+    {
+        $this->persons->create(2);
+        unset($this->ct->people[501]); // gone meanwhile: archiving answers 404
+
+        $this->expectException(AssertionFailedError::class);
+        $this->expectExceptionMessage('Archiving 501 failed.');
+        $this->persons->archive([501]);
+    }
+
+    public function testACreateAnsweredWithoutAnIdStopsAndRemembersNoPerson(): void
+    {
+        $this->ct->createWithoutId = true;
+
+        try {
+            $this->persons->create(2);
+            self::fail('No failure.');
+        } catch (AssertionFailedError) {
+        }
+        self::assertSame(['GET person/masterdata', 'POST persons'], $this->ct->requests());
+        self::assertSame([], $this->persons->ids());
+    }
+
     /** An archived person can't be deleted; teardown brings them back first. */
     public function testTeardownBringsBackAnArchivedPersonBeforeDeletingThem(): void
     {

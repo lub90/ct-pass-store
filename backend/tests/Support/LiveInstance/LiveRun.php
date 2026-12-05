@@ -8,8 +8,6 @@ use CtPassStore\Application\Auth\UserTokens;
 use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
 use CtPassStore\Infrastructure\Time\SystemClock;
 use CtPassStore\Tests\Contract\Helpers\ContractPrerequisites;
-use GuzzleHttp\Client;
-use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\Assert;
 
 /**
@@ -47,9 +45,14 @@ final class LiveRun
     /** @var array<int, int> value ID => person ID, for every value this run created */
     private array $created = [];
 
+    /** @var \Closure(array<string, mixed>, string): LiveSandbox */
+    private readonly \Closure $newSandbox;
+
     /**
      * @param array<string, mixed> $credentials the content of `config/credentials.php` (admin login token, JWT secret)
      * @param array<string, mixed> $settings the instance's raw settings, planted into the sandbox's cache only
+     * @param (\Closure(array<string, mixed>, string): LiveSandbox)|null $newSandbox makes the sandbox from its
+     *        credentials and JWT secret; a real {@see LiveSandbox} unless a unit test passes a double
      */
     public function __construct(
         public readonly ChurchToolsCalls $ct,
@@ -61,7 +64,9 @@ final class LiveRun
         public readonly int $categoryId,
         public readonly array $settings,
         string $namePrefix,
+        ?\Closure $newSandbox = null,
     ) {
+        $this->newSandbox = $newSandbox ?? static fn(array $credentials, string $jwtSecret): LiveSandbox => new LiveSandbox($credentials, $jwtSecret);
         $this->persons = new TestPersons($ct, (string) ($credentials['CT_API_TOKEN'] ?? ''), $namePrefix);
         $this->entries = new RunEntries($ct, $serviceToken, $valuesPath);
     }
@@ -89,10 +94,32 @@ final class LiveRun
         $apiUrl = getenv('CT_API_URL');
         /** @var array<string, mixed> $credentials */
         $credentials = require self::CREDENTIALS;
-        SameInstance::assert($apiUrl, $credentials);
+
+        // Making the client sends nothing; openWith() checks the instance before the first call.
+        return self::openWith(new ChurchToolsCalls((string) $apiUrl), $credentials, $apiUrl, (string) getenv('CT_API_TOKEN'), $namePrefix);
+    }
+
+    /**
+     * {@see open()} without reading the environment or the credentials file: stops unless `$credentials` and
+     * `$phpunitUrl` point to the same instance and `$credentials` holds an admin login token, both before any call
+     * goes out; then finds `passwordStore` and the settings and takes the baseline. Reads only; writes nothing.
+     *
+     * @param array<string, mixed> $credentials the content of `config/credentials.php`
+     * @param string|false $phpunitUrl `CT_API_URL` from phpunit.xml, as getenv() returns it
+     * @param (\Closure(array<string, mixed>, string): LiveSandbox)|null $newSandbox see the constructor
+     */
+    public static function openWith(
+        ChurchToolsCalls $ct,
+        #[\SensitiveParameter]
+        array $credentials,
+        string|false $phpunitUrl,
+        #[\SensitiveParameter]
+        string $serviceToken,
+        string $namePrefix,
+        ?\Closure $newSandbox = null,
+    ): self {
+        SameInstance::assert($phpunitUrl, $credentials);
         Assert::assertNotSame('', (string) ($credentials['CT_API_TOKEN'] ?? ''), 'config/credentials.php needs CT_API_TOKEN, an admin login token of the test instance.');
-        $serviceToken = (string) getenv('CT_API_TOKEN');
-        $ct = new ChurchToolsCalls((string) $apiUrl);
 
         $module = self::okWith($ct, 'custommodules/ctpassstore', $serviceToken);
         $moduleId = (int) ($module['data']['id'] ?? 0);
@@ -109,7 +136,7 @@ final class LiveRun
         $settings = json_decode((string) $settingsValues[0]['value'], true, 512, JSON_THROW_ON_ERROR);
         Assert::assertIsArray($settings);
 
-        $run = new self($ct, $credentials, $serviceToken, "custommodules/$moduleId/customdatacategories/$categoryId/customdatavalues", $categoryId, $settings, $namePrefix);
+        $run = new self($ct, $credentials, $serviceToken, "custommodules/$moduleId/customdatacategories/$categoryId/customdatavalues", $categoryId, $settings, $namePrefix, $newSandbox);
         $run->entries->snapshot();
 
         return $run;
@@ -205,7 +232,7 @@ final class LiveRun
                 $this->notes[] = "$key is missing in config/credentials.php; the sandbox uses a dummy value.";
             }
         }
-        $this->sandbox = new LiveSandbox($credentials, (string) ($this->credentials['JWT_SECRET'] ?? ''));
+        $this->sandbox = ($this->newSandbox)($credentials, (string) ($this->credentials['JWT_SECRET'] ?? ''));
         $this->sandbox->start();
 
         return $this->sandbox;
@@ -231,21 +258,15 @@ final class LiveRun
      */
     public function backend(string $method, string $path, #[\SensitiveParameter] ?string $bearer, ?array $json, ?int $expected): array
     {
-        $http = new Client(['base_uri' => $this->sandbox()->baseUrl(), RequestOptions::HTTP_ERRORS => false, RequestOptions::TIMEOUT => 120]);
-        $options = [RequestOptions::HEADERS => $bearer === null ? [] : ['Authorization' => 'Bearer ' . $bearer]];
-        if ($json !== null) {
-            $options[RequestOptions::JSON] = $json;
-        }
         $what = $method . ' ' . preg_replace('/\d+/', '{n}', $path);
         for ($attempt = 1; ; $attempt++) {
-            $start = hrtime(true);
-            $response = $http->request($method, $path, $options);
-            $ms = (hrtime(true) - $start) / 1e6;
-            $raw = (string) $response->getBody();
+            $response = $this->sandbox()->request($method, $path, $bearer, $json);
+            $ms = $response['ms'];
+            $raw = $response['raw'];
             $body = json_decode($raw, true);
-            $status = $response->getStatusCode();
+            $status = $response['status'];
             if (in_array($status, [502, 503], true) && $attempt === 1) {
-                $wait = max(5, (int) $response->getHeaderLine('Retry-After'));
+                $wait = max(5, (int) $response['retryAfter']);
                 $this->ct->events[] = sprintf('%s backend %s: %d %s, waited %d s', date('H:i:s'), $what, $status, (string) ($body['type'] ?? ''), $wait);
                 sleep($wait);
 

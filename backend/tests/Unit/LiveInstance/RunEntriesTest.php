@@ -97,10 +97,18 @@ final class RunEntriesTest extends TestCase
             $this->entries->teardown([5, 6], []),
         );
 
+        // The list fails; the created value is still asked to go.
         $this->ct->throwsOn = 'GET ' . self::VALUES;
         self::assertSame(
-            ['deletedValues' => 0, 'notFound' => 0, 'errors' => ['values: GET ' . self::VALUES . ": ChurchTools didn't answer after 5 attempts."]],
+            ['deletedValues' => 0, 'notFound' => 0, 'errors' => ['values: GET ' . self::VALUES . ": ChurchTools didn't answer after 5 attempts.", 'DELETE value 5: 500']],
             $this->entries->teardown([5], []),
+        );
+
+        // A DELETE that throws is recorded; the next one still goes out.
+        $this->ct->throwsOn = 'DELETE ' . self::VALUES . '/5';
+        self::assertSame(
+            ['deletedValues' => 0, 'notFound' => 1, 'errors' => ['DELETE value 5: DELETE ' . self::VALUES . "/5: ChurchTools didn't answer after 5 attempts."]],
+            $this->entries->teardown([5, 6], []),
         );
     }
 
@@ -135,6 +143,33 @@ final class RunEntriesTest extends TestCase
             'differences' => [],
             'errors' => ['verify: GET ' . self::VALUES . ": ChurchTools didn't answer after 5 attempts."],
         ], $this->entries->verify());
+    }
+
+    public function testVerifyFailsWhenTheValuesAnswerAnError(): void
+    {
+        $this->entries->snapshot();
+        $this->ct->valuesStatus = 503;
+
+        self::assertSame([
+            'verified' => false,
+            'finalCount' => null,
+            'differences' => [],
+            'errors' => ['verify: GET custommodules/{n}/customdatacategories/{n}/customdatavalues answered 503.'],
+        ], $this->entries->verify());
+    }
+
+    public function testTeardownStillDeletesTheCreatedValuesWhenTheValuesAnswerAnError(): void
+    {
+        $this->entries->snapshot();
+        $this->ct->values += [5 => '{"personId":50}', 6 => '{"personId":60}'];
+        $this->ct->valuesStatus = 503;
+        $this->ct->calls = [];
+
+        self::assertSame(
+            ['deletedValues' => 1, 'notFound' => 0, 'errors' => ['values: GET custommodules/{n}/customdatacategories/{n}/customdatavalues answered 503.']],
+            $this->entries->teardown([5], [60]),
+        );
+        self::assertSame(['GET ' . self::VALUES, 'DELETE ' . self::VALUES . '/5'], $this->ct->requests());
     }
 
     public function testVerifyWithoutASnapshotFails(): void

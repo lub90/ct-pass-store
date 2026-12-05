@@ -14,6 +14,8 @@ use CtPassStore\Infrastructure\Store\SignedFileCache;
 use CtPassStore\Infrastructure\Time\SystemClock;
 use CtPassStore\Tests\Contract\Helpers\BackendSandboxManager;
 use CtPassStore\Tests\Support\PhpProcess;
+use GuzzleHttp\Client;
+use GuzzleHttp\RequestOptions;
 use Psr\Log\NullLogger;
 
 /**
@@ -21,8 +23,11 @@ use Psr\Log\NullLogger;
  * and `bin/cleanup.php` are copied (a symlinked folder would make `__DIR__` point back to the real `config/`), so they
  * read the sandbox's own credentials and tuning paths; `vendor/` is a symlink, and `config/`, `cache/` and `logs/` are
  * its own. The generated `credentials.php` never touches the developer's real one.
+ *
+ * Not final, so the unit tests of {@see LiveRun} can replace {@see start()}, {@see request()} and
+ * {@see runCleanupScript()} with an in-memory double; the folder and its records stay real.
  */
-final class LiveSandbox
+class LiveSandbox
 {
     private const BACKEND = __DIR__ . '/../../..';
 
@@ -75,9 +80,24 @@ final class LiveSandbox
         $this->baseUrl = $this->server->getBaseUrl();
     }
 
-    public function baseUrl(): string
+    /**
+     * One request to the backend started by {@see start()}; HTTP errors are answers, not exceptions.
+     *
+     * @param array<string, mixed>|null $json
+     * @return array{status: int, raw: string, retryAfter: string, ms: float}
+     */
+    public function request(string $method, string $path, #[\SensitiveParameter] ?string $bearer, ?array $json): array
     {
-        return $this->baseUrl;
+        $http = new Client(['base_uri' => $this->baseUrl, RequestOptions::HTTP_ERRORS => false, RequestOptions::TIMEOUT => 120]);
+        $options = [RequestOptions::HEADERS => $bearer === null ? [] : ['Authorization' => 'Bearer ' . $bearer]];
+        if ($json !== null) {
+            $options[RequestOptions::JSON] = $json;
+        }
+        $start = hrtime(true);
+        $response = $http->request($method, $path, $options);
+        $ms = (hrtime(true) - $start) / 1e6;
+
+        return ['status' => $response->getStatusCode(), 'raw' => (string) $response->getBody(), 'retryAfter' => $response->getHeaderLine('Retry-After'), 'ms' => $ms];
     }
 
     /**

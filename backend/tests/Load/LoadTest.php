@@ -245,6 +245,28 @@ final class LoadTest extends TestCase
         $result['entriesAfterCli'] = count($this->checkStore());
 
         self::$results['cleanup'] = $result;
+        self::$results['anomalies'] = [...self::$results['anomalies'], ...self::cleanupAnomalies($result)];
+    }
+
+    /**
+     * The timings of a cleanup that didn't do its work mean nothing: a web cron apply still not `complete` after its
+     * last call, or a `bin/cleanup.php --apply` ending with an exit code other than 0, is an anomaly and fails the run.
+     *
+     * @param array{webApply: list<array{ms: float, body: array<mixed>|null}>, cliApply: array{exit: int, ms: float, lines: int, summary: string}} $cleanup
+     * @return list<string>
+     */
+    public static function cleanupAnomalies(array $cleanup): array
+    {
+        $anomalies = [];
+        $last = end($cleanup['webApply']);
+        if ($last === false || ($last['body']['complete'] ?? false) !== true) {
+            $anomalies[] = 'The web cron apply was still incomplete after ' . count($cleanup['webApply']) . ' calls.';
+        }
+        if ($cleanup['cliApply']['exit'] !== 0) {
+            $anomalies[] = "bin/cleanup.php --apply ended with exit code {$cleanup['cliApply']['exit']}.";
+        }
+
+        return $anomalies;
     }
 
     /**

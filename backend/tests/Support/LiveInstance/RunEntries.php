@@ -52,7 +52,7 @@ final class RunEntries
     /**
      * Deletes the values the run created: `$createdIds`, plus every value now in the category that belongs to one
      * of `$ownPersons` (the backend may have created one for them). A baseline value is never deleted, even if
-     * named; without a snapshot nothing is deleted.
+     * named; without a snapshot nothing is deleted. If the category can't be read, `$createdIds` are still deleted.
      *
      * @param list<int> $createdIds
      * @param list<int> $ownPersons
@@ -66,8 +66,8 @@ final class RunEntries
 
             return $result;
         }
+        $ours = array_fill_keys($createdIds, true);
         try {
-            $ours = array_fill_keys($createdIds, true);
             foreach ($this->current() as $id => $value) {
                 $decoded = json_decode($value, true);
                 $person = is_array($decoded) ? (int) ($decoded['personId'] ?? 0) : 0;
@@ -75,21 +75,27 @@ final class RunEntries
                     $ours[$id] = true;
                 }
             }
-            foreach (array_keys($ours) as $id) {
-                if (isset($this->baseline[$id])) {
-                    continue; // never
-                }
-                $status = $this->ct->call('DELETE', $this->valuesPath . '/' . $id, $this->serviceToken)['status'];
-                if ($status === 404) {
-                    $result['notFound']++;
-                } elseif ($status >= 200 && $status < 300) {
-                    $result['deletedValues']++;
-                } else {
-                    $result['errors'][] = "DELETE value $id: $status";
-                }
-            }
         } catch (\Throwable $e) {
             $result['errors'][] = 'values: ' . $e->getMessage();
+        }
+        foreach (array_keys($ours) as $id) {
+            if (isset($this->baseline[$id])) {
+                continue; // never
+            }
+            try {
+                $status = $this->ct->call('DELETE', $this->valuesPath . '/' . $id, $this->serviceToken)['status'];
+            } catch (\Throwable $e) {
+                $result['errors'][] = "DELETE value $id: " . $e->getMessage();
+
+                continue;
+            }
+            if ($status === 404) {
+                $result['notFound']++;
+            } elseif ($status >= 200 && $status < 300) {
+                $result['deletedValues']++;
+            } else {
+                $result['errors'][] = "DELETE value $id: $status";
+            }
         }
 
         return $result;
@@ -130,11 +136,16 @@ final class RunEntries
 
     /**
      * @return array<int, string> value ID => raw value, as the category holds them now
+     * @throws \RuntimeException when the category doesn't answer 200, so an error never reads as an empty category
      */
     private function current(): array
     {
+        $response = $this->ct->call('GET', $this->valuesPath, $this->serviceToken);
+        if ($response['status'] !== 200) {
+            throw new \RuntimeException('GET ' . preg_replace('/\d+/', '{n}', $this->valuesPath) . " answered {$response['status']}.");
+        }
         $values = [];
-        foreach ($this->ct->call('GET', $this->valuesPath, $this->serviceToken)['body']['data'] ?? [] as $value) {
+        foreach ($response['body']['data'] ?? [] as $value) {
             $values[(int) $value['id']] = (string) $value['value'];
         }
 

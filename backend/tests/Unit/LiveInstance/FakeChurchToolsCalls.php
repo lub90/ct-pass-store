@@ -7,7 +7,7 @@ namespace CtPassStore\Tests\Unit\LiveInstance;
 use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
 
 /**
- * The persons endpoints and one category's values of a ChurchTools instance, in memory, for {@see TestPersonsTest},
+ * The module lookup, the settings, the persons endpoints and one category's values of a ChurchTools instance, in memory, for {@see TestPersonsTest},
  * {@see RunEntriesTest} and {@see LiveRunTest}. Records every call and sends nothing. Like ChurchTools, it refuses to delete an archived
  * person until it is brought back.
  */
@@ -43,6 +43,18 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
     /** The status `POST` of a value answers. */
     public int $valueCreateStatus = 201;
 
+    /** The ID a successful `POST` of a value answers instead of a new one; nothing is stored then. */
+    public ?int $valueCreateId = null;
+
+    /** A successful `POST persons` answers 201 without an ID. */
+    public bool $createWithoutId = false;
+
+    /** The settings category of the module at {@see MODULE}, holding one raw settings object. */
+    public const SETTINGS = 'custommodules/1/customdatacategories/5/customdatavalues';
+
+    /** @var array<string, mixed> the raw settings object at {@see SETTINGS} */
+    public array $settings = ['requirePasswordForPasswordChange' => true];
+
     /** @var array<int, int> value ID => the status its DELETE answers instead */
     public array $valueDeleteStatus = [];
 
@@ -63,6 +75,12 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
         }
 
         return match (true) {
+            $method === 'GET' && $path === 'custommodules/ctpassstore' => self::answer(200, ['data' => ['id' => 1]]),
+            $method === 'GET' && $path === 'custommodules/1/customdatacategories' => self::answer(200, ['data' => [
+                ['id' => 5, 'name' => 'settings'],
+                ['id' => 2, 'name' => 'passwordStore'],
+            ]]),
+            $method === 'GET' && $path === self::SETTINGS => self::answer(200, ['data' => [['id' => 1, 'value' => json_encode($this->settings, JSON_THROW_ON_ERROR)]]]),
             $method === 'GET' && $path === 'person/masterdata' => self::answer($this->masterdataStatus, ['data' => [
                 'departments' => [['id' => 11], ['id' => 12]],
                 'campuses' => [['id' => 21]],
@@ -112,6 +130,9 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
         if ($this->valueCreateStatus !== 201) {
             return self::answer($this->valueCreateStatus, null);
         }
+        if ($this->valueCreateId !== null) {
+            return self::answer(201, ['data' => ['id' => $this->valueCreateId]]);
+        }
         $id = $this->nextId++;
         $this->values[$id] = (string) ($body['value'] ?? '');
 
@@ -150,6 +171,9 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
         $this->creates++;
         if ($this->creates === $this->createFailsAt) {
             return self::answer(500, null);
+        }
+        if ($this->createWithoutId) {
+            return self::answer(201, ['data' => []]);
         }
         $id = $this->nextId++;
         $this->people[$id] = false;
