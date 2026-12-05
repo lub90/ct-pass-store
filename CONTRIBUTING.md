@@ -62,10 +62,11 @@ In short, from the part's folder:
 | Unit and app/API tests | `composer test` | `npm test` |
 | Build tests | `composer test:build` (needs git and Composer) | `npm run build` (includes `scripts/check-dist.js`) |
 | Contract tests, against a ChurchTools **test** instance | `composer test:contract` | `npm run test:contract` |
+| Cleanup contract case | `CPS_CLEANUP_CONTRACT=1 composer test:contract` | none |
 | Load test, against a ChurchTools **test** instance | `CPS_LOAD_TEST=1 composer test:load` | none |
 | Browser tests (by hand, not in CI) | none | `npm run test:browser` |
 
-The contract and load tests write to a real instance: run them only against a dedicated test instance, never against
+The contract tests, the cleanup contract case and the load test write to a real instance: run them only against a dedicated test instance, never against
 production, and keep the credential files private (mode `600`). The guides say how.
 
 Code changes follow test-driven development: write the failing test first, make it pass, then refactor. Run

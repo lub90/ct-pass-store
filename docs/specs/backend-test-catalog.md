@@ -733,6 +733,11 @@ tester has; it's documented in `backend/docs/development.md`.
   `PUT` → `GET` (equals the stored ciphertext; decrypted if the private key is configured) → `DELETE` → `GET` gives
   `404`. Writes only one fixture user's entry, and only if that user had none — 4.5–4.7
 - [x] **LS-02** (S · C) Parallel `PUT`s through the local backend, see TR-02d — 5.3.6
+- [x] **LS-03** (! · C) With `CPS_CLEANUP_CONTRACT=1`, against the test instance: 4 persons with entries, 2 archived
+  and 2 deleted, plus 2 active persons with entries; the web cron (dry run, then apply until `complete`) and then the
+  CLI (`--apply`, after re-creating one archived and one deleted person's entry) remove exactly the gone persons'
+  entries; the active ones and the baseline are untouched; teardown leaves the instance as before. Without the
+  variable the class is skipped before anything is read or sent — 4.11, 4.12, 5.8
 
 ### Assumptions about ChurchTools (against the test instance)
 

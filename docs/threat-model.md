@@ -888,7 +888,8 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 
 The extension's contract harness (`extension/tests/contract/`: setup, ChurchTools session, OAuth code fetcher,
 instance helpers, recording), the backend sandbox it starts (`backend/tests/Sandbox/`, also used by ct-radius),
-`scripts/sanitize-fixture.js`, and the backend's load suite with its HTTPS router. Facts measured by the harness are in
+`scripts/sanitize-fixture.js`, and the backend's destructive runs against a live instance (the load suite and the
+cleanup contract case, `CleanupContractTest`) with their HTTPS router. Facts measured by the harness are in
 `docs/reference/churchtools-platform.md`.
 
 ### Assets
@@ -898,7 +899,8 @@ instance helpers, recording), the backend sandbox it starts (`backend/tests/Sand
 - The temporary OAuth client's secret, the sandbox's per-run `JWT_SECRET`, OAuth codes and backend tokens.
 - The shared test instance's state: the installed extension's `settings`/`passwordStore`, the test users' rights,
   groups and OAuth clients.
-- The production instance's persons and `passwordStore` (the load test writes, archives and deletes).
+- The production instance's persons and `passwordStore` (the load test and the cleanup contract case write, archive
+  and delete).
 
 ### Attackers
 
@@ -909,7 +911,7 @@ instance helpers, recording), the backend sandbox it starts (`backend/tests/Sand
 | A crashed or interrupted run | Leave temporary objects, grants, probe values or a running sandbox behind |
 | A second contract run at the same time (the backend's contract suite, another developer or agent) | Delete or change the other run's objects |
 | A compromised dev package | Run inside the sandbox process, which holds `CT_API_TOKEN` |
-| Mistaken developer | Run the load suite with a production `phpunit.xml` |
+| Mistaken developer | Run the load suite or the cleanup contract case with a production `phpunit.xml` |
 
 ### Scenarios and mitigations
 
@@ -930,9 +932,9 @@ instance helpers, recording), the backend sandbox it starts (`backend/tests/Sand
 | A compromised dev package's autoload file runs inside the sandbox process, which holds `CT_API_TOKEN` | The router loads its classes through `tests/Sandbox/autoload.php`, so it works on a `--no-dev` install; `backend/docs/development.md` advises `composer install --no-dev --no-plugins --no-scripts` without the token in the environment | Callers that still install dev packages (the extension's harness in a developer checkout, ct-radius' parity run) (#70) | `RouterTest::testRouterStartsOnANoDevInstall`, `testTheSandboxAutoloaderLoadsOnlyItsOwnPrefix` |
 | The run locks the normal test user out of ChurchTools (failed `POST /login`) | The wrong-password cases run for the strict/user subject only: 3 deliberately failed ChurchTools logins per run, each followed by a successful one; `patientApi` never resends a PUT/DELETE whose primary password differs from the correct one; the harness's own login retries only `429` and never a refused login; the backend login is never retried; `extension/docs/development.md` states the count | ChurchTools' lockout policy for the test instance is unknown (#46) | `patience.unit.test.ts` |
 | A hook or case times out while a rate-limit wait runs, `afterAll` cleans up, and the still-running set-up or case creates objects afterwards | `hookTimeout` 900 s (above the 540 s worst case of the set-up's three fixture logins), `testTimeout` 600 s; leftover client and grant are removed at the next start; a leftover entry makes the next run refuse to start; sandbox children die with the test process | A case past its `testTimeout` can still write after cleanup (fails closed at the next start) | – |
-| The load suite runs against a production instance (a wrong `phpunit.xml`, a plain `vendor/bin/phpunit`) and creates persons, sets real persons' passwords and runs the cleanup with `apply` | Explicit opt-in `CPS_LOAD_TEST=1` (exactly `1`), checked first in `setUpBeforeClass` before any prerequisite, `credentials.php` or request; `phpunit.xml.dist` and `phpunit-example.xml` set `defaultTestSuite="Unit,Api"`; `CT_API_URL` of `phpunit.xml` must equal the one in `credentials.php` (only a trailing slash may differ; an empty one is refused); a STDERR reminder; baseline values are checked, never deleted, and teardown verifies them; teardown deletes exactly the persons and values the run created (also after a failed create), and archiving or deleting a person the run didn't create is refused before anything is sent | An explicit opt-in with a production `phpunit.xml` (#50) | `OptInTest`, `SameInstanceTest`, `RunEntriesTest`, `TestPersonsTest` |
-| Load-test sandbox or results leak on a shared machine | Sandbox folder `0700`, `credentials.php` `0600`, removed in teardown; results name person IDs only; `ResultsFile` creates the results with `fopen(…, 'x')` under umask `077` (mode `600`), random default name, refuses a symlink before the open and checks the inode/device afterwards, writes through the handle only, never overwrites | With an attacker-chosen `LOAD_RESULTS_FILE` in a shared folder, a link swapped in between the check and the open can make PHP create an empty `600` file at its target before the run is refused | `ResultsFileTest`, `LiveSandboxTest` |
-| The load test's HTTPS router (`BackendSandboxManager`) is reachable from the network | Binds `localhost`/`127.0.0.1`; test-only, never shipped (the build ships no `tests/`) | – | `BackendSandboxRouterTest`, `BuildScriptTest::testTheTargetHasExactlyTheShippedLayout` |
+| The load suite or the cleanup contract case runs against a production instance (a wrong `phpunit.xml`, a plain `vendor/bin/phpunit`, `composer test:contract`) and creates persons, sets real persons' passwords and runs the cleanup with `apply` | Both share their rails (`LiveRun`). Explicit opt-in `CPS_LOAD_TEST=1` or `CPS_CLEANUP_CONTRACT=1` (exactly `1`), checked first in `setUpBeforeClass` before any prerequisite, `credentials.php` or request; `phpunit.xml.dist` and `phpunit-example.xml` set `defaultTestSuite="Unit,Api"`; `CT_API_URL` of `phpunit.xml` must equal the one in `credentials.php` (only a trailing slash may differ; an empty one is refused); a STDERR reminder; baseline values are checked, never deleted, and teardown verifies them; teardown deletes exactly the persons and values the run created (also after a failed create), archiving or deleting a person the run didn't create is refused before anything is sent; before every cleanup with `apply`, a dry run must find no gone person the run didn't make gone, or the run stops (so a gone person's baseline entry is never deleted) | An explicit opt-in with a production `phpunit.xml` (#50) | `OptInTest` (both classes skip without their opt-in), `SameInstanceTest`, `RunEntriesTest`, `TestPersonsTest`, `LiveRunTest`, `DryRunGuardTest` |
+| Sandbox of the load test or the cleanup contract case, or the load results, leak on a shared machine | Sandbox folder `0700`, `credentials.php` `0600`, removed in teardown; results name person IDs only; `ResultsFile` creates the results with `fopen(…, 'x')` under umask `077` (mode `600`), random default name, refuses a symlink before the open and checks the inode/device afterwards, writes through the handle only, never overwrites | With an attacker-chosen `LOAD_RESULTS_FILE` in a shared folder, a link swapped in between the check and the open can make PHP create an empty `600` file at its target before the run is refused | `ResultsFileTest`, `LiveSandboxTest` |
+| The HTTPS router (`BackendSandboxManager`) of the load test and the cleanup contract case is reachable from the network | Binds `localhost`/`127.0.0.1`; test-only, never shipped (the build ships no `tests/`) | – | `BackendSandboxRouterTest`, `BuildScriptTest::testTheTargetHasExactlyTheShippedLayout` |
 | A probe script with the service user's token stays on the shared web host used for load measurements | Not in the repository | Whether it was removed is for the maintainer to confirm (rotate the token if it was web-reachable) | – |
 
 ### Accepted risks
@@ -943,7 +945,7 @@ instance helpers, recording), the backend sandbox it starts (`backend/tests/Sand
 | 40 | One wire check of the "admin" backend subject uses a token minted with the sandbox's own secret; the admin subjects otherwise log in for real on a sandbox whose made-up `access` names an existing group of the normal user | The test instance has no admin group | proposed |
 | 46 | A contract run makes 3 deliberately failed ChurchTools logins for the normal test user, never resent | Test instance only; its lockout policy is unknown | proposed |
 | 76 | A machine client in ct-radius' contract run can read every `passwordStore` entry of the shared test instance through the sandbox, as a real `entries:read` client could | The instance holds only test data; by caller duty (`backend/docs/development.md`) the key is generated per run and kept in memory, which this repo can't enforce | approved |
-| 50 | Developer tooling trusts the developer's machine: the load test and the contract suites read the real `credentials.php`/`phpunit.xml` and write to the instance they name | The documented "test instance only" rule, the opt-in and the URL equality check | proposed |
+| 50 | Developer tooling trusts the developer's machine: the load test, the cleanup contract case and the contract suites read the real `credentials.php`/`phpunit.xml` and write to the instance they name | The documented "test instance only" rule, the opt-in and the URL equality check | proposed |
 | 70 | Callers that still install dev packages (the extension's contract harness from the developer checkout, ct-radius' parity run) run dev-package autoload files next to the test instance's API token | Test instance only; mitigation: the `--no-dev` install in `backend/docs/development.md` | approved |
 
 ## Accepted-risk index

@@ -79,23 +79,33 @@ final class OptInTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function liveRuns(): iterable
+    {
+        yield 'load test' => ['tests/Load/LoadTest.php', 'CPS_LOAD_TEST', '[Load] Reminder'];
+        yield 'cleanup contract case (LS-03)' => ['tests/Contract/CleanupContractTest.php', 'CPS_CLEANUP_CONTRACT', '[Cleanup contract] Reminder'];
+    }
+
+    /**
      * Without the opt-in the whole class is skipped before anything else runs: before the prerequisites check (which
      * would fail here, as this checkout has no local configuration) and so before credentials are read or any request
-     * is sent. The environment holds only PATH: no CPS_LOAD_TEST, no CT_API_URL, no CT_API_TOKEN.
+     * is sent. The environment holds only PATH: no opt-in variable, no CT_API_URL, no CT_API_TOKEN.
      */
-    public function testWithoutOptInTheLoadTestSkipsBeforeItsPrerequisites(): void
+    #[DataProvider('liveRuns')]
+    public function testWithoutOptInARunAgainstALiveInstanceSkipsBeforeItsPrerequisites(string $test, string $variable, string $reminder): void
     {
         $result = PhpProcess::run(
-            [self::BACKEND . '/vendor/bin/phpunit', '-c', self::BACKEND . '/phpunit.xml.dist', '--do-not-cache-result', '--display-skipped', '--colors=never', self::BACKEND . '/tests/Load/LoadTest.php'],
+            [self::BACKEND . '/vendor/bin/phpunit', '-c', self::BACKEND . '/phpunit.xml.dist', '--do-not-cache-result', '--display-skipped', '--colors=never', self::BACKEND . '/' . $test],
             ['PATH' => (string) getenv('PATH')],
             self::BACKEND,
         );
 
         self::assertSame(0, $result['exit'], $result['output']);
-        self::assertStringContainsString('runs only with CPS_LOAD_TEST=1', $result['output']);
-        self::assertMatchesRegularExpression('/OK, but some tests were skipped!|Skipped: 1/', $result['output']);
+        self::assertStringContainsString("runs only with $variable=1", $result['output']);
+        self::assertMatchesRegularExpression('/OK, but some tests were skipped!/', $result['output']);
         self::assertStringNotContainsString('contract tests need', $result['output']);
-        self::assertStringNotContainsString('[Load] Reminder', $result['output']);
+        self::assertStringNotContainsString($reminder, $result['output']);
     }
 
     /**

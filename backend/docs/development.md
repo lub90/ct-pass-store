@@ -16,6 +16,7 @@ The backend has five test layers (see [`docs/specs/backend-spec.md`](../../docs/
 | API tests (the whole app with a fake ChurchTools) | `Api` | nothing | `composer test` |
 | Build tests (the real `bin/build.sh` on a throwaway git repository) | `Build` | git, Composer (network or cache) | `composer test:build` |
 | Contract tests | `Contract` | a ChurchTools test instance, one fixture, local config | `composer test:contract` |
+| Cleanup contract case (part of `Contract`) | `Contract` | as the load test, with the opt-in `CPS_CLEANUP_CONTRACT=1` | `CPS_CLEANUP_CONTRACT=1 composer test:contract` |
 | Load test | `Load` | a ChurchTools test instance, the fixtures, local config, an admin token, the opt-in `CPS_LOAD_TEST=1` | `CPS_LOAD_TEST=1 composer test:load` |
 
 `composer test` runs the unit and API tests with the shared configuration `phpunit.xml.dist`. They need no network
@@ -46,8 +47,8 @@ Tests of the complete Slim app in-process: real HTTP requests and responses, wit
 ## Tests against a real ChurchTools instance (Contract and Load)
 
 > **Only ever run `Contract` and `Load` against a dedicated TEST instance, never against a production instance.** They
-> write to the instance: they create and delete entries, and the load test also creates, archives and deletes persons
-> and runs the cleanup job.
+> write to the instance: they create and delete entries, and the cleanup contract case and the load test also create,
+> archive and delete persons and run the cleanup job with apply.
 
 Neither suite is part of `composer test` or `composer check`; both need your local `phpunit.xml`.
 
@@ -113,6 +114,7 @@ composer test:contract
 | `LiveEntriesTest` | The locally started backend (port 8091, several workers) with the instance's real settings and key: a round trip and parallel PUTs. | The first fixture user's entry, deleted again |
 | `AdminGroupContractTest` | The admin-group check against real ChurchTools. Needs `fixtures/admin_users.json` (an account that may manage OAuth clients and person permissions) and `fixtures/normal_users.json`. | Creates the OAuth client "ctpassstore contract test" and deletes it again; temporarily grants the first normal fixture user the churchcore right "login to external system" for that client and removes it again (checked against the previous grants). A consent for that user stays in ChurchTools. |
 | `NodeSignedMachineTokenTest` | A machine token signed with Node.js, as ct-radius signs it, passes the verifier. Skipped without `node`. | Nothing |
+| `CleanupContractTest` | The real gone-persons cleanup (web cron and CLI), see [Cleanup contract case](#cleanup-contract-case). Skipped without `CPS_CLEANUP_CONTRACT=1`. | 6 persons and their entries, deleted again |
 
 Notes on `LiveEntriesTest`:
 
@@ -129,6 +131,39 @@ Notes on `LiveEntriesTest`:
 The real login needs a browser (OAuth). The contract tests therefore mint backend access tokens directly with
 `UserTokens` and the `JWT_SECRET` from `config/credentials.php`, with the same claims `POST /v1/auth/token` issues.
 Machine tokens are signed with a test key. This only works for test systems whose secrets you have.
+
+## Cleanup contract case
+
+> **Only against a dedicated TEST instance, never production.** It creates 6 persons, gives each an entry in
+> `passwordStore`, archives 2 and deletes 2, and runs the cleanup job with apply, which deletes entries.
+
+```bash
+CPS_CLEANUP_CONTRACT=1 composer test:contract
+```
+
+`CleanupContractTest` (catalog LS-03) checks the real cleanup of spec 4.11 and 4.12 against the test instance; it
+asserts and measures nothing (the load test measures). `CPS_CLEANUP_CONTRACT=1` is its explicit opt-in, exactly like
+`CPS_LOAD_TEST=1` for the load test: without it (or with any other value) the class is skipped before it checks its
+prerequisites, reads `config/credentials.php` or sends any request, so a plain `composer test:contract` runs the other
+contract tests as before. Set it on the command line for each run, never in your local `phpunit.xml`.
+
+It needs what the load test needs (`admin_users.json` and an admin login token in `config/credentials.php`, see
+[Load test](#load-test)), but no further persons on the instance. What it does:
+
+1. Records the values in `passwordStore` (the baseline). They're never changed.
+2. Creates 6 persons "CtPassStore Cleanup 01…06" and gives each an entry; archives 01–02 and deletes 03–04; 05–06
+   stay active. Starts the backend in a sandbox, as the load test does.
+3. Web cron: a dry run must report 4 gone persons and change nothing; then `?apply=1` until `complete` must remove
+   exactly the entries of 01–04.
+4. CLI: gives 01 and 03 an entry again; `bin/cleanup.php` (dry run) must name exactly these two and change nothing;
+   `--apply` must remove exactly their entries.
+5. Teardown, also after a failure: deletes the values and the 6 persons it created, removes the sandbox and asserts
+   that `passwordStore` equals the baseline.
+
+Both destructive runs share their rails (`tests/Support/LiveInstance/LiveRun`): the opt-in, the same-instance check,
+the admin token and `admin_users.json`, the baseline, and the teardown of exactly what the run created. Before every
+apply, a dry run must find no gone person the run didn't make gone (the CLI names person IDs; the web cron's count
+must not exceed the run's gone persons); otherwise the run stops before anything is deleted.
 
 ## Load test
 
@@ -172,9 +207,11 @@ What it does, strictly sequentially and paced below the ChurchTools rate limit (
    `CLEANUP_TOKEN`): `GET /v1/entries/{id}` as admin for 50 persons with an empty persons cache and again cached,
    `PUT` for 20 entries the run created, and `GET /v1/test`. For comparison, it also times the KV list and one person
    lookup directly, and an unauthenticated request (PHP start-up only).
-4. Archives 10 load persons and deletes 10, runs the web cron (`POST /v1/cleanup`, dry run, then `?apply=1` until
+4. Archives 10 load persons and deletes 10 and times the web cron (`POST /v1/cleanup`, dry run, then `?apply=1` until
    `complete`, removing the sandbox's cooldown record between calls), then `bin/cleanup.php` (dry run, then a few
-   gone entries again, dry run and `--apply`), and checks that exactly the gone persons' entries were removed.
+   gone entries again, dry run and `--apply`). It doesn't check what the cleanup removed (the
+   [cleanup contract case](#cleanup-contract-case) does); a failed request still stops the run, and so does a dry
+   run that finds gone persons the run didn't make gone.
 5. Teardown, also after a failure: deletes the values it created, deletes the 20 persons, removes the sandbox and
    checks that `passwordStore` equals the baseline. A failed check is printed loudly.
 

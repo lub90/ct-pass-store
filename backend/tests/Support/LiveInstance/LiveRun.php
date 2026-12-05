@@ -1,0 +1,368 @@
+<?php
+
+declare(strict_types=1);
+
+namespace CtPassStore\Tests\Support\LiveInstance;
+
+use CtPassStore\Application\Auth\UserTokens;
+use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
+use CtPassStore\Infrastructure\Time\SystemClock;
+use CtPassStore\Tests\Contract\Helpers\ContractPrerequisites;
+use GuzzleHttp\Client;
+use GuzzleHttp\RequestOptions;
+use PHPUnit\Framework\Assert;
+
+/**
+ * One destructive run against the ChurchTools test instance, as the cleanup contract case and the load test make it:
+ * the rails before anything is sent ({@see requirePrerequisites()}), the same-instance check and the baseline
+ * ({@see open()}), the run's own persons ({@see TestPersons}) and entries, the store check after each step, the
+ * sandbox backend ({@see LiveSandbox}) with the cleanup runs, and the teardown of exactly what the run created.
+ *
+ * Entries go out with the minimal service user's token from phpunit.xml; the admin login token from
+ * `config/credentials.php` is used only for the run's persons. Tokens and the instance URL never appear in what it
+ * records or throws.
+ */
+final class LiveRun
+{
+    public const FIXTURES = __DIR__ . '/../../Contract/fixtures/';
+
+    private const CREDENTIALS = __DIR__ . '/../../../config/credentials.php';
+
+    private const CATEGORY = 'passwordStore';
+
+    public readonly TestPersons $persons;
+
+    public readonly RunEntries $entries;
+
+    /** @var list<string> what the run noticed about its setup, for the results */
+    public array $notes = [];
+
+    private ?LiveSandbox $sandbox = null;
+
+    private string $cleanupToken = '';
+
+    /** Whether the last cleanup call was a dry run that passed {@see DryRunGuard}; an apply needs it. */
+    private bool $guardedDryRun = false;
+
+    /** @var array<int, int> value ID => person ID, for every value this run created */
+    private array $created = [];
+
+    /**
+     * @param array<string, mixed> $credentials the content of `config/credentials.php` (admin login token, JWT secret)
+     * @param array<string, mixed> $settings the instance's raw settings, planted into the sandbox's cache only
+     */
+    public function __construct(
+        public readonly ChurchToolsCalls $ct,
+        #[\SensitiveParameter]
+        private readonly array $credentials,
+        #[\SensitiveParameter]
+        private readonly string $serviceToken,
+        public readonly string $valuesPath,
+        public readonly int $categoryId,
+        public readonly array $settings,
+        string $namePrefix,
+    ) {
+        $this->persons = new TestPersons($ct, (string) ($credentials['CT_API_TOKEN'] ?? ''), $namePrefix);
+        $this->entries = new RunEntries($ct, $serviceToken, $valuesPath);
+    }
+
+    /**
+     * The rails before anything is read or sent: the explicit opt-in first, then the contract prerequisites and
+     * `admin_users.json`, then a reminder on STDERR. Call it first in `setUpBeforeClass`.
+     */
+    public static function requirePrerequisites(string $optIn, string $label): void
+    {
+        OptIn::requireOrSkip($optIn);
+        ContractPrerequisites::assertMet();
+        if (!is_readable(self::FIXTURES . 'admin_users.json')) {
+            throw new \RuntimeException("The $label needs tests/Contract/fixtures/admin_users.json. See docs/development.md.");
+        }
+        fwrite(STDERR, "\n[$label] Reminder: run this only against a dedicated TEST instance, never production. It creates and deletes persons and entries.\n");
+    }
+
+    /**
+     * Reads `config/credentials.php`, stops unless it and phpunit.xml point to the same instance and it holds an admin
+     * login token, finds `passwordStore` and the settings, and takes the baseline. Reads only; writes nothing.
+     */
+    public static function open(string $namePrefix): self
+    {
+        $apiUrl = getenv('CT_API_URL');
+        /** @var array<string, mixed> $credentials */
+        $credentials = require self::CREDENTIALS;
+        SameInstance::assert($apiUrl, $credentials);
+        Assert::assertNotSame('', (string) ($credentials['CT_API_TOKEN'] ?? ''), 'config/credentials.php needs CT_API_TOKEN, an admin login token of the test instance.');
+        $serviceToken = (string) getenv('CT_API_TOKEN');
+        $ct = new ChurchToolsCalls((string) $apiUrl);
+
+        $module = self::okWith($ct, 'custommodules/ctpassstore', $serviceToken);
+        $moduleId = (int) ($module['data']['id'] ?? 0);
+        $categories = [];
+        foreach (self::okWith($ct, "custommodules/$moduleId/customdatacategories", $serviceToken)['data'] ?? [] as $category) {
+            if (is_array($category)) {
+                $categories[(string) ($category['name'] ?? '')] = (int) ($category['id'] ?? 0);
+            }
+        }
+        $categoryId = $categories[self::CATEGORY] ?? 0;
+        Assert::assertGreaterThan(0, $categoryId, self::CATEGORY . ' not found.');
+        $settingsValues = self::okWith($ct, "custommodules/$moduleId/customdatacategories/" . ($categories['settings'] ?? 0) . '/customdatavalues', $serviceToken)['data'] ?? [];
+        Assert::assertCount(1, $settingsValues, 'Exactly one settings value expected.');
+        $settings = json_decode((string) $settingsValues[0]['value'], true, 512, JSON_THROW_ON_ERROR);
+        Assert::assertIsArray($settings);
+
+        $run = new self($ct, $credentials, $serviceToken, "custommodules/$moduleId/customdatacategories/$categoryId/customdatavalues", $categoryId, $settings, $namePrefix);
+        $run->entries->snapshot();
+
+        return $run;
+    }
+
+    /**
+     * A GET as the service user that must answer 200.
+     *
+     * @return array<mixed>
+     */
+    public function serviceGet(string $path): array
+    {
+        return self::okWith($this->ct, $path, $this->serviceToken);
+    }
+
+    /**
+     * A direct call as the service user, for timing.
+     *
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    public function serviceCall(string $method, string $path): array
+    {
+        return $this->ct->call($method, $path, $this->serviceToken);
+    }
+
+    /**
+     * Writes an entry for `$person` with the service user's token and remembers it for teardown.
+     *
+     * @return int the value ID
+     */
+    public function createEntry(int $person, string $ciphertext): int
+    {
+        $response = $this->ct->call('POST', $this->valuesPath, $this->serviceToken, [
+            'dataCategoryId' => $this->categoryId,
+            'value' => json_encode(['personId' => $person, 'secondaryPwd' => $ciphertext], JSON_THROW_ON_ERROR),
+        ]);
+        Assert::assertContains($response['status'], [200, 201], "Creating an entry failed with {$response['status']}.");
+        $id = (int) ($response['body']['data']['id'] ?? 0);
+        Assert::assertGreaterThan(0, $id);
+        Assert::assertFalse($this->entries->isBaseline($id));
+        $this->created[$id] = $person;
+
+        return $id;
+    }
+
+    /**
+     * Stops the run if the baseline changed or a value appeared that this run didn't create; adopts values the
+     * backend created for the run's persons (its own ones and `$alsoOwn`; a PUT may create one).
+     *
+     * @param list<int> $alsoOwn persons outside {@see TestPersons} the run wrote entries for
+     * @return array<int, int> value ID => person ID of every value now in the store
+     */
+    public function store(array $alsoOwn = []): array
+    {
+        $baseline = $this->entries->baseline();
+        $own = [...$this->persons->ids(), ...$alsoOwn];
+        $now = [];
+        foreach ($this->serviceGet($this->valuesPath)['data'] ?? [] as $value) {
+            $id = (int) $value['id'];
+            $raw = (string) $value['value'];
+            $now[$id] = (int) (json_decode($raw, true)['personId'] ?? 0);
+            if (isset($baseline[$id])) {
+                Assert::assertSame($baseline[$id], $raw, "Baseline value $id changed by someone else; stopping.");
+            } elseif (!isset($this->created[$id])) {
+                Assert::assertContains($now[$id], $own, "Value $id appeared that this run didn't create; stopping.");
+                $this->created[$id] = $now[$id];
+            }
+        }
+        foreach (array_keys($baseline) as $id) {
+            Assert::assertArrayHasKey($id, $now, "Baseline value $id disappeared; stopping.");
+        }
+
+        return $now;
+    }
+
+    /**
+     * Starts the backend in a sandbox: the real credentials with the service user's token and a random
+     * `CLEANUP_TOKEN` that only this object knows.
+     */
+    public function startSandbox(): LiveSandbox
+    {
+        $this->cleanupToken = bin2hex(random_bytes(32));
+        $credentials = $this->credentials;
+        $credentials['CT_API_TOKEN'] = $this->serviceToken;
+        $credentials['CLEANUP_TOKEN'] = $this->cleanupToken;
+        foreach (['OAUTH_CLIENT_ID', 'OAUTH_CLIENT_SECRET'] as $key) {
+            if (!isset($credentials[$key])) {
+                // Not used: the run mints backend tokens directly.
+                $credentials[$key] = 'live-run-unused-' . bin2hex(random_bytes(4));
+                $this->notes[] = "$key is missing in config/credentials.php; the sandbox uses a dummy value.";
+            }
+        }
+        $this->sandbox = new LiveSandbox($credentials, (string) ($this->credentials['JWT_SECRET'] ?? ''));
+        $this->sandbox->start();
+
+        return $this->sandbox;
+    }
+
+    public function sandbox(): LiveSandbox
+    {
+        return $this->sandbox ?? throw new \LogicException('No sandbox.');
+    }
+
+    /** Issues backend tokens as a login would (spec 4.3), with the JWT secret of `config/credentials.php`. */
+    public function userTokens(): UserTokens
+    {
+        return new UserTokens((string) ($this->credentials['JWT_SECRET'] ?? ''), new SystemClock(), new FirebaseTokenCodec());
+    }
+
+    /**
+     * One request to the sandbox backend. A 502/503 from it (ChurchTools unavailable or rate limiting) is recorded,
+     * waited out and retried once; the retried request's time counts.
+     *
+     * @param array<string, mixed>|null $json
+     * @return array{status: int, body: array<mixed>|null, ms: float}
+     */
+    public function backend(string $method, string $path, #[\SensitiveParameter] ?string $bearer, ?array $json, ?int $expected): array
+    {
+        $http = new Client(['base_uri' => $this->sandbox()->baseUrl(), RequestOptions::HTTP_ERRORS => false, RequestOptions::TIMEOUT => 120]);
+        $options = [RequestOptions::HEADERS => $bearer === null ? [] : ['Authorization' => 'Bearer ' . $bearer]];
+        if ($json !== null) {
+            $options[RequestOptions::JSON] = $json;
+        }
+        $what = $method . ' ' . preg_replace('/\d+/', '{n}', $path);
+        for ($attempt = 1; ; $attempt++) {
+            $start = hrtime(true);
+            $response = $http->request($method, $path, $options);
+            $ms = (hrtime(true) - $start) / 1e6;
+            $raw = (string) $response->getBody();
+            $body = json_decode($raw, true);
+            $status = $response->getStatusCode();
+            if (in_array($status, [502, 503], true) && $attempt === 1) {
+                $wait = max(5, (int) $response->getHeaderLine('Retry-After'));
+                $this->ct->events[] = sprintf('%s backend %s: %d %s, waited %d s', date('H:i:s'), $what, $status, (string) ($body['type'] ?? ''), $wait);
+                sleep($wait);
+
+                continue;
+            }
+            if ($expected !== null) {
+                Assert::assertSame($expected, $status, "$what: " . substr($raw, 0, 300));
+            }
+
+            return ['status' => $status, 'body' => is_array($body) ? $body : null, 'ms' => $ms];
+        }
+    }
+
+    /**
+     * The web cron's dry run (spec 4.12) on the sandbox, after removing its cooldown record. It must answer 200, and
+     * {@see DryRunGuard} stops the run if it finds more gone persons than `$maxGone`; only then may
+     * {@see webApply()} follow.
+     *
+     * @return array{ms: float, body: array<mixed>|null}
+     */
+    public function webDryRun(int $maxGone): array
+    {
+        $this->guardedDryRun = false;
+        $this->sandbox()->plantSettings($this->settings);
+        $this->sandbox()->clearCleanupCooldown();
+        $dry = $this->backend('POST', '/v1/cleanup', $this->cleanupToken, null, 200);
+        DryRunGuard::assertWebWithin($dry['body'], $maxGone);
+        $this->guardedDryRun = true;
+
+        return ['ms' => round($dry['ms'], 1), 'body' => $dry['body']];
+    }
+
+    /**
+     * The web cron with `?apply=1` until `complete` (at most `$maxCalls` calls), removing the sandbox's cooldown record
+     * before each call; each must answer 200. Only right after {@see webDryRun()}.
+     *
+     * @return array{calls: list<array{ms: float, body: array<mixed>|null}>, cooldownRecordFound: list<bool>}
+     */
+    public function webApply(int $maxCalls): array
+    {
+        $this->consumeGuardedDryRun();
+        $result = ['calls' => [], 'cooldownRecordFound' => []];
+        for ($call = 1; $call <= $maxCalls; $call++) {
+            $this->sandbox()->plantSettings($this->settings);
+            $result['cooldownRecordFound'][] = $this->sandbox()->clearCleanupCooldown();
+            $apply = $this->backend('POST', '/v1/cleanup?apply=1', $this->cleanupToken, null, 200);
+            $result['calls'][] = ['ms' => round($apply['ms'], 1), 'body' => $apply['body']];
+            if (($apply['body']['complete'] ?? false) === true) {
+                break;
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * `bin/cleanup.php` (spec 4.11) in the sandbox. A dry run is stopped by {@see DryRunGuard} if it names a person
+     * outside `$gone`; `--apply` runs only right after such a dry run.
+     *
+     * @param list<int> $gone the persons the run made gone
+     * @return array{exit: int, output: string, ms: float}
+     */
+    public function cliCleanup(bool $apply, array $gone): array
+    {
+        if ($apply) {
+            $this->consumeGuardedDryRun();
+        }
+        $this->guardedDryRun = false;
+        $this->sandbox()->plantSettings($this->settings);
+        $run = $this->sandbox()->runCleanupScript($apply ? ['--apply'] : []);
+        if (!$apply) {
+            DryRunGuard::assertCliOnly($run['output'], $gone);
+            $this->guardedDryRun = true;
+        }
+
+        return $run;
+    }
+
+    /**
+     * Deletes the values this run created (and those of its persons), deletes its persons, removes the sandbox and
+     * checks that the store equals the baseline. Never throws.
+     *
+     * @param list<int> $alsoOwn persons outside {@see TestPersons} the run wrote entries for
+     * @return array{deletedValues: int, notFound: int, deletedPersons: int, sandboxRemoved: bool, verified: bool, finalCount: int|null, differences: list<string>, errors: list<string>}
+     */
+    public function teardown(array $alsoOwn = []): array
+    {
+        $values = $this->entries->teardown(array_keys($this->created), [...$this->persons->ids(), ...$alsoOwn]);
+        $this->persons->teardown();
+        $this->sandbox?->stopAndRemove();
+        $check = $this->entries->verify();
+
+        return [
+            'deletedValues' => $values['deletedValues'],
+            'notFound' => $values['notFound'],
+            'deletedPersons' => $this->persons->deletedCount(),
+            'sandboxRemoved' => $this->sandbox === null || !is_dir($this->sandbox->folder),
+            'verified' => $check['verified'],
+            'finalCount' => $check['finalCount'],
+            'differences' => $check['differences'],
+            'errors' => [...$values['errors'], ...$this->persons->teardownErrors(), ...$check['errors']],
+        ];
+    }
+
+    private function consumeGuardedDryRun(): void
+    {
+        if (!$this->guardedDryRun) {
+            throw new \LogicException('Run the guarded dry run right before the apply.');
+        }
+        $this->guardedDryRun = false;
+    }
+
+    /**
+     * @return array<mixed>
+     */
+    private static function okWith(ChurchToolsCalls $ct, string $path, #[\SensitiveParameter] string $token): array
+    {
+        $response = $ct->call('GET', $path, $token);
+        Assert::assertSame(200, $response['status'], 'GET ' . preg_replace('/\d+/', '{n}', explode('?', $path)[0]) . " answered {$response['status']}.");
+
+        return $response['body'] ?? [];
+    }
+}

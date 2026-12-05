@@ -7,8 +7,8 @@ namespace CtPassStore\Tests\Unit\LiveInstance;
 use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
 
 /**
- * The persons endpoints and one category's values of a ChurchTools instance, in memory, for {@see TestPersonsTest}
- * and {@see RunEntriesTest}. Records every call and sends nothing. Like ChurchTools, it refuses to delete an archived
+ * The persons endpoints and one category's values of a ChurchTools instance, in memory, for {@see TestPersonsTest},
+ * {@see RunEntriesTest} and {@see LiveRunTest}. Records every call and sends nothing. Like ChurchTools, it refuses to delete an archived
  * person until it is brought back.
  */
 final class FakeChurchToolsCalls extends ChurchToolsCalls
@@ -40,6 +40,9 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
 
     public int $valuesStatus = 200;
 
+    /** The status `POST` of a value answers. */
+    public int $valueCreateStatus = 201;
+
     /** @var array<int, int> value ID => the status its DELETE answers instead */
     public array $valueDeleteStatus = [];
 
@@ -70,6 +73,7 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
             (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'DELETE' => $this->delete((int) $m[1]),
             (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'GET' => self::answer(isset($this->people[(int) $m[1]]) ? 200 : 404, null),
             $method === 'GET' && $path === self::VALUES => $this->listValues(),
+            $method === 'POST' && $path === self::VALUES => $this->createValue($json ?? []),
             $method === 'DELETE' && str_starts_with($path, self::VALUES . '/') => $this->deleteValue((int) substr($path, strlen(self::VALUES) + 1)),
             default => throw new \LogicException("Unexpected call $method $path."),
         };
@@ -97,6 +101,21 @@ final class FakeChurchToolsCalls extends ChurchToolsCalls
         }
 
         return self::answer(200, ['data' => $data]);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function createValue(array $body): array
+    {
+        if ($this->valueCreateStatus !== 201) {
+            return self::answer($this->valueCreateStatus, null);
+        }
+        $id = $this->nextId++;
+        $this->values[$id] = (string) ($body['value'] ?? '');
+
+        return self::answer(201, ['data' => ['id' => $id]]);
     }
 
     /**
