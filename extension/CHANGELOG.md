@@ -41,6 +41,10 @@ works with backend `0.1.x`.
 - **Errors of failed ChurchTools writes no longer contain the written values or the CSRF token.** A write that gets no
   answer (a dropped connection, a timeout) used to leave the request body (settings texts, encrypted password entries
   on restore) and the token in the error object, and with that in logs and the console.
+- **Security update of the crypto library** (node-forge 1.4.4). A manipulated public key in the key settings can no longer
+  freeze the browser tab while it is read. Keys already stored keep working with the same fingerprint.
+- **For developers:** node-forge is pinned to 1.4.4 (22 advisories in 1.4.0); the `package-lock.json` entry is edited by
+  hand. `src/crypto/forge-upgrade.test.ts` checks stored keys and the PEM ReDoS.
 - **For developers:** the ChurchTools layer, the KV store, the fake ChurchTools and the design system now come from the
   libraries `ct-utils` and `ct-extension-utils` (`ct-utils` v0.1.1, `ct-extension-utils` v0.1.0, pinned by tag) instead of `src/ct/`, `src/store/` and
   `src/ui/`. The design system's CSS prefix changed from `cps-` to `ceu-`; the extension's own view classes keep
