@@ -260,7 +260,8 @@ final class LoadTest extends TestCase
         $anomalies = [];
         $last = end($cleanup['webApply']);
         if ($last === false || ($last['body']['complete'] ?? false) !== true) {
-            $anomalies[] = 'The web cron apply was still incomplete after ' . count($cleanup['webApply']) . ' calls.';
+            $calls = count($cleanup['webApply']);
+            $anomalies[] = 'The web cron apply was still incomplete after ' . $calls . ($calls === 1 ? ' call.' : ' calls.');
         }
         if ($cleanup['cliApply']['exit'] !== 0) {
             $anomalies[] = "bin/cleanup.php --apply ended with exit code {$cleanup['cliApply']['exit']}.";

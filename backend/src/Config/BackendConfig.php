@@ -46,7 +46,8 @@ final class BackendConfig
     }
 
     /**
-     * The ChurchTools instance as `https://host[:port]`, taken from CT_API_URL. It is the only origin CORS allows (spec 4.2) and where login redirect URIs must point.
+     * The ChurchTools instance as `https://host[:port]`, taken from CT_API_URL. It is the only origin CORS allows
+     * (spec 4.2) and where login redirect URIs must point.
      */
     public function instanceOrigin(): string
     {

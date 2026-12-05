@@ -11,7 +11,8 @@ use PHPUnit\Framework\TestCase;
 
 /**
  * The tests against a live ChurchTools instance write to it, so each runs only with an explicit opt-in variable that
- * is exactly `1` (the load test: `CPS_LOAD_TEST=1`) and never as part of a plain `phpunit` run.
+ * is exactly `1` (the load test: `CPS_LOAD_TEST=1`; the cleanup contract test: `CPS_CLEANUP_CONTRACT=1`) and never as
+ * part of a plain `phpunit` run.
  */
 final class OptInTest extends TestCase
 {

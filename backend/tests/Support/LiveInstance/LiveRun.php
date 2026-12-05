@@ -28,6 +28,8 @@ final class LiveRun
 
     private const CATEGORY = 'passwordStore';
 
+    private const NO_GUARDED_DRY_RUN = 'Run the guarded dry run right before the apply.';
+
     public readonly TestPersons $persons;
 
     public readonly RunEntries $entries;
@@ -39,8 +41,11 @@ final class LiveRun
 
     private string $cleanupToken = '';
 
-    /** Whether the last cleanup call was a dry run that passed {@see DryRunGuard}; an apply needs it. */
-    private bool $guardedDryRun = false;
+    /** Whether the last web cron call was a dry run that passed {@see DryRunGuard}; {@see webApply()} needs it. */
+    private bool $guardedWebDryRun = false;
+
+    /** Whether the last `bin/cleanup.php` run was a dry run that passed {@see DryRunGuard}; its `--apply` needs it. */
+    private bool $guardedCliDryRun = false;
 
     /** @var array<int, int> value ID => person ID, for every value this run created */
     private array $created = [];
@@ -179,7 +184,7 @@ final class LiveRun
         Assert::assertContains($response['status'], [200, 201], "Creating an entry failed with {$response['status']}.");
         $id = (int) ($response['body']['data']['id'] ?? 0);
         Assert::assertGreaterThan(0, $id);
-        Assert::assertFalse($this->entries->isBaseline($id));
+        Assert::assertFalse($this->entries->isBaseline($id), 'ChurchTools answered the ID of a baseline value.');
         $this->created[$id] = $person;
 
         return $id;
@@ -289,12 +294,12 @@ final class LiveRun
      */
     public function webDryRun(int $maxGone): array
     {
-        $this->guardedDryRun = false;
+        $this->guardedWebDryRun = false;
         $this->sandbox()->plantSettings($this->settings);
         $this->sandbox()->clearCleanupCooldown();
         $dry = $this->backend('POST', '/v1/cleanup', $this->cleanupToken, null, 200);
         DryRunGuard::assertWebWithin($dry['body'], $maxGone);
-        $this->guardedDryRun = true;
+        $this->guardedWebDryRun = true;
 
         return ['ms' => round($dry['ms'], 1), 'body' => $dry['body']];
     }
@@ -307,7 +312,10 @@ final class LiveRun
      */
     public function webApply(int $maxCalls): array
     {
-        $this->consumeGuardedDryRun();
+        if (!$this->guardedWebDryRun) {
+            throw new \LogicException(self::NO_GUARDED_DRY_RUN);
+        }
+        $this->guardedWebDryRun = false;
         $result = ['calls' => [], 'cooldownRecordFound' => []];
         for ($call = 1; $call <= $maxCalls; $call++) {
             $this->sandbox()->plantSettings($this->settings);
@@ -332,15 +340,15 @@ final class LiveRun
      */
     public function cliCleanup(bool $apply, array $gone): array
     {
-        if ($apply) {
-            $this->consumeGuardedDryRun();
+        if ($apply && !$this->guardedCliDryRun) {
+            throw new \LogicException(self::NO_GUARDED_DRY_RUN);
         }
-        $this->guardedDryRun = false;
+        $this->guardedCliDryRun = false;
         $this->sandbox()->plantSettings($this->settings);
         $run = $this->sandbox()->runCleanupScript($apply ? ['--apply'] : []);
         if (!$apply) {
             DryRunGuard::assertCliOnly($run['exit'], $run['output'], $gone);
-            $this->guardedDryRun = true;
+            $this->guardedCliDryRun = true;
         }
 
         return $run;
@@ -370,14 +378,6 @@ final class LiveRun
             'differences' => $check['differences'],
             'errors' => [...$values['errors'], ...$this->persons->teardownErrors(), ...$check['errors']],
         ];
-    }
-
-    private function consumeGuardedDryRun(): void
-    {
-        if (!$this->guardedDryRun) {
-            throw new \LogicException('Run the guarded dry run right before the apply.');
-        }
-        $this->guardedDryRun = false;
     }
 
     /**

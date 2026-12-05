@@ -25,12 +25,49 @@ final class TuningExampleTest extends TestCase
         self::assertSame([], self::problems(self::EXAMPLE));
     }
 
+    public function testAKeyThatTuningDoesNotKnowFails(): void
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'ctps-tuning-example-');
+        try {
+            file_put_contents($path, (string) file_get_contents(self::EXAMPLE));
+            file_put_contents($path, "    // 'EXTRA_SECONDS' => 5,\n", FILE_APPEND);
+
+            self::assertSame(['EXTRA_SECONDS: not a key of Tuning::RANGES'], self::problems($path));
+        } finally {
+            unlink($path);
+        }
+    }
+
+    public function testTheQuotedKeysAreExactlyTheKnownKeys(): void
+    {
+        $lines = file(self::EXAMPLE, FILE_IGNORE_NEW_LINES);
+        self::assertIsArray($lines);
+
+        self::assertSame(array_keys(Tuning::RANGES), self::quotedKeys($lines));
+    }
+
     public function testTheRealTuningFileIsGitignored(): void
     {
         $ignored = file(dirname(__DIR__, 3) . '/.gitignore', FILE_IGNORE_NEW_LINES);
 
         self::assertIsArray($ignored);
         self::assertContains('/config/tuning.php', $ignored);
+    }
+
+    /**
+     * @param list<string> $lines
+     * @return list<string> the keys quoted in the commented-out `'KEY' => value` lines, in file order
+     */
+    private static function quotedKeys(array $lines): array
+    {
+        $keys = [];
+        foreach ($lines as $line) {
+            if (preg_match("/^\\s*\\/\\/ '([^']+)' =>/", $line, $m) === 1) {
+                $keys[] = $m[1];
+            }
+        }
+
+        return $keys;
     }
 
     /**
@@ -42,6 +79,9 @@ final class TuningExampleTest extends TestCase
         self::assertIsArray($lines);
 
         $problems = [];
+        foreach (array_diff(self::quotedKeys($lines), array_keys(Tuning::RANGES)) as $extra) {
+            $problems[] = "{$extra}: not a key of Tuning::RANGES";
+        }
         foreach (Tuning::RANGES as $key => ['default' => $default, 'min' => $min, 'max' => $max]) {
             $mentions = array_keys(array_filter($lines, static fn(string $line): bool => str_contains($line, "'{$key}'")));
             $keyLines = array_keys(array_filter(

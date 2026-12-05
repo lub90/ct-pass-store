@@ -6,6 +6,7 @@ namespace CtPassStore\Tests\Api;
 
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Kernel;
+use CtPassStore\Tests\Support\TempDir;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
@@ -88,17 +89,17 @@ final class MisconfiguredApiTest extends TestCase
     public function testALeftoverCorsKeyIsNotMisconfigured(mixed $cors): void
     {
         $credentials = $this->validCredentials(['CORS' => $cors]);
-        $logDir = sys_get_temp_dir() . '/ctps-cors-log-' . bin2hex(random_bytes(6));
-        mkdir($logDir, 0o700);
+        $cache = TempDir::create('ctps-cors-cache-');
+        $logDir = TempDir::create('ctps-cors-log-');
         $previous = ini_set('error_log', '/dev/null');
         try {
-            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), $logDir . '/app.log', $credentials . '.no-tuning')
+            $response = Kernel::bootstrap($credentials, $cache, $logDir . '/app.log', $credentials . '.no-tuning')
                 ->handle((new ServerRequestFactory())->createServerRequest('GET', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on']));
         } finally {
             ini_set('error_log', (string) $previous);
             unlink($credentials);
-            array_map('unlink', glob($logDir . '/*') ?: []);
-            rmdir($logDir);
+            TempDir::remove($logDir);
+            TempDir::remove($cache);
         }
 
         self::assertSame(401, $response->getStatusCode());

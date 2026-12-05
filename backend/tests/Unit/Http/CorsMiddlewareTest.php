@@ -43,10 +43,36 @@ final class CorsMiddlewareTest extends TestCase
 
             self::assertSame(self::INSTANCE, $response->getHeaderLine('Access-Control-Allow-Origin'), $method);
             self::assertSame('Authorization, Content-Type', $response->getHeaderLine('Access-Control-Allow-Headers'), $method);
+            self::assertSame('GET, POST, PUT, DELETE, OPTIONS', $response->getHeaderLine('Access-Control-Allow-Methods'), $method);
+            self::assertSame('600', $response->getHeaderLine('Access-Control-Max-Age'), $method);
             self::assertFalse($response->hasHeader('Access-Control-Allow-Credentials'), $method);
             self::assertSame(['Origin'], $response->getHeader('Vary'), $method);
         }
         self::assertSame(204, $this->handle(self::INSTANCE, 'OPTIONS')->getStatusCode());
+    }
+
+    public function testAPreflightFromAForeignOriginGetsNoCorsHeadersAndNeverReachesTheHandler(): void
+    {
+        $request = (new ServerRequestFactory())->createServerRequest('OPTIONS', 'https://backend.example.org/v1/test')
+            ->withHeader('Origin', 'https://evil.example.org');
+        $handler = new class implements RequestHandlerInterface {
+            public int $calls = 0;
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                ++$this->calls;
+
+                return new Response(200);
+            }
+        };
+
+        $response = (new CorsMiddleware(self::INSTANCE))->process($request, $handler);
+
+        self::assertSame(204, $response->getStatusCode());
+        self::assertSame(0, $handler->calls);
+        foreach (['Allow-Origin', 'Allow-Methods', 'Allow-Headers', 'Max-Age'] as $name) {
+            self::assertFalse($response->hasHeader('Access-Control-' . $name), $name);
+        }
     }
 
     /**

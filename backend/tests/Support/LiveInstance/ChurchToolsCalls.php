@@ -6,12 +6,15 @@ namespace CtPassStore\Tests\Support\LiveInstance;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
+use GuzzleHttp\HandlerStack;
 use GuzzleHttp\RequestOptions;
 
 /**
  * Direct, strictly sequential calls to the ChurchTools test instance for the setup and teardown of the tests against a
- * live instance, with a login token per call. Paced to stay well below the rate limit of about 600 requests per minute (spec 6.2); on 429 it
- * waits for Retry-After, on a timeout or connection error it waits and tries again. Every such event is recorded.
+ * live instance, with a login token per call. Paced to stay well below the rate limit of about 600 requests per minute
+ * (spec 6.2); on 429 it waits for Retry-After, on a timeout or connection error it waits and tries again, except for a
+ * `POST`: the first attempt may have created something, so it fails at once (the run then tears down). Every such
+ * event is recorded.
  *
  * Tokens and the instance URL never appear in what this class records or throws. Not final, so the unit tests of
  * {@see TestPersons} can replace `call()` with an in-memory fake.
@@ -30,9 +33,13 @@ class ChurchToolsCalls
     /** @var list<string> rate-limit and timeout events, without secrets */
     public array $events = [];
 
-    public function __construct(string $apiUrl)
+    /**
+     * @param callable|null $transport a Guzzle handler that replaces the network (the unit tests); null for the real one
+     */
+    public function __construct(string $apiUrl, ?callable $transport = null)
     {
         $this->http = new Client([
+            'handler' => $transport !== null ? HandlerStack::create($transport) : HandlerStack::create(),
             'base_uri' => rtrim($apiUrl, '/') . '/',
             RequestOptions::HTTP_ERRORS => false,
             RequestOptions::TIMEOUT => 30,
@@ -59,6 +66,9 @@ class ChurchToolsCalls
                 $response = $this->http->request($method, $path, $options);
             } catch (TransferException $e) {
                 $this->events[] = sprintf('%s %s: no answer (%s), attempt %d', date('H:i:s'), $what, $e::class, $attempt);
+                if ($method === 'POST') {
+                    throw new \RuntimeException("$what: ChurchTools didn't answer; a request that creates something is not sent again.");
+                }
                 if ($attempt >= self::MAX_ATTEMPTS) {
                     throw new \RuntimeException("$what: ChurchTools didn't answer after $attempt attempts.");
                 }

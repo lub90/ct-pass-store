@@ -18,7 +18,7 @@ final class ProcessIdsTest extends TestCase
     /** Whitespace between the words of an ID, also across a line break and its comment lead (`* ` or `// `). */
     private const GAP = '(?:\s+(?:(?:\*|\/\/)\s+)?)';
 
-    private const PATTERN = '/Review' . self::GAP . 'Focus\s+\d|\bI[0-9]\b:|Security\s+M\d|security' . self::GAP . 'review' . self::GAP . 'M\d|test' . self::GAP . 'review' . self::GAP . 'M\d|controller' . self::GAP . 'ruling|Point-B|merged-review' . self::GAP . 'fix/i';
+    private const PATTERN = '/Review' . self::GAP . 'Focus\s+\d|\bI[0-9]\b(?::|\s*\/\s*I[0-9]\b|\s+and\s+I[0-9]\b)|Security\s+M\d|security' . self::GAP . 'review' . self::GAP . 'M\d|test' . self::GAP . 'review' . self::GAP . 'M\d|controller' . self::GAP . 'ruling|Point-B|merged-review' . self::GAP . 'fix/i';
 
     public function testNoCommentOrTestTitleCitesAReviewId(): void
     {
@@ -30,6 +30,8 @@ final class ProcessIdsTest extends TestCase
         foreach ([
             ' * so it never gets this answer from PHP (Review Focus 4).',
             '/** I2: a missing address is remembered. */',
+            ' * as in I2/I3 of the review.',
+            ' * see I2 and I3.',
             ' * Security M3: the OPcache check.',
             ' * only on opt-in (security review M6).',
             ' * the router script (test review M13).',

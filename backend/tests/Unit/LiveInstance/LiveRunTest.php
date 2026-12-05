@@ -239,6 +239,30 @@ final class LiveRunTest extends TestCase
         self::assertSame([[], ['--apply']], $sandbox->scriptRuns);
     }
 
+    public function testAGuardedCliDryRunDoesNotUnlockTheWebApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->cliAnswers = [self::CLI_DRY];
+        $sandbox->webAnswers = [self::WEB_APPLIED];
+
+        $this->run->cliCleanup(false, [501]);
+
+        $this->assertApplyRefused(fn() => $this->run->webApply(3));
+        self::assertSame([], $sandbox->paths());
+    }
+
+    public function testAGuardedWebDryRunDoesNotUnlockTheCliApply(): void
+    {
+        $sandbox = $this->startedSandbox();
+        $sandbox->webAnswers = [self::WEB_DRY];
+        $sandbox->cliAnswers = [self::CLI_APPLIED];
+
+        $this->run->webDryRun(2);
+
+        $this->assertApplyRefused(fn() => $this->run->cliCleanup(true, [501]));
+        self::assertSame([], $sandbox->scriptRuns);
+    }
+
     private function assertApplyRefused(\Closure $apply): void
     {
         try {
@@ -263,8 +287,17 @@ final class LiveRunTest extends TestCase
     {
         $this->ct->valueCreateId = 3;
 
-        $this->expectException(AssertionFailedError::class);
-        $this->run->createEntry(60, 'ciphertext');
+        try {
+            $this->run->createEntry(60, 'ciphertext');
+            self::fail('The run went on after ChurchTools answered the ID of a baseline value.');
+        } catch (AssertionFailedError $e) {
+            self::assertStringStartsWith('ChurchTools answered the ID of a baseline value.', $e->getMessage());
+        }
+
+        $teardown = $this->run->teardown();
+
+        self::assertSame(0, $teardown['deletedValues'], 'A baseline value is never remembered for teardown.');
+        self::assertSame([3, 4], array_keys($this->ct->values));
     }
 
     public function testAFailedEntryWriteStopsTheRun(): void

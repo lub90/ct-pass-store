@@ -6,8 +6,12 @@ namespace CtPassStore\Tests\Api;
 
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Kernel;
+use CtPassStore\KernelSeams;
+use CtPassStore\Tests\Support\TempDir;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Psr\Http\Message\ResponseInterface;
+use Slim\Psr7\Factory\ServerRequestFactory;
 
 /**
  * HTTP behavior shared by every route (spec 4.1, 4.2): security headers, exact CORS, the HTTPS check at the PHP level
@@ -82,6 +86,7 @@ final class HttpHeadersApiTest extends ApiTestCase
     private function allowedOriginFor(string $apiUrl, string $origin, array $extra = []): string
     {
         $credentials = (string) tempnam(sys_get_temp_dir(), 'ctps-cors-');
+        $cache = TempDir::create('ctps-cors-cache-');
         file_put_contents($credentials, "<?php\nreturn " . var_export([
             'CT_API_URL' => $apiUrl,
             'CT_API_TOKEN' => 'service-token',
@@ -90,12 +95,13 @@ final class HttpHeadersApiTest extends ApiTestCase
             'JWT_SECRET' => str_repeat('s', 40),
         ] + $extra, true) . ";\n");
         try {
-            $response = Kernel::bootstrap($credentials, sys_get_temp_dir(), '/dev/null', $credentials . '.no-tuning', new \CtPassStore\KernelSeams(churchTools: $this->churchTools))
-                ->handle((new \Slim\Psr7\Factory\ServerRequestFactory())->createServerRequest('OPTIONS', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on'])
+            $response = Kernel::bootstrap($credentials, $cache, '/dev/null', $credentials . '.no-tuning', new KernelSeams(churchTools: $this->churchTools))
+                ->handle((new ServerRequestFactory())->createServerRequest('OPTIONS', 'https://backend.example.org/v1/entries/1', ['HTTPS' => 'on'])
                     ->withHeader('Origin', $origin)
                     ->withHeader('Access-Control-Request-Method', 'PUT'));
         } finally {
             unlink($credentials);
+            TempDir::remove($cache);
         }
 
         return $response->getHeaderLine('Access-Control-Allow-Origin');
@@ -377,7 +383,7 @@ final class HttpHeadersApiTest extends ApiTestCase
         self::assertSame([], $warnings, 'No PHP warning, notice or deprecation.');
         // The rejected token is logged as a warning, like any other; nothing is an error and no record repeats the input.
         foreach ($this->log->getRecords() as $record) {
-            self::assertLessThan(\Monolog\Logger::ERROR, $record['level'], (string) $record['message']);
+            self::assertLessThan(Logger::ERROR, $record['level'], (string) $record['message']);
             self::assertStringNotContainsString(str_repeat('a', 256), $record['message'] . json_encode($record['context'], JSON_THROW_ON_ERROR));
         }
     }

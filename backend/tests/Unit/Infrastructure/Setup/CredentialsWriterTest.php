@@ -44,7 +44,7 @@ final class CredentialsWriterTest extends TestCase
     }
 
     /**
-     * @return array<string, string|list<string>>
+     * @return array<string, string>
      */
     private static function values(string $secret = 'client-secret'): array
     {

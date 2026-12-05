@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Api;
 
+use CtPassStore\Config\BackendConfig;
+use CtPassStore\Config\Tuning;
 use CtPassStore\Http\Problem\ProblemType;
 use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceCredentialRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\UnavailableException;
 use CtPassStore\Infrastructure\Kv\KvSchema;
+use CtPassStore\Kernel;
+use CtPassStore\Tests\Unit\Infrastructure\SelfCheck\OpcacheCheckTest;
+use PHPUnit\Framework\Attributes\DataProvider;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Log\NullLogger;
 
 /**
  * `GET /v1/test`: the admin self-check and its local checks (spec 4.8; catalog TS-01 to TS-07).
@@ -24,7 +31,7 @@ final class SelfCheckApiTest extends ApiTestCase
     /**
      * Asserts 207 with this check failing; others may fail as a consequence (no persons right also stops the admin lookup).
      */
-    private function assertFails(string $name, \Psr\Http\Message\ResponseInterface $response): void
+    private function assertFails(string $name, ResponseInterface $response): void
     {
         self::assertSame(207, $response->getStatusCode(), (string) $response->getBody());
         self::assertSame('fail', $this->checks($response)[$name]['status']);
@@ -33,7 +40,7 @@ final class SelfCheckApiTest extends ApiTestCase
     /**
      * @return array<string, array<string, mixed>> the tests of the response by name
      */
-    private function checks(\Psr\Http\Message\ResponseInterface $response): array
+    private function checks(ResponseInterface $response): array
     {
         $byName = [];
         foreach ($this->json($response)['tests'] as $test) {
@@ -46,7 +53,7 @@ final class SelfCheckApiTest extends ApiTestCase
     /**
      * Asserts 207 with exactly this check failing.
      */
-    private function assertOnlyFails(string $name, \Psr\Http\Message\ResponseInterface $response): void
+    private function assertOnlyFails(string $name, ResponseInterface $response): void
     {
         self::assertSame(207, $response->getStatusCode(), (string) $response->getBody());
         $failed = array_keys(array_filter($this->checks($response), static fn(array $t): bool => $t['status'] === 'fail'));
@@ -127,9 +134,9 @@ final class SelfCheckApiTest extends ApiTestCase
     /** CF-07 */
     public function testALeftoverCorsKeyIsANoteOnTheCredentialsCheck(): void
     {
-        $config = new \CtPassStore\Config\BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, self::JWT_SECRET, corsKeyLeftover: true);
+        $config = new BackendConfig('https://example.church.tools/api', 'service-token', $this->credentialsPath, $this->cacheDir, self::OAUTH_CLIENT_ID, self::OAUTH_CLIENT_SECRET, self::JWT_SECRET, corsKeyLeftover: true);
 
-        $result = \CtPassStore\Kernel::selfCheck($config, $this->churchTools, new \Psr\Log\NullLogger())->run();
+        $result = Kernel::selfCheck($config, $this->churchTools, new NullLogger())->run();
         $credentials = array_values(array_filter($result['tests'], static fn(array $t): bool => $t['name'] === 'Credentials file'))[0];
 
         self::assertSame('ok', $credentials['status']);
@@ -335,7 +342,7 @@ final class SelfCheckApiTest extends ApiTestCase
     /**
      * AG-08: the measured case is a 403 on the values (category readable, values not); a 404 is the same finding.
      */
-    #[\PHPUnit\Framework\Attributes\DataProvider('unreadableAccess')]
+    #[DataProvider('unreadableAccess')]
     public function testUnreadableAccessFails(\Throwable $failure): void
     {
         // The Settings check reads access first, then this check.
@@ -413,7 +420,7 @@ final class SelfCheckApiTest extends ApiTestCase
 
         $check = $this->checks($response)['OPcache'];
         self::assertSame('ok', $check['status'], 'OPcache is optional, so the check never fails.');
-        self::assertContains($check['message'], \CtPassStore\Tests\Unit\Infrastructure\SelfCheck\OpcacheCheckTest::MESSAGES);
+        self::assertContains($check['message'], OpcacheCheckTest::MESSAGES);
         self::assertSame(['name', 'status', 'message'], array_keys($check));
     }
 
@@ -427,7 +434,7 @@ final class SelfCheckApiTest extends ApiTestCase
 
     public function testTuningCheckListsOverrides(): void
     {
-        $this->tuning = \CtPassStore\Config\Tuning::fromArray(['CT_TIMEOUT_SECONDS' => 10, 'PERSON_CACHE_SECONDS' => 300]);
+        $this->tuning = Tuning::fromArray(['CT_TIMEOUT_SECONDS' => 10, 'PERSON_CACHE_SECONDS' => 300]);
 
         $check = $this->checks($this->request('GET', '/v1/test', self::ADMIN))['Tuning'];
 

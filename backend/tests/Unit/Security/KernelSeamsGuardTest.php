@@ -140,6 +140,21 @@ final class KernelSeamsGuardTest extends TestCase
         }
     }
 
+    public function testKernelNeverAssignsItsOwnClockVariable(): void
+    {
+        $source = (string) file_get_contents(self::BACKEND . '/src/Kernel.php');
+
+        self::assertSame([], self::clockAssignments($source), 'Kernel.php may default $clock with ??=, but never assigns it a clock of its own.');
+    }
+
+    public function testTheClockAssignmentDetectorFindsTheRejectedForm(): void
+    {
+        self::assertCount(1, self::clockAssignments('<?php $clock = new FixedClock(); self::create($a, $b, $c, $clock);'));
+        self::assertCount(1, self::clockAssignments("<?php \$clock\n =\n new FixedClock();"));
+        self::assertCount(0, self::clockAssignments('<?php $clock ??= new SystemClock(); $x = $clock; $y = $seams?->clock;'));
+        self::assertCount(0, self::clockAssignments('<?php function f(?Clock $clock = null) { return g($clock); }'));
+    }
+
     public function testNoFileOutsideTestsCallsTheKernelsTestOnlyEntryPoints(): void
     {
         $backend = (string) realpath(self::BACKEND);
@@ -171,6 +186,29 @@ final class KernelSeamsGuardTest extends TestCase
         self::assertCount(1, self::kernelCalls('<?php CtPassStore\KERNEL::SelfCheck($a);', ['selfCheck']));
         self::assertCount(0, self::kernelCalls('<?php // Kernel::create($a)' . "\n" . '$x = "Kernel::create(";', ['create']));
         self::assertCount(0, self::kernelCalls('<?php Kernel::bootstrap($a); Other::create($a);', ['create']));
+    }
+
+    /**
+     * @return list<int> the lines at which the source assigns to a variable `$clock` with a plain `=`
+     */
+    private static function clockAssignments(string $source): array
+    {
+        $tokens = token_get_all($source);
+        $lines = [];
+        foreach ($tokens as $i => $token) {
+            if (!is_array($token) || $token[0] !== T_VARIABLE || $token[1] !== '$clock') {
+                continue;
+            }
+            // A statement of its own (not a parameter default): it follows `;`, `{`, `}` or the opening tag.
+            $previous = self::previousSignificant($tokens, $i);
+            $statement = $previous === null || $tokens[$previous] === ';' || $tokens[$previous] === '{' || $tokens[$previous] === '}' || (is_array($tokens[$previous]) && $tokens[$previous][0] === T_OPEN_TAG);
+            $next = self::nextSignificant($tokens, $i);
+            if ($next !== null && $tokens[$next] === '=' && $statement) {
+                $lines[] = $token[2];
+            }
+        }
+
+        return $lines;
     }
 
     /**

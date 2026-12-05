@@ -57,7 +57,6 @@ final class ServiceUserPersonsRightTest extends TestCase
         $permissions = self::permissions($override);
 
         self::assertSame([$text], ServiceUserPersonsRight::missingIn($permissions, [1, 2]));
-        self::assertNotSame([], ServiceUserPersonsRight::missingIn($permissions, [1, 2]));
     }
 
     /**

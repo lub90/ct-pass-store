@@ -33,8 +33,8 @@ final class TestPersons
     ) {}
 
     /**
-     * Creates `$count` persons, numbered on from the ones created before. Each is remembered as soon as ChurchTools confirms it, so teardown also removes the
-     * ones created before a failure.
+     * Creates `$count` persons, numbered on from the ones created before. Each is remembered as soon as ChurchTools
+     * confirms it, so teardown also removes the ones created before a failure.
      *
      * @return list<int> the IDs of the persons created by this call
      */

@@ -8,8 +8,8 @@ use PHPUnit\Framework\Assert;
 
 /**
  * The explicit opt-in of a test against a live instance: it writes to a real ChurchTools instance, so it runs only when
- * its environment variable (the load test: `CPS_LOAD_TEST`) is exactly `1`. Checked first,
- * before anything is read or sent.
+ * its environment variable is exactly `1` (the load test: `CPS_LOAD_TEST`; the cleanup contract test:
+ * `CPS_CLEANUP_CONTRACT`). Checked first, before anything is read or sent.
  */
 final class OptIn
 {

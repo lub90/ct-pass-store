@@ -25,10 +25,10 @@ final class CleanupAnomaliesTest extends TestCase
 
         yield 'both did their work' => [[$incomplete, $complete], 0, []];
         yield 'web apply incomplete after the last call' => [[$incomplete, $incomplete], 0, ['The web cron apply was still incomplete after 2 calls.']];
-        yield 'web apply without a body' => [[['ms' => 1.0, 'body' => null]], 0, ['The web cron apply was still incomplete after 1 calls.']];
+        yield 'web apply without a body' => [[['ms' => 1.0, 'body' => null]], 0, ['The web cron apply was still incomplete after 1 call.']];
         yield 'web apply never called' => [[], 0, ['The web cron apply was still incomplete after 0 calls.']];
         yield 'CLI apply failed' => [[$complete], 1, ['bin/cleanup.php --apply ended with exit code 1.']];
-        yield 'both' => [[$incomplete], 2, ['The web cron apply was still incomplete after 1 calls.', 'bin/cleanup.php --apply ended with exit code 2.']];
+        yield 'both' => [[$incomplete], 2, ['The web cron apply was still incomplete after 1 call.', 'bin/cleanup.php --apply ended with exit code 2.']];
     }
 
     /**

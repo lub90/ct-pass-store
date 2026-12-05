@@ -152,7 +152,6 @@ final class PasswordPolicyTest extends TestCase
     public function testEveryViolationIsReported(string $password, array $expected): void
     {
         self::assertSame($expected, $this->policy->violations($password, 12));
-        self::assertNotSame([], $this->policy->violations($password, 12));
     }
 
     // ---------------------------------------------------------------- characters (PV-07, PV-08, PV-12, PV-15, EC-03)
