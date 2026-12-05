@@ -18,8 +18,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * The live-instance sandbox writes and removes the records the backend itself uses, under the names from `src` (test
- * review M14), and keeps its folder and credentials private. Only the local sandbox folder is touched; nothing is
+ * The live-instance sandbox writes and removes the records the backend itself uses, under the names from `src`, and keeps its folder and credentials private. Only the local sandbox folder is touched; nothing is
  * started or sent.
  */
 final class LiveSandboxTest extends TestCase

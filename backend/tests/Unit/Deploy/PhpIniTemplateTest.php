@@ -124,7 +124,7 @@ final class PhpIniTemplateTest extends TestCase
     }
 
     /**
-     * TS-13: no phpinfo() step; GET /v1/test reports the OPcache status instead.
+     * Spec 4.8: no phpinfo() step; GET /v1/test reports the OPcache status instead.
      */
     public function testTheTemplateDoesNotAskForPhpinfo(): void
     {

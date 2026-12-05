@@ -15,7 +15,10 @@ use RecursiveIteratorIterator;
  */
 final class ProcessIdsTest extends TestCase
 {
-    private const PATTERN = '/Review Focus \d|\bI[0-9]\b:|Security M\d|security review M\d|test review M\d|controller ruling|Point-B|merged-review fix/i';
+    /** Whitespace between the words of an ID, also across a line break and its comment lead (`* ` or `// `). */
+    private const GAP = '(?:\s+(?:(?:\*|\/\/)\s+)?)';
+
+    private const PATTERN = '/Review' . self::GAP . 'Focus\s+\d|\bI[0-9]\b:|Security\s+M\d|security' . self::GAP . 'review' . self::GAP . 'M\d|test' . self::GAP . 'review' . self::GAP . 'M\d|controller' . self::GAP . 'ruling|Point-B|merged-review' . self::GAP . 'fix/i';
 
     public function testNoCommentOrTestTitleCitesAReviewId(): void
     {
@@ -33,6 +36,10 @@ final class ProcessIdsTest extends TestCase
             '/** so a fix shows at once (controller ruling). */',
             ' * Point-B audit trail: a rate-limited summary.',
             ' * spec 4.8, merged-review fix M2',
+            "* (test\n * review M14)",
+            "* (security\n    // review M7)",
+            "* the Review\n * Focus 4 rule",
+            "* the controller\n * ruling",
         ] as $line) {
             self::assertSame(1, preg_match(self::PATTERN, $line), $line);
         }
@@ -62,10 +69,14 @@ final class ProcessIdsTest extends TestCase
                 if ($file->getExtension() !== 'php' || $path === __FILE__) {
                     continue;
                 }
-                foreach (file($path, FILE_IGNORE_NEW_LINES) ?: [] as $i => $line) {
-                    if (preg_match($pattern, $line) === 1) {
-                        $hits[] = substr($path, strlen($root) + 1) . ':' . ($i + 1) . ': ' . trim($line);
-                    }
+                $text = (string) file_get_contents($path);
+                if (preg_match_all($pattern, $text, $matches, PREG_OFFSET_CAPTURE) === false) {
+                    continue;
+                }
+                $lines = explode("\n", $text);
+                foreach ($matches[0] as [, $offset]) {
+                    $number = substr_count($text, "\n", 0, $offset) + 1;
+                    $hits[] = substr($path, strlen($root) + 1) . ':' . $number . ': ' . trim($lines[$number - 1]);
                 }
             }
         }

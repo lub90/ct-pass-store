@@ -9,8 +9,7 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The load test's results file is created new with mode 600 and never follows a planted file or symlink (security
- * review M7).
+ * The load test's results file is created new with mode 600 and never follows a planted file or symlink.
  */
 final class ResultsFileTest extends TestCase
 {
