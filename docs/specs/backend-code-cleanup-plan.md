@@ -434,3 +434,67 @@ Not for a subagent. After review point B and `/security-review`:
   `docs/architecture.md` and `docs/threat-model.md` (KernelSeams and its guard, derived CORS, the two live runs),
   then delete `docs/specs/backend-code-cleanup-design.md` and this plan in the same branch; docs check; commit
   `Docs: backend code cleanup design and plan removed (decisions live in the specs, architecture and threat model)`.
+
+## Review point B, round 1: fix tasks
+
+Findings of the point B test review (IMPORTANT I1, I2), the final whole-branch review and the MINOR findings that are
+fixed rather than justified. Task 12 (live runs, living docs) still comes last, after these.
+
+### Task 13: Entry scripts: pin the cache and log paths (point B I1)
+
+**Files:** Modify `backend/tests/Unit/Deploy/EntryScriptsTest.php`; `docs/specs/backend-test-catalog.md` (DP-04 text).
+
+- [ ] **Step 1: Failing tests.** `testTheCleanupCommandReadsNoTuningFileWhenNoneExists` additionally asserts exit 2,
+  the "ChurchTools is unreachable" line (the defaults reached the network step), and that the copy now has
+  `cache/cleanup.lock` and a `logs/app-*.log`. A new web test asserts that a request through the copied
+  `public/index.php` writes to the copy's `cache/` and/or `logs/` (pick a request that does, e.g. one that logs), so a
+  wrong cache or log path in either script fails a test. Prove each against a mutant (swap cache and log in
+  `bin/cleanup.php`; another log file in `public/index.php`; `runCleanup` throwing on a missing tuning file) → red;
+  restore → green.
+- [ ] **Step 2:** DP-04 says the scripts' cache and log paths are checked too.
+- [ ] **Step 3: `composer check`, `composer test:build`, docs check; commit**
+  `Backend: entry-script tests pin the cache and log paths`
+
+### Task 14: Live runs: the rails are tested as wired (point B I2) [security-critical: destructive tests against a live instance]
+
+**Files:** Modify `backend/tests/Support/LiveInstance/LiveRun.php`, `RunEntries.php`, `TestPersons.php` (testability
+only), `backend/tests/Load/LoadTest.php`; Test `backend/tests/Unit/LiveInstance/LiveRunTest.php`, `RunEntriesTest.php`,
+`TestPersonsTest.php`.
+
+- [ ] **Step 1: Make the wiring testable without a live instance:** the sandbox becomes injectable (a `LiveSandbox`
+  double or a factory passed to where it is started) and `open()` gets a pure part that takes the credentials, the
+  phpunit URL and the `ChurchToolsCalls`. No behaviour change for the real runs.
+- [ ] **Step 2: Failing tests (each proven against its mutant):** a mismatched instance stops `open` before any call;
+  a web dry run answering `complete:false` or `gone > max`, then an apply → refused, nothing sent; a CLI dry run naming
+  a foreign person, then `--apply` → refused; after one guarded dry run a second apply is refused; a failed dry run
+  doesn't unlock the apply.
+- [ ] **Step 3: Also (minors):** `TestPersons::archive()` refusal and `create()` with a 201 without ID are tested;
+  `LiveRun::createEntry()` refusing a baseline ID is tested; the teardown test with a real sandbox double proves
+  `sandboxRemoved`; `RunEntries::current()` treats a non-200 as an error (test: 503 at verify time is not
+  `verified: true`); `LoadTest` records a CLI apply with exit ≠ 0 or a web apply still incomplete after the last call
+  as an anomaly (the run fails), so its timings are never silently meaningless.
+- [ ] **Step 4: `composer check`, `composer test:build`; commit**
+  `Backend tests: the live runs' safety rails are tested as wired`
+
+### Task 15: Point B and final-review minors
+
+**Files:** as listed per item.
+
+- [ ] `OptIn.php` and `OptInTest.php` docblocks name both variables (`CPS_LOAD_TEST`, `CPS_CLEANUP_CONTRACT`).
+- [ ] `CredentialsWriterTest.php:47`: `@return array<string, string>`.
+- [ ] `KernelSeamsGuardTest`: `$clock` is allowed only in methods where it is a parameter (or: assert no `$clock =`
+  assignment in `Kernel.php`); test for the rejected form.
+- [ ] `ProcessIdsTest`: the pattern also finds `I2/I3` and `I2 and I3` (example cases added).
+- [ ] `TuningExampleTest`: the set of quoted keys equals `array_keys(Tuning::RANGES)` (an extra key fails).
+- [ ] Remove the redundant `assertNotSame([], …)` in `PasswordPolicyTest.php:155` and `ServiceUserPersonsRightTest.php:60`.
+- [ ] `CorsMiddlewareTest`: Allow-Methods and Max-Age for the allowed origin; an `OPTIONS` from a foreign origin gets
+  204 without CORS headers and never reaches the handler.
+- [ ] `HttpHeadersApiTest` (HT-11) and `MisconfiguredApiTest` (CF-07): a fresh temp folder as cache instead of
+  `sys_get_temp_dir()`.
+- [ ] `ChurchToolsCalls`: a `POST` is not re-sent after a transport error (it fails, teardown runs); test with a fake
+  transport; the threat-model row about re-sent creates is updated to the current state.
+- [ ] `tests/Sandbox/router.php` and `SandboxApp.php` pass the same (non-existent) tuning path form.
+- [ ] Re-wrap the overlong docblock lines (`BackendConfig.php:49`, `TestPersons.php:36`, `ChurchToolsCalls.php:13`,
+  `LiveSandboxTest.php:21`) and use `use` imports instead of inline fully qualified names in the new tests of
+  `HttpHeadersApiTest` and `SelfCheckApiTest`.
+- [ ] `composer check`, `composer test:build`, docs check; commit `Backend: point B review minors`
