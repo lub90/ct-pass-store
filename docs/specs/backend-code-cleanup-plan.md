@@ -497,4 +497,10 @@ only), `backend/tests/Load/LoadTest.php`; Test `backend/tests/Unit/LiveInstance/
 - [ ] Re-wrap the overlong docblock lines (`BackendConfig.php:49`, `TestPersons.php:36`, `ChurchToolsCalls.php:13`,
   `LiveSandboxTest.php:21`) and use `use` imports instead of inline fully qualified names in the new tests of
   `HttpHeadersApiTest` and `SelfCheckApiTest`.
+- [ ] `LiveRun::createEntry`: the baseline-ID assertion gets the message "ChurchTools answered the ID of a baseline
+  value."; `testAnEntryWriteAnsweringTheIdOfABaselineValueStopsTheRun` checks it with `expectExceptionMessage` and
+  that the ID is not remembered for teardown.
+- [ ] `LiveRun`: one guarded-dry-run flag per channel (web, CLI): a guarded CLI dry run does not unlock `webApply()`
+  and a guarded web dry run does not unlock `cliCleanup(apply)`; tests for both directions; docblocks match.
+- [ ] `LoadTest` anomaly message: correct singular/plural ("after 1 call").
 - [ ] `composer check`, `composer test:build`, docs check; commit `Backend: point B review minors`
