@@ -2,20 +2,22 @@
 
 declare(strict_types=1);
 
-namespace CtPassStore\Tests\Unit\Load;
+namespace CtPassStore\Tests\Unit\LiveInstance;
 
-use CtPassStore\Tests\Load\Helpers\LoadOptIn;
+use CtPassStore\Tests\Support\LiveInstance\OptIn;
 use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
- * The load test writes to a real ChurchTools instance, so it runs only with an explicit opt-in (`CPS_LOAD_TEST=1`) and
- * never as part of a plain `phpunit` run (security review M6).
+ * The tests against a live ChurchTools instance write to it, so each runs only with an explicit opt-in variable that
+ * is exactly `1` (the load test: `CPS_LOAD_TEST=1`) and never as part of a plain `phpunit` run (security review M6).
  */
-final class LoadOptInTest extends TestCase
+final class OptInTest extends TestCase
 {
     private const BACKEND = __DIR__ . '/../../..';
+
+    private const VARIABLE = 'CPS_OPT_IN_UNIT_TEST';
 
     /**
      * @return iterable<string, array{string|false}>
@@ -36,14 +38,44 @@ final class LoadOptInTest extends TestCase
     public function testOnlyExactlyOneOptsIn(string|false $value): void
     {
         self::assertSame(
-            'The load test writes to a real ChurchTools instance and runs only with CPS_LOAD_TEST=1 (against a TEST instance, never production). See docs/development.md.',
-            LoadOptIn::skipReason($value),
+            'This test writes to a real ChurchTools instance and runs only with CPS_SOME_VARIABLE=1 (against a TEST instance, never production). See docs/development.md.',
+            OptIn::skipReason('CPS_SOME_VARIABLE', $value),
         );
     }
 
     public function testOneOptsIn(): void
     {
-        self::assertNull(LoadOptIn::skipReason('1'));
+        self::assertNull(OptIn::skipReason('CPS_SOME_VARIABLE', '1'));
+    }
+
+    #[DataProvider('notOptedIn')]
+    public function testRequireOrSkipSkipsWithoutTheOptIn(string|false $value): void
+    {
+        self::assertSame('skipped: This test writes to a real ChurchTools instance and runs only with ' . self::VARIABLE . '=1 (against a TEST instance, never production). See docs/development.md.', self::requireOrSkip($value));
+    }
+
+    public function testRequireOrSkipLetsAnOptedInRunPass(): void
+    {
+        self::assertSame('ran', self::requireOrSkip('1'));
+    }
+
+    /**
+     * Calls `OptIn::requireOrSkip()` in a fresh PHP whose environment holds only PATH and, unless `$value` is false,
+     * the opt-in variable.
+     */
+    private static function requireOrSkip(string|false $value): string
+    {
+        $environment = ['PATH' => (string) getenv('PATH')];
+        if ($value !== false) {
+            $environment[self::VARIABLE] = $value;
+        }
+        $code = 'require $argv[1] . "/vendor/autoload.php";'
+            . 'try { \\CtPassStore\\Tests\\Support\\LiveInstance\\OptIn::requireOrSkip($argv[2]); echo "ran"; }'
+            . 'catch (\\PHPUnit\\Framework\\SkippedTest $e) { echo "skipped: " . $e->getMessage(); }';
+        $result = PhpProcess::run(['-r', $code, self::BACKEND, self::VARIABLE], $environment, self::BACKEND);
+        self::assertSame(0, $result['exit'], $result['output']);
+
+        return $result['output'];
     }
 
     /**

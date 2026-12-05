@@ -2,20 +2,21 @@
 
 declare(strict_types=1);
 
-namespace CtPassStore\Tests\Load\Helpers;
+namespace CtPassStore\Tests\Support\LiveInstance;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\TransferException;
 use GuzzleHttp\RequestOptions;
 
 /**
- * Direct, strictly sequential calls to the ChurchTools test instance for the load test's setup and teardown, with a
- * login token per call. Paced to stay well below the rate limit of about 600 requests per minute (spec 6.2); on 429 it
+ * Direct, strictly sequential calls to the ChurchTools test instance for the setup and teardown of the tests against a
+ * live instance, with a login token per call. Paced to stay well below the rate limit of about 600 requests per minute (spec 6.2); on 429 it
  * waits for Retry-After, on a timeout or connection error it waits and tries again. Every such event is recorded.
  *
- * Tokens and the instance URL never appear in what this class records or throws.
+ * Tokens and the instance URL never appear in what this class records or throws. Not final, so the unit tests of
+ * {@see TestPersons} can replace `call()` with an in-memory fake.
  */
-final class ChurchToolsCalls
+class ChurchToolsCalls
 {
     /** At most about 400 requests per minute from here; the backend under test shares the address. */
     private const MIN_GAP_SECONDS = 0.15;

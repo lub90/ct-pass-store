@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace CtPassStore\Tests\Unit\Load;
+namespace CtPassStore\Tests\Unit\LiveInstance;
 
 use CtPassStore\Application\Cleanup\CleanupCooldown;
 use CtPassStore\Application\Exception\CleanupTooSoonException;
@@ -12,27 +12,28 @@ use CtPassStore\Infrastructure\Store\FileCooldownStore;
 use CtPassStore\Infrastructure\Store\RecordSigner;
 use CtPassStore\Infrastructure\Store\SignedFileCache;
 use CtPassStore\Infrastructure\Store\SignedFileStore;
-use CtPassStore\Tests\Load\Helpers\LoadSandbox;
 use CtPassStore\Tests\Support\FrozenClock;
+use CtPassStore\Tests\Support\LiveInstance\LiveSandbox;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
 
 /**
- * The load test's sandbox writes and removes the records the backend itself uses, under the names from `src` (test
- * review M14). Only the local sandbox folder is touched; nothing is started or sent.
+ * The live-instance sandbox writes and removes the records the backend itself uses, under the names from `src` (test
+ * review M14), and keeps its folder and credentials private. Only the local sandbox folder is touched; nothing is
+ * started or sent.
  */
-final class LoadSandboxTest extends TestCase
+final class LiveSandboxTest extends TestCase
 {
-    private const SECRET = 'jwt-secret-for-the-load-sandbox-test-0123456789';
+    private const SECRET = 'jwt-secret-for-the-live-sandbox-test-0123456789';
 
-    private LoadSandbox $sandbox;
+    private LiveSandbox $sandbox;
 
     private FrozenClock $clock;
 
     protected function setUp(): void
     {
         $this->clock = new FrozenClock();
-        $this->sandbox = new LoadSandbox(['JWT_SECRET' => self::SECRET], self::SECRET, $this->clock);
+        $this->sandbox = new LiveSandbox(['JWT_SECRET' => self::SECRET], self::SECRET, $this->clock);
     }
 
     protected function tearDown(): void
@@ -91,5 +92,41 @@ final class LoadSandboxTest extends TestCase
 
         $this->cooldown()->start();
         self::assertTrue($this->sandbox->clearCleanupCooldown());
+    }
+
+    public function testTheFolderIsPrivateAndNamedAsALiveInstanceSandbox(): void
+    {
+        self::assertMatchesRegularExpression('/^ctps-live-[0-9a-f]{12}$/', basename($this->sandbox->folder));
+        self::assertSame(sys_get_temp_dir(), dirname($this->sandbox->folder));
+        self::assertSame(0o700, fileperms($this->sandbox->folder) & 0o777);
+        self::assertSame(0o700, fileperms($this->sandbox->folder . '/config') & 0o777);
+        self::assertSame(0o700, fileperms($this->sandbox->folder . '/cache') & 0o777);
+    }
+
+    public function testTheCredentialsFileIsOwnerOnlyAndReturnsTheGivenCredentials(): void
+    {
+        $file = $this->sandbox->folder . '/config/credentials.php';
+
+        self::assertSame(0o600, fileperms($file) & 0o777);
+        self::assertSame(['JWT_SECRET' => self::SECRET], require $file);
+    }
+
+    /** The copied entry scripts are the real ones, so they read the sandbox's own `config/` (tuning included). */
+    public function testTheEntryScriptsAreCopiesOfTheRealOnes(): void
+    {
+        foreach (['public/index.php', 'bin/cleanup.php', 'VERSION'] as $file) {
+            self::assertFileEquals(__DIR__ . '/../../../' . $file, $this->sandbox->folder . '/' . $file);
+            self::assertFalse(is_link($this->sandbox->folder . '/' . $file), "$file is a copy, not a link.");
+        }
+    }
+
+    public function testStopAndRemoveDeletesTheFolder(): void
+    {
+        $this->sandbox->plantSettings(['backendUrl' => 'https://backend.example.org']);
+
+        $this->sandbox->stopAndRemove();
+
+        self::assertDirectoryDoesNotExist($this->sandbox->folder);
+        self::assertDirectoryExists(__DIR__ . '/../../../vendor', 'The vendor symlink is removed, not its target.');
     }
 }

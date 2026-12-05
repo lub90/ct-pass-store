@@ -1,0 +1,136 @@
+<?php
+
+declare(strict_types=1);
+
+namespace CtPassStore\Tests\Unit\LiveInstance;
+
+use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
+
+/**
+ * The persons endpoints of a ChurchTools instance, in memory, for {@see TestPersonsTest}. Records every call and
+ * sends nothing. Like ChurchTools, it refuses to delete an archived person until it is brought back.
+ */
+final class FakeChurchToolsCalls extends ChurchToolsCalls
+{
+    /** @var list<array{method: string, path: string, token: string, json: array<string, mixed>|null}> */
+    public array $calls = [];
+
+    /** @var array<int, bool> person ID => archived; person 7 existed before the run */
+    public array $people = [7 => false];
+
+    /** The n-th `POST persons` (counting from 1) answers 500. */
+    public ?int $createFailsAt = null;
+
+    /** `POST persons` without the privacy fields answers 400 naming them. */
+    public bool $needsPrivacy = false;
+
+    /** Calls to this "METHOD path" throw, like ChurchToolsCalls after its last attempt. */
+    public ?string $throwsOn = null;
+
+    /** This person can't be deleted (403). */
+    public ?int $undeletable = null;
+
+    public int $masterdataStatus = 200;
+
+    private int $nextId = 500;
+
+    private int $creates = 0;
+
+    public function __construct()
+    {
+        parent::__construct('https://fake.church.tools.invalid/api');
+    }
+
+    public function call(string $method, string $path, #[\SensitiveParameter] string $loginToken, ?array $json = null): array
+    {
+        $this->calls[] = ['method' => $method, 'path' => $path, 'token' => $loginToken, 'json' => $json];
+        if ($this->throwsOn === "$method $path") {
+            throw new \RuntimeException("$method $path: ChurchTools didn't answer after 5 attempts.");
+        }
+
+        return match (true) {
+            $method === 'GET' && $path === 'person/masterdata' => self::answer($this->masterdataStatus, ['data' => [
+                'departments' => [['id' => 11], ['id' => 12]],
+                'campuses' => [['id' => 21]],
+                'statuses' => [['id' => 31], ['id' => 32]],
+            ]]),
+            $method === 'POST' && $path === 'persons' => $this->create($json ?? []),
+            (bool) preg_match('#^persons/(\d+)/(archive|unarchive)$#', $path, $m) && $method === 'POST' => $this->archive((int) $m[1], $m[2] === 'archive'),
+            (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'DELETE' => $this->delete((int) $m[1]),
+            (bool) preg_match('#^persons/(\d+)$#', $path, $m) && $method === 'GET' => self::answer(isset($this->people[(int) $m[1]]) ? 200 : 404, null),
+            default => throw new \LogicException("Unexpected call $method $path."),
+        };
+    }
+
+    /**
+     * @return list<string> "METHOD path" of every call, in order
+     */
+    public function requests(): array
+    {
+        return array_map(static fn(array $call): string => $call['method'] . ' ' . $call['path'], $this->calls);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function create(array $body): array
+    {
+        if ($this->needsPrivacy && !isset($body['privacyPolicyAgreementTypeId'])) {
+            return self::answer(400, ['errors' => [
+                ['fieldId' => 'privacyPolicyAgreementTypeId', 'args' => ['validOptions' => '3,4']],
+                ['fieldId' => 'privacyPolicyAgreementWhoId', 'args' => ['validOptions' => [5, 6]]],
+                ['fieldId' => 'lastName', 'args' => ['validOptions' => null]],
+            ]]);
+        }
+        $this->creates++;
+        if ($this->creates === $this->createFailsAt) {
+            return self::answer(500, null);
+        }
+        $id = $this->nextId++;
+        $this->people[$id] = false;
+
+        return self::answer(201, ['data' => ['id' => $id]]);
+    }
+
+    /**
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function archive(int $id, bool $archived): array
+    {
+        if (!isset($this->people[$id])) {
+            return self::answer(404, null);
+        }
+        $this->people[$id] = $archived;
+
+        return self::answer(200, null);
+    }
+
+    /**
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private function delete(int $id): array
+    {
+        if (!isset($this->people[$id])) {
+            return self::answer(404, null);
+        }
+        if ($id === $this->undeletable) {
+            return self::answer(403, null);
+        }
+        if ($this->people[$id]) {
+            return self::answer(409, null);
+        }
+        unset($this->people[$id]);
+
+        return self::answer(204, null);
+    }
+
+    /**
+     * @param array<mixed>|null $body
+     * @return array{status: int, body: array<mixed>|null, bytes: int, ms: float}
+     */
+    private static function answer(int $status, ?array $body): array
+    {
+        return ['status' => $status, 'body' => $body, 'bytes' => 0, 'ms' => 0.0];
+    }
+}

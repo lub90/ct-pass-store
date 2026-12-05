@@ -10,11 +10,12 @@ use CtPassStore\Domain\PersonPrincipal;
 use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
 use CtPassStore\Infrastructure\Time\SystemClock;
 use CtPassStore\Tests\Contract\Helpers\ContractPrerequisites;
-use CtPassStore\Tests\Load\Helpers\ChurchToolsCalls;
-use CtPassStore\Tests\Load\Helpers\LoadOptIn;
-use CtPassStore\Tests\Load\Helpers\LoadSandbox;
 use CtPassStore\Tests\Load\Helpers\ResultsFile;
 use CtPassStore\Tests\Load\Helpers\Stats;
+use CtPassStore\Tests\Support\LiveInstance\ChurchToolsCalls;
+use CtPassStore\Tests\Support\LiveInstance\LiveSandbox;
+use CtPassStore\Tests\Support\LiveInstance\OptIn;
+use CtPassStore\Tests\Support\LiveInstance\TestPersons;
 use GuzzleHttp\Client;
 use GuzzleHttp\RequestOptions;
 use PHPUnit\Framework\TestCase;
@@ -27,12 +28,12 @@ use Random\Randomizer;
  * persons, writes up to 500 entries into `passwordStore`, archives and deletes persons and runs the cleanup job,
  * which deletes entries.
  *
- * The backend runs from a temporary sandbox ({@see LoadSandbox}) with the minimal service user's token from the local
+ * The backend runs from a temporary sandbox ({@see LiveSandbox}) with the minimal service user's token from the local
  * phpunit.xml; the admin login token from `config/credentials.php` is used only to create, archive and delete the 20
- * load persons. All requests are sequential. Values that existed before the run (the baseline) are never changed;
- * teardown deletes exactly what the run created and checks that the baseline is what remains.
+ * load persons ({@see TestPersons}). All requests are sequential. Values that existed before the run (the baseline)
+ * are never changed; teardown deletes exactly what the run created and checks that the baseline is what remains.
  *
- * It runs only with the explicit opt-in `CPS_LOAD_TEST=1` ({@see LoadOptIn}); without it the class is skipped before
+ * It runs only with the explicit opt-in `CPS_LOAD_TEST=1` ({@see OptIn}); without it the class is skipped before
  * anything is read or sent.
  *
  * Results go to STDERR and to a new JSON file ({@see ResultsFile}: env `LOAD_RESULTS_FILE`, which must not exist yet,
@@ -50,9 +51,11 @@ final class LoadTest extends TestCase
     private const CLI_RECREATED = 4;
     private const CATEGORY = 'passwordStore';
     private const FIXTURES = __DIR__ . '/../Contract/fixtures/';
+    private const OPT_IN = 'CPS_LOAD_TEST';
 
     private static ChurchToolsCalls $ct;
-    private static ?LoadSandbox $sandbox = null;
+    private static ?LiveSandbox $sandbox = null;
+    private static ?TestPersons $persons = null;
     private static ?ResultsFile $resultsFile = null;
     private static string $serviceToken = '';
     private static string $adminLoginToken = '';
@@ -66,9 +69,6 @@ final class LoadTest extends TestCase
 
     /** @var array<int, int> value ID => person ID, for every value this run created */
     private static array $created = [];
-
-    /** @var list<int> */
-    private static array $loadPersons = [];
 
     /** @var array<int, string> person ID => the ciphertext stored for them */
     private static array $stored = [];
@@ -88,10 +88,7 @@ final class LoadTest extends TestCase
     public static function setUpBeforeClass(): void
     {
         // First: without the explicit opt-in nothing is read, created or sent.
-        $skip = LoadOptIn::skipReason(getenv(LoadOptIn::VARIABLE));
-        if ($skip !== null) {
-            self::markTestSkipped($skip);
-        }
+        OptIn::requireOrSkip(self::OPT_IN);
         ContractPrerequisites::assertMet();
         if (!is_readable(self::FIXTURES . 'admin_users.json')) {
             throw new \RuntimeException('The load test needs tests/Contract/fixtures/admin_users.json. See docs/development.md.');
@@ -137,6 +134,7 @@ final class LoadTest extends TestCase
         self::$jwtSecret = (string) ($real['JWT_SECRET'] ?? '');
         self::$cleanupToken = bin2hex(random_bytes(32));
         self::$ct = new ChurchToolsCalls($apiUrl);
+        self::$persons = new TestPersons(self::$ct, self::$adminLoginToken, 'Load');
         self::$results = ['started' => date('c'), 'php' => PHP_VERSION, 'anomalies' => [], 'notes' => []];
 
         // KV IDs as the service user.
@@ -189,7 +187,9 @@ final class LoadTest extends TestCase
         }
 
         // Step 2: 20 gone persons-to-be.
-        $this->createLoadPersons();
+        self::persons()->create(self::LOAD_PERSONS);
+        self::$results['loadPersons'] = self::loadPersons();
+        self::$results['privacyFieldsNeeded'] = self::persons()->privacyFieldsNeeded();
 
         // Candidates: existing, not archived, not excluded.
         $candidates = [];
@@ -197,7 +197,7 @@ final class LoadTest extends TestCase
             $body = $this->ok('GET', "persons?limit=100&page=$page", self::$serviceToken);
             foreach ($body['data'] ?? [] as $person) {
                 $id = (int) ($person['id'] ?? 0);
-                if ($id > 0 && !($person['isArchived'] ?? false) && !isset($excluded[$id]) && !in_array($id, self::$loadPersons, true)) {
+                if ($id > 0 && !($person['isArchived'] ?? false) && !isset($excluded[$id]) && !in_array($id, self::loadPersons(), true)) {
                     $candidates[] = $id;
                 }
             }
@@ -219,57 +219,8 @@ final class LoadTest extends TestCase
                 self::$results['notes'][] = "$key is missing in config/credentials.php; the sandbox uses a dummy value (the OAuth self-check fails, nothing else uses it).";
             }
         }
-        self::$sandbox = new LoadSandbox($sandboxCredentials, self::$jwtSecret);
+        self::$sandbox = new LiveSandbox($sandboxCredentials, self::$jwtSecret);
         self::$sandbox->start();
-    }
-
-    private function createLoadPersons(): void
-    {
-        $master = $this->ok('GET', 'person/masterdata', self::$adminLoginToken)['data'] ?? [];
-        $base = [
-            'firstName' => 'CtPassStore',
-            'departmentIds' => [(int) $master['departments'][0]['id']],
-            'campusId' => (int) $master['campuses'][0]['id'],
-            'statusId' => (int) $master['statuses'][0]['id'],
-        ];
-        $privacy = null;
-        for ($i = 1; $i <= self::LOAD_PERSONS; $i++) {
-            $body = $base + ['lastName' => sprintf('Load %02d', $i)] + ($privacy ?? []);
-            $response = self::$ct->call('POST', 'persons', self::$adminLoginToken, $body);
-            if ($response['status'] === 400 && $privacy === null) {
-                $privacy = $this->privacyFields($response['body'] ?? []);
-                $response = self::$ct->call('POST', 'persons', self::$adminLoginToken, $body + $privacy);
-            }
-            $id = (int) ($response['body']['data']['id'] ?? 0);
-            self::assertContains($response['status'], [200, 201], "Creating load person $i failed with {$response['status']}.");
-            self::assertGreaterThan(0, $id);
-            self::$loadPersons[] = $id;
-        }
-        self::$results['loadPersons'] = self::$loadPersons;
-        self::$results['privacyFieldsNeeded'] = $privacy !== null;
-    }
-
-    /**
-     * The first valid option of each privacy field named in a 400, and today's date (wizard spec 5, step 6).
-     *
-     * @param array<mixed> $body
-     * @return array<string, int|string>
-     */
-    private function privacyFields(array $body): array
-    {
-        $fields = ['privacyPolicyAgreementDate' => date('Y-m-d')];
-        foreach ($body['errors'] ?? [] as $error) {
-            $options = $error['args']['validOptions'] ?? null;
-            $field = (string) ($error['fieldId'] ?? $error['field'] ?? $error['args']['field'] ?? '');
-            if ($options === null || !str_starts_with($field, 'privacyPolicyAgreement')) {
-                continue;
-            }
-            $list = is_array($options) ? $options : explode(',', (string) $options);
-            $fields[$field] = (int) trim((string) $list[0]);
-        }
-        self::assertArrayHasKey('privacyPolicyAgreementTypeId', $fields, 'The 400 when creating a person names no privacy options: ' . json_encode(array_map(static fn(mixed $e): mixed => is_array($e) ? array_keys($e) : $e, $body['errors'] ?? [])));
-
-        return $fields;
     }
 
     // ---------------------------------------------------------------------------------------------------------------
@@ -280,7 +231,7 @@ final class LoadTest extends TestCase
     {
         $persons = array_keys(self::$stored);
         $todo = [];
-        foreach (self::$loadPersons as $id) {
+        foreach (self::loadPersons() as $id) {
             if (!in_array($id, $persons, true)) {
                 $todo[] = $id;
             }
@@ -411,7 +362,7 @@ final class LoadTest extends TestCase
         // Writes, on entries this run created for existing persons.
         $sandbox->plantSettings(self::$plantedSettings);
         $token = $this->adminToken();
-        $writable = array_values(array_diff($persons, self::$loadPersons));
+        $writable = array_values(array_diff($persons, self::loadPersons()));
         $puts = [];
         foreach (array_slice($randomizer->shuffleArray($writable), 0, self::PUT_SAMPLE) as $person) {
             $body = ['secondaryPwd' => 'Load-' . bin2hex(random_bytes(4)) . '!1a'];
@@ -513,14 +464,10 @@ final class LoadTest extends TestCase
     {
         $sandbox = $this->sandbox();
         $result = [];
-        $archived = array_slice(self::$loadPersons, 0, self::LOAD_PERSONS / 2);
-        $deleted = array_slice(self::$loadPersons, self::LOAD_PERSONS / 2);
-        foreach ($archived as $id) {
-            self::assertContains(self::$ct->call('POST', "persons/$id/archive", self::$adminLoginToken)['status'], [200, 201, 204], "Archiving $id failed.");
-        }
-        foreach ($deleted as $id) {
-            self::assertContains(self::$ct->call('DELETE', "persons/$id", self::$adminLoginToken)['status'], [200, 204], "Deleting $id failed.");
-        }
+        $archived = array_slice(self::loadPersons(), 0, self::LOAD_PERSONS / 2);
+        $deleted = array_slice(self::loadPersons(), self::LOAD_PERSONS / 2);
+        self::persons()->archive($archived);
+        self::persons()->delete($deleted);
         $before = $this->checkStore();
         $result['entriesBefore'] = count($before);
 
@@ -540,7 +487,7 @@ final class LoadTest extends TestCase
             }
         }
         $after = $this->checkStore();
-        $result += $this->compare($before, $after, self::$loadPersons, 'web apply');
+        $result += $this->compare($before, $after, self::loadPersons(), 'web apply');
 
         // CLI: a dry run confirms nothing is left; then a few gone-person entries again, so the CLI has work.
         $sandbox->plantSettings(self::$plantedSettings);
@@ -582,7 +529,7 @@ final class LoadTest extends TestCase
                 self::$results['anomalies'][] = "$what removed value $id of person $person, who isn't gone.";
             }
         }
-        $goneLeft = count(array_filter($after, static fn(int $person): bool => in_array($person, self::$loadPersons, true)));
+        $goneLeft = count(array_filter($after, static fn(int $person): bool => in_array($person, self::loadPersons(), true)));
         if ($goneLeft > 0) {
             self::$results['anomalies'][] = "$what left $goneLeft entries of gone persons.";
         }
@@ -619,7 +566,7 @@ final class LoadTest extends TestCase
             // Values the backend created for this run's persons (a PUT) count as created.
             $ours = self::$created;
             foreach ($current as $id => $person) {
-                if (!isset(self::$baseline[$id]) && (isset(self::$stored[$person]) || in_array($person, self::$loadPersons, true))) {
+                if (!isset(self::$baseline[$id]) && (isset(self::$stored[$person]) || in_array($person, self::loadPersons(), true))) {
                     $ours[$id] = $person;
                 }
             }
@@ -639,23 +586,10 @@ final class LoadTest extends TestCase
         } catch (\Throwable $e) {
             $teardown['errors'][] = 'values: ' . $e->getMessage();
         }
-        foreach (self::$loadPersons as $id) {
-            try {
-                $status = self::$ct->call('DELETE', "persons/$id", self::$adminLoginToken)['status'];
-                if ($status >= 400 && $status !== 404) {
-                    // An archived person may have to be brought back first.
-                    self::$ct->call('POST', "persons/$id/unarchive", self::$adminLoginToken);
-                    $status = self::$ct->call('DELETE', "persons/$id", self::$adminLoginToken)['status'];
-                }
-                $after = self::$ct->call('GET', "persons/$id", self::$adminLoginToken)['status'];
-                if ($after === 404) {
-                    $teardown['deletedPersons']++;
-                } else {
-                    $teardown['errors'][] = "person $id still answers $after after DELETE ($status)";
-                }
-            } catch (\Throwable $e) {
-                $teardown['errors'][] = "person $id: " . $e->getMessage();
-            }
+        if (self::$persons !== null) {
+            self::$persons->teardown();
+            $teardown['deletedPersons'] = self::$persons->deletedCount();
+            $teardown['errors'] = [...$teardown['errors'], ...self::$persons->teardownErrors()];
         }
         self::$sandbox?->stopAndRemove();
         $teardown['sandboxRemoved'] = self::$sandbox === null || !is_dir(self::$sandbox->folder);
@@ -701,9 +635,22 @@ final class LoadTest extends TestCase
         return $response['body'] ?? [];
     }
 
-    private function sandbox(): LoadSandbox
+    private function sandbox(): LiveSandbox
     {
         return self::$sandbox ?? throw new \LogicException('No sandbox.');
+    }
+
+    private static function persons(): TestPersons
+    {
+        return self::$persons ?? throw new \LogicException('No test persons.');
+    }
+
+    /**
+     * @return list<int> the load persons created so far
+     */
+    private static function loadPersons(): array
+    {
+        return self::$persons?->ids() ?? [];
     }
 
     private function report(string $what): void
