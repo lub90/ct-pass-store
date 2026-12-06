@@ -38,9 +38,28 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
 
       # The whole history, with the default rules plus the committed test-file exceptions of .gitleaks.toml; findings
-      # are redacted in the log. A reviewed single false positive goes into .gitleaksignore (its fingerprint).
+      # are redacted in the log. A reviewed test value goes into .gitleaks.toml (its rule, path and exact value), one in a
+      # deleted file into .gitleaksignore (its fingerprint); extension/docs/development.md, „Secret scan“.
       - name: Scan the repository
         run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 .'
+
+      # Self-check of the exceptions: a value-scoped allowlist must hide only its listed value, never the whole file.
+      # A copy of an allowlisted test file plus one generated key-like value (made here, never committed) must give
+      # exactly one finding, on the added line. gitleaks matches allowlist paths relative to the scanned folder.
+      - name: Check that the exceptions hide only their listed values
+        run: |
+          probe="$RUNNER_TEMP/allowlist-probe"
+          file="backend/tests/Api/ApiTestCase.php"
+          mkdir -p "$probe/$(dirname "$file")"
+          cp "$file" "$probe/$file"
+          value="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
+          printf "    protected const PROBE_API_KEY = '%s';\n" "$value" >> "$probe/$file"
+          line="$(wc -l < "$probe/$file")"
+          cd "$probe"
+          "$RUNNER_TEMP/gitleaks" dir --config "$GITHUB_WORKSPACE/.gitleaks.toml" --redact --no-banner --exit-code 0 \
+            --report-format json --report-path "$RUNNER_TEMP/probe.json" .
+          jq -e --argjson line "$line" 'length == 1 and .[0].RuleID == "generic-api-key" and .[0].StartLine == $line' \
+            "$RUNNER_TEMP/probe.json"
 
   # The pre-commit privacy check (scripts/check-private.mjs, CONTRIBUTING.md "Pre-commit check"): its tests, and the
   # check in range mode over the pushed or proposed commits. CI has none of the local sources (.private-terms,

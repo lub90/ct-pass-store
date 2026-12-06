@@ -477,17 +477,22 @@ of `main` requires code owner reviews, which the maintainer sets on GitHub; with
 
 A second job scans the whole git history with gitleaks (pinned version, checked against its sha256) and the committed
 configuration `.gitleaks.toml` at the repository root: all default rules, plus exceptions for committed **test** values,
-each with its reason. The two PEM test keys are allowed by their exact path; in the three test source files only the one
-invented value each is allowed (`condition = "AND"`: exact path and exact value), so anything else secret-looking added
-to those files is still reported. If the scan reports a finding:
+each with its reason, and each limited to the one rule that reports it (`targetRules`). The two PEM test keys are
+allowed by their exact path for the `private-key` rule; in the committed test source files only their listed invented
+values are allowed (`condition = "AND"`: exact path and exact value), so anything else secret-looking added to those
+files is still reported, by every rule. A block without `targetRules` would skip the whole file whenever its path
+matches, whatever its `condition` says (gitleaks 8.30), so never add one. A second step checks this on every run: a copy
+of an allowlisted test file with one added, freshly generated key-like value must give exactly that one finding. If the
+scan reports a finding:
 
 1. Look at the finding (file, commit, rule; the value is redacted in the log). If it may be a real secret, don't
    suppress it: treat it as leaked (change it where it is used) and tell the maintainer.
-2. If it is a reviewed test or example value: for a single finding, add its fingerprint (`<commit>:<file>:<rule>:<line>`,
-   printed by gitleaks) to `.gitleaksignore` at the repository root, with a comment line above it saying why. For a
-   test value in a committed test file, add a `[[allowlists]]` block with `condition = "AND"`, the file's exact path in
-   `paths` and the exact value in `regexes`, and a description. Only a multi-line test key file gets a path-only block.
-   Never disable a rule or allowlist by a broad value pattern.
+2. If it is a reviewed test or example value in a file that still exists: add a `[[allowlists]]` block with
+   `targetRules` set to the finding's rule, `condition = "AND"`, the file's exact path in `paths`, the exact value
+   (anchored) in `regexes`, and a description. Only a multi-line test key file gets a path-only block (still with
+   `targetRules`). For a reviewed finding in a file that no longer exists (history only), add its fingerprint
+   (`<commit>:<file>:<rule>:<line>`, printed by gitleaks) to `.gitleaksignore` at the repository root, with a comment
+   line above it saying why. Never disable a rule or allowlist by a broad value pattern.
 3. Both files are reviewed like code.
 
 **A real credential in the history.** A real credential that was ever committed is not an allowlist case. Treat it as

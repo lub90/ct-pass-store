@@ -1,0 +1,8 @@
+# Reviewed findings in files that no longer exist (history only), each an invented test value.
+# The token service tests' HMAC secret ('test-secret-with-at-least-32-bytes-0123456789').
+ba4c59a353dbdee63c58fefd3bb5902744d35912:backend/tests/Unit/Infrastructure/Auth/TokenServiceTest.php:generic-api-key:22
+# Invented, deliberately malformed tokens of the old end-to-end fixture invalid_tokens.json (repeated letter patterns).
+5c891a097045a83346e56c85bc813517e353625f:backend/tests/EndToEnd/fixtures/invalid_tokens.json:generic-api-key:6
+5c891a097045a83346e56c85bc813517e353625f:backend/tests/EndToEnd/fixtures/invalid_tokens.json:generic-api-key:7
+5c891a097045a83346e56c85bc813517e353625f:backend/tests/EndToEnd/fixtures/invalid_tokens.json:generic-api-key:8
+5c891a097045a83346e56c85bc813517e353625f:backend/tests/EndToEnd/fixtures/invalid_tokens.json:generic-api-key:9
