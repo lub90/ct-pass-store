@@ -768,17 +768,22 @@ Neither the unit nor the app layer needs network access.
 
 - One GitHub Actions job `extension` (`.github/workflows/extension.yml`), `permissions: contents: read`: `npm ci` →
   PHP 8.3 with the backend's runtime dependencies (`composer install --no-dev`, for the PHP cross-check in
-  `keypair.test.ts`) → lint → typecheck → unit and app tests → build → build check →
+  `keypair.test.ts`) → lint → typecheck → unit and app tests (with `CPS_PHP_CROSS_CHECK=1`: a missing PHP or
+  `backend/vendor` fails the cross-check there instead of skipping it) → build → build check →
   `npm audit --audit-level=high`. The workflow runs on pushes and pull requests that change `extension/`, `shared/`
   (the cases its tests read), `backend/docs/problems.md` (the extension's `problem-coverage.test.ts` reads it) or the
   backend files that cross-check loads (`backend/src/Infrastructure/Crypto/`, `backend/composer.json`,
-  `backend/composer.lock`), and on a weekly schedule, so the audit also runs without changes.
+  `backend/composer.lock`, `backend/src/Application/Exception/ConfigurationException.php`), and on a weekly schedule,
+  so the audit also runs without changes.
 - The scan of the whole git history with gitleaks (pinned version and checksum; default rules plus path-scoped
   test-file exceptions in `.gitleaks.toml`) and the privacy check run in `.github/workflows/repository.yml` on every
   push and pull request, whichever part of the repository changed.
 - Release on tags `extension-v*.*.*` (`versioning.md`): a release check verifies tag = `package.json` =
   `package-lock.json` = a dated section in `extension/CHANGELOG.md`, and `MAJOR.MINOR` = `backend/VERSION`; it builds
   the ZIP and publishes a GitHub release with the CHANGELOG section as notes.
+  The release build (`extension-release.yml`, `npm run check`) sets no `CPS_PHP_CROSS_CHECK` and installs no backend
+  (no Composer code runs in the job that produces the ZIP), so it skips the PHP cross-check; `extension.yml`
+  cross-checks the same commit.
 - CHANGELOG in Keep a Changelog format, written for users, no "Unreleased" section on a release.
 - Only production builds: `vite.config.ts` refuses a build in another mode than `production` or with `NODE_ENV` other
   than production (`import.meta.env.DEV` true); only the build tests pass it, with `CPS_ALLOW_NON_PRODUCTION_BUILD=1`.

@@ -1,9 +1,12 @@
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import forge from 'node-forge';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey } from './keypair';
+import { phpCrossCheckMode } from './php-cross-check';
 
 const NO_RIGHTS: Permissions = {
     view: true,
@@ -20,9 +23,12 @@ const SLOW = 120_000;
 const onPath = (cmd: string) => spawnSync(cmd, ['--version'], { stdio: 'ignore' }).error === undefined;
 const hasOpenssl = onPath('openssl');
 const hasPhp = onPath('php');
-// The extension CI installs PHP and backend/vendor for the cross-check, so it must run there, never skip (CI is set by
-// GitHub Actions); locally it is skipped without PHP.
-const runPhpCrossCheck = hasPhp || Boolean(process.env.CI);
+// The backend sits next to extension/, found from this file (like rights-doc.test.ts), wherever tests are started.
+const backendDir = resolve(__dirname, '../../../backend');
+// Runs with PHP and backend/vendor; extension.yml sets CPS_PHP_CROSS_CHECK=1, so there a missing PHP or vendor fails
+// the case instead of skipping it. The release build sets nothing and installs no backend, so it skips.
+const hasVendor = existsSync(`${backendDir}/vendor/autoload.php`);
+const runPhpCrossCheck = phpCrossCheckMode(process.env, hasPhp, hasVendor) === 'run';
 
 let pair: Awaited<ReturnType<typeof generateKeyPair>>;
 beforeAll(async () => {
@@ -85,7 +91,7 @@ describe('generateKeyPair', () => {
     it.skipIf(!runPhpCrossCheck)('the backend accepts the public key', () => {
         const code =
             "require 'vendor/autoload.php'; $pem = stream_get_contents(STDIN); CtPassStore\\Infrastructure\\Crypto\\RsaPublicKey::fromPem($pem); echo 'ok';";
-        const result = spawnSync('php', ['-r', code], { cwd: '../backend', input: pair.publicKeyPem, encoding: 'utf8' });
+        const result = spawnSync('php', ['-r', code], { cwd: backendDir, input: pair.publicKeyPem, encoding: 'utf8' });
         expect(result.stdout, result.error ? `php didn't start: ${result.error.message}` : result.stderr).toBe('ok');
     });
 });

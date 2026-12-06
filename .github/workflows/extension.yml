@@ -17,6 +17,7 @@ on:
       # The PHP cross-check in src/crypto/keypair.test.ts loads the backend's RsaPublicKey with its runtime
       # dependencies.
       - 'backend/src/Infrastructure/Crypto/**'
+      - 'backend/src/Application/Exception/ConfigurationException.php'
       - 'backend/composer.json'
       - 'backend/composer.lock'
       - '.github/workflows/extension.yml'
@@ -29,6 +30,7 @@ on:
       # The PHP cross-check in src/crypto/keypair.test.ts loads the backend's RsaPublicKey with its runtime
       # dependencies.
       - 'backend/src/Infrastructure/Crypto/**'
+      - 'backend/src/Application/Exception/ConfigurationException.php'
       - 'backend/composer.json'
       - 'backend/composer.lock'
       - '.github/workflows/extension.yml'
@@ -84,7 +86,11 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
+      # CPS_PHP_CROSS_CHECK=1 makes the PHP cross-check in src/crypto/keypair.test.ts mandatory here (a missing PHP or
+      # backend/vendor fails it); only this workflow sets it, the release build skips the case.
       - name: Unit and app tests
+        env:
+          CPS_PHP_CROSS_CHECK: '1'
         run: npm test
 
       # `npm run build` = `vite build` + `scripts/check-dist.js` (the build check, spec 13.5). vite.config.ts refuses any
