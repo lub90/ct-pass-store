@@ -9,6 +9,7 @@ use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Config\BackendConfig;
 use CtPassStore\Infrastructure\Setup\CredentialsWriter;
 use CtPassStore\Tests\Support\PhpProcess;
+use CtPassStore\Tests\Support\TempDir;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -31,16 +32,8 @@ final class CredentialsWriterTest extends TestCase
     protected function tearDown(): void
     {
         @chmod($this->config, 0o700);
-        foreach (glob($this->config . '/{,.}*', GLOB_BRACE) ?: [] as $file) {
-            if (is_file($file)) {
-                @unlink($file);
-            }
-        }
-        @rmdir($this->config);
-        foreach (glob($this->root . '/*') ?: [] as $dir) {
-            @rmdir($dir);
-        }
-        @rmdir($this->root);
+        TempDir::remove($this->root);
+        self::assertDirectoryDoesNotExist($this->root);
     }
 
     /**

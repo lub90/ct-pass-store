@@ -11,6 +11,7 @@ use CtPassStore\Infrastructure\Auth\FileMachineClientUsage;
 use CtPassStore\Infrastructure\Kv\SettingsChangeLog;
 use CtPassStore\Infrastructure\Store\SignedFileStore;
 use CtPassStore\Tests\Support\FrozenClock;
+use CtPassStore\Tests\Support\TempDir;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
@@ -36,11 +37,9 @@ final class SettingsChangeLogTest extends TestCase
 
     protected function tearDown(): void
     {
-        foreach (glob($this->dir . '/*') ?: [] as $file) {
-            @unlink($file);
-        }
         @chmod($this->dir, 0o700);
-        @rmdir($this->dir);
+        TempDir::remove($this->dir);
+        self::assertDirectoryDoesNotExist($this->dir);
     }
 
     /** A new instance per call, like a new request: the state must come from the folder, not from memory. */
