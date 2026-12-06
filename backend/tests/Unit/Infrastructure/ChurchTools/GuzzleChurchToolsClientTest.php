@@ -1424,6 +1424,11 @@ final class GuzzleChurchToolsClientTest extends TestCase
         yield 'zero' => ['0', 60];
         yield 'HTTP date 300 s ahead' => [gmdate('D, d M Y H:i:s', self::NOW + 300) . ' GMT', 300];
         yield 'HTTP date in the past' => [gmdate('D, d M Y H:i:s', self::NOW - 300) . ' GMT', 60];
+        // Only the IMF-fixdate's literal "GMT" is accepted; any other zone, even an equal one, or trailing data is not.
+        yield 'HTTP date with zone +0000' => [gmdate('D, d M Y H:i:s', self::NOW + 300) . ' +0000', 60];
+        yield 'HTTP date with zone UTC' => [gmdate('D, d M Y H:i:s', self::NOW + 300) . ' UTC', 60];
+        yield 'HTTP date with zone PST' => [gmdate('D, d M Y H:i:s', self::NOW + 300) . ' PST', 60];
+        yield 'HTTP date with trailing data' => [gmdate('D, d M Y H:i:s', self::NOW + 300) . ' GMT x', 60];
         yield 'missing' => [null, 60];
         yield 'garbage' => ['soon', 60];
         yield 'negative' => ['-30', 60];

@@ -6,6 +6,8 @@
 /.github/CODEOWNERS @lub90
 /.gitleaks.toml @lub90
 /.gitleaksignore @lub90
+/scripts/check-gitleaks-exceptions.sh @lub90
+/backend/tests/keys/ @lub90
 /.claude/ @lub90
 /docs/threat-model.md @lub90
 /backend/.htaccess @lub90

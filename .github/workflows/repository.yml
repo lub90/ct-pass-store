@@ -43,23 +43,12 @@ jobs:
       - name: Scan the repository
         run: '"$RUNNER_TEMP/gitleaks" git --config .gitleaks.toml --redact --no-banner --exit-code 1 .'
 
-      # Self-check of the exceptions: a value-scoped allowlist must hide only its listed value, never the whole file.
-      # A copy of an allowlisted test file plus one generated key-like value (made here, never committed) must give
-      # exactly one finding, on the added line. gitleaks matches allowlist paths relative to the scanned folder.
+      # Self-check of the exceptions: every exception must hide only what it lists, never a whole file. For every path
+      # of every allowlist in .gitleaks.toml, a copy of the committed file plus one generated key-like value (made
+      # there, never committed; first checked to be reported in an uncovered file) must give exactly one finding, of
+      # rule generic-api-key, on the added line. On failure it prints each finding's rule and line, never a value.
       - name: Check that the exceptions hide only their listed values
-        run: |
-          probe="$RUNNER_TEMP/allowlist-probe"
-          file="backend/tests/Api/ApiTestCase.php"
-          mkdir -p "$probe/$(dirname "$file")"
-          cp "$file" "$probe/$file"
-          value="$(head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 32)"
-          printf "    protected const PROBE_API_KEY = '%s';\n" "$value" >> "$probe/$file"
-          line="$(wc -l < "$probe/$file")"
-          cd "$probe"
-          "$RUNNER_TEMP/gitleaks" dir --config "$GITHUB_WORKSPACE/.gitleaks.toml" --redact --no-banner --exit-code 0 \
-            --report-format json --report-path "$RUNNER_TEMP/probe.json" .
-          jq -e --argjson line "$line" 'length == 1 and .[0].RuleID == "generic-api-key" and .[0].StartLine == $line' \
-            "$RUNNER_TEMP/probe.json"
+        run: scripts/check-gitleaks-exceptions.sh "$RUNNER_TEMP/gitleaks" .gitleaks.toml
 
   # The pre-commit privacy check (scripts/check-private.mjs, CONTRIBUTING.md "Pre-commit check"): its tests, and the
   # check in range mode over the pushed or proposed commits. CI has none of the local sources (.private-terms,
