@@ -564,7 +564,9 @@ Deletes the entry of person `{id}`.
 - Only admin users may call it (Q11); others get `403 forbidden`, machine clients too.
 - It runs these checks and reports each one as `{name, status: "ok"|"fail", message}`:
   - `credentials.php` is readable by PHP but not by other users (3.1, instead of requiring `0600`), and
-    `logs/` is writable
+    `logs/` is writable. A leftover `CORS` key is noted there as harmless and deletable, never a failure (3.1).
+    (The OAuth keys and `JWT_SECRET` need no check here: a file that lacks them or has a short `JWT_SECRET` is
+    `misconfigured` at load time, 3.1.)
   - all settings can be read
   - `access` (check name "access"): the service user can read the category, and `groups.admins.groupId` is a positive
     integer (3.2). Whether the group exists isn't checked here: the extension's rights check does it (extension spec
@@ -1354,7 +1356,7 @@ The security stores (`jti` replay cache, rate-limit counters;
 
 ### 6.6 Quality gates
 
-- PHPStan at an agreed level. Start with a baseline, then raise the level step by step.
+- PHPStan at level 6, with no baseline: every finding is fixed.
 - A code-style check.
 - **Five test layers**, each its own PHPUnit suite and folder:
 
@@ -1380,6 +1382,11 @@ The security stores (`jti` replay cache, rate-limit counters;
   - PHPStan
   - unit and API tests
 - **An architecture test:** `Domain` and `Application` import nothing from `Infrastructure`, `Http` or `Config`.
+- **No test seam in production:** the test-only inputs of `Kernel`'s entry points come only through `KernelSeams`,
+  which only `tests/` constructs; a token-based guard test checks every other PHP file and the entry scripts (DP-05).
+- **Comments cite the specs:** comments and test titles cite a spec section, a decision (D1–D9), a Q-number, a
+  test-catalog ID or a threat-model row, never a review or process ID that no tracked document defines; a guard test
+  keeps such IDs out of `src/` and `tests/` (DP-07).
 - **The build from the commit** (`bin/build.sh`, 6.5): it ships only a fixed list of tracked paths of `HEAD`, so no
   real `credentials.php`, no dev files (tests, `phpunit.xml`, fixtures) and nothing untracked or ignored reaches the
   folder. It fails if `vendor/` holds PHPUnit, PHPStan or PHP-CS-Fixer, if `vendor/autoload.php` or `version.txt` is

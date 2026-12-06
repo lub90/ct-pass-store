@@ -114,14 +114,7 @@ The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`
 
 ## Code Cleanup
 
-Comments and test titles should cite the spec rule they mean, never a process ID that no tracked document defines. The extension cites no ledger ruling W16–W25, no "Task N" and no "the plan asks"; `extension/src/guards/process-ids.test.ts` keeps it so. About 150 further review-ID citations remain in the extension's comments and test titles (F1–F8, I1–I8, M1–M11, m-numbers such as m17, "point A/B", "round N", "Review Focus N", "controller ruling"); find them from `extension/` with `git grep -nE "\b[FIMm][0-9]+[ab]?\b|Review Focus|fix round|round [0-9]|point[- ]A|point B|[Rr]uling|controller|Final review|security review" -- src e2e` (Q-numbers of the backend spec and the backend test catalog's case IDs are defined and stay). The backend cleanup below replaces the same kind of citations in `backend/src` and `backend/tests` ("Review Focus N", "I3", "Security M3", "controller ruling").
-
-- [ ] **Backend code cleanup**
-  - `Kernel::runCleanup` takes 10 parameters; an entry-script regex test exists only because of it.
-  - The tuning-example comment-wording test.
-  - A self-check that can't fail in production.
-  - The load-test suite: its question is answered (fast enough up to 500 entries from a hosted server); remove it or keep only what still earns its place.
-  - The `CORS` key in `credentials.php` could be derived by the backend from `CT_API_URL`. The threat model keeps their equality a tested invariant (`FileInstallerTest`).
+Comments and test titles should cite the spec rule they mean, never a process ID that no tracked document defines. The extension cites no ledger ruling W16–W25, no "Task N" and no "the plan asks"; `extension/src/guards/process-ids.test.ts` keeps it so. About 150 further review-ID citations remain in the extension's comments and test titles (F1–F8, I1–I8, M1–M11, m-numbers such as m17, "point A/B", "round N", "Review Focus N", "controller ruling"); find them from `extension/` with `git grep -nE "\b[FIMm][0-9]+[ab]?\b|Review Focus|fix round|round [0-9]|point[- ]A|point B|[Rr]uling|controller|Final review|security review" -- src e2e` (Q-numbers of the backend spec and the backend test catalog's case IDs are defined and stay). The backend has none left; `backend/tests/Unit/Guards/ProcessIdsTest.php` keeps `backend/src` and `backend/tests` free of them.
 
 - [ ] **Leftover minor review findings of the migration and the backup (wizard parts B and C)**
   None affects security. Fix them when the code is touched next.

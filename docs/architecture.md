@@ -140,6 +140,16 @@ problem details), `Config` and `Cli`. Dependencies point inwards: `Domain` knows
 - `SettingsParser` and `AccessParser` turn decoded JSON into domain objects plus findings; loading and caching is
   `KvSettingsRepository`.
 - The self-check runs on application ports, so `Http` needs nothing from `Infrastructure`.
+- `Kernel` builds one `FileMachineClientUsage` and hands it to `AuthMiddleware` (which records machine-client
+  requests) and `SettingsChangeLog` (which drops clients no longer configured); both use it only through the port
+  `Application/Port/MachineClientUsage`.
+- The entry points `Kernel::bootstrap` and `Kernel::runCleanup` take only what production needs (the credentials
+  path, cache folder, log file, tuning path, and for the cleanup its arguments). Their test-only inputs (a
+  replacement ChurchTools client, a Guzzle handler, a clock, output streams) come only through one optional last
+  parameter, `KernelSeams`, which only code under `backend/tests/` constructs. `KernelSeamsGuardTest` enforces this with
+  a token scan of every other PHP file (so comments, strings and spacing neither hide nor fake a hit), checks that
+  `public/index.php` and `bin/cleanup.php` pass no seams, and that production code passes none of the other test-only
+  parameters of `Kernel`'s internal factory methods (threat model, "A test-only seam reaches production").
 
 **Rejected:** folders per feature area (over-engineering for a backend of this size); a dependency-injection
 container and service base classes (the wiring is small enough to read in one file).

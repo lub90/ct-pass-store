@@ -783,6 +783,12 @@ tester has; it's documented in `backend/docs/development.md`.
 - [x] **DP-05** (! · U) No PHP file outside `backend/tests/` constructs `KernelSeams` (any spelling: leading
   backslash, full name, alias, spacing); the detector's own patterns are checked against examples; the entry scripts
   pass no seams — threat model "A test-only seam reaches production"
+- [x] **DP-06** (N · U) `config/tuning-example.php` returns `[]` and names every key of `Tuning::RANGES` exactly once,
+  with its default and allowed range as numbers (parsed, not the wording of the comment); a key `Tuning` doesn't know
+  fails; `config/tuning.php` is gitignored (`TuningExampleTest`) — 3.1
+- [x] **DP-07** (N · U) No PHP file in `backend/src` or `backend/tests` cites a review ID that no tracked document
+  defines ("Review Focus N", "I2", "Security M3", "controller ruling", …, also wrapped across lines); the pattern is
+  checked against examples and skips defined IDs such as `CA-08`, `D7`, `Q20` (`ProcessIdsTest`) — 6.6
 
 ## 16. (unused)
 

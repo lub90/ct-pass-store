@@ -118,7 +118,10 @@ return [
 | `LOG_LEVEL` | Optional. `debug`, `info` (default), `notice`, `warning` or `error`. Anything else makes the backend answer `500 misconfigured`. Keep `info`: `notice` or higher hides the `info` audit lines (who set or deleted whose password, machine-client usage summaries; see [Logs and personal data](#logs-and-personal-data)). |
 
 The backend answers the browser only for the ChurchTools instance in `CT_API_URL`. There is no key for allowed origins; an old
-`CORS` line is ignored and can be deleted.
+`CORS` line is ignored and can be deleted. The allowed origin is derived from the host of `CT_API_URL` (scheme `https`,
+host in lower case, the default port 443 dropped), so `CT_API_URL` must use exactly the address your browser uses for
+ChurchTools; unusual host forms (an international domain name, a trailing dot, zero-padded numbers) are refused or
+don't match.
 
 A missing or invalid key never fails silently: every request answers `500 misconfigured` and names the key (never its
 value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file

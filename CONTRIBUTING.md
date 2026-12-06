@@ -72,6 +72,10 @@ production, and keep the credential files private (mode `600`). The guides say h
 Code changes follow test-driven development: write the failing test first, make it pass, then refactor. Run
 `composer check` or `npm run check` before you commit.
 
+Comments and test titles cite the rule they mean (a spec section, a decision, a Q-number, a test-catalog ID or a
+threat-model row), never a review or process ID that no tracked document defines. A guard test in each part keeps it
+so (`backend/tests/Unit/Guards/ProcessIdsTest.php`, `extension/src/guards/process-ids.test.ts`).
+
 ## Development workflow
 
 New features and larger changes go through these steps:

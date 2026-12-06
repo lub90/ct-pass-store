@@ -168,7 +168,10 @@ the persons it names, each of them one of the run's gone persons. For the web cr
 dry run must be `complete` and its `gone` count must not exceed the run's gone persons. A web dry run that hits the
 cleanup deadline (`complete: false`) therefore stops the run, which is most likely in a load run at 500 entries. The
 sandbox already runs with the longest deadline, 20 seconds (`CLEANUP_DEADLINE_SECONDS` can only lower it, spec 4.12),
-so the remedy is a test instance with fewer persons with entries, e.g. after cleaning it up.
+so the remedy is a test instance with fewer persons with entries, e.g. after cleaning it up. Each channel needs its
+own dry run: a CLI dry run never unlocks the web apply, and a web dry run never unlocks the CLI apply. A `POST` (a new
+person, a new value) is never sent again after a transport error (`ChurchToolsCalls`): the run fails and its teardown
+deletes what it recorded.
 
 ## Load test
 
@@ -201,6 +204,9 @@ It needs everything the contract tests need, and:
   is used only to create, archive and delete the 20 load persons; the backend under test runs with the minimal
   service user's token from `phpunit.xml`.
 - enough persons on the instance: it gives up to 480 existing persons without an entry one entry each
+- nobody else writing `passwordStore` entries on the test instance during the run, including other projects'
+  contract runs such as ct-radius's: the run stops when a value appears for a person it doesn't use, and a value that
+  appears for one of its candidate persons is taken as its own and deleted in teardown
 
 What it does, strictly sequentially and paced below the ChurchTools rate limit (it waits out `429`s and records them):
 
