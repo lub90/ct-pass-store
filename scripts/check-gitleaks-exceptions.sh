@@ -21,6 +21,41 @@ config="$(realpath "$2")"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 
+# Structure: the probes below test `paths` blocks only, so every exception must be one. Each [[allowlists]] block has
+# exactly one `targetRules` and one `paths` line; keys the probes can't test (`commits`, `stopwords`, quoted keys,
+# the old single [allowlist] table, rule-level allowlists or custom rules) are refused.
+block=0
+targets=0
+pathlines=0
+check_block() {
+  if [ "$block" -gt 0 ] && { [ "$targets" -ne 1 ] || [ "$pathlines" -ne 1 ]; }; then
+    echo "error: allowlist block $block needs exactly one targetRules and one paths line" >&2
+    exit 1
+  fi
+}
+while IFS= read -r line; do
+  if [[ "$line" =~ ^[[:space:]]*\[\[allowlists\]\][[:space:]]*$ ]]; then
+    check_block
+    block=$((block + 1))
+    targets=0
+    pathlines=0
+  elif [[ "$line" =~ ^[[:space:]]*\[ ]] && ! [[ "$line" =~ ^[[:space:]]*\[extend\][[:space:]]*$ ]]; then
+    echo "error: unsupported table in the config (only [extend] and [[allowlists]]): $line" >&2
+    exit 1
+  elif [[ "$line" =~ ^[[:space:]]*[\"\'] ]]; then
+    echo "error: quoted keys are not supported: $line" >&2
+    exit 1
+  elif [[ "$line" =~ ^[[:space:]]*(commits|stopwords)[[:space:]]*= ]]; then
+    echo "error: '${BASH_REMATCH[1]}' exceptions can't be probed and are not allowed: $line" >&2
+    exit 1
+  elif [[ "$line" =~ ^[[:space:]]*targetRules[[:space:]]*= ]]; then
+    targets=$((targets + 1))
+  elif [[ "$line" =~ ^[[:space:]]*paths[[:space:]]*= ]]; then
+    pathlines=$((pathlines + 1))
+  fi
+done < "$config"
+check_block
+
 # The anchored path regexes of every `paths` entry; each entry must be a one-line array of '''...''' literals.
 regexes=()
 while IFS= read -r entry; do
@@ -67,12 +102,20 @@ plant() {
   printf "    protected const PROBE_API_KEY = '%s';\n" "$2" >> "$1"
 }
 
-# Scans folder $1 and prints one "rule line" pair per finding.
+# Scans folder $1 and prints one "rule line" pair per finding. Each scan gets its own report file, and a failed
+# gitleaks run (or a missing report) makes it fail, so a result is never read from an earlier scan. Callers run it in
+# $(...), where `set -e` doesn't apply, so they check its status themselves.
 scan() {
-  local report="$scratch/report.json"
+  local report
+  report="$(mktemp -u "$scratch/report.XXXXXX")" || return 1
   (cd "$1" && "$gitleaks" dir --config "$config" --redact --no-banner --log-level error --exit-code 0 \
-    --report-format json --report-path "$report" .)
+    --report-format json --report-path "$report" .) || return 1
+  [ -s "$report" ] || return 1
   jq -r '.[] | "\(.RuleID) \(.StartLine)"' "$report"
+}
+scan_failed() {
+  echo "error: gitleaks failed (or wrote no report) while scanning $1" >&2
+  exit 1
 }
 
 # A candidate value: 32 characters of consonants and digits, at least one digit.
@@ -92,7 +135,8 @@ for _ in $(seq 1 20); do
   rm -rf "$dir"
   mkdir -p "$dir"
   plant "$dir/probe.php" "$try"
-  if [ "$(scan "$dir")" = "generic-api-key 1" ]; then
+  out="$(scan "$dir")" || scan_failed "the pre-check file"
+  if [ "$out" = "generic-api-key 1" ]; then
     value="$try"
     break
   fi
@@ -110,7 +154,7 @@ for file in "${files[@]}"; do
   cp "$file" "$dir/$file"
   plant "$dir/$file" "$value"
   line="$(wc -l < "$dir/$file")"
-  findings="$(scan "$dir")"
+  findings="$(scan "$dir")" || scan_failed "$file"
   count=0
   [ -z "$findings" ] || count="$(printf '%s\n' "$findings" | wc -l)"
   if [ "$findings" = "generic-api-key $line" ]; then

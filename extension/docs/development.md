@@ -486,8 +486,9 @@ files is still reported, by every rule. A block without `targetRules` would skip
 matches, whatever its `condition` says (gitleaks 8.30), so never add one. A second step checks this on every run
 (`scripts/check-gitleaks-exceptions.sh <gitleaks> .gitleaks.toml`, also runnable locally): for every path of every
 allowlist block, a copy of that file with one added, freshly generated key-like value must give exactly that one
-finding. So every `paths` entry must be an anchored literal path (`'''^dir/file\.ext$'''`) of a file that exists. If
-the scan reports a finding:
+finding. So every block needs exactly one `targetRules` and one `paths` line, every `paths` entry must be an anchored
+literal path (`'''^dir/file\.ext$'''`) of a file that exists, and `commits` or `stopwords` exceptions are refused (the
+probes can't test them). If the scan reports a finding:
 
 1. Look at the finding (file, commit, rule; the value is redacted in the log). If it may be a real secret, don't
    suppress it: treat it as leaked (change it where it is used) and tell the maintainer.
