@@ -119,7 +119,9 @@ for file in "${files[@]}"; do
     failed=1
     echo "FAIL: $file: $count finding(s), expected 1 of generic-api-key on line $line" >&2
     while IFS=' ' read -r rule at; do
-      [ -n "$rule" ] && echo "  finding: rule $rule, line $at" >&2
+      if [ -n "$rule" ]; then
+        echo "  finding: rule $rule, line $at" >&2
+      fi
     done <<< "$findings"
   fi
 done

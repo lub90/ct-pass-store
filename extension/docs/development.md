@@ -468,10 +468,12 @@ For an annotated tag the second line (`^{}`) is the commit; use it, not the tag 
 upload-artifact v8); read both release notes before bumping either.
 
 `.github/CODEOWNERS` names the maintainer (`@lub90`) as owner of the workflows, `.gitleaks.toml`, `.gitleaksignore`,
-`CODEOWNERS` itself, the Claude Code setup in `.claude/` (agents, hooks, workflow rules), `docs/threat-model.md`, and
-the backend files that decide what the web server serves and what gets deployed (`backend/.htaccess`, `backend/public/`,
-`backend/bin/build.sh`): a change to any of them needs the owner's review. That is enforced only when the branch protection
-of `main` requires code owner reviews, which the maintainer sets on GitHub; without it, the file is only a reviewer hint.
+`CODEOWNERS` itself, the Claude Code setup in `.claude/` (agents, hooks, workflow rules), `docs/threat-model.md`, the
+backend files that decide what the web server serves and what gets deployed (`backend/.htaccess`, `backend/public/`,
+`backend/bin/build.sh`), the secret-scan self-check `scripts/check-gitleaks-exceptions.sh` and the test keys in
+`backend/tests/keys/` (allowlisted by path): a change to any of them needs the owner's review. That is enforced only
+when the branch protection of `main` requires code owner reviews, which the maintainer sets on GitHub; without it,
+the file is only a reviewer hint.
 
 ### Secret scan (gitleaks)
 
