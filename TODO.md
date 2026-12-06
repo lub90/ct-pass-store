@@ -88,7 +88,7 @@ Open issues and planned improvements, roughly ordered by severity.
   The later tests in `scripts/check-private.test.mjs` (the follow-up round for `scripts/check-private.mjs`, with its minor findings) were not re-reviewed by the test reviewer (maintainer decision); include them in the next review round.
 
 - [ ] **Use a minimal service user on the whole test instance**
-  Already in place: the backend under test runs with a minimal service user's token from `phpunit.xml`; the admin token in `config/credentials.php` is used only by the load test to create and delete its load persons (`backend/docs/development.md`). Still to check: that no other test or tool of the test instance runs as an admin (person 1) service user.
+  Already in place: the backend under test runs with a minimal service user's token from `phpunit.xml`; the admin token in `config/credentials.php` is used only by the load test and the cleanup contract case to create and delete their test persons (`backend/docs/development.md`). Still to check: that no other test or tool of the test instance runs as an admin (person 1) service user.
 
 ## Dependencies & Shared Code
 

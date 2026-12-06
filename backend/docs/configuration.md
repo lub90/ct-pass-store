@@ -120,8 +120,8 @@ return [
 The backend answers the browser only for the ChurchTools instance in `CT_API_URL`. There is no key for allowed origins; an old
 `CORS` line is ignored and can be deleted. The allowed origin is derived from the host of `CT_API_URL` (scheme `https`,
 host in lower case, the default port 443 dropped), so `CT_API_URL` must use exactly the address your browser uses for
-ChurchTools; unusual host forms (an international domain name, a trailing dot, zero-padded numbers) are refused or
-don't match.
+ChurchTools. Unusual host forms (an international domain name, a trailing dot) don't match what the browser sends, so
+the browser blocks the answers until `CT_API_URL` is fixed.
 
 A missing or invalid key never fails silently: every request answers `500 misconfigured` and names the key (never its
 value). A `credentials.php` with a syntax error or one PHP can't read answers `500 misconfigured` too. Only a file
