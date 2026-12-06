@@ -522,3 +522,18 @@ test shows a defect.
 - [ ] `TestPersonsTest.php:59`: the expected date is taken before the call and the assertion accepts the date before or
   after it, so a run across midnight cannot fail.
 - [ ] `composer check`, `composer test:build`, docs check; commit `Backend tests: point B round 2 minors`
+
+### Task 17: Unit tests leave no temp folders behind
+
+**Files:** `backend/tests/Unit/Infrastructure/Kv/SettingsChangeLogTest.php`,
+`backend/tests/Unit/Infrastructure/Setup/CredentialsWriterTest.php`; `backend/tests/Support/TempDir.php` if it fits.
+
+Both test classes leave one `ctps-changelog-*` / `ctps-writer-*` folder in `sys_get_temp_dir()` per run (their
+`tearDown` misses something: find out what before changing it).
+
+- [ ] A check that fails today: after running each class, no folder of its prefix is left (e.g. `tearDown` asserts
+  the folder is gone, or a guard over the class's own folder).
+- [ ] `tearDown` removes the whole folder, whatever a test left in it (permissions, dotfiles, subfolders); reuse
+  `TempDir::remove` where it fits.
+- [ ] Run each class and confirm the count of `/tmp/ctps-changelog-*` and `/tmp/ctps-writer-*` is unchanged.
+- [ ] `composer check`, `composer test:build`, docs check; commit `Backend tests: no temp folders left behind`
