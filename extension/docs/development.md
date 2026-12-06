@@ -435,18 +435,18 @@ ask the maintainer first) and a test account; never a production instance.
 `.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/`,
 `backend/docs/problems.md` (read by a test), the backend files the PHP cross-check in `src/crypto/keypair.test.ts`
 loads (`backend/src/Infrastructure/Crypto/`, `backend/src/Application/Exception/ConfigurationException.php`,
-`backend/composer.json`, `backend/composer.lock`) or the workflow itself,
-and weekly, with read-only permissions, on Node 24 LTS: `npm ci`, PHP 8.3 with the backend's runtime dependencies
-(`composer install --no-dev` in `backend/`, for that cross-check), lint, typecheck,
-unit and app tests (with `CPS_PHP_CROSS_CHECK=1`, so a missing PHP or `backend/vendor` fails the cross-check),
-`npm run build` (with `check-dist`) and
-`npm audit --audit-level=high`. A tag `extension-vX.Y.Z` builds and publishes a release.
-The release build (`extension-release.yml`, `npm run check`) sets no `CPS_PHP_CROSS_CHECK` and installs no backend, so it
-skips the PHP cross-check and runs no Composer code; `extension.yml` cross-checks the same commit.
+`backend/composer.json`, `backend/composer.lock`) or the workflow itself, and weekly, with read-only permissions, on
+Node 24 LTS: `npm ci`, PHP 8.3 with the backend's runtime dependencies (`composer install --no-dev` in `backend/`, for
+that cross-check), lint, typecheck, unit and app tests (with `CPS_PHP_CROSS_CHECK=1`, so a missing PHP or
+`backend/vendor` fails the cross-check), `npm run build` (with `check-dist`) and `npm audit --audit-level=high`. A tag
+`extension-vX.Y.Z` builds and publishes a release. The release build (`extension-release.yml`, `npm run check`) sets
+no `CPS_PHP_CROSS_CHECK` and installs no backend, so it skips the PHP cross-check and runs no Composer code;
+`extension.yml` cross-checks the same commit.
 
 The PHP cross-check locally: it runs when PHP is on `PATH` and `backend/vendor` exists (`composer install` in
-`backend/`),
-and is skipped otherwise. `CPS_PHP_CROSS_CHECK=1 npm test` forces it: a missing PHP or `backend/vendor` then fails it.
+`backend/`), and is skipped otherwise. `CPS_PHP_CROSS_CHECK=1 npm test` forces it: a missing PHP or `backend/vendor`
+then fails it.
+
 `.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
 whole history and the `private-check` job (tests of `scripts/`, the docs check, the test of the `.claude/` hook, the privacy check over the
 pushed commits).
