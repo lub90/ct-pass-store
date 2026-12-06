@@ -767,10 +767,12 @@ Neither the unit nor the app layer needs network access.
 ### 13.7 CI and releases
 
 - One GitHub Actions job `extension` (`.github/workflows/extension.yml`), `permissions: contents: read`: `npm ci` →
-  lint → typecheck → unit and app tests → build → build check → `npm audit --audit-level=high`. The workflow runs on
-  pushes and pull requests that change `extension/`, `shared/` (the cases its tests read) or `backend/docs/problems.md`
-  (the extension's `problem-coverage.test.ts` reads it), and on a weekly schedule, so the audit also runs without
-  changes.
+  PHP 8.3 with the backend's runtime dependencies (`composer install --no-dev`, for the PHP cross-check in
+  `keypair.test.ts`) → lint → typecheck → unit and app tests → build → build check →
+  `npm audit --audit-level=high`. The workflow runs on pushes and pull requests that change `extension/`, `shared/`
+  (the cases its tests read), `backend/docs/problems.md` (the extension's `problem-coverage.test.ts` reads it) or the
+  backend files that cross-check loads (`backend/src/Infrastructure/Crypto/`, `backend/composer.json`,
+  `backend/composer.lock`), and on a weekly schedule, so the audit also runs without changes.
 - The scan of the whole git history with gitleaks (pinned version and checksum; default rules plus path-scoped
   test-file exceptions in `.gitleaks.toml`) and the privacy check run in `.github/workflows/repository.yml` on every
   push and pull request, whichever part of the repository changed.

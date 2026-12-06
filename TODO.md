@@ -76,9 +76,6 @@ Open issues and planned improvements, roughly ordered by severity.
   - Compare texts through their translation keys, except where the spec fixes the exact wording.
   - Not urgent; do it before a larger UI restructuring.
 
-- [ ] **`keypair.test.ts` PHP cross-check: skip without `backend/vendor`**
-  `keypair.test.ts` PHP cross-check: skip when `backend/vendor/autoload.php` is missing, or install the backend in the extension CI.
-
 - [ ] **Branch protection for `main` (needs access to the GitHub settings)**
   A required check whose workflow doesn't start because of its `paths:` filter stays "pending" and blocks the pull request; a job skipped by `if:` counts as passed.
   - First step: require only the checks that always run, the two jobs of `.github/workflows/repository.yml` ("secret scan (gitleaks)" and "pre-commit privacy check").

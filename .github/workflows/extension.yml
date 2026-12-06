@@ -4,9 +4,9 @@
 # - the browser tests (`npm run test:browser`) are run by hand before a release and after UI changes.
 name: Extension
 
-# Only when something the extension builds from or tests against changes: extension/, shared/ (the cases its tests read)
-# and this workflow. The secret scan and the privacy check of the whole repository are in repository.yml, which has no
-# path filter.
+# Only when something the extension builds from or tests against changes: extension/, shared/ (the cases its tests read),
+# the backend files its tests read or load (listed below) and this workflow. The secret scan and the privacy check of the
+# whole repository are in repository.yml, which has no path filter.
 on:
   push:
     paths:
@@ -14,6 +14,11 @@ on:
       - 'shared/**'
       # Read by guards/problem-coverage.test.ts.
       - 'backend/docs/problems.md'
+      # The PHP cross-check in src/crypto/keypair.test.ts loads the backend's RsaPublicKey with its runtime
+      # dependencies.
+      - 'backend/src/Infrastructure/Crypto/**'
+      - 'backend/composer.json'
+      - 'backend/composer.lock'
       - '.github/workflows/extension.yml'
   pull_request:
     paths:
@@ -21,6 +26,11 @@ on:
       - 'shared/**'
       # Read by guards/problem-coverage.test.ts.
       - 'backend/docs/problems.md'
+      # The PHP cross-check in src/crypto/keypair.test.ts loads the backend's RsaPublicKey with its runtime
+      # dependencies.
+      - 'backend/src/Infrastructure/Crypto/**'
+      - 'backend/composer.json'
+      - 'backend/composer.lock'
       - '.github/workflows/extension.yml'
   # Weekly as well, so the dependency audit also runs when nothing changed.
   schedule:
@@ -54,6 +64,19 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      # The PHP cross-check in src/crypto/keypair.test.ts runs the backend's RsaPublicKey on the generated key, so it
+      # needs PHP and backend/vendor. Runtime dependencies only (no dev tools); PHP 8.3 is the backend's floor.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: '8.3'
+          extensions: mbstring, sodium
+          coverage: none
+          tools: composer:v2
+
+      - name: Install the backend's runtime dependencies
+        working-directory: backend
+        run: composer install --no-dev --no-interaction --no-progress --prefer-dist
 
       - name: Lint
         run: npm run lint

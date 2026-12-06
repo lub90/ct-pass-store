@@ -433,8 +433,11 @@ ask the maintainer first) and a test account; never a production instance.
 ## CI and releases
 
 `.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/`,
-`backend/docs/problems.md` (read by a test) or the workflow itself, and weekly, with read-only permissions, on Node 24
-LTS: `npm ci`, lint, typecheck, unit and app tests, `npm run build` (with `check-dist`) and
+`backend/docs/problems.md` (read by a test), the backend files the PHP cross-check in `src/crypto/keypair.test.ts`
+loads (`backend/src/Infrastructure/Crypto/`, `backend/composer.json`, `backend/composer.lock`) or the workflow itself,
+and weekly, with read-only permissions, on Node 24 LTS: `npm ci`, PHP 8.3 with the backend's runtime dependencies
+(`composer install --no-dev` in `backend/`, for that cross-check; with `CI` set it can't be skipped), lint, typecheck,
+unit and app tests, `npm run build` (with `check-dist`) and
 `npm audit --audit-level=high`. A tag `extension-vX.Y.Z` builds and publishes a release.
 `.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
 whole history and the `private-check` job (tests of `scripts/`, the docs check, the test of the `.claude/` hook, the privacy check over the

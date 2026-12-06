@@ -20,6 +20,9 @@ const SLOW = 120_000;
 const onPath = (cmd: string) => spawnSync(cmd, ['--version'], { stdio: 'ignore' }).error === undefined;
 const hasOpenssl = onPath('openssl');
 const hasPhp = onPath('php');
+// The extension CI installs PHP and backend/vendor for the cross-check, so it must run there, never skip (CI is set by
+// GitHub Actions); locally it is skipped without PHP.
+const runPhpCrossCheck = hasPhp || Boolean(process.env.CI);
 
 let pair: Awaited<ReturnType<typeof generateKeyPair>>;
 beforeAll(async () => {
@@ -79,11 +82,11 @@ describe('generateKeyPair', () => {
         expect(result.stdout).toContain('BEGIN PRIVATE KEY');
     });
 
-    it.skipIf(!hasPhp)('the backend accepts the public key', () => {
+    it.skipIf(!runPhpCrossCheck)('the backend accepts the public key', () => {
         const code =
             "require 'vendor/autoload.php'; $pem = stream_get_contents(STDIN); CtPassStore\\Infrastructure\\Crypto\\RsaPublicKey::fromPem($pem); echo 'ok';";
         const result = spawnSync('php', ['-r', code], { cwd: '../backend', input: pair.publicKeyPem, encoding: 'utf8' });
-        expect(result.stdout, result.stderr).toBe('ok');
+        expect(result.stdout, result.error ? `php didn't start: ${result.error.message}` : result.stderr).toBe('ok');
     });
 });
 
