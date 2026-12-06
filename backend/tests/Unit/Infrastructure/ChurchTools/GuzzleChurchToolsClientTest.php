@@ -1443,4 +1443,16 @@ final class GuzzleChurchToolsClientTest extends TestCase
             self::assertSame($expected, $e->retryAfterSeconds);
         }
     }
+
+    public function testAnHttpDateIsReadAsGmtWhateverPhpsDefaultTimeZone(): void
+    {
+        $default = date_default_timezone_get();
+        date_default_timezone_set('Pacific/Auckland');
+        try {
+            $header = gmdate('D, d M Y H:i:s', self::NOW + 300) . ' GMT';
+            self::assertSame(300, GuzzleChurchToolsClient::retryAfterSecondsAt($header, self::NOW));
+        } finally {
+            date_default_timezone_set($default);
+        }
+    }
 }

@@ -15,10 +15,11 @@ ini_set('display_errors', '0');
 
 require __DIR__ . '/../vendor/autoload.php';
 
+// `?? []`: PHPStan on PHP 8.5 treats $argv as possibly undefined; without arguments it stays a dry run.
 exit(CtPassStore\Kernel::runCleanup(
     __DIR__ . '/../config/credentials.php',
     __DIR__ . '/../cache',
     __DIR__ . '/../logs/app.log',
     __DIR__ . '/../config/tuning.php',
-    array_slice($argv, 1),
+    array_slice($argv ?? [], 1),
 ));

@@ -484,7 +484,9 @@ final class GuzzleChurchToolsClient implements ChurchToolsClient
         if (preg_match('/^\d{1,9}\z/', $header) === 1) {
             $seconds = (int) $header;
         } elseif ($header !== '') {
-            $date = \DateTimeImmutable::createFromFormat(\DateTimeInterface::RFC7231, $header);
+            // An HTTP date (RFC 9110 IMF-fixdate) is always GMT; the format's "GMT" is a literal, so the time zone is
+            // given explicitly, never PHP's default (DateTimeInterface::RFC7231 is the same format, deprecated in 8.5).
+            $date = \DateTimeImmutable::createFromFormat('D, d M Y H:i:s \G\M\T', $header, new \DateTimeZone('UTC'));
             if ($date !== false) {
                 $seconds = $date->getTimestamp() - $now;
             }
