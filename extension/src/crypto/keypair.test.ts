@@ -92,7 +92,7 @@ describe('generateKeyPair', () => {
         const code =
             "require 'vendor/autoload.php'; $pem = stream_get_contents(STDIN); CtPassStore\\Infrastructure\\Crypto\\RsaPublicKey::fromPem($pem); echo 'ok';";
         const result = spawnSync('php', ['-r', code], { cwd: backendDir, input: pair.publicKeyPem, encoding: 'utf8' });
-        expect(result.stdout, result.error ? `php didn't start: ${result.error.message}` : result.stderr).toBe('ok');
+        expect(result.stdout, result.error ? `php didn't start in ${backendDir}: ${result.error.message}` : result.stderr).toBe('ok');
     });
 });
 

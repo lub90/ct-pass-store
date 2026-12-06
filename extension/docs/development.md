@@ -441,7 +441,8 @@ that cross-check), lint, typecheck, unit and app tests (with `CPS_PHP_CROSS_CHEC
 `backend/vendor` fails the cross-check), `npm run build` (with `check-dist`) and `npm audit --audit-level=high`. A tag
 `extension-vX.Y.Z` builds and publishes a release. The release build (`extension-release.yml`, `npm run check`) sets
 no `CPS_PHP_CROSS_CHECK` and installs no backend, so it skips the PHP cross-check and runs no Composer code;
-`extension.yml` cross-checks the same commit.
+it relies on the cross-check in `extension.yml`, so a tagged commit on which that didn't run or failed isn't
+cross-checked.
 
 The PHP cross-check locally: it runs when PHP is on `PATH` and `backend/vendor` exists (`composer install` in
 `backend/`), and is skipped otherwise. `CPS_PHP_CROSS_CHECK=1 npm test` forces it: a missing PHP or `backend/vendor`

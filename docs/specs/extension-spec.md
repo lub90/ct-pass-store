@@ -782,8 +782,8 @@ Neither the unit nor the app layer needs network access.
   `package-lock.json` = a dated section in `extension/CHANGELOG.md`, and `MAJOR.MINOR` = `backend/VERSION`; it builds
   the ZIP and publishes a GitHub release with the CHANGELOG section as notes.
   The release build (`extension-release.yml`, `npm run check`) sets no `CPS_PHP_CROSS_CHECK` and installs no backend
-  (no Composer code runs in the job that produces the ZIP), so it skips the PHP cross-check; `extension.yml`
-  cross-checks the same commit.
+  (no Composer code runs in the job that produces the ZIP), so it skips the PHP cross-check and relies on the one in
+  `extension.yml`; a tagged commit on which `extension.yml` didn't run or failed isn't cross-checked.
 - CHANGELOG in Keep a Changelog format, written for users, no "Unreleased" section on a release.
 - Only production builds: `vite.config.ts` refuses a build in another mode than `production` or with `NODE_ENV` other
   than production (`import.meta.env.DEV` true); only the build tests pass it, with `CPS_ALLOW_NON_PRODUCTION_BUILD=1`.
