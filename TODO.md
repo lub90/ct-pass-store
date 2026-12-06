@@ -92,12 +92,12 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Dependencies & Shared Code
 
-The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
+The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`ct-utils` `#v0.1.1`, `ct-extension-utils` `#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
 
 - [ ] **Clean up the subtree leftovers in ct-radius**
   Replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their git remotes.
 
-- [ ] **Shared libraries v0.1.1**
+- [ ] **Shared libraries v0.1.2** (v0.1.1 of ct-utils was the security release)
   - ct-utils: comments still point to ct-pass-store specs and name ct-radius (`src/api.ts`, `src/client.ts`, `src/types.ts`) and a test title in `src/testing/ct-contract.ts` cites a process ID; state the facts inline.
   - ct-utils: `ct-utils/fake` should also export the types `FakeControls`, `FakePerson`, `FakeGroup` (as `./testing` does).
   - ct-utils README: in Node a process stays alive until the client's abort timer runs out (default 15 s; churchtools-client never clears it).
