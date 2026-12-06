@@ -1,0 +1,2 @@
+# Keep the CRLF line ends of the stored-key fixture byte-exact
+extension/src/crypto/fixtures/*.pem -text

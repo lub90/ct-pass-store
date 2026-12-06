@@ -136,7 +136,13 @@ no SSH key) and drop the optional `@emnapi/core` / `@emnapi/runtime` entries tha
 (`@rolldown/binding-wasm32-wasi` needs them). So bump git dependencies and security fixes by editing the lockfile by
 hand: take `resolved` and `integrity` from `npm view <pkg>@<ver> dist.tarball dist.integrity` and git SHAs from
 `git ls-remote <repo> refs/tags/<tag>^{}`. Verify with `npm ci` and `npx -y npm@11.19.1 ci --dry-run`, and check that
-`grep git+ssh package-lock.json` prints nothing.
+`grep git+ssh package-lock.json` prints nothing. For a direct dependency, change the root `packages[""]` line too: it
+mirrors `package.json`, and `npm ci` refuses a lockfile where the two disagree.
+
+node-forge (key generation, private-key encryption, parsing stored public keys) is pinned exactly. A bump must keep
+`src/crypto/forge-upgrade.test.ts` green: it reads a public key written by an older forge (SPKI with CRLF, and the
+PKCS#1 form) through the schema check and the fingerprint, and pins the parser fixes (PEM ReDoS, nested BIT STRINGs).
+Raise its version floor with each security bump.
 
 ### Working on a library locally
 
