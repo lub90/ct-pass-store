@@ -22,7 +22,9 @@ Dates from [php.net/supported-versions](https://www.php.net/supported-versions.p
 Planned:
 
 - **Make PHP 8.6 required** once its advisory run has been green for a few weeks: drop `advisory: true` from its
-  matrix entry and add it to the tested versions in backend spec 6.5 and 6.6.
+  matrix entry, add it to the tested versions in backend spec 6.5 and 6.6, and add its job, then named
+  `check (PHP 8.6)`, to the required status checks of the protected branches. The advisory job itself is never a
+  required check.
 - **Early 2027: decide on raising the minimum to PHP 8.4.** Check what the usual shared hosting offers. Raising it
   means `^8.4` in `backend/composer.json` (`require` and `config.platform`), the runtime check of the setup
   (`PhpRuntimeCheck`, catalog SU-09), the CI matrix, decision D3 and every document that names "PHP 8.3 or newer"
