@@ -1331,7 +1331,8 @@ The security stores (`jti` replay cache, rate-limit counters;
 
 ### 6.5 Platform and deployment
 
-- **PHP:** `^8.3`; tested with 8.3, 8.4 and 8.5 (D3).
+- **PHP:** `^8.3`; tested with 8.3, 8.4 and 8.5 (D3). The next PHP version runs in CI as an advisory run first; the
+  planned version steps are in [`docs/roadmap.md`](../roadmap.md).
 - Runs on ordinary shared hosting with Apache and `.htaccess`. No daemon, no database, no shell access needed at
   runtime.
 - The `bin/build.sh <target>` build script produces an upload-ready folder from the committed files of git `HEAD`
@@ -1375,7 +1376,8 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **Forbidden functions** (`eval`, `unserialize`, `exec`, `str_shuffle`, `rand`, `mt_rand`, loose comparison of
   secrets, …) are banned through a PHPStan rule set (e.g. `spaze/phpstan-disallowed-calls`), not through brittle
   source scans in tests.
-- A GitHub Actions workflow runs on every push and pull request, for PHP 8.3, 8.4 and 8.5:
+- A GitHub Actions workflow runs on every push and pull request, for PHP 8.3, 8.4 and 8.5 (and the next PHP version
+  as an advisory run that doesn't fail the workflow):
   - `composer validate`
   - `composer audit`
   - code style
@@ -1467,7 +1469,8 @@ explain exactly what to fix.
 
 **Why:** it must run on ordinary PHP web hosting and on a reasonably long-supported version. PHP has no LTS; each
 version gets security fixes for four years. 8.2's end in December 2026 is too close, 8.3's is December 2027, and 8.3 is
-widely available on shared hosting. The minimum is raised when 8.3 reaches its end of life.
+widely available on shared hosting. The minimum is raised when 8.3 reaches its end of life. The planned steps
+(advisory CI run for a new version, the date to raise the minimum) are in [`docs/roadmap.md`](../roadmap.md).
 
 ### D4. User login via ChurchTools OAuth, then backend-issued tokens
 

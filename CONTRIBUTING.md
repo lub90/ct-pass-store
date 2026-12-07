@@ -18,6 +18,8 @@ Developer notes for working on this repository. For what CtPassStore is and how 
   storage or untrusted input starts there. An accepted risk is a decision of the maintainer: don't close or widen
   one on your own.
 - **Platform facts:** [`docs/reference/`](docs/reference/) records measured ChurchTools behaviour.
+- **Roadmap:** [`docs/roadmap.md`](docs/roadmap.md) lists planned maintenance with a date, such as the PHP versions
+  the backend supports and when the minimum goes up.
 
 ## How the documents work
 
