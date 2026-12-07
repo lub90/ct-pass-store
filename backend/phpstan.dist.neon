@@ -4,6 +4,11 @@ includes:
 
 parameters:
     level: 6
+    # Analyse for every PHP version the CI runs, from the minimum (composer.json) to the advisory one
+    # (docs/roadmap.md), not only for config.platform.php.
+    phpVersion:
+        min: 80300
+        max: 80699
     paths:
         - src
         - public

@@ -19,18 +19,26 @@ The backend requires PHP 8.3 or newer (backend spec, decision D3 in
 
 Dates from [php.net/supported-versions](https://www.php.net/supported-versions.php).
 
+Every CI run, advisory or required, checks the locked packages against the PHP version that runs (step „Platform
+requirements“, `composer check-platform-reqs --lock`; the install alone resolves against the minimum in
+`config.platform` and wouldn't notice) and runs the tests, which fail on deprecations. PHPStan analyses for the range
+in `phpVersion` of `backend/phpstan.dist.neon` (8.3 to 8.6).
+
 Planned:
 
-- **Make PHP 8.6 required** once its advisory run has been green for a few weeks: drop `advisory: true` from its
-  matrix entry, add it to the tested versions in backend spec 6.5 and 6.6, and add its job, then named
-  `check (PHP 8.6)`, to the required status checks of the protected branches. The advisory job itself is never a
-  required check.
+- **Make PHP 8.6 required** once its advisory run has been green for a few weeks. A red advisory job sends no failure
+  mail (the workflow run still succeeds), so look at the job in the Actions tab, including the weekly scheduled runs,
+  before promoting it. Then drop `advisory: true` from its matrix entry, add it to the tested versions in backend spec
+  6.5 and 6.6, and add its job, then named `check (PHP 8.6)`, to the required status checks of the protected branches.
+  The advisory job itself is never a required check.
 - **Early 2027: decide on raising the minimum to PHP 8.4.** Check what the usual shared hosting offers. Raising it
   means `^8.4` in `backend/composer.json` (`require` and `config.platform`), the runtime check of the setup
-  (`PhpRuntimeCheck`, catalog SU-09), the CI matrix, decision D3 and every document that names "PHP 8.3 or newer"
-  (README, `docs/setup.md`, `backend/docs/configuration.md`, the development guides, `CONTRIBUTING.md`).
+  (`PhpRuntimeCheck`, catalog SU-09), the CI matrix, `phpVersion.min` in `backend/phpstan.dist.neon`, decision D3 and
+  every document that names "PHP 8.3 or newer" (README, `docs/setup.md`, `backend/docs/configuration.md`, the
+  development guides, `CONTRIBUTING.md`).
 - **By 31 December 2027 at the latest: the minimum is 8.4**, because 8.3 gets no more security fixes after that date
   (decision D3: the minimum is raised when 8.3 reaches its end of life).
-- **Each November, when a new PHP version comes out:** add it to the CI matrix as an advisory run (as with 8.6). A
-  new version can need dependency updates first: Slim 4.15 refused PHP 8.6, and `slim/psr7` 1.8.0 used a function
-  that 8.6 deprecates.
+- **Each November, when a new PHP version comes out:** add it to the CI matrix as an advisory run (as with 8.6) and
+  raise `phpVersion.max` in `backend/phpstan.dist.neon`. A new version can need dependency updates first: Slim 4.15
+  did not declare support for PHP 8.6 (the platform step reports that), and `slim/psr7` 1.8.0 used a function that 8.6
+  deprecates (the tests report that).

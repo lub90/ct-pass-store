@@ -73,6 +73,11 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      # The install resolves against config.platform.php (the minimum), so it accepts a package that doesn't support the
+      # PHP version of this job; this checks the locked packages against the PHP that actually runs.
+      - name: Platform requirements
+        run: composer check-platform-reqs --lock
+
       - name: Security audit
         run: composer audit
 
