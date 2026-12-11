@@ -23,6 +23,11 @@ The backend has five test layers (see [`docs/specs/backend-spec.md`](../../docs/
 access and also run in the CI. A plain `vendor/bin/phpunit -c <file>` without a suite or path also runs only `Unit` and
 `Api`: both `phpunit.xml.dist` and `phpunit-example.xml` set `defaultTestSuite="Unit,Api"`. `composer check` runs code style, PHPStan and these tests together, like the CI.
 
+The unit tests that talk to a forked local server over the real cURL transport (TLS rejection CC-15, the pinned client
+CC-22 and response headers CC-23) need the `pcntl` and `posix` extensions. Without them they are skipped locally, but
+they fail when the `CI` environment variable is set (GitHub Actions sets `CI=true`), so the CI can't silently drop them;
+the CI's setup-php installs both (`tests/Support/ForkRequirement.php`).
+
 The contract tests run only on demand, before each release, with your local `phpunit.xml`. They check only what a fake
 can't prove: that ChurchTools behaves as the backend assumes, and that the backend works against it. If something they
 need is missing, they abort with a message that says what's missing.

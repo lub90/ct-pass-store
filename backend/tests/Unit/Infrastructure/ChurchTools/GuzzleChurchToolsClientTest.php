@@ -20,6 +20,7 @@ use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
+use CtPassStore\Tests\Support\ForkRequirement;
 use CtPassStore\Tests\Support\PinnedClientAssertions;
 use CtPassStore\Tests\Support\ProxyEnvironment;
 use GuzzleHttp\Client;
@@ -808,9 +809,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
      */
     public function testASelfSignedCertificateIsRejected(): void
     {
-        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
-            self::markTestSkipped('pcntl and posix are needed for the local TLS server.');
-        }
+        ForkRequirement::require('the local TLS server');
         $key = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
         self::assertNotFalse($key);
         $csr = openssl_csr_new(['commonName' => '127.0.0.1'], $key);
@@ -830,15 +829,20 @@ final class GuzzleChurchToolsClientTest extends TestCase
         $pid = pcntl_fork();
         self::assertNotSame(-1, $pid);
         if ($pid === 0) {
-            $connection = @stream_socket_accept($server, 10);
-            if ($connection !== false) {
-                stream_set_timeout($connection, 5);
-                if (@stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_SERVER) === true) {
-                    // Only reached if the client accepted the certificate.
-                    file_put_contents($requestSeen, (string) fread($connection, 8192));
+            // The child must never return into the PHPUnit run, whatever happens.
+            try {
+                $connection = @stream_socket_accept($server, 10);
+                if ($connection !== false) {
+                    stream_set_timeout($connection, 5);
+                    if (@stream_socket_enable_crypto($connection, true, STREAM_CRYPTO_METHOD_TLS_SERVER) === true) {
+                        // Only reached if the client accepted the certificate.
+                        file_put_contents($requestSeen, (string) fread($connection, 8192));
+                    }
                 }
+            } catch (\Throwable) {
+            } finally {
+                posix_kill((int) getmypid(), SIGKILL);
             }
-            posix_kill(getmypid(), SIGKILL);
         }
         fclose($server);
 
@@ -1557,9 +1561,7 @@ final class GuzzleChurchToolsClientTest extends TestCase
      */
     private static function startPinnedServer(string $status, array $headers, string $bodyStart = '', int $fill = 0, string $bodyEnd = ''): array
     {
-        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
-            self::markTestSkipped('pcntl and posix are needed for the local HTTP server.');
-        }
+        ForkRequirement::require('the local HTTP server');
         $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
         self::assertNotFalse($server, $error);
         $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
@@ -1578,41 +1580,46 @@ final class GuzzleChurchToolsClientTest extends TestCase
             self::fail('Could not fork the local HTTP server.');
         }
         if ($pid === 0) {
-            pcntl_signal(SIGPIPE, SIG_IGN);
-            $connection = @stream_socket_accept($server, 5);
-            if ($connection !== false) {
-                stream_set_timeout($connection, 5);
-                $request = '';
-                while (!str_contains($request, "\r\n\r\n")) {
-                    $chunk = fread($connection, 8192);
-                    if ($chunk === false || $chunk === '') {
-                        break;
-                    }
-                    $request .= $chunk;
-                }
-                file_put_contents("$dir/request", $request);
-
-                $sent = 0;
-                $parts = static function () use ($bodyStart, $fill, $bodyEnd): \Generator {
-                    yield $bodyStart;
-                    $block = str_repeat('x', 65536);
-                    for ($left = $fill; $left > 0; $left -= strlen($block)) {
-                        yield $left >= strlen($block) ? $block : substr($block, 0, $left);
-                    }
-                    yield $bodyEnd;
-                };
-                if (self::writeAll($connection, $head . "\r\n") !== null) {
-                    foreach ($parts() as $part) {
-                        $written = self::writeAll($connection, $part);
-                        $sent += $written ?? 0;
-                        if ($written === null) {
+            // The child must never return into the PHPUnit run, whatever happens.
+            try {
+                pcntl_signal(SIGPIPE, SIG_IGN);
+                $connection = @stream_socket_accept($server, 5);
+                if ($connection !== false) {
+                    stream_set_timeout($connection, 5);
+                    $request = '';
+                    while (!str_contains($request, "\r\n\r\n")) {
+                        $chunk = fread($connection, 8192);
+                        if ($chunk === false || $chunk === '') {
                             break;
                         }
+                        $request .= $chunk;
                     }
+                    file_put_contents("$dir/request", $request);
+
+                    $sent = 0;
+                    $parts = static function () use ($bodyStart, $fill, $bodyEnd): \Generator {
+                        yield $bodyStart;
+                        $block = str_repeat('x', 65536);
+                        for ($left = $fill; $left > 0; $left -= strlen($block)) {
+                            yield $left >= strlen($block) ? $block : substr($block, 0, $left);
+                        }
+                        yield $bodyEnd;
+                    };
+                    if (self::writeAll($connection, $head . "\r\n") !== null) {
+                        foreach ($parts() as $part) {
+                            $written = self::writeAll($connection, $part);
+                            $sent += $written ?? 0;
+                            if ($written === null) {
+                                break;
+                            }
+                        }
+                    }
+                    file_put_contents("$dir/sent", (string) $sent);
                 }
-                file_put_contents("$dir/sent", (string) $sent);
+            } catch (\Throwable) {
+            } finally {
+                posix_kill((int) getmypid(), SIGKILL);
             }
-            posix_kill((int) getmypid(), SIGKILL);
         }
         fclose($server);
 
