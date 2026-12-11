@@ -21,6 +21,7 @@ use CtPassStore\Infrastructure\ChurchTools\LoginResult;
 use CtPassStore\Infrastructure\ChurchTools\PersonStatus;
 use CtPassStore\Infrastructure\Setup\InstanceAddress;
 use CtPassStore\Tests\Support\PinnedClientAssertions;
+use CtPassStore\Tests\Support\ProxyEnvironment;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\ConnectException;
 use GuzzleHttp\Handler\MockHandler;
@@ -1466,8 +1467,6 @@ final class GuzzleChurchToolsClientTest extends TestCase
     /** Body bytes the local server offers in CC-22, far above the 1 MiB limit and any socket buffers in between. */
     private const LARGE_FILL = 64 * 1048576;
 
-    private const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
-
     /**
      * CC-22: over the real cURL transport the pinned client gives up above 1 MiB with its own error, and closes the
      * connection long before the server could send the whole body.
@@ -1496,13 +1495,14 @@ final class GuzzleChurchToolsClientTest extends TestCase
      */
     public function testThePinnedClientIgnoresAProxyFromTheEnvironment(): void
     {
-        $saved = self::setProxyEnvironment('http://127.0.0.1:9');
         $server = self::startPinnedServer('200 OK', ['Content-Type' => 'application/json'], '{"data":[]}');
+        $environment = null;
         try {
+            $environment = ProxyEnvironment::pointAt('http://127.0.0.1:9');
             self::assertSame([], self::pinnedClient($server['pin'])->getCategories(7));
         } finally {
+            $environment?->restore();
             $seen = self::stopServer($server);
-            self::restoreEnvironment($saved);
         }
 
         self::assertStringStartsWith('GET /api/custommodules/7/customdatacategories HTTP/1.1', $seen['request']);
@@ -1572,7 +1572,11 @@ final class GuzzleChurchToolsClientTest extends TestCase
         }
 
         $pid = pcntl_fork();
-        self::assertNotSame(-1, $pid);
+        if ($pid === -1) {
+            fclose($server);
+            rmdir($dir);
+            self::fail('Could not fork the local HTTP server.');
+        }
         if ($pid === 0) {
             pcntl_signal(SIGPIPE, SIG_IGN);
             $connection = @stream_socket_accept($server, 5);
@@ -1658,47 +1662,5 @@ final class GuzzleChurchToolsClientTest extends TestCase
         @rmdir($server['dir']);
 
         return ['request' => is_string($request) ? $request : '', 'sent' => is_string($sent) ? (int) $sent : null];
-    }
-
-    /**
-     * Points every proxy variable, as Guzzle and libcurl read them, at `$proxy` and clears `NO_PROXY`.
-     *
-     * @return array<string, array{env: string|false, server: mixed, envArray: mixed}>
-     */
-    private static function setProxyEnvironment(string $proxy): array
-    {
-        $saved = [];
-        foreach (self::PROXY_VARIABLES as $name) {
-            $saved[$name] = ['env' => getenv($name), 'server' => $_SERVER[$name] ?? null, 'envArray' => $_ENV[$name] ?? null];
-            if (str_contains(strtolower($name), 'no_proxy')) {
-                putenv($name);
-                unset($_SERVER[$name], $_ENV[$name]);
-            } else {
-                putenv("$name=$proxy");
-                $_SERVER[$name] = $_ENV[$name] = $proxy;
-            }
-        }
-
-        return $saved;
-    }
-
-    /**
-     * @param array<string, array{env: string|false, server: mixed, envArray: mixed}> $saved
-     */
-    private static function restoreEnvironment(array $saved): void
-    {
-        foreach ($saved as $name => $values) {
-            putenv($values['env'] === false ? $name : "$name={$values['env']}");
-            if ($values['server'] === null) {
-                unset($_SERVER[$name]);
-            } else {
-                $_SERVER[$name] = $values['server'];
-            }
-            if ($values['envArray'] === null) {
-                unset($_ENV[$name]);
-            } else {
-                $_ENV[$name] = $values['envArray'];
-            }
-        }
     }
 }
