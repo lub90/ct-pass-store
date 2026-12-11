@@ -789,6 +789,10 @@ tester has; it's documented in `backend/docs/development.md`.
 - [x] **DP-07** (N · U) No PHP file in `backend/src` or `backend/tests` cites a review ID that no tracked document
   defines ("Review Focus N", "I2", "Security M3", "controller ruling", …, also wrapped across lines); the pattern is
   checked against examples and skips defined IDs such as `CA-08`, `D7`, `Q20` (`ProcessIdsTest`) — 6.6
+- [x] **DP-08** (! · U) `composer.json` requires (`"*"`) every PHP extension the setup pre-check `PhpRuntimeCheck` names
+  (`curl`, `json`, `mbstring`, `openssl`, `sodium`), so Composer and `composer check-platform-reqs` refuse a host without
+  one; without `ext-curl` Guzzle would fall back to its stream handler, which ignores the pinned cURL options
+  (`ComposerRequirementsTest`) — 6.5, 4.10
 
 ## 16. (unused)
 

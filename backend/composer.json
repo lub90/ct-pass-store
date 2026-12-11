@@ -5,7 +5,10 @@
   "license": "MIT",
   "require": {
     "php": "^8.3",
+    "ext-curl": "*",
+    "ext-json": "*",
     "ext-mbstring": "*",
+    "ext-openssl": "*",
     "ext-sodium": "*",
     "slim/slim": "^4.12",
     "slim/psr7": "^1.5",
