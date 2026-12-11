@@ -34,7 +34,7 @@ use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\RequestInterface;
 
 /**
- * Catalog section 5 (CC-01 to CC-18) and ST-12.
+ * Catalog section 5 (CC-01 to CC-23) and ST-12.
  */
 final class GuzzleChurchToolsClientTest extends TestCase
 {
@@ -1458,6 +1458,247 @@ final class GuzzleChurchToolsClientTest extends TestCase
             self::assertSame(300, GuzzleChurchToolsClient::retryAfterSecondsAt($header, self::NOW));
         } finally {
             date_default_timezone_set($default);
+        }
+    }
+
+    // ---------------------------------------------------------------- CC-22, CC-23 real cURL transport
+
+    /** Body bytes the local server offers in CC-22, far above the 1 MiB limit and any socket buffers in between. */
+    private const LARGE_FILL = 64 * 1048576;
+
+    private const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'all_proxy', 'NO_PROXY', 'no_proxy'];
+
+    /**
+     * CC-22: over the real cURL transport the pinned client gives up above 1 MiB with its own error, and closes the
+     * connection long before the server could send the whole body.
+     */
+    public function testThePinnedClientAbortsALargeBodyOnTheWire(): void
+    {
+        $server = self::startPinnedServer('200 OK', ['Content-Type' => 'application/json'], '{"data":[],"pad":"', self::LARGE_FILL, '"}');
+        try {
+            self::pinnedClient($server['pin'])->getCategories(7);
+            self::fail('A body above 1 MiB must not be accepted.');
+        } catch (ChurchToolsException $e) {
+            self::assertInstanceOf(InvalidResponseException::class, $e, $e->getMessage());
+            self::assertStringContainsString('more than 1 MiB', $e->getMessage());
+        } finally {
+            $seen = self::stopServer($server);
+        }
+
+        self::assertStringStartsWith('GET /api/custommodules/7/customdatacategories HTTP/1.1', $seen['request'], 'The request went through the pin.');
+        self::assertNotNull($seen['sent'], 'The server recorded what it sent.');
+        self::assertGreaterThan(GuzzleChurchToolsClient::MAX_PINNED_RESPONSE_BYTES, $seen['sent']);
+        self::assertLessThan(intdiv(self::LARGE_FILL, 2), $seen['sent'], 'The client closed the connection early.');
+    }
+
+    /**
+     * CC-22: a proxy from the environment is never used by the pinned client; the request reaches the pinned IP.
+     */
+    public function testThePinnedClientIgnoresAProxyFromTheEnvironment(): void
+    {
+        $saved = self::setProxyEnvironment('http://127.0.0.1:9');
+        $server = self::startPinnedServer('200 OK', ['Content-Type' => 'application/json'], '{"data":[]}');
+        try {
+            self::assertSame([], self::pinnedClient($server['pin'])->getCategories(7));
+        } finally {
+            $seen = self::stopServer($server);
+            self::restoreEnvironment($saved);
+        }
+
+        self::assertStringStartsWith('GET /api/custommodules/7/customdatacategories HTTP/1.1', $seen['request']);
+        self::assertStringContainsString("\r\nHost: pinned.invalid:{$server['pin']->port}\r\n", $seen['request']);
+    }
+
+    /**
+     * CC-23: `Retry-After` is read from the response headers on the wire.
+     */
+    public function testRetryAfterIsReadFromTheWire(): void
+    {
+        $server = self::startPinnedServer('429 Too Many Requests', ['Retry-After' => '120']);
+        try {
+            self::pinnedClient($server['pin'])->getCategories(7);
+            self::fail('Expected a RateLimitedException.');
+        } catch (RateLimitedException $e) {
+            self::assertSame(120, $e->retryAfterSeconds);
+        } finally {
+            self::stopServer($server);
+        }
+    }
+
+    /**
+     * CC-23: ChurchTools' JSON 404 for a person, with its content type read from the wire, is `Gone`.
+     */
+    public function testAPersonNotFoundFromTheWireIsGone(): void
+    {
+        $body = '{"message":"Person [7] not found.","translatedMessage":"Person [7] nicht gefunden.","messageKey":"error.notfound","args":{"model":"Person","id":"7"},"errors":[]}';
+        $server = self::startPinnedServer('404 Not Found', ['Content-Type' => 'application/json'], $body);
+        try {
+            self::assertSame(PersonStatus::Gone, self::pinnedClient($server['pin'])->personStatus(7));
+        } finally {
+            $seen = self::stopServer($server);
+        }
+
+        self::assertStringStartsWith('GET /api/persons/7 HTTP/1.1', $seen['request']);
+    }
+
+    private static function pinnedClient(InstanceAddress $pin): GuzzleChurchToolsClient
+    {
+        return new GuzzleChurchToolsClient($pin->apiUrl(), Credential::loginToken(self::SERVICE_TOKEN), 5.0, pin: $pin);
+    }
+
+    /**
+     * A one-shot HTTP server in a child process. It is reachable only through the pin: the pinned host name is made up,
+     * and `CURLOPT_RESOLVE` maps it to the server's port on 127.0.0.1. It records the request, then sends the answer;
+     * the body is `$bodyStart`, `$fill` bytes of `x`, `$bodyEnd`. It counts the body bytes it got out before the client
+     * went away.
+     *
+     * @param array<string, string> $headers
+     * @return array{pid: int, pin: InstanceAddress, dir: string}
+     */
+    private static function startPinnedServer(string $status, array $headers, string $bodyStart = '', int $fill = 0, string $bodyEnd = ''): array
+    {
+        if (!function_exists('pcntl_fork') || !function_exists('posix_kill')) {
+            self::markTestSkipped('pcntl and posix are needed for the local HTTP server.');
+        }
+        $server = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
+        self::assertNotFalse($server, $error);
+        $port = (int) substr((string) strrchr((string) stream_socket_get_name($server, false), ':'), 1);
+        $dir = sys_get_temp_dir() . '/ctps-wire-' . bin2hex(random_bytes(6));
+        self::assertTrue(mkdir($dir, 0o700));
+
+        $head = "HTTP/1.1 $status\r\n";
+        foreach ($headers + ['Content-Length' => (string) (strlen($bodyStart) + $fill + strlen($bodyEnd)), 'Connection' => 'close'] as $name => $value) {
+            $head .= "$name: $value\r\n";
+        }
+
+        $pid = pcntl_fork();
+        self::assertNotSame(-1, $pid);
+        if ($pid === 0) {
+            pcntl_signal(SIGPIPE, SIG_IGN);
+            $connection = @stream_socket_accept($server, 5);
+            if ($connection !== false) {
+                stream_set_timeout($connection, 5);
+                $request = '';
+                while (!str_contains($request, "\r\n\r\n")) {
+                    $chunk = fread($connection, 8192);
+                    if ($chunk === false || $chunk === '') {
+                        break;
+                    }
+                    $request .= $chunk;
+                }
+                file_put_contents("$dir/request", $request);
+
+                $sent = 0;
+                $parts = static function () use ($bodyStart, $fill, $bodyEnd): \Generator {
+                    yield $bodyStart;
+                    $block = str_repeat('x', 65536);
+                    for ($left = $fill; $left > 0; $left -= strlen($block)) {
+                        yield $left >= strlen($block) ? $block : substr($block, 0, $left);
+                    }
+                    yield $bodyEnd;
+                };
+                if (self::writeAll($connection, $head . "\r\n") !== null) {
+                    foreach ($parts() as $part) {
+                        $written = self::writeAll($connection, $part);
+                        $sent += $written ?? 0;
+                        if ($written === null) {
+                            break;
+                        }
+                    }
+                }
+                file_put_contents("$dir/sent", (string) $sent);
+            }
+            posix_kill((int) getmypid(), SIGKILL);
+        }
+        fclose($server);
+
+        return ['pid' => $pid, 'pin' => new InstanceAddress("http://pinned.invalid:$port", 'pinned.invalid', $port, '127.0.0.1'), 'dir' => $dir];
+    }
+
+    /**
+     * Writes all of `$data`; the bytes written, or null once the peer is gone (then some may have gone out).
+     *
+     * @param resource $connection
+     */
+    private static function writeAll($connection, string $data): ?int
+    {
+        for ($done = 0; $done < strlen($data); $done += $written) {
+            $written = @fwrite($connection, substr($data, $done));
+            if ($written === false || $written === 0) {
+                return null;
+            }
+        }
+
+        return $done;
+    }
+
+    /**
+     * Waits briefly for the server to finish, kills it if it doesn't, and returns what it recorded.
+     *
+     * @param array{pid: int, pin: InstanceAddress, dir: string} $server
+     * @return array{request: string, sent: int|null}
+     */
+    private static function stopServer(array $server): array
+    {
+        $deadline = microtime(true) + 5;
+        $reaped = pcntl_waitpid($server['pid'], $status, WNOHANG);
+        while ($reaped === 0 && microtime(true) < $deadline) {
+            usleep(2000);
+            $reaped = pcntl_waitpid($server['pid'], $status, WNOHANG);
+        }
+        if ($reaped === 0) {
+            posix_kill($server['pid'], SIGKILL);
+            pcntl_waitpid($server['pid'], $status);
+        }
+
+        $request = @file_get_contents($server['dir'] . '/request');
+        $sent = @file_get_contents($server['dir'] . '/sent');
+        @unlink($server['dir'] . '/request');
+        @unlink($server['dir'] . '/sent');
+        @rmdir($server['dir']);
+
+        return ['request' => is_string($request) ? $request : '', 'sent' => is_string($sent) ? (int) $sent : null];
+    }
+
+    /**
+     * Points every proxy variable, as Guzzle and libcurl read them, at `$proxy` and clears `NO_PROXY`.
+     *
+     * @return array<string, array{env: string|false, server: mixed, envArray: mixed}>
+     */
+    private static function setProxyEnvironment(string $proxy): array
+    {
+        $saved = [];
+        foreach (self::PROXY_VARIABLES as $name) {
+            $saved[$name] = ['env' => getenv($name), 'server' => $_SERVER[$name] ?? null, 'envArray' => $_ENV[$name] ?? null];
+            if (str_contains(strtolower($name), 'no_proxy')) {
+                putenv($name);
+                unset($_SERVER[$name], $_ENV[$name]);
+            } else {
+                putenv("$name=$proxy");
+                $_SERVER[$name] = $_ENV[$name] = $proxy;
+            }
+        }
+
+        return $saved;
+    }
+
+    /**
+     * @param array<string, array{env: string|false, server: mixed, envArray: mixed}> $saved
+     */
+    private static function restoreEnvironment(array $saved): void
+    {
+        foreach ($saved as $name => $values) {
+            putenv($values['env'] === false ? $name : "$name={$values['env']}");
+            if ($values['server'] === null) {
+                unset($_SERVER[$name]);
+            } else {
+                $_SERVER[$name] = $values['server'];
+            }
+            if ($values['envArray'] === null) {
+                unset($_ENV[$name]);
+            } else {
+                $_ENV[$name] = $values['envArray'];
+            }
         }
     }
 }

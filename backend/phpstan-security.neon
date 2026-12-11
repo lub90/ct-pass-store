@@ -22,6 +22,9 @@ parameters:
               - tests/Unit/Sandbox/RouterTest.php
         - function: ['putenv()', 'apache_setenv()', 'extract()']
           message: 'changes the environment or creates variables from data'
+          allowIn:
+              # points the proxy variables libcurl reads at a dead proxy, then restores them (CC-22)
+              - tests/Unit/Infrastructure/ChurchTools/GuzzleChurchToolsClientTest.php
         - function: ['phpinfo()', 'highlight_file()', 'show_source()']
           message: 'exposes internals'
         # Deserialization

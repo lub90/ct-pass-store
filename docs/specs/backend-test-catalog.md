@@ -224,6 +224,14 @@ normal case names it ("→ PV-05").
   `upstream-invalid`, never `Gone` — spec 5.6.11, 5.6.12, D7
 - [x] **CC-21** (! · U) Guzzle `personStatus()`: a `200` whose `data.id` isn't the requested ID (another ID, missing, a
   string) → `upstream-invalid` — spec 5.6.11, 5.6.12
+- [x] **CC-22** (! · U) The pinned (setup) client over the real cURL transport, against a local HTTP server reachable
+  only through the pin (a made-up host name resolved to `127.0.0.1` by `CURLOPT_RESOLVE`): a body far above 1 MiB is
+  `InvalidResponseException` (never `UnavailableException`) and the connection is closed long before the server could
+  send it all; with `http_proxy`, `https_proxy`, `HTTP_PROXY`, `HTTPS_PROXY` and `ALL_PROXY` pointing at a dead proxy,
+  the request still reaches the server — 4.10.6, 5.6.6
+- [x] **CC-23** (N · U) Response headers are read from the wire (real cURL transport, local HTTP server): a `429` with
+  `Retry-After: 120` gives 120 s; ChurchTools' JSON `404` for a person (`Content-Type: application/json`) is `Gone` —
+  5.6.7, 5.6.11
 - [ ] **CC-14** (N · C) Counterpart of CC-10: an invalid service token gets `401`, and a missing permission `403`, as the
   error mapping assumes — 5.6.6
 
