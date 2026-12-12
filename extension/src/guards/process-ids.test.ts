@@ -54,7 +54,7 @@ function hits(pattern: RegExp, dirs: readonly string[]): string[] {
             const lines = text.split('\n');
             return [...text.matchAll(pattern)].map((m) => {
                 const line = text.slice(0, m.index).split('\n').length;
-                return `${path.relative(ROOT, file)}:${line}: ${lines[line - 1].trim()}`;
+                return `${path.relative(ROOT, file)}:${line}: ${lines[line - 1]?.trim()}`;
             });
         });
 }

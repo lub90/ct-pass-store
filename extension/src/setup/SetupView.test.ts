@@ -242,7 +242,7 @@ describe('page 2: backend', () => {
     });
 
     it('409: names both causes (an interrupted earlier run, or someone else) and what to do', async () => {
-        // Final review I3: usually the operator's own run, interrupted after step 8 („Verbinden“) and resumed.
+        // Usually the operator's own run, interrupted after step 8 („Verbinden“) and resumed.
         const h = await start({ ...FRESH, backendUnconfigured: false });
         await passBackend(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 2 von 10: Backend');
@@ -1489,7 +1489,7 @@ describe('reconnect', () => {
     });
 
     it('a new backend address: after step 10 the other pages of the same tab talk to the new address and client', async () => {
-        // Security M1: no request body (a secondary password, a ChurchTools password) may still go to the old server.
+        // No request body (a secondary password, a ChurchTools password) may still go to the old server.
         const h = await start(RECONNECT);
         const record = recordSetup(h);
         await reconnectToBinding(h, MOVED_URL);

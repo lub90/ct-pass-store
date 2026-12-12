@@ -348,7 +348,7 @@ describe('changeGroup (16.5 write order)', () => {
     });
 });
 
-describe('changeGroup: church rights, resuming and reuse (fix round 1)', () => {
+describe('changeGroup: church rights, resuming and reuse', () => {
     /** The worst case the revoke guards against (wizard spec 3.2): a `delete` with selections drops the whole assignment. */
     const deleteDropsAll = (ct: CtApi): CtApi => ({
         ...ct,

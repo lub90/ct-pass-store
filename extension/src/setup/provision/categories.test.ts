@@ -360,7 +360,7 @@ describe('grantCategoryRights', () => {
         expect(held['delete custom data']).toContain(15);
     });
 
-    it('a grant of -1 (all categories) the operator already holds counts: read back from the own grants, not the ID list (I4)', async () => {
+    it('a grant of -1 (all categories) the operator already holds counts: read back from the own grants, not the ID list', async () => {
         const ct = instance([{ id: 15, name: 'setupCompleted' }]);
         const authId = (await ct.permissionDefinitions()).get('ctpassstore:delete custom data')!;
         await ct.applyPermissions([{ domainType: 'person', domainId: OPERATOR, operation: 'save', authId, dataId: [-1] }]);

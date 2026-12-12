@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * Security F4: every dev module (below `src/dev/` and below a migration folder's `dev/`) carries the demo marker in
+ * Every dev module (below `src/dev/` and below a migration folder's `dev/`) carries the demo marker in
  * its code (not in a comment), so that `check-dist` notices any of them in a production build. Each module is bundled
  * and minified on its own, with only its main export used, and the marker must survive. A migration's
  * `dev/demo-strings.ts` is plain data without imports: its strings are what `check-dist` looks for, so they must

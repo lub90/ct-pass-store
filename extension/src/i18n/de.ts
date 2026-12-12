@@ -148,7 +148,7 @@ const de = {
             bidi: 'Steuerzeichen für die Schreibrichtung (wie U+202E) sind nicht erlaubt.',
         },
     },
-    // Several values in a one-value category (spec 6.2, point B E1).
+    // Several values in a one-value category (spec 6.2).
     duplicates: {
         title: 'Mehrere Werte gespeichert',
         intro: 'In „{category}“ sind {n} Werte gespeichert. Die Erweiterung und das Backend verwenden keinen davon, bis du auswählst, welcher bleibt; die anderen werden dann gelöscht.',

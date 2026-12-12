@@ -1,5 +1,5 @@
 /**
- * The demo marker (spec 13.5, security F4): every module under `src/dev/` puts it into its code, and
+ * The demo marker (spec 13.5): every module under `src/dev/` puts it into its code, and
  * `scripts/check-dist.js` fails a build that contains it. `markers.test.ts` proves it survives minification.
  */
 export const DEMO_MARKER = '__DEMO__';

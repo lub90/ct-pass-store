@@ -141,7 +141,7 @@ const en: Messages = {
             bidi: 'Text direction control characters (such as U+202E) are not allowed.',
         },
     },
-    // Several values in a one-value category (spec 6.2, point B E1).
+    // Several values in a one-value category (spec 6.2).
     duplicates: {
         title: 'Several values stored',
         intro: '“{category}” holds {n} values. The extension and the backend use none of them until you choose which one stays; the others are deleted then.',

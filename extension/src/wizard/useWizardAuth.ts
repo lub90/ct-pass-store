@@ -60,7 +60,7 @@ export function useWizardAuth(session: SetupSession) {
     }
 
     /**
-     * Step 10 wrote `settings`: the wizard's backend and client are the app's now (security M1), so nothing restores the
+     * Step 10 wrote `settings`: the wizard's backend and client are the app's now, so nothing restores the
      * startup configuration any more. When the wizard was left during the save, the unmount already restored it, so
      * `Auth` is pointed at what is stored.
      */

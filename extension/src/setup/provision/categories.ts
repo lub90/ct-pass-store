@@ -138,7 +138,7 @@ export type CategoryRightKey = Exclude<keyof Permissions, 'view' | 'create custo
 /**
  * Grants the operator `rights` on the categories `categoryIds` (a person right with those IDs), one bulk `save` that
  * only adds (never revokes), then reads the operator's own grants back (`permissionOrigins`, as `grantOperator`; a
- * grant of `-1`, all categories, covers every ID, which the effective ID list doesn't show, I4): ChurchTools answers
+ * grant of `-1`, all categories, covers every ID, which the effective ID list doesn't show): ChurchTools answers
  * 204 for what it ignores and caches rights for a few seconds. Repeated with `withRightsRetry`'s waits; if a right is
  * still missing, `OperatorRightsNotEffectiveError` naming the rights, never a secret.
  */

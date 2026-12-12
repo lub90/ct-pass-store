@@ -26,7 +26,7 @@ const props = defineProps<{
     recheck: () => Promise<boolean>;
     /**
      * Called right after `settings` name the new backend and client, also when the page was left during the save (an
-     * unmounted page can't emit): the app must follow what is stored (security M1).
+     * unmounted page can't emit): the app must follow what is stored.
      */
     written: (values: { backendUrl: string; oauthClientId: string }) => void;
 }>();
