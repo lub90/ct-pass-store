@@ -35,6 +35,10 @@ No code can defend against that, so the hosting account is the lock. Now and the
 release ZIP; a checksum list in the release ZIP for this is planned.
 ([#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
+**Watch for a backend that forgot its setup.** If the backend unexpectedly waits for its setup, or says it is already
+set up when nobody ran the assistant, treat it as a suspected takeover (next section) before you reconnect.
+([#78](threat-model.md#backend-hosting-and-deploy-configuration))
+
 ### If you suspect that someone took over the host
 
 Do these steps in this order:
@@ -100,8 +104,10 @@ has to pass the length and character rules, and there is no check against common
 
 **Keep the admin group small.** An admin can set a new secondary password for any ChurchTools person, not only for
 members of the users group, and so log into the WiFi as them. An admin can also delete entries, which locks the person
-out. An admin can't read stored passwords: they are encrypted, and the key to read them is only on the machine
-clients such as ct-radius. ([#27](threat-model.md#extension-passwörter-verwalten-an-admin-acting-for-another-person))
+out. An admin can't read stored passwords: they are encrypted, and the private key to read them is only on the
+machine clients such as ct-radius and with you, the operator, from the setup download. Keep that download offline or
+in a password manager, and its password separately.
+([#27](threat-model.md#extension-passwörter-verwalten-an-admin-acting-for-another-person))
 
 **Every role in the admin group counts as admin**, also an observer role you add for other reasons. Whoever can change
 the group's members is an admin too, see
@@ -118,7 +124,8 @@ login to the backend ends at once. ([#1](threat-model.md#backend-authentication-
 ## Who may write `settings` and `access`
 
 **Normally only the operator.** Whoever can write the extension's `settings` or `access` data in ChurchTools controls
-where passwords are sent (the backend address) and who may read them (the machine clients and the admin group). Don't
+where passwords are sent (the backend address), who may read them (the machine clients) and who may set them (the
+admin group). Don't
 grant these rights to anyone else, see
 [Who must be trusted with the backend
 address](../extension/docs/user-guide.md#who-must-be-trusted-with-the-backend-address).
