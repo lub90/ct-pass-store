@@ -51,7 +51,7 @@ fewer times a super admin logs in, the smaller this window.
 
 Both are the defaults after the setup, on „Einstellungen“ → „Passwortregeln“.
 
-**Keep asking for the ChurchTools password before a change (`requirePasswordForPasswordChange`) on.** With it off,
+**Keep „ChurchTools-Passwort zur Bestätigung verlangen“ (`requirePasswordForPasswordChange`) on.** With it off,
 anyone at an unlocked, logged-in screen can replace that person's secondary password with one click and see the new
 one. With it on, the ChurchTools password passes through the backend, which matters only if the backend's host is
 taken over, and then the logins passing through are exposed anyway. The first danger needs no attack at all, so it
@@ -59,7 +59,7 @@ stays on.
 ([#21](threat-model.md#password-policy-and-secondary-passwords),
 [#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
-**Keep custom passwords (`allowCustomPassword`) off.** Generated passwords are strong; a chosen one only
+**Keep „Eigene Passwörter erlauben“ (`allowCustomPassword`) off.** Generated passwords are strong; a chosen one only
 has to pass the length and character rules, and there is no check against common passwords such as `Password2024!`.
 ([#18](threat-model.md#password-policy-and-secondary-passwords))
 
