@@ -276,6 +276,15 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
     itself locks an account after failed logins, and after how many, is **unknown** (not measured, deliberately not
     probed). The other files make no failed logins on purpose.
   - Entries are written only for persons that have none; the run refuses to start otherwise.
+- **OAuth token revocation** (`tests/contract/oauth-revocation.contract.test.ts`): what the incident steps after a
+  backend host takeover rely on (threat model #78, operator guide). A temporary confidential OAuth client of its own
+  (the same name and the same login right for the normal test user as the backend file's, both removed in
+  `afterAll`); one login of the normal test user gets an access and a refresh token, and one refresh rotates the
+  refresh token (the old one then answers `400 invalid_grant`). The case then deletes the client and checks that the
+  old access token answers `401` on `/api/whoami` and a refresh answers `4xx`; the cleanup counts the deleted client
+  as gone. No password is touched: that an admin password reset revokes neither token was measured once
+  ([`docs/reference/churchtools-platform.md`](../../docs/reference/churchtools-platform.md)) and is deliberately no
+  case, because it would change the normal test user's password on every run.
 - **HTTPS:** the extension's backend client accepts `https://` only, and `src/` has no switch for plain HTTP. So the
   tests give the client an address like `https://open-user.backend.contract.invalid` (one per sandbox) and replace
   `fetch` (`vi.stubGlobal`, test code only) with one that sends those requests to the matching sandbox. The sandbox's router sets `HTTPS=on`, as a TLS

@@ -211,6 +211,9 @@ seeing their password or login token. Observed behavior:
       UI and logging out were not measured.
     - **Deleting the OAuth client** revokes everything at once: the old access token answers `401`, and a refresh
       answers `404` ("OAuthClientEntity … not found").
+    - The rotation and the client deletion are checked on every contract run
+      (`extension/tests/contract/oauth-revocation.contract.test.ts`); the password reset is not, because it would
+      change the normal test user's password each time.
   - Since there's no published public key, the signature can't be verified locally. To trust a token, call the API
     with it.
 - **Using the REST API with OAuth:** send `Authorization: Bearer <access token>`. This only works with the **`api`
