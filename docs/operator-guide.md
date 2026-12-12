@@ -25,6 +25,12 @@ backend's own secrets. No code can defend against that, so the hosting account i
 deployed files with the release ZIP; a checksum list in the release ZIP for this is planned.
 ([#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
+**If you suspect that someone took over the host:** rotate every secret in `config/credentials.php`, the service
+user's password first ([Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). Also have the users who
+logged in to the extension meanwhile change their ChurchTools password and end their sessions in ChurchTools. Whether a
+ChurchTools password change revokes the logins the attacker kept (OAuth refresh tokens) is not measured yet.
+([#78](threat-model.md#backend-hosting-and-deploy-configuration))
+
 **Put nothing else into `public/`.** Everything there can be downloaded: no probes, no backups, no extra `php.ini`.
 See [Upload and set permissions](../backend/docs/configuration.md#upload-and-set-permissions).
 ([#49](threat-model.md#backend-hosting-and-deploy-configuration))

@@ -26,6 +26,9 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Security
 
+- [ ] **Measure whether a ChurchTools password change revokes OAuth refresh tokens**
+  Measure on the test instance whether a ChurchTools password change (or logout everywhere) revokes OAuth refresh tokens; update risk #78 and the operator guide.
+
 - [ ] **ChurchTools connections time out under parallel load**
   With 10 parallel PUTs through the local backend (`LiveEntriesTest`), several `whoami` calls failed with a connect timeout after 5 s (cURL error 28) and the backend answered `502 upstream-unavailable`. With 5 parallel PUTs it happens in roughly one of five runs, sometimes on a sequential request right after the burst. The backend fails closed and no data was damaged.
   - Checked: the instance has three IPv4 addresses and no IPv6; each answers in ~40 ms on its own.
