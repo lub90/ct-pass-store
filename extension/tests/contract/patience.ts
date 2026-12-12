@@ -13,7 +13,7 @@ const UNAVAILABLE_WAIT_SECONDS = 5;
  * Sends `call`; an `upstream-rate-limited` answer of the backend is waited out (its `retryAfter`, 60 s without one, at
  * most 90 s) and the call sent again, twice at most (3 attempts). With `idempotent` (a GET or DELETE, which change
  * nothing when sent twice), an `upstream-unavailable` (502: ChurchTools didn't answer the backend in time, a known
- * flake of the sandbox's 5 s timeout, W17) is resent the same way after 5 s. Any other error is rethrown at once, and
+ * flake of the sandbox's 5 s timeout) is resent the same way after 5 s. Any other error is rethrown at once, and
  * the error of the last attempt is passed on unchanged.
  */
 export async function patiently<T>(call: () => Promise<T>, wait: Wait = waitSeconds, onWait: () => void = () => undefined, options: { idempotent?: boolean } = {}): Promise<T> {

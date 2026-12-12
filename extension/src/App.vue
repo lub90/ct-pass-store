@@ -55,7 +55,7 @@ const state = computed(() => app.state.value);
 const frame = computed(() => frameFor(state.value, app.settingsEditor.value));
 const nav = computed(() => frame.value.nav.map((to) => ({ to, label: t(NAV[to].label), icon: NAV[to].icon, bottom: to === '/about' })));
 const current = computed(() => currentNav(route.path, frame.value.nav));
-/** Q3a: the operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
+/** The operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
 const accessWarning = computed(() => app.accessUnconfigured.value && app.operator.value && (state.value === 'user' || state.value === 'admin'));
 const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
 const waiting = computed(() => state.value === 'setup-needed');

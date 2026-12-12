@@ -50,7 +50,7 @@ export interface MigrationFacts extends SetupFacts {
     passwordStoreHasEntries: boolean | null;
     /** `settings` holds several values, the newest not layout 2, and they differ in content: the migration stops. */
     oldSettingsDiffer: boolean;
-    /** The `access` category exists, but the operator's rights on it (O1) aren't effective yet): unknown, not missing. */
+    /** The `access` category exists, but the operator's rights on it (O1) aren't effective yet: unknown, not missing. */
     accessUnreadable: boolean;
 }
 

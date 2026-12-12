@@ -943,7 +943,7 @@ describe('the page checks its own rights', () => {
     });
 });
 
-describe('the backend address', () => {
+describe('the result: nothing goes to a changed address, no autofill, no late plaintext', () => {
     const EVIL = 'https://evil.example';
     const problemJson = (slug: string, status: number) =>
         new Response(JSON.stringify({ type: `https://x.example/problems.md#${slug}`, title: slug, status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
@@ -1184,7 +1184,7 @@ describe('„✓ Gespeichert“ only right after saving a chosen password', () =
     });
 });
 
-describe('smaller cases', () => {
+describe('sending, error display, reveal and copy details', () => {
     it('a double click sends once; the submit button is disabled while sending', async () => {
         const { wrapper, holdPuts, calls } = await start();
         await click(wrapper, TEXT.setPassword);

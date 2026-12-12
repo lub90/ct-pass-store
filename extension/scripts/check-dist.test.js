@@ -159,7 +159,7 @@ describe('checkDist', () => {
         expect(failures.join('\n')).toMatch(/THIRD-PARTY-LICENSES\.txt/);
     });
 
-    describe('values of local .env files (security MINOR 5 of Task 17)', () => {
+    describe('values of local .env files', () => {
         const token = { name: 'CT_LOGIN_TOKEN', file: '.env', value: 'dummy-local-token-value' };
 
         it('fails when the value of a local CT_* variable appears in any text file, without printing it', () => {

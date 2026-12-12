@@ -346,7 +346,7 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
         expect(wrapper.find('.cps-access__broken').text()).not.toContain(TEXT.brokenIntro);
     });
 
-    it('a planted reader in a value with a revision that is no integer (S-N1): removable, everything else unchanged', async () => {
+    it('a planted reader in a value with a revision that is no integer: removable, everything else unchanged', async () => {
         const { wrapper, router, replaceAccess, storedAccess } = await open({ path: '/settings' });
         const value = { ...ACCESS, revision: 'x', groups: 'broken', machineClients: [client('reader', 'Leser', [key(1)])] };
         await replaceAccess(value);
@@ -359,7 +359,7 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
         expect(await storedAccess()).toEqual({ ...value, machineClients: [], revision: 1 });
     });
 
-    it('an invalid value: the creator of an active client is named, isolated (M-d)', async () => {
+    it('an invalid value: the creator of an active client is named, isolated', async () => {
         const { wrapper, router, replaceAccess } = await open({ path: '/settings' });
         await replaceAccess({ ...ACCESS, groups: 'broken', machineClients: [client('reader', 'Leser', [key(1)], { createdBy: ME })] });
         await router.push('/settings/access');
@@ -634,8 +634,8 @@ describe('Zugriff: guards and details (minors)', () => {
     });
 });
 
-describe('Zugriff: further cases', () => {
-    it('a removal sends the entry as read: swapped look-alikes (same id, revision unchanged) are refused (N1)', async () => {
+describe('Zugriff: look-alike removal, unknown permissions, cut names and stale creator answers', () => {
+    it('a removal sends the entry as read: swapped look-alikes (same id, revision unchanged) are refused', async () => {
         const echt = client('dup', 'Echt', [key(1)]);
         const planted = client('dup', 'Planted', [key(2)]);
         const { wrapper, writes, replaceAccess, storedAccess } = await open({ path: '/settings/access', access: access([echt, planted]) });
@@ -658,7 +658,7 @@ describe('Zugriff: further cases', () => {
         await answer(TEXT.cancel);
     });
 
-    it('the „schaltet frei“ list cuts names and ids to 40 (T2)', async () => {
+    it('the „schaltet frei“ list cuts names and ids to 40', async () => {
         const longId = `a${'b'.repeat(39)}`;
         const longName = 'N'.repeat(55);
         const { wrapper } = await open({ path: '/settings/access', access: access([client(longId, 'Echt', [key(1)]), client(longId, longName, [key(2)])]) });
@@ -669,7 +669,7 @@ describe('Zugriff: further cases', () => {
         await answer(TEXT.cancel);
     });
 
-    it('a broken entry: a 5000-character name and a createdAt with U+202E are cut and isolated; a real date is plain (S-N3)', async () => {
+    it('a broken entry: a 5000-character name and a createdAt with U+202E are cut and isolated; a real date is plain', async () => {
         const odd = { id: 'odd', name: 'n'.repeat(5000), publicKeys: [], createdAt: `2026\u202E${'x'.repeat(100)}` };
         const { wrapper } = await open({ path: '/settings/access', access: access([odd, noNameEntry]) });
         const first = broken(wrapper)[0]!;
@@ -681,7 +681,7 @@ describe('Zugriff: further cases', () => {
         expect(broken(wrapper)[1]!.find('.cps-access__created bdi').exists()).toBe(false);
     });
 
-    it('a creator answer of an older read arriving last changes nothing (M-d)', async () => {
+    it('a creator answer of an older read arriving last changes nothing', async () => {
         const held: ((p: { id: number; name: string }) => void)[] = [];
         const { wrapper, router, ct, changeAccessElsewhere } = await open({ path: '/settings', access: access([client('one', 'Eins', [key(1)], { createdBy: ME })]) });
         const real = ct.person.bind(ct);

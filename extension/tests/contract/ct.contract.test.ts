@@ -117,7 +117,7 @@ defineAppCtContract('real test instance', realSubject);
 
 describe('ChurchTools, measured on the test instance', () => {
     it('REST writes with a login token need neither a session cookie nor a valid CSRF token', async () => {
-        // The real-mode dev proxy drops the browser's cookies and adds the login token (Task 17).
+        // The real-mode dev proxy drops the browser's cookies and adds the login token.
         const { moduleId, categoryId } = await passwordStore();
         // 1. Through the app's client: it loads a CSRF token (setLoadCSRFForAPI) but never sends a cookie.
         const sent: Record<string, unknown>[] = [];

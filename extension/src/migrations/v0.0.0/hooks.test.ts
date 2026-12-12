@@ -131,7 +131,7 @@ describe('„Sicherung“ with the support: the backup of a half-migrated instan
 });
 
 describe('the setup with the support of the old installation', () => {
-    it('says on the backend step that an old installation should have got the data migration instead (Q3b)', async () => {
+    it('says on the backend step that an old installation should have got the data migration instead', async () => {
         const h = await start({ path: '/', operator: true, settings: null, access: null, backendUnconfigured: true });
         expect(h.wrapper.find('.cps-setup__old-installation').text()).toBe(
             'Aktualisierst du eine alte CtPassStore-Installation? Dann hätte statt der Einrichtung die „Datenumstellung“ erscheinen müssen. Hör hier auf und prüf, was in der Kategorie „settings“ steht und wer sie in ChurchTools ändern darf.',

@@ -57,7 +57,7 @@ const current = shallowRef<CurrentState | null>(null);
 const context = shallowRef<SetupContext | null>(null);
 const typedHost = ref('');
 const keyConfirmed = ref(false);
-/** `RestoreAccess` has looked up every name it shows (N1). */
+/** `RestoreAccess` has looked up every name it shows. */
 const accessSettled = ref(false);
 const progress = ref({ done: 0, total: 0 });
 let alive = true;
@@ -180,7 +180,7 @@ async function onPick(event: Event): Promise<void> {
 const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.trim().toLowerCase() === plan.value.currentInstance);
 const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
 /**
- * N1: when `access` changes (another group or service user, a machine client added or changed), the restore starts
+ * When `access` changes (another group or service user, a machine client added or changed), the restore starts
  * only after the names of what changes are shown (each looked up, or „unbekannt“).
  */
 const accessOk = computed(() => {

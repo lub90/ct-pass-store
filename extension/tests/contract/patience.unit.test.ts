@@ -6,7 +6,7 @@ import { patientApi, patiently } from './patience';
 
 const problem = (slug: string, retryAfter?: number) => Object.assign(new BackendProblem(slug, slug === 'upstream-rate-limited' ? 503 : 400), retryAfter === undefined ? {} : { retryAfter });
 const rateLimited = (retryAfter?: number) => problem('upstream-rate-limited', retryAfter);
-/** The backend's 502 when ChurchTools didn't answer in time (known flake of the sandbox's 5 s timeout, W17). */
+/** The backend's 502 when ChurchTools didn't answer in time (known flake of the sandbox's 5 s timeout). */
 const unavailable = () => Object.assign(new BackendProblem('upstream-unavailable', 502));
 
 /** A call that fails with `errors` in turn, then resolves with 'done'. */
@@ -58,7 +58,7 @@ describe('patiently', () => {
     });
 });
 
-describe('patiently with idempotent calls (W17)', () => {
+describe('patiently with idempotent calls', () => {
     it('resends an idempotent call after upstream-unavailable, 5 s apart, 3 attempts at most', async () => {
         const waits: number[] = [];
         const call = failing(unavailable(), unavailable());

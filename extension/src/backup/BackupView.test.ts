@@ -565,7 +565,7 @@ describe('„Sicherung“: restore shows what changes in access', () => {
         expect(html.indexOf('cps-restore__access')).toBeLessThan(html.indexOf('cps-restore__host'));
     });
 
-    it('the restore can start only once the names of a changed access are looked up (N1)', async () => {
+    it('the restore can start only once the names of a changed access are looked up', async () => {
         const h = await start(START);
         let release: () => void = () => undefined;
         const real = h.ct.group.bind(h.ct);

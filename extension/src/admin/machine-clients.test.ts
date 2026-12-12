@@ -199,7 +199,7 @@ describe('sha256 and keyFingerprint (spec 4.7)', () => {
         expect(prints.some((p) => p.split('_').length > 2)).toBe(true);
     });
 
-    it('uses the base64url alphabet (- and _), like node’s base64url, over many keys (N3)', () => {
+    it('uses the base64url alphabet (- and _), like node’s base64url, over many keys', () => {
         const prints = Array.from({ length: 256 }, (_, n) => {
             const bytes = new Uint8Array(32).fill(n);
             const print = keyFingerprint(bytes);
@@ -233,7 +233,7 @@ describe('describeEntry: what the page shows of a stored entry (any shape)', () 
         expect(describeEntry({ permissions }).canRead).toBe(false);
     });
 
-    it('cuts a long name and a createdAt that is no date to 60 characters; a date is kept as it is (S-N3)', () => {
+    it('cuts a long name and a createdAt that is no date to 60 characters; a date is kept as it is', () => {
         const d = describeEntry({ name: 'n'.repeat(5000), createdAt: `2026\u202E${'x'.repeat(100)}` });
         expect(d.name).toBe(`${'n'.repeat(60)}…`);
         expect(d.createdAt).toBe(`2026\u202E${'x'.repeat(55)}…`);

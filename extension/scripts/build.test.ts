@@ -1,6 +1,6 @@
 // @vitest-environment node
 /**
- * The demo branch of `main.ts` (spec 13.6, security F4): the app's own Vite config builds it in only when
+ * The demo branch of `main.ts` (spec 13.6): the app's own Vite config builds it in only when
  * `import.meta.env.DEV` is true and the mode is not `real`. A production build must pass `check-dist` with the demo
  * data strings (`loadDemoStrings`: those of `src/dev/` and of every migration folder's `dev/`); a development build
  * must fail it (proving the markers reach a bundle that contains the demo), and so must a production build whose entry

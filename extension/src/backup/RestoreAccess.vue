@@ -8,7 +8,7 @@
  * The names are read once, when shown (a new plan mounts this anew): read-only, with the operator's rights, through
  * the restore's throttle. A group or person ChurchTools doesn't show (404, no right, any error) is „unbekannt“ by its
  * ID; the page goes on. Every name, login and id is ChurchTools or file data: plain text, isolated (`<bdi>`). Once
- * every lookup has answered it emits `settled`: the restore waits for it when anything in `access` changes (N1).
+ * every lookup has answered it emits `settled`: the restore waits for it when anything in `access` changes.
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -19,7 +19,7 @@ import { throttle } from './throttle';
 import { Pill } from 'ct-extension-utils';
 
 const props = defineProps<{ change: AccessChange }>();
-/** Every lookup has answered (a name, or „unbekannt“ after any error); right away when there is none (N1). */
+/** Every lookup has answered (a name, or „unbekannt“ after any error); right away when there is none. */
 const emit = defineEmits<{ settled: [] }>();
 const { t } = useI18n();
 const services = useServices();

@@ -483,7 +483,7 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
     });
 });
 
-describe('Backend & Status: address and token', () => {
+describe('Backend & Status: stored and typed backend address', () => {
     const ODD = 'https://pw.example%2eevil.com';
 
     it('a stored address whose host the browser rewrites: the tested line names the real host', async () => {

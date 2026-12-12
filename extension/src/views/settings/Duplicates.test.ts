@@ -243,7 +243,7 @@ describe('duplicate settings at startup', () => {
         await answer(TEXT.cancel);
     });
 
-    it('a long planted host shows its ending on the card and in the dialog, though the address is cut ', async () => {
+    it('a long planted host shows its ending on the card and in the dialog, though the address is cut', async () => {
         const host = `pw.gemeinde.de.${'a'.repeat(50)}.${'b'.repeat(50)}.attacker.example`;
         const { wrapper } = await start({ path: '/settings/rules', extra: [{ category: 'settings', value: { ...SETTINGS, backendUrl: `https://${host}/api` } }] });
         const url = card(wrapper, 301).find('[data-field="backendUrl"]');
@@ -285,7 +285,7 @@ describe('duplicate settings at startup', () => {
         await answer(TEXT.cancel);
     });
 
-    it('only the oldest value can be kept: no only-newest note, neither on a card nor in the dialog (N1)', async () => {
+    it('only the oldest value can be kept: no only-newest note, neither on a card nor in the dialog', async () => {
         const { wrapper } = await start({ path: '/settings/rules', extra: [{ category: 'settings', value: '{nope' }] });
         expect(keepButton(wrapper, 301)).toBeUndefined();
         expect(keepButton(wrapper, SETTINGS_VALUE_ID)).toBeDefined();
@@ -343,7 +343,7 @@ describe('duplicate access values („Zugriff“)', () => {
         expect(card(wrapper, ACCESS_VALUE_ID).text()).toContain('keine aktiven Maschinen-Clients');
     });
 
-    it('when only the newest access value can be kept, its card says so, naming „access“ (N8)', async () => {
+    it('when only the newest access value can be kept, its card says so, naming „access“', async () => {
         const { wrapper } = await start({ path: '/settings/access', access: { ...ACCESS, revision: 2 ** 53 }, extra: [{ category: 'access', value: plantedAccess }] });
         expect(keepButton(wrapper, ACCESS_VALUE_ID)).toBeUndefined();
         expect(card(wrapper, 301).find('.cps-duplicates__only-newest').text()).toBe(TEXT.onlyNewest('access'));

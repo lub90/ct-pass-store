@@ -207,7 +207,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
             ready.value = settingsReady(read);
             if (read.state === 'ok') settings.value = read.value;
             personId.value = person;
-            // Q3a, one more read for operators only; one that fails tells nothing (unknown is not missing).
+            // One more read for operators only; one that fails tells nothing (unknown is not missing).
             if (operator.value && read.state === 'ok' && !old && access !== null) accessUnconfigured.value = !(await store.accessNamesAdminsGroup().catch(() => true));
         } catch (error) {
             ctFailed(error);

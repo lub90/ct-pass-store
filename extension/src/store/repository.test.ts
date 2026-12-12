@@ -405,7 +405,7 @@ describe('duplicates (spec 6.2): never the highest value ID silently', () => {
             expect(kv.writes).toEqual(['update:1', 'delete:2', 'delete:3']);
         });
 
-        it('a keepable value at the top of the revision range blocks the raise: refused, the error names that value (R3)', async () => {
+        it('a keepable value at the top of the revision range blocks the raise: refused, the error names that value', async () => {
             const kv = new StubKv([stored(1, settings), stored(2, { ...settings, revision: Number.MAX_SAFE_INTEGER - 1 })]);
             const store = new ExtensionStore(kv);
             const error = await store.resolveDuplicates('settings', 1, await seen(store)).catch((e: unknown) => e);
@@ -429,7 +429,7 @@ describe('duplicates (spec 6.2): never the highest value ID silently', () => {
             expect(kv.writes).toEqual(['update:1', 'delete:2']);
         });
 
-        it('a kept value of exactly 10,000 characters after the raise is written (R4)', async () => {
+        it('a kept value of exactly 10,000 characters after the raise is written', async () => {
             const base = { ...settings, revision: 8, pad: '' };
             const big = { ...base, pad: 'x'.repeat(10_000 - JSON.stringify(base).length) };
             expect(JSON.stringify({ ...big, revision: 9 }).length).toBe(10_000);
@@ -538,7 +538,7 @@ describe('reads never throw on stored content', () => {
         const r = await setup([JSON.stringify({ ...settings, passwordLength: 'x'.repeat(50_000) })]).store.readSettings();
         expect(r.state === 'invalid' && r.issues.every((i) => i.length <= 200)).toBe(true);
     });
-    it('propagates transport and permission errors (R1)', async () => {
+    it('propagates transport and permission errors', async () => {
         const kv = new MemoryKv();
         kv.values = async () => { throw new CtForbiddenError('no', 'view custom data'); };
         const store = new ExtensionStore(kv);
@@ -566,7 +566,7 @@ describe('texts that are not objects (R: tolerant)', () => {
     });
 });
 
-describe('retired v1 fields (R3)', () => {
+describe('retired v1 fields', () => {
     it('are left out of the value and dropped on save, real unknown fields survive', async () => {
         const old = { ...settings, adminUsers: [1], readAccessUsers: [2], machineClients: [{ id: 'x' }], future: 'keep' };
         const { kv, store } = setup([JSON.stringify(old)]);
@@ -588,7 +588,7 @@ describe('retired v1 fields (R3)', () => {
     });
 });
 
-describe('access: tolerant per machine client (R2)', () => {
+describe('access: tolerant per machine client', () => {
     const good = { id: 'good', name: 'Good', publicKeys: [btoa('g'.repeat(32))], permissions: ['entries:read'], createdAt: '2026-01-01' };
     const bad = { id: 'BAD', name: 'Bad', publicKeys: ['!!!'], permissions: ['entries:read'], createdAt: '2026-01-01' };
     const run = (clients: unknown) => {
@@ -882,13 +882,13 @@ describe('unusable machine clients are listed and removable', () => {
         expect(kv.writes).toEqual([]);
     });
 
-    it('a pinned index: the same unusable id at another index is refused, nothing written', async () => {
+    it('a drop by index pins it: the same unusable id at another index is refused, nothing written', async () => {
         const { kv, store } = run([ok('aaa', 'a'), noName]);
         await expect(store.saveAccess({ ...access, machineClients: [ok('aaa', 'a') as never] }, 1, [{ index: 0, id: 'noname' }])).rejects.toBeInstanceOf(ConflictError);
         expect(kv.writes).toEqual([]);
     });
 
-    it('with the read entry: a shifted list of same-id duplicates never drops the wrong one', async () => {
+    it('a drop by the read entry: a shifted list of same-id duplicates never drops the wrong one', async () => {
         const dupA = { ...ok('dup', 'd'), name: 'A' };
         const dupB = { ...ok('dup', 'e'), name: 'B' };
         // Read as [dupA, dupB]; meanwhile (revision unchanged) an entry was put in front.
@@ -993,7 +993,7 @@ describe('stored machine client entries, and removing them from a value of any s
         ['a string', 'x'],
         ['missing', undefined],
         ['a fraction', 1.5],
-    ])('a stored revision that is no integer (%s) counts as 0, like on save (S-N1): removable with 0, everything else unchanged', async (_n, revision) => {
+    ])('a stored revision that is no integer (%s) counts as 0, like on save: removable with 0, everything else unchanged', async (_n, revision) => {
         const value = invalidAccess([ok('reader', 'r'), noName], { revision });
         const { kv, store } = run(value);
         await expect(store.removeClients(1, [{ index: 0, id: 'reader', entry: ok('reader', 'r') }])).rejects.toBeInstanceOf(ConflictError);
@@ -1128,7 +1128,7 @@ describe('the host of a new backendUrl', () => {
     });
 });
 
-describe('ExtensionStore.accessNamesAdminsGroup (Q3a)', () => {
+describe('ExtensionStore.accessNamesAdminsGroup', () => {
     const named = (access?: string[]) => new ExtensionStore(new MemoryKv(access === undefined ? {} : { access })).accessNamesAdminsGroup();
     it('true only when the newest access value names groups.admins.groupId', async () => {
         expect(await named([JSON.stringify({ schema: 2, groups: { admins: { groupId: 41 } } })])).toBe(true);

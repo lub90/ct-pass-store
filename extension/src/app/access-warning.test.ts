@@ -15,7 +15,7 @@ afterEach(() => {
 const WARNING = 'Einstellungen ohne Zugriffskonfiguration – möglicherweise von außen angelegt.';
 const banner = (w: Awaited<ReturnType<typeof start>>['wrapper']) => w.find('main .cps-app__access-warning');
 
-describe('operator warning: settings without access (Q3a)', () => {
+describe('operator warning: settings without access', () => {
     it('access missing: the operator sees the error banner with the links to „Sicherung“ and „Einrichtung“', async () => {
         const { wrapper } = await start({ path: '/', operator: true, access: null });
         expect(banner(wrapper).text()).toContain(WARNING);
