@@ -333,7 +333,9 @@ from a public authority such as Let's Encrypt.
 
 The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
 assistant tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over SFTP or FTPS and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](#upload-and-set-permissions)).
+over (new secrets), delete `config/credentials.php` over SFTP or FTPS and run the assistant again. If you took write
+permission on `config/` away after the setup, give yourself write permission first (see
+[Upload and set permissions](#upload-and-set-permissions)).
 
 ### The assistant reports failed checks (`422 setup-check-failed`)
 
