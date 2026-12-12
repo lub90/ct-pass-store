@@ -18,17 +18,44 @@ in the [setup guide](setup.md), how to run the backend in the [operations guide]
 
 **Upload only over an encrypted connection: SFTP, or FTPS (FTP over TLS) if your hoster offers nothing else. Never
 use plain, unencrypted FTP.** Use a dedicated account for it, with two-factor login at the hoster where it is offered.
-Don't share accounts, and keep the list of people with access short. No shell is needed. Why: whoever can run code on
-the backend's web host receives everything that passes through the backend: the ChurchTools login of everyone who
-opens the extension, the ChurchTools passwords typed to confirm a change, every new secondary password, and the
-backend's own secrets. No code can defend against that, so the hosting account is the lock. Now and then compare the
-deployed files with the release ZIP; a checksum list in the release ZIP for this is planned.
+Don't share accounts, and keep the list of people with access short. No shell is needed.
+
+Why: whoever can run code on the backend's web host gets:
+
+- the ChurchTools login of everyone who opens the extension, and so all of ChurchTools once a super admin logs in;
+- the ChurchTools passwords typed to confirm a change, and every new secondary password;
+- the backend's own secrets: it acts as the backend's service user in ChurchTools, which writes the stored passwords.
+  It can store passwords of its choice for anyone, or delete every entry, and these stay after the host is cleaned;
+- the new secrets of a reconnect: it can delete `config/credentials.php` so that you reconnect on the still hostile
+  host, and the setup assistant then sends it the new service-user password and OAuth client secret;
+- with a super admin's login, lasting changes in ChurchTools: the settings (backend address), „Zugriff“ (machine
+  clients, admin group), the public key, ChurchTools rights and OAuth clients.
+
+No code can defend against that, so the hosting account is the lock. Now and then compare the deployed files with the
+release ZIP; a checksum list in the release ZIP for this is planned.
 ([#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
-**If you suspect that someone took over the host:** rotate every secret in `config/credentials.php`, the service
-user's password first ([Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). Also have the users who
-logged in to the extension meanwhile change their ChurchTools password and end their sessions in ChurchTools. Whether a
-ChurchTools password change revokes the logins the attacker kept (OAuth refresh tokens) is not measured yet.
+### If you suspect that someone took over the host
+
+Do these steps in this order:
+
+1. **Lock the hosting account:** set a new password, turn on two-factor login, and check who else has access.
+2. **Replace the backend:** remove the deployed backend completely, `config/credentials.php` included, and upload a
+   clean release. Reconnect it („Einstellungen“ → „Einrichtung“) only after step 1 and the clean upload.
+3. **Rotate every secret** ([Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect
+   gives the service user a new password and replaces the OAuth client; check that the old client is deleted in
+   ChurchTools. Deleting the OAuth client is the step most likely to cut off the logins the attacker kept (OAuth
+   refresh tokens), but this is not measured yet. Also have the users who logged in to the extension meanwhile change
+   their ChurchTools password and end their sessions in ChurchTools; whether that revokes the kept logins is not
+   measured either.
+4. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
+   so in practice all users must, unless you restore the stored passwords from a backup made before the takeover
+   („Einstellungen“ → „Sicherung“).
+5. **Check for changes:** the settings, „Zugriff“ (machine clients, admin group), the public key, the admin group's
+   members, and the rights and OAuth clients in ChurchTools.
+6. **Treat it as a personal-data breach:** assess whether it must be reported under the applicable data-protection
+   law (e.g. GDPR Art. 33, within 72 hours; churches may fall under church data-protection law instead).
+
 ([#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
 **Put nothing else into `public/`.** Everything there can be downloaded: no probes, no backups, no extra `php.ini`.
