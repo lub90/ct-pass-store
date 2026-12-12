@@ -54,7 +54,7 @@ final class ProblemMapping
             Reason::UpstreamUnavailable => 'ChurchTools is unreachable or answered with an error.',
             Reason::UpstreamInvalid => 'ChurchTools answered something the backend can\'t use.',
             Reason::OAuthCodeInvalid => 'ChurchTools didn\'t accept the authorization code. Start the login again.',
-            Reason::AlreadyConfigured => 'The backend is already set up. To run the wizard again, delete config/credentials.php over FTP.',
+            Reason::AlreadyConfigured => 'The backend is already set up. To run the wizard again, delete config/credentials.php over SFTP (or FTPS).',
             Reason::SetupCheckFailed => 'At least one setup check failed. Nothing was written.',
             Reason::NotConfigured => 'The backend isn\'t set up yet. Run the setup wizard in the CtPassStore extension.',
             Reason::InvalidRequest, Reason::InvalidToken, Reason::TokenExpired, Reason::NoServiceAccess,

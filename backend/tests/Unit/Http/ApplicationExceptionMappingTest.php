@@ -90,6 +90,10 @@ final class ApplicationExceptionMappingTest extends TestCase
             self::assertNotSame('', \CtPassStore\Http\Problem\ProblemMapping::fixedDetail($reason), $reason->value);
             self::assertNotSame(\CtPassStore\Http\Problem\ProblemType::InternalError, $type, $reason->value);
         }
+        self::assertStringContainsString(
+            'delete config/credentials.php over SFTP (or FTPS).',
+            \CtPassStore\Http\Problem\ProblemMapping::fixedDetail(\CtPassStore\Application\Failure\Reason::AlreadyConfigured),
+        );
     }
 
     /**

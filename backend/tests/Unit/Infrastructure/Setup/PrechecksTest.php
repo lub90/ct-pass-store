@@ -128,6 +128,7 @@ final class PrechecksTest extends TestCase
 
         self::assertFalse($outcome->ok);
         self::assertStringNotContainsString($this->root, $outcome->message);
+        self::assertStringContainsString('Create it over SFTP (or FTPS), writable for the PHP user.', $outcome->message);
     }
 
     /** SU-18: the writer puts credentials.php in place with link(), so the pre-check probes it. */

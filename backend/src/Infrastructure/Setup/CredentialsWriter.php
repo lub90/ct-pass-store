@@ -77,7 +77,7 @@ final class CredentialsWriter
             return;
         }
         if (!@mkdir($directory, 0o700) && !is_dir($directory)) {
-            throw new ConfigurationException(basename($directory) . '/ can\'t be created. Create it over FTP, writable for the PHP user.');
+            throw new ConfigurationException(basename($directory) . '/ can\'t be created. Create it over SFTP (or FTPS), writable for the PHP user.');
         }
         @chmod($directory, 0o700);
     }

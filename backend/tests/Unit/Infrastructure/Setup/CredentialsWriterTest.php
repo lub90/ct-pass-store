@@ -116,7 +116,8 @@ final class CredentialsWriterTest extends TestCase
         try {
             (new CredentialsWriter($this->config))->write(self::values());
             self::fail('AlreadyConfiguredException expected');
-        } catch (AlreadyConfiguredException) {
+        } catch (AlreadyConfiguredException $e) {
+            self::assertStringContainsString('delete config/credentials.php over SFTP (or FTPS)', $e->getMessage());
         }
 
         self::assertSame("<?php return ['kept' => true];\n", file_get_contents($this->config . '/credentials.php'));
@@ -262,6 +263,21 @@ final class CredentialsWriterTest extends TestCase
 
         clearstatcache();
         self::assertSame('0700', substr(sprintf('%o', fileperms($this->root . '/cache')), -4));
+    }
+
+    public function testEnsureFolderThatCantBeCreatedSaysHowToCreateIt(): void
+    {
+        $this->skipAsRoot();
+        mkdir($this->root . '/parent', 0o500);
+
+        try {
+            (new CredentialsWriter($this->config))->ensureFolder($this->root . '/parent/cache');
+            self::fail('ConfigurationException expected');
+        } catch (ConfigurationException $e) {
+            self::assertSame("cache/ can't be created. Create it over SFTP (or FTPS), writable for the PHP user.", $e->getMessage());
+        } finally {
+            chmod($this->root . '/parent', 0o700);
+        }
     }
 
     public function testEnsureFolderKeepsAnExistingFolderAsIs(): void

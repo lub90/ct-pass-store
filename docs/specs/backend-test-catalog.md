@@ -840,7 +840,8 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
   looks absent to `file_exists()` (dangling symlink), which is not replaced; two parallel writers have exactly one winner — 4.10.7
 - [x] **SU-12** (! · U) A `config/` that can't be written or entered (`600`, `500`) is `ConfigurationException` naming `config/`
   without an absolute path and leaves no file, no temp file; a `config/` with mode `300` writes once and then refuses;
-  `ensureFolder()` creates with `700` whatever the umask and leaves an existing folder alone — 4.10.7
+  `ensureFolder()` creates with `700` whatever the umask, leaves an existing folder alone, and a folder it can't create
+  is `ConfigurationException` saying to create it over SFTP (or FTPS) — 4.10.7
 - [x] **SU-13** (! · U) `FileInstaller::install()` happy path: `credentials.php` loads through `BackendConfig::fromArray()`,
   `CT_API_URL` = `<Origin>/api` exactly as received, no `CORS` key, `JWT_SECRET` decodes (base64url) to 48 bytes,
   `CLEANUP_TOKEN` to 32 bytes and equals the report's `cleanupToken`; `cache/` and `logs/` exist; the report has

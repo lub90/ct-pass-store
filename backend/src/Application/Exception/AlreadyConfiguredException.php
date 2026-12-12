@@ -13,7 +13,7 @@ final class AlreadyConfiguredException extends ApplicationException
 {
     protected const REASON = Reason::AlreadyConfigured;
 
-    public function __construct(string $message = 'The backend is already set up. To run the wizard again, delete config/credentials.php over FTP.')
+    public function __construct(string $message = 'The backend is already set up. To run the wizard again, delete config/credentials.php over SFTP (or FTPS).')
     {
         parent::__construct($message);
     }

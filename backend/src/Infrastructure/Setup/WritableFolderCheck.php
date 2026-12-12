@@ -57,7 +57,7 @@ final class WritableFolderCheck implements Check
 
         return is_dir($parent) && is_writable($parent) && is_executable($parent)
             ? CheckOutcome::ok($relative . ' doesn\'t exist yet and will be created')
-            : CheckOutcome::fail($relative . ' doesn\'t exist and can\'t be created. Create it over FTP, writable for the PHP user.');
+            : CheckOutcome::fail($relative . ' doesn\'t exist and can\'t be created. Create it over SFTP (or FTPS), writable for the PHP user.');
     }
 
     private function hardLinkWorks(): bool
