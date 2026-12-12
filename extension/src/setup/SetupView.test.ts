@@ -248,7 +248,7 @@ describe('page 2: backend', () => {
         expect(heading(h.wrapper)).toBe('Schritt 2 von 10: Backend');
         expect(h.wrapper.text()).toContain('Dieses Backend ist schon eingerichtet.');
         expect(h.wrapper.text()).toContain(
-            'Meist ist das ein früherer Durchlauf dieses Assistenten, der nach „Verbinden“ unterbrochen wurde; es kann aber auch jemand anderes gewesen sein. Lösche in beiden Fällen config/credentials.php auf dem Server (per FTP) und prüf erneut: Der Assistent macht dann weiter, wo er stand.',
+            'Meist ist das ein früherer Durchlauf dieses Assistenten, der nach „Verbinden“ unterbrochen wurde; es kann aber auch jemand anderes gewesen sein. Lösche in beiden Fällen config/credentials.php auf dem Server (per SFTP oder FTPS) und prüf erneut: Der Assistent macht dann weiter, wo er stand.',
         );
         expect(h.wrapper.text()).not.toContain(TEXT.someoneElse);
     });
@@ -1387,7 +1387,7 @@ describe('reconnect', () => {
         const writesAtDelete: number[] = [];
         const remove = vi.spyOn(h.ct, 'deleteOAuthClient').mockImplementation(async () => void writesAtDelete.push(h.writes.length));
         expect(heading(h.wrapper)).toBe('Schritt 2 von 7: Backend');
-        expect(h.wrapper.text()).toContain('Lösche zuerst config/credentials.php auf dem Server');
+        expect(h.wrapper.text()).toContain('Lösche zuerst config/credentials.php auf dem Server (per SFTP oder FTPS)');
         // A reload between steps 8 and 10 finds the backend set up already: the guide says to delete the file again.
         expect(h.wrapper.text()).toContain('auch wenn du eine abgebrochene Neuverbindung wiederholst');
         await passBackend(h.wrapper);

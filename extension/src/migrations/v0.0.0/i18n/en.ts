@@ -54,7 +54,7 @@ const en: MigrationTexts = {
             confirm: 'I downloaded the backup and stored it in a safe place.',
         },
         backend: {
-            guide: 'First delete all files of the old backend on the server (via FTP), including config/credentials.php. Then upload the new version and continue here right away.',
+            guide: 'First delete all files of the old backend on the server (by SFTP or FTPS), including config/credentials.php. Then upload the new version and continue here right away.',
             ctRadius: 'From now on ct-radius stops working until it is updated and registered as a machine client: plan a short WiFi outage and run the migration right after the upload.',
         },
         categories: {

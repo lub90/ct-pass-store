@@ -20,6 +20,13 @@ describe('message files', () => {
             expect(value, key).not.toContain("'");
         }
     });
+    it('name an encrypted upload (SFTP or FTPS), never plain FTP (operator guide, „Hosting the backend“)', () => {
+        const value = (messages: Record<string, unknown>, key: string): string => String(key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages));
+        for (const messages of [de, en]) for (const key of keys(messages)) expect(value(messages, key), key).not.toMatch(/\bFTP\b/);
+        expect(en.setup.backend.configuredCauses).toContain('delete config/credentials.php on the server (by SFTP or FTPS)');
+        expect(en.setup.reconnect.guide).toContain('First delete config/credentials.php on the server (by SFTP or FTPS)');
+        expect(de.setup.reconnect.guide).toContain('Lösche zuerst config/credentials.php auf dem Server (per SFTP oder FTPS)');
+    });
     it('have no empty messages', () => {
         for (const messages of [de, en]) {
             for (const key of keys(messages)) {

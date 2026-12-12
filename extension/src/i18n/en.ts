@@ -579,7 +579,7 @@ const en: Messages = {
             certificate: 'The backend isn’t reachable at this address, or its certificate isn’t trusted. Check the address and open it directly in the browser once.',
             notCtPassStore: 'No CtPassStore backend waiting for its setup answers at this address.',
             configured: 'This backend is set up already.',
-            configuredCauses: 'Usually an earlier run of this assistant was interrupted after “Connect”; but it may also have been someone else. Either way, delete config/credentials.php on the server (by FTP) and check again: the assistant then carries on where it stood.',
+            configuredCauses: 'Usually an earlier run of this assistant was interrupted after “Connect”; but it may also have been someone else. Either way, delete config/credentials.php on the server (by SFTP or FTPS) and check again: the assistant then carries on where it stood.',
             misconfigured: 'The backend is misconfigured. Delete config/credentials.php and any old files of an earlier version on the server, then check again.',
             version: 'The backend (version {backend}) and the extension (version {app}) don’t match. Upload a backend whose version number matches the extension in its first two parts.',
             tests: 'These checks of the backend failed:',
@@ -722,7 +722,7 @@ const en: Messages = {
         },
         reconnect: {
             intro: 'The assistant connects the backend again: the service user gets a new password, and there is a new OAuth client. Key, categories, groups and data stay.',
-            guide: 'First delete config/credentials.php on the server (by FTP), also when you repeat an interrupted reconnect. The backend then waits for its setup.',
+            guide: 'First delete config/credentials.php on the server (by SFTP or FTPS), also when you repeat an interrupted reconnect. The backend then waits for its setup.',
         },
     },
     state: {

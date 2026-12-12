@@ -593,7 +593,7 @@ const de = {
             certificate: 'Das Backend ist unter dieser Adresse nicht erreichbar, oder sein Zertifikat ist nicht vertrauenswürdig. Prüf die Adresse und öffne sie einmal direkt im Browser.',
             notCtPassStore: 'Unter dieser Adresse antwortet kein CtPassStore-Backend, das auf die Einrichtung wartet.',
             configured: 'Dieses Backend ist schon eingerichtet.',
-            configuredCauses: 'Meist ist das ein früherer Durchlauf dieses Assistenten, der nach „Verbinden“ unterbrochen wurde; es kann aber auch jemand anderes gewesen sein. Lösche in beiden Fällen config/credentials.php auf dem Server (per FTP) und prüf erneut: Der Assistent macht dann weiter, wo er stand.',
+            configuredCauses: 'Meist ist das ein früherer Durchlauf dieses Assistenten, der nach „Verbinden“ unterbrochen wurde; es kann aber auch jemand anderes gewesen sein. Lösche in beiden Fällen config/credentials.php auf dem Server (per SFTP oder FTPS) und prüf erneut: Der Assistent macht dann weiter, wo er stand.',
             misconfigured: 'Das Backend ist falsch konfiguriert. Lösche config/credentials.php und alte Dateien einer früheren Version auf dem Server, dann prüf erneut.',
             version: 'Backend (Version {backend}) und Erweiterung (Version {app}) passen nicht zusammen. Lade ein Backend hoch, bei dem die ersten zwei Stellen der Versionsnummer mit der Erweiterung übereinstimmen.',
             tests: 'Diese Prüfungen des Backends sind fehlgeschlagen:',
@@ -736,7 +736,7 @@ const de = {
         },
         reconnect: {
             intro: 'Der Assistent verbindet das Backend neu: Der Dienstnutzer bekommt ein neues Passwort, und es gibt einen neuen OAuth-Client. Schlüssel, Kategorien, Gruppen und Daten bleiben.',
-            guide: 'Lösche zuerst config/credentials.php auf dem Server (per FTP), auch wenn du eine abgebrochene Neuverbindung wiederholst. Danach wartet das Backend auf die Einrichtung.',
+            guide: 'Lösche zuerst config/credentials.php auf dem Server (per SFTP oder FTPS), auch wenn du eine abgebrochene Neuverbindung wiederholst. Danach wartet das Backend auf die Einrichtung.',
         },
     },
     // App states (spec 3.2, 3.3, versioning.md 3).

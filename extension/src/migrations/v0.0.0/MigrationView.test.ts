@@ -102,7 +102,7 @@ const TEXT = {
     backupConfirm: 'Ich habe die Sicherung heruntergeladen und sicher abgelegt.',
     next: 'Weiter',
     check: 'Backend prüfen',
-    guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per FTP), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',
+    guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per SFTP oder FTPS), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',
     ctRadius: 'ct-radius funktioniert ab jetzt nicht mehr, bis es aktualisiert und als Maschinen-Client eingetragen ist: Plane einen kurzen WLAN-Ausfall ein und führe die Datenumstellung direkt nach dem Hochladen durch.',
     prepareCategories: 'Kategorien vorbereiten',
     keyLost: 'Ohne den Schlüssel sind die gespeicherten Passwörter nicht nutzbar. Stelle die Sicherung wieder her.',
@@ -121,7 +121,7 @@ const TEXT = {
 };
 
 const EN = {
-    guide: 'First delete all files of the old backend on the server (via FTP), including config/credentials.php. Then upload the new version and continue here right away.',
+    guide: 'First delete all files of the old backend on the server (by SFTP or FTPS), including config/credentials.php. Then upload the new version and continue here right away.',
     ctRadius: 'From now on ct-radius stops working until it is updated and registered as a machine client: plan a short WiFi outage and run the migration right after the upload.',
 };
 

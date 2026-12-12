@@ -54,7 +54,7 @@ const de = {
             confirm: 'Ich habe die Sicherung heruntergeladen und sicher abgelegt.',
         },
         backend: {
-            guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per FTP), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',
+            guide: 'Lösche zuerst alle Dateien des alten Backends auf dem Server (per SFTP oder FTPS), auch config/credentials.php. Lade dann die neue Version hoch und mach hier gleich weiter.',
             ctRadius: 'ct-radius funktioniert ab jetzt nicht mehr, bis es aktualisiert und als Maschinen-Client eingetragen ist: Plane einen kurzen WLAN-Ausfall ein und führe die Datenumstellung direkt nach dem Hochladen durch.',
         },
         categories: {
