@@ -22,6 +22,7 @@ access and backend changes → machine-client reads.
 | Stolen admin token (15 min) | Replace or delete entries | WiFi identity of others | Bounded by the lifetime; attributable in the log |
 | ChurchTools system admin or module uploader | Replace the extension bundle, read `passwordStore` | Everything | Accepted (#3, #42) |
 | Stolen backup of `config/` | Forge admin tokens with `JWT_SECRET`; use the service user's login token (`CT_API_TOKEN`) directly at ChurchTools | Admin role; every person's data and write on `passwordStore`, outside the backend's log | Accepted (#4); rotate every secret in the file, the service user's password first ("Backend: authentication, admin role and audit log") |
+| Someone who runs code on the backend's web host (a hijacked hosting account, a stolen FTP password, a vulnerable host, a malicious hoster) | Keep what the backend receives instead of discarding it: each logging-in user's ChurchTools OAuth token response (scope `api`, with a `refresh_token`), the ChurchTools password (`primaryPwd`) with every change, every new secondary password in plaintext; answer machine clients with a ciphertext of a password of its choice (the public key is public); use `credentials.php` | Every logging-in user's ChurchTools account for as long as it keeps refreshing, so **all of ChurchTools once a super admin logs in**; the ChurchTools accounts of everyone who changes their secondary password; WiFi as those people, and as anyone through forged answers to ct-radius; the service user; forged backend tokens including admin. Not the stored secondary passwords (the private key is never on the backend) | Accepted (#78); hosting hygiene, operator account only for operator tasks (see the operator guide) |
 
 ### Accepted risks
 
@@ -85,7 +86,7 @@ Backend spec 3.2, 4.3, 4.4, D9; extension spec 16.
 | 1 | A person removed from the admin group (or from `view`) stays admin until their token expires (15 minutes) | No revocation list; emergency revocation is rotating `JWT_SECRET` | proposed |
 | 2 | Changing the admin group takes up to 20 minutes (5 minutes cache plus 15 minutes token) | Same as above, plus the settings/access cache | proposed |
 | 3 | ChurchTools system admins and the service user are trusted | They can grant themselves any right, join the admin group or read `passwordStore` directly; the backend can't defend against them | proposed |
-| 4 | A stolen `JWT_SECRET` forges admin tokens | The secret forges any user's token anyway; mitigation is file permissions and rotation | proposed |
+| 4 | A stolen `JWT_SECRET` forges admin tokens | The secret forges any user's token anyway; mitigation is file permissions and rotation; see #78 for a backend host taken over | proposed |
 | 5 | Every role in the admin group counts (extension spec 16.1) | A church that adds observers in another role makes them admins; documented, not enforced | proposed |
 | 6 | An access-only outage of ChurchTools blocks logins for its duration (502/503), as a settings outage does | The alternative would silently demote admins | proposed |
 | 7 | Up to 100 sequential group pages per login | Only members of very many groups are affected, and only their own logins slow down | proposed |
@@ -155,6 +156,7 @@ The release folder on the web server: `public/` as web root, the optional OPcach
 | Anonymous internet user | Request any path of the deployed folder; read whatever the web server serves as a file |
 | Other webspace user on shared hosting | Share the PHP master or OPcache memory on some hosts; read world-readable files and `/tmp` |
 | Someone with upload access to the webspace (a careless admin, a compromised hosting account or FTP password) | Put files into the deployed folder |
+| Someone who runs code on the web host (upload access as above, a vulnerable host, a malicious hoster) | Replace or extend the backend's code, read `config/credentials.php`, keep everything the backend receives (#78) |
 
 ### Scenarios and mitigations
 
@@ -168,12 +170,14 @@ The release folder on the web server: `public/` as web root, the optional OPcach
 | The admin or a developer adds a file to `public/` on the server after the build (a probe, a backup, a local `php.ini`) | The build ships only the tracked `public/` (see "Backend build"); `docs/setup.md` („Upload the backend“) and `backend/docs/configuration.md` („Upload and set permissions“) say to put no other files into `public/`, because everything there can be served, with the template `php.ini` as the only exception | Nothing checks `public/` after the upload | – |
 | A `credentials.php` from an older version keeps a `CORS` list naming more origins than the instance (a dev origin such as `http://localhost:5173`, a second host, `*`), which would let pages on those origins read the backend's answers with a token they hold | The `CORS` key is never read: the only allowed origin is `BackendConfig::instanceOrigin()`, derived from `CT_API_URL`; any value of a leftover key is ignored, never makes the backend `misconfigured`, and the self-check "Credentials file" notes it can be deleted | – | `HttpHeadersApiTest` (HT-11), `BackendConfigTest`, `MisconfiguredApiTest`, `FolderAndFileModeChecksTest` (CF-07) |
 | Someone with upload access puts a `.user.ini` or extra `php.ini` into `public/` that loosens PHP (`display_errors=On`, `auto_prepend_file`, no `open_basedir`) | Not servable (`FilesMatch` deny); `index.php` sets `display_errors=0` itself. Upload access already allows replacing `index.php`, so this adds no capability | Nothing at runtime detects it (#49) | `PhpIniTemplateTest` |
+| Someone runs hostile code on the backend's web host (a hijacked hosting account, a stolen FTP password, a vulnerable host, a malicious hoster). It keeps what today's code discards: at every login the ChurchTools OAuth token response with scope `api` ("all data and functions you're permitted to") and its `refresh_token` (the backend reads only `access_token`, `GuzzleChurchToolsClient`), so it acts as that user in ChurchTools for as long as it keeps refreshing, as all of ChurchTools once a super admin logs in; the ChurchTools password `primaryPwd` sent with every change while `requirePasswordForPasswordChange` is on (the default); every new secondary password in plaintext (generated by the backend or sent by the user). It answers machine clients with a ciphertext of a password of its choice, encrypted with the public key, so it logs into WiFi as anyone. With `credentials.php` it acts as the service user (`CT_API_TOKEN`), holds the OAuth client secret and forges backend tokens, admin tokens included (`JWT_SECRET`), and starts cleanups (`CLEANUP_TOKEN`). It can't decrypt stored secondary passwords: the private key lives only with the machine clients | Code can't defend against hostile code. Documented, not enforced (operator guide): hosting access by SFTP or SSH only, with a dedicated password and two-factor login at the hoster, no shared FTP accounts, a short list of people with access; a super admin doesn't log into the extension for daily use (the operator account only for setup, migration, backup/restore and reconnecting; a separate normal account for „Mein Passwort“ and „Passwörter verwalten“); compare the deployed files with the release by hand (a checksum list in the release ZIP is planned); `requirePasswordForPasswordChange` stays on despite passing ChurchTools passwords through the backend, because a host takeover is severe anyway through the OAuth tokens, while switching it off opens #21 without any compromise. After an incident: rotate every secret in `credentials.php`, the service user's password first (`backend/docs/configuration.md`, „Rotating secrets“) | No runtime detection (compare #49); the users who logged in or changed a password while the host was taken over are exposed (#78) | – |
 
 ### Accepted risks
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
 | 49 | Host PHP configuration is outside the backend's control: whether a folder `php.ini` merges or replaces, and the host's OPcache settings | The host decides; the template and `backend/docs/configuration.md` („OPcache“, „Test the backend“) document the checks | proposed |
+| 78 | Someone who runs code on the backend's web host gets the ChurchTools accounts of everyone who logs in while it lasts (OAuth `refresh_token`, scope `api`; all of ChurchTools once a super admin logs in), the ChurchTools passwords and new secondary passwords sent to the backend, WiFi as anyone (forged answers to machine clients), and every secret in `credentials.php`; not the stored secondary passwords | Code can't defend against hostile code on its own host; no runtime detection (compare #49). Mitigations are documented, not enforced: hosting hygiene, the super admin account only for operator tasks, comparing the deployed files with the release, `requirePasswordForPasswordChange` kept on (the OAuth tokens make a takeover severe anyway; off opens #21) | approved |
 
 ## Backend build (`bin/build.sh`)
 
@@ -375,7 +379,7 @@ and the shared contract cases; extension spec 7.3, 8.2; backend spec 4.1–4.9.
 | --- | --- | --- | --- |
 | 74 | The settings editors (normally only the operator, a ChurchTools super admin) are trusted with `backendUrl`: whoever can change it (and whoever can grant that right or controls a group holding it) can make users' browsers send their ChurchTools password (when `requirePasswordForPasswordChange` is on), new secondary passwords and backend tokens to another server, so they must be as trustworthy as ChurchTools administrators. Normal users get no prompt (they can't judge it) | Extension spec E15; mitigated by the change warning on „Backend & Status“ and the backend's `notice` log line | approved |
 | 12 | Read-parity gap for odd stored addresses: a stored `backendUrl` with bidi controls in the host passes PHP `parse_url` (machine clients keep working) but fails the browser URL parser, so the extension fails closed (no login, no requests) | New addresses with such characters can't be saved through the extension | proposed |
-| 13 | The backend is trusted for content within the contract: a malicious backend can lie about stored entries, rules or self-test results | The extension checks shapes only | proposed |
+| 13 | The backend is trusted for content within the contract: a malicious backend can lie about stored entries, rules or self-test results | The extension checks shapes only; see #78 for a backend host taken over | proposed |
 | 14 | Redirects are failures: a backend URL that redirects (`http` → `https`, a moved host) shows "unreachable" | The token and passwords are never re-sent elsewhere | proposed |
 
 ## Extension: login, token and session
@@ -964,7 +968,7 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 1 | Backend: authentication | The 15-minute window after removal from the admin group | proposed |
 | 2 | Backend: authentication | Changing the admin group takes up to 20 minutes | proposed |
 | 3 | Backend: authentication | ChurchTools system admins and the service user are trusted | proposed |
-| 4 | Backend: authentication | A stolen `JWT_SECRET` forges admin tokens | proposed |
+| 4 | Backend: authentication | A stolen `JWT_SECRET` forges admin tokens (see #78) | proposed |
 | 5 | Backend: authentication | Every role in the admin group counts | proposed |
 | 6 | Backend: authentication | An access-only outage blocks logins | proposed |
 | 7 | Backend: authentication | Up to 100 sequential group pages per login | proposed |
@@ -973,7 +977,7 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 10 | KV store | Settings editors are trusted for content | proposed |
 | 11 | KV store | Not used: both sides read duplicates fail-closed | withdrawn |
 | 12 | Backend channel | Read-parity gap for stored addresses with bidi controls in the host (extension fails closed) | proposed |
-| 13 | Backend channel | The backend is trusted for content within the contract | proposed |
+| 13 | Backend channel | The backend is trusted for content within the contract (see #78) | proposed |
 | 14 | Backend channel | Redirects are failures | proposed |
 | 15 | Login | The backend token isn't revoked on ChurchTools logout | proposed |
 | 16 | Login | Login data of an abandoned page login stays in `sessionStorage` | proposed |
@@ -1038,3 +1042,4 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 75 | Setup, migration, backup | A foreign service user the operator confirmed keeps S1–S4 after a failed check | approved |
 | 76 | Test harnesses | A machine client in ct-radius' contract run reads the shared test instance's entries | approved |
 | 77 | Login | vue-router keeps route paths and scroll offsets in `sessionStorage` | approved |
+| 78 | Backend hosting | Someone who runs code on the backend's web host gets the accounts and passwords passing through it, not the stored secondary passwords | approved |
