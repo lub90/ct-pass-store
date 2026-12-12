@@ -18,7 +18,7 @@ access and backend changes → machine-client reads.
 | Outsider | Login CSRF or code theft via the callback, open redirect | Account confusion | `state`, origin checks, `safeReturnPath` ("Login, token and session") |
 | Plain user | Fake `admin` in `cps-token`, open `/manage`, call the backend directly | Nothing | Display only; the backend checks the signed claim |
 | Plain user | Put bidi controls into their ChurchTools name | Misleading admin dialogs | IDs shown; names isolated, controls inside replaced ("Passwörter verwalten") |
-| Settings editor (the operator, or someone the church granted write on `settings`/`access` by hand) or admin (malicious or leaving) | The editor changes `backendUrl` or plants a machine client; an admin replaces someone's secondary password (admins only read `settings` and `access`) | ChurchTools passwords, all secondary passwords, WiFi as another person | Accepted (#74, #34); detection through the backend log: `notice` for changed machine clients, admin group and `backendUrl`, `info` for every set/delete with actor and target, hourly machine-client usage summaries |
+| Settings editor (the operator, or someone the church granted write on `settings`/`access` by hand) or admin (malicious or leaving) | The editor changes `backendUrl` or plants a machine client; an admin replaces someone's secondary password (admins only read `settings` and `access`) | Editor: ChurchTools passwords and every secondary password (new ones through `backendUrl`, stored ones through a machine client). Admin: WiFi as the person whose secondary password they set (they choose or see the new one), or that person locked out by a delete; reading an entry gives an admin only whether it exists and its ciphertext, which they can't decrypt | Accepted (#74, #34, #27); detection through the backend log: `notice` for changed machine clients, admin group and `backendUrl`, `info` for every set/delete with actor and target, hourly machine-client usage summaries |
 | Stolen admin token (15 min) | Replace or delete entries | WiFi identity of others | Bounded by the lifetime; attributable in the log |
 | ChurchTools system admin or module uploader | Replace the extension bundle, read `passwordStore` | Everything | Accepted (#3, #42) |
 | Stolen backup of `config/` | Forge admin tokens with `JWT_SECRET`; use the service user's login token (`CT_API_TOKEN`) directly at ChurchTools | Admin role; every person's data and write on `passwordStore`, outside the backend's log | Accepted (#4); rotate every secret in the file, the service user's password first ("Backend: authentication, admin role and audit log") |
@@ -38,7 +38,8 @@ Backend spec 3.2, 4.3, 4.4, D9; extension spec 16.
 
 - The secondary passwords in `passwordStore` (RSA ciphertext; the private key isn't on the backend). Whoever may
   **change** an entry can replace a person's secondary password and use it (WiFi/RADIUS as that person).
-- The admin role: read every entry's ciphertext, set or delete every person's secondary password, run `/v1/test`.
+- The admin role: read every entry's ciphertext (useless without the private key), set or delete every person's
+  secondary password, run `/v1/test`.
 - Machine-client registrations (`access.machineClients`): an `entries:read` client reads every entry, with no person
   behind it and no expiry.
 - `JWT_SECRET` (signs user tokens including the `admin` claim, and the caches), `OAUTH_CLIENT_SECRET`, the service
@@ -501,7 +502,7 @@ The policy (backend `PasswordPolicy`, backend spec 5.1), its client mirror (`src
 | --- | --- | --- | --- |
 | A user skips the extension's checks and stores a password that breaks the policy (too short, forbidden characters, over 128 bytes so encryption fails) | The backend checks every `secondaryPwd` itself (spec 4.6 step 3, 5.1), length first, so huge input costs nothing; the request body has a size limit (4.1); the client check is feedback only | – | `PasswordPolicyTest`, `InputApiTest`, `JsonBodyTest` |
 | Client/server drift: the mirror accepts what the backend rejects, or rejects what it accepts | Both sides run the same cases from `shared/password-policy-cases.json` (all 128 ASCII characters, length boundaries at 12/14/20/64/128/129 bytes, UTF-8 byte counting, the code order); the fake backend uses `checkPassword`; both sides also test every ASCII/byte value against their own literal set | – | `PasswordPolicyTest::testSharedCases`, `rules.test.ts` |
-| The backend's allowed set is widened (`#`, `'`, a space) without changing ct-radius, so stored passwords fail at RADIUS or reach ct-radius mishandled | Spec 5.1 rule 1 names the set a contract with ct-radius; the literal is pinned on both sides of this repo | ct-radius doesn't run the shared fixture (#19; `TODO.md`) | `PasswordPolicyTest`, `rules.test.ts` |
+| The backend's allowed set is widened (`#`, `'`, a space) without changing ct-radius, so stored passwords fail at RADIUS or reach ct-radius mishandled | Spec 5.1 rule 1 names the set a contract with ct-radius; the literal is pinned on both sides of this repo | ct-radius runs a copy of the shared fixture; a stale copy after a change here (#19; `TODO.md`) | `PasswordPolicyTest`, `rules.test.ts` |
 | Unicode tricks (normalization forms, look-alike Cyrillic letters, zero-width or no-break spaces, lone surrogates, NUL) make the two sides count or classify differently | Only ASCII is allowed, so normalization never matters; length counts UTF-8 bytes on both sides; zero-width space, NBSP, Cyrillic `а`, emoji and NUL are in the fixture; a lone surrogate is `invalid-character` on the client and invalid JSON for PHP; nothing is trimmed | – | `PasswordPolicyTest::testSharedCases`, `rules.test.ts` |
 | A user picks a weak custom password that passes the policy (`Password2024!`) and it's guessed or cracked from a captured WiFi exchange | Minimum 12 characters (configurable up to 64) with three classes; generation is the default; admins can switch `allowCustomPassword` off | No blocklist or strength estimate (#18); online guessing at RADIUS is ct-radius' concern | `PasswordPolicyTest` |
 | A user reuses their **ChurchTools password** as the secondary password, so ct-radius (and anyone who can decrypt `passwordStore`) holds it in plaintext | Not prevented | Open feature decision for the maintainer (`TODO.md`): reject equal `primaryPwd` and `secondaryPwd` in the backend, warn in the extension | – |
@@ -518,7 +519,7 @@ The policy (backend `PasswordPolicy`, backend spec 5.1), its client mirror (`src
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
 | 18 | No blocklist or strength meter for custom secondary passwords; a common pattern passes | Churches that need more switch `allowCustomPassword` off (generated passwords: about 6.2 bits per character, 74+ bits at 12 characters) | proposed |
-| 19 | The ct-radius character-set contract is enforced by convention across repositories | Until ct-radius runs the shared fixture | proposed |
+| 19 | The ct-radius character-set contract rests on a copied fixture: ct-radius (branch `feature/backend-cleanup`, not yet released or merged to its `main`) runs a copy of `shared/password-policy-cases.json` in `typescript/tests/parity/passwordPolicy.test.ts`, with source path and sha256 recorded in `tests/parity/SOURCES.json`. A copy, not a live read: after a change here ct-radius tests the old cases until someone copies the file again | A change of the fixture needs a manual re-copy in ct-radius (`TODO.md`); a stale copy is caught only if someone compares the hash | proposed |
 | 20 | A copied generated password stays in the system clipboard (and clipboard managers) after „Fertig“ | The extension can't clear it reliably | proposed |
 | 21 | Switching off `requirePasswordForPasswordChange` lets anyone at an unlocked, logged-in screen replace the user's secondary password in one click and see the new one | An admin's explicit choice | proposed |
 | 22 | The generated password is shown in clear by default (the eye hides it) | It is meant to be noted once | proposed |
@@ -569,7 +570,7 @@ Extension spec 4.3: `src/views/ManageView.vue`, `src/admin/manage.ts` (`searchUs
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 27 | The users-group restriction is a UI convenience: the `admin` claim (or a stolen admin token) can set, read or delete the entry of **any** existing ChurchTools person | By design an admin may read, set and delete any entry (backend spec, „Admin user“ and D9); whoever controls the admin group's membership holds that role and is trusted with it (extension spec 16.1 rule 4); whether consumers such as ct-radius check the users group is their contract | proposed |
+| 27 | The users-group restriction is a UI convenience: the `admin` claim (or a stolen admin token) can set or delete the entry of **any** existing ChurchTools person, and read it. Reading gives only whether the entry exists and its ciphertext, which the admin can't decrypt without the private key. The gain is setting it: the admin chooses or sees the new secondary password and can log into WiFi as that person; deleting it locks the person out | By design an admin may read, set and delete any entry (backend spec, „Admin user“ and D9); whoever controls the admin group's membership holds that role and is trusted with it (extension spec 16.1 rule 4); whether consumers such as ct-radius check the users group is their contract | proposed |
 | 28 | Replace without a question after a concurrent change: if the status was `none` when the flow opened and someone sets a password meanwhile, the admin's write replaces it without the dialog | The backend has no conditional write | proposed |
 | 29 | The member list is read once per visit; a person removed from the users group stays selectable until the page is opened again | The backend would accept the change anyway (#27) | proposed |
 | 30 | The target's person ID ends up in the browser history (`/manage/<id>`) | IDs only, no names | proposed |
@@ -983,7 +984,7 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 16 | Login | Login data of an abandoned page login stays in `sessionStorage` | proposed |
 | 17 | Login | A bogus callback during a running page login aborts it | proposed |
 | 18 | Password policy | No blocklist or strength meter for custom secondary passwords | proposed |
-| 19 | Password policy | ct-radius character-set contract by convention across repositories | proposed |
+| 19 | Password policy | ct-radius runs a copy of the shared fixture; a stale copy after a change here | proposed |
 | 20 | Password policy | A copied generated password stays in the clipboard | proposed |
 | 21 | Password policy | Switching off `requirePasswordForPasswordChange` allows one-click replacement at an unlocked screen | proposed |
 | 22 | Password policy | The generated password is shown in clear by default | proposed |
