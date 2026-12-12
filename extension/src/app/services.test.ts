@@ -1,4 +1,4 @@
-/** The backend factory of the app: the token is bound to the address each request goes to (security review F1). */
+/** The backend factory of the app: the token is bound to the address each request goes to. */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Auth, LOGIN_KEY, LoginUnavailable, PopupBlocked, TOKEN_KEY, type AuthEnv } from '../backend/auth';
 import { backendFor, createServices } from './services';

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * Several values in `settings` or `access` (spec 6.2, point B E1): none of them is used, by the extension or the
+ * Several values in `settings` or `access` (spec 6.2): none of them is used, by the extension or the
  * backend. Every value is shown with what decides where passwords go and who may read them (address with the real
  * host, OAuth client, rules; groups and the clients the backend would enable, with key fingerprints), and the fields
  * that differ are marked. The editor chooses which value stays; after a danger confirm naming the values to delete,

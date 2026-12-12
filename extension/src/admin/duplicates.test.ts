@@ -74,13 +74,13 @@ describe('describeDuplicates: settings', () => {
     it('names the host the browser really connects to, and invisible characters', async () => {
         const shown = describeDuplicates('settings', await values('settings', { ...settings, backendUrl: 'https://p​w.example' }, { ...settings, backendUrl: 'https://pw.example%2eevil.com' }, settings));
         expect(field(at(shown, 2), 'backendUrl')).toMatchObject({ host: 'pw.example.evil.com' });
-        // Every address names the host it connects to, also when it is written as such (round 2).
+        // Every address names the host it connects to, also when it is written as such.
         expect(field(at(shown, 3), 'backendUrl')?.host).toBe('pw.example');
         expect(field(at(shown, 1), 'backendUrl')?.invisible).toBe(true);
         expect(field(at(shown, 2), 'backendUrl')?.invisible).toBeUndefined();
     });
 
-    it('a long plain host whose address is cut still shows its full host, so the real domain stays visible (round 2)', async () => {
+    it('a long plain host whose address is cut still shows its full host, so the real domain stays visible', async () => {
         const host = `pw.gemeinde.de.${'a'.repeat(50)}.${'b'.repeat(50)}.attacker.example`;
         const shown = describeDuplicates('settings', await values('settings', settings, { ...settings, backendUrl: `https://${host}/api` }));
         const f = field(at(shown, 2), 'backendUrl')!;

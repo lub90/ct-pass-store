@@ -37,7 +37,7 @@ describe('ExtensionStore.readStartup().outdatedLayout (spec 6.3)', () => {
         expect(await new ExtensionStore(new MemoryKv()).readStartup().then((s) => s.outdatedLayout)).toBe(false);
         expect(await new ExtensionStore(new MemoryKv({ settings: ['{nope'] })).readStartup().then((s) => s.outdatedLayout)).toBe(false);
     });
-    it('is true for a schema-2 value that still holds the old person lists (F4: the migration converts it, so startup offers it)', async () => {
+    it('is true for a schema-2 value that still holds the old person lists (the migration converts it, so startup offers it)', async () => {
         expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ ...settings, adminUsers: [1] })] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
         expect(await new ExtensionStore(new MemoryKv({ settings: [JSON.stringify({ adminUsers: [1], schema: 'x' })] })).readStartup().then((s) => s.outdatedLayout)).toBe(true);
     });
@@ -252,7 +252,7 @@ class StubKv implements KvBackend {
 }
 const stored = (id: number, value: unknown): CtValue => ({ id, dataCategoryId: 1, value: JSON.stringify(value) });
 
-describe('duplicates (point B E1): never the highest value ID silently', () => {
+describe('duplicates (spec 6.2): never the highest value ID silently', () => {
     const five = { ...settings, revision: 3, backendUrl: 'https://five.example' };
     const nine = { ...settings, revision: 7, backendUrl: 'https://nine.example', future: { a: 1 } };
     const list = () => [stored(5, five), stored(9, nine), stored(2, settings)];
@@ -848,7 +848,7 @@ describe('unusable machine clients are listed and removable', () => {
         expect(written(kv)).toEqual([ok('clash', 'c')]);
     });
 
-    it('lists unusable entries on an invalid read too, when machineClients is a list (M1)', async () => {
+    it('lists unusable entries on an invalid read too, when machineClients is a list', async () => {
         const kv = new MemoryKv({ access: [JSON.stringify({ ...access, groups: 'broken', machineClients: [ok('good', 'g'), noName] })] });
         const r = await new ExtensionStore(kv).readAccess();
         expect(r.state).toBe('invalid');
@@ -861,13 +861,13 @@ describe('unusable machine clients are listed and removable', () => {
         expect(r.state === 'invalid' && r.unusable).toBeUndefined();
     });
 
-    it('refuses to drop when the stored entry at that index has another id (stale index, M2): nothing written', async () => {
+    it('refuses to drop when the stored entry at that index has another id (stale index): nothing written', async () => {
         const { kv, store } = run([ok('good', 'g'), { ...noName, id: 'other' }]);
         await expect(store.saveAccess({ ...access, machineClients: [ok('good', 'g') as never] }, 1, [{ index: 1, id: 'noname' }])).rejects.toBeInstanceOf(ConflictError);
         expect(kv.writes).toEqual([]);
     });
 
-    it('refuses to drop by an id when the stored entry has none, and the other way round (M2)', async () => {
+    it('refuses to drop by an id when the stored entry has none, and the other way round', async () => {
         const a = run(['text']);
         await expect(a.store.saveAccess({ ...access, machineClients: [] }, 1, [{ index: 0, id: 'text' }])).rejects.toBeInstanceOf(ConflictError);
         const b = run([noName]);
@@ -875,20 +875,20 @@ describe('unusable machine clients are listed and removable', () => {
         expect([...a.kv.writes, ...b.kv.writes]).toEqual([]);
     });
 
-    it('refuses to drop an index that is no unusable entry (any more), or is out of range (M2)', async () => {
+    it('refuses to drop an index that is no unusable entry (any more), or is out of range', async () => {
         const { kv, store } = run([ok('good', 'g')]);
         await expect(store.saveAccess({ ...access, machineClients: [ok('good', 'g') as never] }, 1, [{ index: 0, id: 'good' }])).rejects.toBeInstanceOf(ConflictError);
         await expect(store.saveAccess({ ...access, machineClients: [ok('good', 'g') as never] }, 1, [{ index: 5 }])).rejects.toBeInstanceOf(ConflictError);
         expect(kv.writes).toEqual([]);
     });
 
-    it('M2 pins the index: the same unusable id at another index is refused, nothing written (I3a)', async () => {
+    it('a pinned index: the same unusable id at another index is refused, nothing written', async () => {
         const { kv, store } = run([ok('aaa', 'a'), noName]);
         await expect(store.saveAccess({ ...access, machineClients: [ok('aaa', 'a') as never] }, 1, [{ index: 0, id: 'noname' }])).rejects.toBeInstanceOf(ConflictError);
         expect(kv.writes).toEqual([]);
     });
 
-    it('M2 with the read entry: a shifted list of same-id duplicates never drops the wrong one (I3b)', async () => {
+    it('with the read entry: a shifted list of same-id duplicates never drops the wrong one', async () => {
         const dupA = { ...ok('dup', 'd'), name: 'A' };
         const dupB = { ...ok('dup', 'e'), name: 'B' };
         // Read as [dupA, dupB]; meanwhile (revision unchanged) an entry was put in front.
@@ -911,7 +911,7 @@ describe('unusable machine clients are listed and removable', () => {
     });
 });
 
-describe('stored machine client entries, and removing them from a value of any state (F1)', () => {
+describe('stored machine client entries, and removing them from a value of any state', () => {
     const key = (c: string) => btoa(c.repeat(32));
     const ok = (id: string, c: string) => ({ id, name: id, publicKeys: [key(c)], permissions: ['entries:read'], createdAt: '2026-01-01' });
     const noName = { id: 'noname', publicKeys: [key('n')], permissions: ['entries:read'], createdAt: '2026-01-01' };
@@ -1048,7 +1048,7 @@ describe('stored machine client entries, and removing them from a value of any s
     });
 });
 
-describe('bidi controls in client names (M1)', () => {
+describe('bidi controls in client names', () => {
     const key = (c: string) => btoa(c.repeat(32));
     const named = (id: string, name: string, c: string) => ({ id, name, publicKeys: [key(c)], permissions: [], createdAt: '2026-01-01' });
 
@@ -1060,7 +1060,7 @@ describe('bidi controls in client names (M1)', () => {
         expect(kv.writes).toEqual([]);
     });
 
-    it('a stored bidi name with surrounding whitespace (read trimmed) doesn’t block saving other changes (T1)', async () => {
+    it('a stored bidi name with surrounding whitespace (read trimmed) doesn’t block saving other changes', async () => {
         const padded = named('old', ' A\u202Eb ', 'a');
         const kv = new MemoryKv({ access: [JSON.stringify({ ...access, machineClients: [padded] })] });
         const store = new ExtensionStore(kv);
@@ -1105,7 +1105,7 @@ describe('invisible characters in backendUrl', () => {
     });
 });
 
-describe('the host of a new backendUrl (F1)', () => {
+describe('the host of a new backendUrl', () => {
     it.each(['https://good.example%2eevil.com', 'https://\uFF47ood.example', 'https://g\u043E\u043Ed.example'])('a new or changed %j is refused on save', async (url) => {
         const { kv, store } = setup();
         await expect(store.saveSettings({ ...settings, backendUrl: url }, 1)).rejects.toBeInstanceOf(InvalidValueError);

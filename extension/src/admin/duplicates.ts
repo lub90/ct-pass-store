@@ -1,5 +1,5 @@
 /**
- * What the settings pages show of duplicate values (spec 6.2, point B E1), without the page: per stored value its
+ * What the settings pages show of duplicate values (spec 6.2), without the page: per stored value its
  * value id, revision, state and the fields that decide where passwords go and who may read them, so an editor can tell
  * a planted value from the real one before choosing which stays. Everything is unchecked data, shown as plain text:
  * cut, and marked for isolation (`<bdi>`) when it is stored text.

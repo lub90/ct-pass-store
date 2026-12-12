@@ -943,7 +943,7 @@ describe('the page checks its own rights', () => {
     });
 });
 
-describe('point-A review: the backend address (security F1)', () => {
+describe('the backend address', () => {
     const EVIL = 'https://evil.example';
     const problemJson = (slug: string, status: number) =>
         new Response(JSON.stringify({ type: `https://x.example/problems.md#${slug}`, title: slug, status }), { status, headers: { 'Content-Type': 'application/problem+json' } });
@@ -1002,7 +1002,7 @@ describe('point-A review: the backend address (security F1)', () => {
     });
 });
 
-describe('point-A review: renewal inside the click handler (I1)', () => {
+describe('renewal inside the click handler', () => {
     it('„Passwort festlegen“: ensureFresh and the popup run before the handler awaits anything', async () => {
         const { wrapper, session, clock, open } = await start();
         const fresh = vi.spyOn(session, 'ensureFresh');
@@ -1026,7 +1026,7 @@ describe('point-A review: renewal inside the click handler (I1)', () => {
     });
 });
 
-describe('point-A review: typed input counts as unsaved (I2)', () => {
+describe('typed input counts as unsaved', () => {
     async function invalidToken(s: Awaited<ReturnType<typeof start>>) {
         s.fakeBackend.failNext('invalid-token', 401);
         void s.session.call(() => s.fakeBackend.getEntry(ME)).catch(() => undefined);
@@ -1061,7 +1061,7 @@ describe('point-A review: typed input counts as unsaved (I2)', () => {
     });
 });
 
-describe('point-A review: failures before and after sending (I3, I5)', () => {
+describe('failures before and after sending', () => {
     it('the renewal before sending fails with an unreachable backend: its text, no unknown outcome, no PUT', async () => {
         const { wrapper, auth, clock, calls } = await start();
         await click(wrapper, TEXT.setPassword);
@@ -1113,7 +1113,7 @@ describe('point-A review: failures before and after sending (I3, I5)', () => {
     });
 });
 
-describe('point-A review: details only for admins and settings editors (I4)', () => {
+describe('details only for admins and settings editors', () => {
     const DETAIL = '<b>BACKEND_KEY</b> missing';
 
     it('a settings editor who is no admin sees „Details“ on a load error', async () => {
@@ -1146,7 +1146,7 @@ describe('point-A review: details only for admins and settings editors (I4)', ()
     });
 });
 
-describe('point-A review: „✓ Gespeichert“ only right after saving a chosen password (I6)', () => {
+describe('„✓ Gespeichert“ only right after saving a chosen password', () => {
     it('not after „Abbrechen“', async () => {
         const { wrapper } = await start();
         await click(wrapper, TEXT.setPassword);
@@ -1184,7 +1184,7 @@ describe('point-A review: „✓ Gespeichert“ only right after saving a chosen
     });
 });
 
-describe('point-A review: smaller cases (M1 to M11)', () => {
+describe('smaller cases', () => {
     it('a double click sends once; the submit button is disabled while sending', async () => {
         const { wrapper, holdPuts, calls } = await start();
         await click(wrapper, TEXT.setPassword);

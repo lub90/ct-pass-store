@@ -1,5 +1,5 @@
 /**
- * App layer (mounted): the operator-only startup warning (security review Q3a). A layout-2 `settings` value while
+ * App layer (mounted): the operator-only startup warning. A layout-2 `settings` value while
  * `access` is missing or names no admins group was probably written outside the setup: the operator is told on every
  * page, with the way to the backup and the setup.
  */

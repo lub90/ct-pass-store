@@ -310,7 +310,7 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
         expect(name.find('bdi').text()).toBe(`${long.slice(0, 40)}…`);
     });
 
-    it('an access value invalid here but used by the backend (F1): lists active and broken clients, removes one changing nothing else', async () => {
+    it('an access value invalid here but used by the backend: lists active and broken clients, removes one changing nothing else', async () => {
         const { wrapper, router, replaceAccess, storedAccess } = await open({ path: '/settings' });
         const value = { ...ACCESS, groups: { ...ACCESS.groups, users: { groupId: 42, createdBySetup: 'x' } }, machineClients: [client('reader', 'Leser', [key(1)]), noName], extra: { a: [1] } };
         await replaceAccess(value);
@@ -383,7 +383,7 @@ describe('Zugriff: entries the backend can’t use („falsch konfiguriert“)',
 const fp = (n: number) => keyFingerprint(new Uint8Array(32).fill(n));
 const noNameEntry = { id: 'noname', publicKeys: [key(5)], permissions: ['entries:read'], createdAt: '2026-11-01' };
 
-describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
+describe('Zugriff: removing the right entry', () => {
     it('removing the second of three removes exactly that one', async () => {
         const one = client('one', 'Eins', [key(1)]);
         const three = client('three', 'Drei', [key(3)]);
@@ -417,7 +417,7 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
         await answer(TEXT.cancel);
     });
 
-    it('every row shows a fingerprint per key and names in <bdi>, for active and broken entries (F2a)', async () => {
+    it('every row shows a fingerprint per key and names in <bdi>, for active and broken entries', async () => {
         const { wrapper } = await open({
             path: '/settings/access',
             access: access([client('one', 'Ei\u202Ens', [key(1), key(2)]), { ...client('dup', 'Look', [key(3), 'nope']), id: 'dup' }, client('dup', 'Alike', [key(4)])]),
@@ -433,7 +433,7 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
         expect(entries[1]!.text()).toContain('angelegt am 2026-11-01');
     });
 
-    it('removing one of two entries with the same id names the other, which it would turn on, and suggests removing both (F2b)', async () => {
+    it('removing one of two entries with the same id names the other, which it would turn on, and suggests removing both', async () => {
         const { wrapper } = await open({ path: '/settings/access', access: access([client('dup', 'Echt', [key(1)]), client('dup', 'Planted', [key(2)])]) });
         rowButton(broken(wrapper)[0]!, TEXT.remove)!.element.click();
         await settle();
@@ -459,7 +459,7 @@ describe('Zugriff: removing the right entry (I1, I8, F2)', () => {
     });
 });
 
-describe('Zugriff: page states and outcomes (I6, I7)', () => {
+describe('Zugriff: page states and outcomes', () => {
     it('a failed read shows the error with a retry that reads again', async () => {
         const { wrapper, router, store } = await open({ path: '/settings' });
         const real = store.readAccess.bind(store);
@@ -634,7 +634,7 @@ describe('Zugriff: guards and details (minors)', () => {
     });
 });
 
-describe('Zugriff: round 2', () => {
+describe('Zugriff: further cases', () => {
     it('a removal sends the entry as read: swapped look-alikes (same id, revision unchanged) are refused (N1)', async () => {
         const echt = client('dup', 'Echt', [key(1)]);
         const planted = client('dup', 'Planted', [key(2)]);
@@ -648,7 +648,7 @@ describe('Zugriff: round 2', () => {
         expect((await storedAccess()).machineClients).toEqual([planted, echt]);
     });
 
-    it('an entry with only unknown permissions reads as „darf nichts“, in the row and in the question (N2)', async () => {
+    it('an entry with only unknown permissions reads as „darf nichts“, in the row and in the question', async () => {
         const { wrapper } = await open({ path: '/settings/access', access: access([client('dup', 'Echt', [key(1)]), client('dup', 'Stern', [key(2)], { permissions: ['*'] })]) });
         expect(broken(wrapper)[1]!.text()).toContain('darf nichts');
         expect(broken(wrapper)[1]!.text()).not.toContain(TEXT.canRead);
@@ -808,7 +808,7 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         const remove = panel(wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]');
         expect(remove.element.checked).toBe(false);
         expect(plain(panel(wrapper).find('.cps-groupchange__delete').text())).toContain('„CtPassStore Nutzer“');
-        // Security M6: who would go with it (40 has Anna, Bert and Cleo active).
+        // Who would go with it (40 has Anna, Bert and Cleo active).
         expect(panel(wrapper).find('.cps-groupchange__delete').text()).toContain('Sie hat derzeit 3 Mitglieder.');
         // Names are isolated (bidi).
         expect(panel(wrapper).find('.cps-groupchange__grant').text()).toContain('„\u2068Gemeinde\u2069“');
@@ -957,7 +957,7 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
     });
 });
 
-describe('Zugriff: „Gruppe ändern“ after a failure (fix round 1)', () => {
+describe('Zugriff: „Gruppe ändern“ after a failure', () => {
     async function runTo43(h: Awaited<ReturnType<typeof operatorPage>>, remove = false): Promise<void> {
         await openChange(h.wrapper, 'users');
         await chooseExisting(h.wrapper, 43);

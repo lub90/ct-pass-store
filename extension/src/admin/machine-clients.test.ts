@@ -229,7 +229,7 @@ describe('describeEntry: what the page shows of a stored entry (any shape)', () 
         expect(describeEntry({ createdBy }).createdBy).toBeUndefined();
     });
 
-    it.each([[['*']], [['entries:write']], [[]], [[1, null]]])('permissions %j don’t read (N2)', (permissions) => {
+    it.each([[['*']], [['entries:write']], [[]], [[1, null]]])('permissions %j don’t read', (permissions) => {
         expect(describeEntry({ permissions }).canRead).toBe(false);
     });
 
@@ -248,7 +248,7 @@ describe('describeEntry: what the page shows of a stored entry (any shape)', () 
     });
 });
 
-describe('newlyEnabled: entries a removal would turn on (F2)', () => {
+describe('newlyEnabled: entries a removal would turn on', () => {
     const c = (id: string, k: number, extra: Record<string, unknown> = {}) => client(id, [key(k)], extra);
 
     it('removing one of two entries with the same id enables the other', () => {

@@ -113,7 +113,7 @@ interface Plan {
     lose: number | 'unknown' | null;
     /** `admins`, existing group: the operator isn't a member. */
     notMember: boolean;
-    /** Security M6: the old group's active members, shown next to the delete offer (`null`: no offer). */
+    /** The old group's active members, shown next to the delete offer (`null`: no offer). */
     oldMembers: number | 'unknown' | null;
 }
 const plan = shallowRef<Plan | null>(null);

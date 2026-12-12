@@ -102,7 +102,7 @@ describe('client form (spec 4.7)', () => {
         ['an id another client has', 'taken'],
         ['an id an unusable entry has', 'broken-one'],
         ['no id', ''],
-    ])('blocks saving with %s: Save disabled, a submit writes nothing (I4)', async (_n, id) => {
+    ])('blocks saving with %s: Save disabled, a submit writes nothing', async (_n, id) => {
         const noName = { id: 'broken-one', publicKeys: [key(9)], createdAt: '2026-11-01' };
         const { wrapper, writes } = await start({ path: '/settings/access/clients/new', access: access([client('taken', 'T', [key(1)]), noName]) });
         await type(wrapper, 'cps-client-name', 'Neu');
@@ -118,7 +118,7 @@ describe('client form (spec 4.7)', () => {
     it.each([
         ['empty', ''],
         ['only spaces and tabs', ' \t '],
-    ])('blocks saving with a name that is %s, and says so once touched (I4)', async (_n, name) => {
+    ])('blocks saving with a name that is %s, and says so once touched', async (_n, name) => {
         const { wrapper, writes } = await start({ path: '/settings/access/clients/new' });
         await type(wrapper, 'cps-client-id', 'my-client');
         await type(wrapper, 'cps-client-key-0', key(2));
@@ -131,7 +131,7 @@ describe('client form (spec 4.7)', () => {
         expect(writes).toEqual([]);
     });
 
-    it('refuses bidi controls in the name (M1)', async () => {
+    it('refuses bidi controls in the name', async () => {
         const { wrapper } = await start({ path: '/settings/access/clients/new' });
         await type(wrapper, 'cps-client-name', 'Rad\u202Eius');
         await type(wrapper, 'cps-client-key-0', key(2));
@@ -139,7 +139,7 @@ describe('client form (spec 4.7)', () => {
         expect(saveDisabled(wrapper)).toBe(true);
     });
 
-    it('a stored client whose name has bidi controls and padding doesn’t block adding another one (T1)', async () => {
+    it('a stored client whose name has bidi controls and padding doesn’t block adding another one', async () => {
         const { wrapper, storedAccess } = await start({ path: '/settings/access/clients/new', access: access([client('old', ' A\u202Eb ', [key(1)])]) });
         await type(wrapper, 'cps-client-name', 'Neu');
         await type(wrapper, 'cps-client-key-0', key(2));
@@ -147,7 +147,7 @@ describe('client form (spec 4.7)', () => {
         expect(((await storedAccess()).machineClients as { id: string }[]).map((c) => c.id)).toEqual(['old', 'neu']);
     });
 
-    it('an extra empty key row blocks saving (I4)', async () => {
+    it('an extra empty key row blocks saving', async () => {
         const { wrapper } = await start({ path: '/settings/access/clients/new' });
         await type(wrapper, 'cps-client-name', 'Neu');
         await type(wrapper, 'cps-client-key-0', key(2));
@@ -286,7 +286,7 @@ describe('client form (spec 4.7)', () => {
         expect(wrapper.find('.cps-settings-form__error').text()).toBe(TEXT.notSaved);
     });
 
-    it('editing a client that is not first: shows and saves that one; the first stays byte for byte (I2)', async () => {
+    it('editing a client that is not first: shows and saves that one; the first stays byte for byte', async () => {
         const first = client('first', 'Erster', [key(1)], { note: 'x' });
         const { wrapper, storedAccess } = await start({ path: '/settings/access/clients/second', access: access([first, client('second', 'Zweiter', [key(2)])]) });
         expect(input(wrapper, 'cps-client-name').element.value).toBe('Zweiter');
@@ -297,7 +297,7 @@ describe('client form (spec 4.7)', () => {
         expect(clients).toEqual([first, client('second', 'Zweiter neu', [key(2)])]);
     });
 
-    it('removing key 1 of 2 and turning reading off is stored; with one key left there is no remove button (I5)', async () => {
+    it('removing key 1 of 2 and turning reading off is stored; with one key left there is no remove button', async () => {
         const { wrapper, storedAccess } = await start({ path: '/settings/access/clients/rot', access: access([client('rot', 'Rotation', [key(1), key(2)])]) });
         const removeButtons = () => wrapper.findAll('button').filter((b) => b.text() === 'Entfernen');
         expect(removeButtons()).toHaveLength(2);
@@ -314,7 +314,7 @@ describe('client form (spec 4.7)', () => {
         expect(stored.permissions).toEqual([]);
     });
 
-    it('jumping from one client to another shows the other one; unsaved changes are asked about first (M4)', async () => {
+    it('jumping from one client to another shows the other one; unsaved changes are asked about first', async () => {
         const { wrapper, router } = await start({ path: '/settings/access/clients/bbb', access: access([client('aaa', 'A', [key(1)]), client('bbb', 'B', [key(2)])]) });
         expect(input(wrapper, 'cps-client-name').element.value).toBe('B');
         await type(wrapper, 'cps-client-name', 'B neu');

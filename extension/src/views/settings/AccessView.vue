@@ -11,7 +11,7 @@
  * - Every stored machine client entry, from the store's `clientEntries`: those the backend enables („aktiv“), and
  *   those it disables („falsch konfiguriert“, USER DECISION 2026-11-14) with their reasons. Each row shows the name
  *   (isolated, `<bdi>`), the permission, when and by whom it was created, and a fingerprint per key, so look-alikes
- *   can be told apart. Also when the value is invalid as a whole: the backend may still enable clients then (F1).
+ *   can be told apart. Also when the value is invalid as a whole: the backend may still enable clients then.
  * - Removal: a dangerous confirm that names every entry the removal would turn on (a duplicate id or a shared key
  *   disables both entries; removing one enables the other). The store removes exactly that entry (revision, index,
  *   raw id and the entry as read) and changes nothing else, so this works on an invalid value too, as long as it has
@@ -278,7 +278,7 @@ async function write(save: () => Promise<void>): Promise<void> {
     done.value = true;
 }
 
-/** The question's text: what removing does, and every entry it would turn on (F2). */
+/** The question's text: what removing does, and every entry it would turn on. */
 function questionText(row: Row): string {
     const parts = [row.entry.client ? t('access.removeText') : t('access.brokenRemoveText')];
     if (row.entry.reasons.includes('duplicate-id')) parts.push(t('access.duplicateHint'));

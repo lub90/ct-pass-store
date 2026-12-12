@@ -30,7 +30,7 @@ export type Read<T> =
      */
     | { state: 'ok'; value: T; valueId: number; issues?: string[]; unusable?: UnusableClient[]; clientEntries?: ClientEntry[] }
     /**
-     * More than one value in a one-value category (spec 6.2, point B E1). None of them is used: the backend refuses
+     * More than one value in a one-value category (spec 6.2). None of them is used: the backend refuses
      * them too. Every value is listed (lowest value ID first), read on its own, so an editor can see each one and
      * choose which stays (`resolveDuplicates`); every save and removal is refused meanwhile.
      */
@@ -203,8 +203,8 @@ export class ExtensionStore {
     }
 
     /**
-     * Whether the newest stored `access` value names an admins group (`groups.admins.groupId`), read raw (security
-     * review Q3a: layout-2 settings without it were probably written outside the setup). `false` when there is none.
+     * Whether the newest stored `access` value names an admins group (`groups.admins.groupId`), read raw (layout-2 settings without it were
+     * probably written outside the setup). `false` when there is none.
      */
     async accessNamesAdminsGroup(): Promise<boolean> {
         const { newest } = await this.load('access');

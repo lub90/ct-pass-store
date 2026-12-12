@@ -56,7 +56,7 @@ describe('backend url rules', () => {
         ['https://a\u0001.example', 'invalid'],
         ['https://a\u001B.example', 'invalid'],
         ['https://a.example/\u007F', 'invalid'],
-        // F1: the host the browser connects to must be the host shown.
+        // The host the browser connects to must be the host shown.
         ['https://good.example%2eevil.com', 'host-encoding'],
         ['https://good%2Eexample', 'host-encoding'],
         ['https://\uFF47ood.example', 'host-encoding'],

@@ -43,7 +43,7 @@ export interface AppStateHandle {
     /** Why not, for the pages that tell it; `null` until known (or when it couldn't be read). */
     operatorStatus: Ref<OperatorStatus | null>;
     /**
-     * Operators only (security review Q3a): layout-2 `settings` are stored, but `access` is missing or names no admins
+     * Operators only: layout-2 `settings` are stored, but `access` is missing or names no admins
      * group, so they were probably written outside the setup. Pages show a warning in the states `user` and `admin`.
      */
     accessUnconfigured: Ref<boolean>;
@@ -73,7 +73,7 @@ export interface AppStateHandle {
     holdLogin(): void;
     /**
      * Step 10 wrote `backendUrl` and `oauthClientId`, the ones step 9 configured `Auth` with: they are the app's now.
-     * `settings` take them at once (security M1: no page of this tab builds a backend client for the old address any
+     * `settings` take them at once (no page of this tab builds a backend client for the old address any
      * more, so no request body goes there), then the rest of `settings` is read again.
      */
     releaseLogin(written: { backendUrl: string; oauthClientId: string }): Promise<void>;

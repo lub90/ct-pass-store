@@ -1,5 +1,5 @@
 /**
- * App layer (mounted): duplicate `settings` and `access` values (spec 6.2, point B E1). None of them wins silently:
+ * App layer (mounted): duplicate `settings` and `access` values (spec 6.2). None of them wins silently:
  * the settings pages show every value and let an editor choose which stays; only then a guarded resolve deletes the
  * others. A save never deletes values nobody has seen.
  */
@@ -73,7 +73,7 @@ describe('duplicate settings at startup', () => {
         await keep(wrapper, SETTINGS_VALUE_ID);
         expect(dialog()?.textContent).toContain(`Wert ${SETTINGS_VALUE_ID}`);
         expect(dialog()?.textContent).toContain('Die anderen Werte werden gelöscht: Wert 301. Das lässt sich nicht rückgängig machen.');
-        // The address differs between the values: the dialog names the kept one's (S1); it is a danger dialog (I1).
+        // The address differs between the values: the dialog names the kept one's; it is a danger dialog.
         expect(dialog()?.textContent).toContain(`Backend-Adresse dieses Werts: \u2068${SETTINGS.backendUrl}\u2069 (verbindet zu \u2068pw.example\u2069).`);
         expect(dialog()?.textContent).toContain('OAuth-Client-ID dieses Werts: \u2068oauth-client-1\u2069.');
         expect(dialog()?.textContent).not.toContain('Passwortlänge');
@@ -172,7 +172,7 @@ describe('duplicate settings at startup', () => {
     it.each([
         ['without the delete right', { noDelete: true }, 'Dir fehlt in ChurchTools das Recht „delete custom data“ auf die Kategorie „settings“.'],
         ['when ChurchTools fails the delete', { failDelete: true }, 'ChurchTools antwortet gerade nicht. Versuch es gleich noch einmal.'],
-    ])('a delete that fails after the update (%s): the error shows, nothing is reported done, the duplicates stay (I2)', async (_n, o, text) => {
+    ])('a delete that fails after the update (%s): the error shows, nothing is reported done, the duplicates stay', async (_n, o, text) => {
         const { wrapper, all } = await start({ path: '/settings/rules', extra: [{ category: 'settings', value: PLANTED }], ...o });
         await keep(wrapper, SETTINGS_VALUE_ID);
         await answer(TEXT.confirm);
@@ -243,7 +243,7 @@ describe('duplicate settings at startup', () => {
         await answer(TEXT.cancel);
     });
 
-    it('a long planted host shows its ending on the card and in the dialog, though the address is cut (round 2)', async () => {
+    it('a long planted host shows its ending on the card and in the dialog, though the address is cut ', async () => {
         const host = `pw.gemeinde.de.${'a'.repeat(50)}.${'b'.repeat(50)}.attacker.example`;
         const { wrapper } = await start({ path: '/settings/rules', extra: [{ category: 'settings', value: { ...SETTINGS, backendUrl: `https://${host}/api` } }] });
         const url = card(wrapper, 301).find('[data-field="backendUrl"]');
