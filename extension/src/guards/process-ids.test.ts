@@ -17,6 +17,10 @@
  *   `round <n>`, `Review Focus <n>`, `Final review`, `security review`, `ruling`. Whitespace between their words may
  *   span a line break and a comment lead (`* ` or `// `). Accepted trade-off: `round <n>` also flags prose such as
  *   „round 2 digits“; reword it („two decimals“) instead of widening the pattern.
+ * - Accepted trade-off: `T<n>`, `M-<letter>`, `N<n>` and `R<n>` are not limited to a citation context (reviews cited
+ *   them in parentheses, after a colon and mid-sentence alike), so a TypeScript generic such as `<T1, T2>`, a date
+ *   format such as `yyyy-M-d` or a label such as `N2` in code is flagged too. Reword the code (`<K, V>`, `year-month-day`)
+ *   rather than widen the pattern.
  * Backend counterpart: `backend/tests/Unit/Guards/ProcessIdsTest.php`.
  */
 import fs from 'node:fs';
@@ -113,9 +117,29 @@ describe('process IDs', () => {
             ['* (security\n // review F3)', 'security\n // review'],
             ['* the\n * round 2 check', 'round 2'],
             ['* the fix\n // round', 'fix\n // round'],
+            ['the round\n2 check', 'round\n2'],
+            ['// Fix round 1', 'Fix round'],
+            ['// Security review: x', 'Security review'],
+            ['a generic <T1, T2> is flagged on purpose (reword it)', 'T1'],
+            ['a format yyyy-M-d is flagged on purpose (reword it)', 'M-d'],
             ['* Review\n * Focus 4', 'Review\n * Focus 4'],
         ];
         for (const [text, found] of forms) expect(text.match(PATTERN)?.[0], text).toBe(found);
+    });
+
+    it('scans the folders and file types it promises', () => {
+        const scanned = ['src', 'e2e', 'scripts', 'tests'].flatMap((dir) => files(path.join(ROOT, dir)).map((f) => path.relative(ROOT, f)));
+        expect(scanned).toEqual(
+            expect.arrayContaining([
+                'scripts/check-dist.js',
+                'scripts/build.test.ts',
+                'tests/contract/patience.ts',
+                'src/migrations/v0.0.0/MigrationView.vue',
+                'src/guards/process-ids.test.ts',
+            ]),
+        );
+        expect(scanned.some((f) => f.includes('node_modules'))).toBe(false);
+        expect(scanned.some((f) => f.startsWith('e2e/'))).toBe(true);
     });
 
     it('the pattern skips real identifiers and defined IDs', () => {
@@ -127,6 +151,12 @@ describe('process IDs', () => {
             'M12',
             "name: 'm2', message: 'm'",
             'the file `m2`',
+            "'m2",
+            "m2'",
+            '`m2',
+            'm2`',
+            'R10',
+            'R0',
             'timeout: 5m',
             'the endpoint A',
             'const controller = new AbortController();',
