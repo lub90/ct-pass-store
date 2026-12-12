@@ -9,9 +9,10 @@ read [What operators need to know](operator-guide.md): a few rules for the hosti
 ## What you need
 
 - A ChurchTools instance and a ChurchTools **super admin** (the operator, see [below](#give-yourself-the-operators-rights)).
-- Web hosting for the backend with FTP access and no shell. It needs PHP 8.3 or newer with the extensions `curl`,
-  `json`, `mbstring`, `openssl` and `sodium` (all are part of most hosting PHPs), a way to make the folder `public/` the
-  web root, and HTTPS.
+- Web hosting for the backend with upload access by SFTP (or FTPS, never plain FTP); no shell is needed. It needs
+  PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and `sodium` (all are part of most hosting
+  PHPs), a way to make the folder `public/` the web root, and HTTPS. How to secure the upload access:
+  [What operators need to know](operator-guide.md#hosting-the-backend).
 
 **Where to host it.** Every request calls ChurchTools at least once, so the backend's network path to ChurchTools
 decides how fast it is. Run it on a web server in a data centre, ideally close to your ChurchTools instance (for a
@@ -92,7 +93,7 @@ administration.
 
 Upload the backend right before the assistant:
 
-1. **Upload** the unpacked contents of the backend ZIP to your web hosting by FTP.
+1. **Upload** the unpacked contents of the backend ZIP to your web hosting by SFTP (or FTPS).
 2. **Make `public/` the web root.** The backend must be served over HTTPS. What the web server must allow, and the
    file modes to set, are in [`configuration.md`](../backend/docs/configuration.md#upload-and-set-permissions); put no
    other files into `public/`, because everything there can be served.
@@ -109,8 +110,8 @@ Open the extension from the toolbar. As operator you see the assistant („Einri
 Erweiterung wird gerade eingerichtet“ until it is done. Each step is saved in ChurchTools before the next one starts,
 so you can reload the page or come back later: the assistant carries on where you stopped and reuses what exists.
 One exception: if you stop after „Verbinden“ (step 8) and before „Fertig“ (step 10), the backend is already set up,
-and step 2 says so when you come back. Delete `config/credentials.php` on the server (by FTP), check again in step 2
-and carry on.
+and step 2 says so when you come back. Delete `config/credentials.php` on the server (by SFTP or FTPS), check again
+in step 2 and carry on.
 
 The assistant checks the server first (PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and
 `sodium`; the `config/`, `cache/` and `logs/` folders; file locking). The backend checks everything against
@@ -183,9 +184,9 @@ settings have no access configuration.
 1. **Backup (step 2):** the assistant creates the backup of everything the old installation stores and you download
    it. „Weiter“ is enabled only after the download and the ticked confirmation. It undoes the migration if needed:
    restore it under „Einstellungen“ → „Sicherung“.
-2. **Backend (step 3):** delete all files of the old backend on the server by FTP (also `config/credentials.php`),
-   upload the new one (see [Upload the backend](#upload-the-backend)) and continue right away. The old backend address
-   is prefilled.
+2. **Backend (step 3):** delete all files of the old backend on the server by SFTP or FTPS (also
+   `config/credentials.php`), upload the new one (see [Upload the backend](#upload-the-backend)) and continue right
+   away. The old backend address is prefilled.
 3. **Categories, groups, machine clients (steps 4 to 6):** the assistant creates `access` and gives you the rights on all
    categories, creates the groups (the admin group is prefilled with the old admins who still exist) and moves the
    valid machine clients; invalid ones are listed and dropped. The key and the stored passwords stay. Without a key but

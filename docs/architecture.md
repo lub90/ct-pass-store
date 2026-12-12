@@ -84,7 +84,7 @@ extension spec 16.2 with wizard spec 3.2.
 
 ### Setup
 
-1. The operator (a ChurchTools super admin) uploads the backend by FTP and runs the extension's setup wizard right
+1. The operator (a ChurchTools super admin) uploads the backend by SFTP (or FTPS) and runs the extension's setup wizard right
    away.
 2. The wizard checks the backend (`GET /v1/setup`), creates the categories, the key pair, the groups, the service user
    and the OAuth client in ChurchTools, and grants exactly the rights of the rights table (wizard spec 5).
@@ -311,7 +311,7 @@ Details and measurements: [`churchtools-platform.md`](reference/churchtools-plat
 ### Hosting
 
 - Ordinary shared PHP hosting: PHP `^8.3`, Apache with `.htaccess`, no daemon, no database, no shell, no server cron
-  guaranteed. Installation and updates are an FTP upload; the backend configures itself through the wizard (D6).
+  guaranteed. Installation and updates are an upload by SFTP (or FTPS); the backend configures itself through the wizard (D6).
 - The cache and the security stores are files that need `flock` between PHP processes (a local disk, not a network
   share without locking), and must stay bounded without any cron job (backend spec 6.1).
 - The client address is always `REMOTE_ADDR`: shared hosting has no trusted proxy configuration (backend spec 6.3).

@@ -10,7 +10,7 @@ it by hand is in [`configuration.md`](configuration.md). Which logs hold persona
 [Logs and personal data](configuration.md#logs-and-personal-data) and [Rotating secrets](configuration.md#rotating-secrets).
 
 Most tasks here need the **operator**: a ChurchTools super admin who has given themselves the extension's rights
-„Ansehen“ and „Eigene Kategorien erstellen“ (see the [setup guide](../../docs/setup.md#give-yourself-the-operators-rights)). Everything on the server is done by FTP;
+„Ansehen“ and „Eigene Kategorien erstellen“ (see the [setup guide](../../docs/setup.md#give-yourself-the-operators-rights)). Everything on the server is done by SFTP (or FTPS);
 no shell is needed.
 
 ## Update
@@ -22,7 +22,7 @@ An update replaces the backend's code and keeps its configuration.
    update both right after each other; in between the extension shows its admins that the versions don't match.
 2. Keep the release ZIP of the version that runs now, so you can go back to it.
 3. Download the new release ZIP `ctpassstore-backend-x.y.z.zip` and unpack it.
-4. Upload its contents by FTP over the old ones, but **keep `config/`**: never delete or overwrite
+4. Upload its contents by SFTP (or FTPS) over the old ones, but **keep `config/`**: never delete or overwrite
    `config/credentials.php`. `cache/` and `logs/` may stay too (the backend rebuilds the cache if it's gone).
    Delete files of the old version that the new ZIP no longer has. If you took write permission on `config/` away
    after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)) before you upload a changed
@@ -58,7 +58,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by FTP. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup again; until the next
+1. Delete `config/credentials.php` on the server by SFTP or FTPS. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup again; until the next
    step is done, it accepts the first valid setup from anyone, so continue at once.
 2. As operator, open „Einstellungen“ → „Einrichtung“ in the extension. The assistant runs the backend part of the
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check

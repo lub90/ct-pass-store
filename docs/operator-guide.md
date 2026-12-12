@@ -16,12 +16,13 @@ in the [setup guide](setup.md), how to run the backend in the [operations guide]
 
 ## Hosting the backend
 
-**Reach the hosting by SFTP or SSH only, with a dedicated password and two-factor login at the hoster.** Don't share
-FTP accounts, and keep the list of people with access short. Why: whoever can run code on the backend's web host
-receives everything that passes through the backend: the ChurchTools login of everyone who opens the extension, the
-ChurchTools passwords typed to confirm a change, every new secondary password, and the backend's own secrets. No code
-can defend against that, so the hosting account is the lock. Now and then compare the deployed files with the release
-ZIP; a checksum list in the release ZIP for this is planned.
+**Upload only over an encrypted connection: SFTP, or FTPS (FTP over TLS) if your hoster offers nothing else. Never
+use plain, unencrypted FTP.** Use a dedicated account for it, with two-factor login at the hoster where it is offered.
+Don't share accounts, and keep the list of people with access short. No shell is needed. Why: whoever can run code on
+the backend's web host receives everything that passes through the backend: the ChurchTools login of everyone who
+opens the extension, the ChurchTools passwords typed to confirm a change, every new secondary password, and the
+backend's own secrets. No code can defend against that, so the hosting account is the lock. Now and then compare the
+deployed files with the release ZIP; a checksum list in the release ZIP for this is planned.
 ([#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
 **Put nothing else into `public/`.** Everything there can be downloaded: no probes, no backups, no extra `php.ini`.
@@ -52,13 +53,14 @@ Both are the defaults after the setup, on „Einstellungen“ → „Passwortreg
 
 **Keep asking for the ChurchTools password before a change (`requirePasswordForPasswordChange`) on.** With it off,
 anyone at an unlocked, logged-in screen can replace that person's secondary password with one click and see the new
-one. With it on, the ChurchTools password passes through the backend, which matters only if the backend's host is taken
-over, and then the logins passing through are exposed anyway. The first danger needs no attack at all, so it stays on.
+one. With it on, the ChurchTools password passes through the backend, which matters only if the backend's host is
+taken over, and then the logins passing through are exposed anyway. The first danger needs no attack at all, so it
+stays on.
 ([#21](threat-model.md#password-policy-and-secondary-passwords),
 [#78](threat-model.md#backend-hosting-and-deploy-configuration))
 
-**Keep custom passwords (`allowCustomPassword`) off.** Generated passwords are strong; a chosen one only has to pass
-the length and character rules, and there is no check against common passwords such as `Password2024!`.
+**Keep custom passwords (`allowCustomPassword`) off.** Generated passwords are strong; a chosen one only
+has to pass the length and character rules, and there is no check against common passwords such as `Password2024!`.
 ([#18](threat-model.md#password-policy-and-secondary-passwords))
 
 ## The admin group

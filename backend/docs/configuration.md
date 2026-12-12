@@ -208,7 +208,7 @@ permission first: `chmod 700 config` if PHP runs as your hosting user. Under `mo
 run it (see above).
 
 Under `mod_php` the assistant writes `credentials.php` as the web server user, with mode `600`. That file then stays
-writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over FTP.
+writable for PHP even after `config/` is back to `750`, and your hosting user can neither `chmod` nor read it over SFTP or FTPS.
 So under `mod_php` write `credentials.php` by hand instead: copy `credentials-example.php`, fill it in, and set mode
 `640`, your hosting user as owner and the web server's group as group.
 
@@ -333,7 +333,7 @@ from a public authority such as Let's Encrypt.
 
 The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
 assistant tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over FTP and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](#upload-and-set-permissions)).
+over (new secrets), delete `config/credentials.php` over SFTP or FTPS and run the assistant again. If you took write permission on `config/` away after the setup, give yourself write permission first (see [Upload and set permissions](#upload-and-set-permissions)).
 
 ### The assistant reports failed checks (`422 setup-check-failed`)
 
