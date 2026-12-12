@@ -429,6 +429,17 @@ ask the maintainer first) and a test account; never a production instance.
    answers `token-expired`, Safari may block the renewal popup. The expected fallback is the „Sitzung erneuern“
    banner, with everything typed kept; a click on its button opens the popup. The browser tests can't show this:
    WebKit's popup blocker is off under Playwright, so only a real Safari tells.
+7. **Rights path on the wizard's first page.** As a super admin without the two CtPassStore rights, open the setup (or
+   the migration). Expected: the path shown („Personen & Gruppen → deine Person → Berechtigungen → CtPassStore“)
+   leads to the place in ChurchTools where both rights are granted. Switch ChurchTools and the extension to English
+   and compare the English path („Persons & groups → your person → Permissions → CtPassStore“) with ChurchTools'
+   English labels.
+8. **Groups a super admin doesn't belong to.** In the wizard's groups step, „Choose an existing group“, as a super
+   admin who is not a member of a given group. Expected: that group is listed and can be chosen. If ChurchTools hides
+   it, note it: the step would then need another way to find groups.
+9. **Person link of the service user.** In the service-user step's manual fallback (shown when setting the password
+   fails). Expected: the link `https://<instance>/persons/<id>` opens that person's page in ChurchTools, not an error
+   page.
 
 ## CI and releases
 
