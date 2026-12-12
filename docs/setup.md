@@ -3,7 +3,8 @@
 This guide takes you from the download to a working installation: upload the extension, give yourself two rights in
 ChurchTools, upload the backend, then run the setup assistant. The assistant creates everything else in ChurchTools and
 connects the backend; nobody copies a secret. If you already run the old CtPassStore, see
-[Migrate an installation of the old CtPassStore](#migrate-an-installation-of-the-old-ctpassstore).
+[Migrate an installation of the old CtPassStore](#migrate-an-installation-of-the-old-ctpassstore). Before you start,
+read [What operators need to know](operator-guide.md): a few rules for the hosting and the super admin account.
 
 ## What you need
 
@@ -156,6 +157,8 @@ caveat described there applies).
 
 ## Later: use, update, operate
 
+- The rules for running it safely (hosting access, the super admin account, the settings to keep, the admin group)
+  are in [What operators need to know](operator-guide.md).
 - What the extension's pages do once it is set up is described in the [user guide](../extension/docs/user-guide.md).
 - Updating the extension in ChurchTools keeps its data. Updating the backend, reconnecting it (new secrets, a lost
   `config/credentials.php`), the cleanup of gone persons, what to back up on the server and moving it to another

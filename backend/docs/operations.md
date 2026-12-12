@@ -1,5 +1,8 @@
 # Running the CtPassStore backend
 
+Read [What operators need to know](../../docs/operator-guide.md) first: the rules for hosting access, the super admin
+account and the settings that keep an installation safe.
+
 This guide is for the people who run the backend's server: what to do on an update, when and how to reconnect the
 backend, how to clean up the entries of gone persons, what to back up on the server, and how to move the backend to another server. Installing it the first time, and
 migrating an installation of the old CtPassStore, is described in [`docs/setup.md`](../../docs/setup.md); configuring

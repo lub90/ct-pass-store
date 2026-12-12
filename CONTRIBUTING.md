@@ -28,8 +28,9 @@ Each question has one home, so a fact is written once and the other documents li
 - **What** a part does: the specs in `docs/specs/`.
 - **Why** it is built this way: [`docs/architecture.md`](docs/architecture.md).
 - **What can go wrong**: [`docs/threat-model.md`](docs/threat-model.md).
-- **How to run it**: the user docs (the READMEs, [`docs/setup.md`](docs/setup.md), the user guide, the backend's
-  configuration and operations guides).
+- **How to run it**: the user docs (the READMEs, [`docs/setup.md`](docs/setup.md),
+  [`docs/operator-guide.md`](docs/operator-guide.md), the user guide, the backend's configuration and operations
+  guides).
 - **How to work on it**: the development guides of the two parts and this file.
 
 Rules for changing them:

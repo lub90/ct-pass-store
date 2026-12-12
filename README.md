@@ -37,7 +37,7 @@ CtPassStore consists of:
 ### Setup Procedure
 > **Version 0.1.0 is not released yet.** The release waits for ct-radius; until then there are no release downloads. See the CHANGELOGs of the [extension](./extension/CHANGELOG.md) and the [backend](./backend/CHANGELOG.md).
 
-Everything from the download to the first password is in the [setup guide](./docs/setup.md): upload the extension to ChurchTools, upload the backend by FTP, then run the extension's setup assistant. Updates, backups and moving the backend are in the [operations guide](./backend/docs/operations.md).
+Everything from the download to the first password is in the [setup guide](./docs/setup.md): upload the extension to ChurchTools, upload the backend by FTP, then run the extension's setup assistant. Updates, backups and moving the backend are in the [operations guide](./backend/docs/operations.md). The rules that keep an installation safe, for the operator and the admins, are in [What operators need to know](./docs/operator-guide.md).
 
 Install backend and extension with the same first two version numbers (e.g. backend `0.1.x` with extension `0.1.x`; see [versioning](./docs/specs/versioning.md)).
 

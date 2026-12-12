@@ -1,0 +1,121 @@
+# CtPassStore – What operators need to know
+
+The rules that keep an installation safe, for the church's operator and its admins. Each rule says why it exists and
+what to do; the link at its end leads to the risk in the [threat model](threat-model.md). How to install CtPassStore is
+in the [setup guide](setup.md), how to run the backend in the [operations guide](../backend/docs/operations.md).
+
+## Who is who
+
+- **The operator** is a ChurchTools super admin who has given themselves the extension's rights „Ansehen“ and „Eigene
+  Kategorien erstellen“. Only the operator runs the setup, reconnects the backend, makes backups and changes the
+  settings. See [Give yourself the operator's rights](setup.md#give-yourself-the-operators-rights).
+- **The extension's admins** are the members of the admin group („CtPassStore Admins“). They set or delete other
+  people's secondary passwords and see the settings read-only.
+- **Users** are the members of the users group („CtPassStore Nutzer“). They set their own secondary password on „Mein
+  Passwort“.
+
+## Hosting the backend
+
+**Reach the hosting by SFTP or SSH only, with a dedicated password and two-factor login at the hoster.** Don't share
+FTP accounts, and keep the list of people with access short. Why: whoever can run code on the backend's web host
+receives everything that passes through the backend: the ChurchTools login of everyone who opens the extension, the
+ChurchTools passwords typed to confirm a change, every new secondary password, and the backend's own secrets. No code
+can defend against that, so the hosting account is the lock. Now and then compare the deployed files with the release
+ZIP; a checksum list in the release ZIP for this is planned.
+([#78](threat-model.md#backend-hosting-and-deploy-configuration))
+
+**Put nothing else into `public/`.** Everything there can be downloaded: no probes, no backups, no extra `php.ini`.
+See [Upload and set permissions](../backend/docs/configuration.md#upload-and-set-permissions).
+([#49](threat-model.md#backend-hosting-and-deploy-configuration))
+
+**Keep `config/credentials.php` like a password.** It holds the secrets that let the backend act in ChurchTools and
+sign admin logins. Store a copy only in a password manager or an encrypted store, see
+[Backup of the server](../backend/docs/operations.md#backup-of-the-server). If it may have leaked, rotate every secret
+in it ([Rotating secrets](../backend/docs/configuration.md#rotating-secrets)).
+([#4](threat-model.md#backend-authentication-admin-role-and-audit-log))
+
+## The super admin account
+
+**Use the operator account only for operator tasks:** the setup, a migration, backup and restore, reconnecting the
+backend and changing the settings. For „Mein Passwort“ and „Passwörter verwalten“ use a separate, normal ChurchTools
+account without super admin rights, and put that account into the admin group if you need admin work.
+
+Why: every time the extension logs a person in to the backend, the backend receives that person's ChurchTools login
+for its checks. The backend discards it, but someone who has taken over the backend's web host could keep it and act
+in ChurchTools as that person. For a normal account that is bad; for a super admin it is all of ChurchTools. The
+fewer times a super admin logs in, the smaller this window.
+([#78](threat-model.md#backend-hosting-and-deploy-configuration))
+
+## Settings to keep
+
+Both are the defaults after the setup, on „Einstellungen“ → „Passwortregeln“.
+
+**Keep asking for the ChurchTools password before a change (`requirePasswordForPasswordChange`) on.** With it off,
+anyone at an unlocked, logged-in screen can replace that person's secondary password with one click and see the new
+one. With it on, the ChurchTools password passes through the backend, which matters only if the backend's host is taken
+over, and then the logins passing through are exposed anyway. The first danger needs no attack at all, so it stays on.
+([#21](threat-model.md#password-policy-and-secondary-passwords),
+[#78](threat-model.md#backend-hosting-and-deploy-configuration))
+
+**Keep custom passwords (`allowCustomPassword`) off.** Generated passwords are strong; a chosen one only has to pass
+the length and character rules, and there is no check against common passwords such as `Password2024!`.
+([#18](threat-model.md#password-policy-and-secondary-passwords))
+
+## The admin group
+
+**Keep the admin group small.** An admin can set a new secondary password for any ChurchTools person, not only for
+members of the users group, and so log into the WiFi as them. An admin can also delete entries, which locks the person
+out. An admin can't read stored passwords: they are encrypted, and the key to read them is only on the machine
+clients such as ct-radius. ([#27](threat-model.md#extension-passwörter-verwalten-an-admin-acting-for-another-person))
+
+**Every role in the admin group counts as admin**, also an observer role you add for other reasons. Whoever can change
+the group's members is an admin too, see
+[Choose the admin group](../backend/docs/configuration.md#choose-the-admin-group).
+([#5](threat-model.md#backend-authentication-admin-role-and-audit-log))
+
+**Removing an admin isn't instant.** A removed admin keeps their role for up to 15 minutes, until their login to the
+backend expires, also when they log out of ChurchTools. Switching to another admin group takes up to 20 minutes. In
+an emergency, replace `JWT_SECRET` (see [Rotating secrets](../backend/docs/configuration.md#rotating-secrets)): every
+login to the backend ends at once. ([#1](threat-model.md#backend-authentication-admin-role-and-audit-log),
+[#2](threat-model.md#backend-authentication-admin-role-and-audit-log),
+[#15](threat-model.md#extension-login-token-and-session))
+
+## Who may write `settings` and `access`
+
+**Normally only the operator.** Whoever can write the extension's `settings` or `access` data in ChurchTools controls
+where passwords are sent (the backend address) and who may read them (the machine clients and the admin group). Don't
+grant these rights to anyone else, see
+[Who must be trusted with the backend
+address](../extension/docs/user-guide.md#who-must-be-trusted-with-the-backend-address).
+([#10](threat-model.md#extension-churchtools-layer-and-kv-store),
+[#34](threat-model.md#extension-zugriff-and-machine-clients), [#74](threat-model.md#extension-backend-channel))
+
+**Check „Zugriff“ and its rights check now and then**: the machine clients listed, and the status dot per group. A
+machine client stays valid when the person who added it leaves. Changes of the machine clients, the admin group and
+the backend address appear as `notice` lines in the backend log
+([Logs and personal data](../backend/docs/configuration.md#logs-and-personal-data)).
+([#34](threat-model.md#extension-zugriff-and-machine-clients))
+
+## The cleanup of gone persons
+
+**There is no cap on how many entries one cleanup run deletes.** If someone archives many persons in ChurchTools by
+mistake, stop the web cron or the server cron at once, before its next `apply` run, and fix ChurchTools first. Deleted
+entries are gone: those persons must set new secondary passwords. See
+[Clean up entries of gone persons](../backend/docs/operations.md#clean-up-entries-of-gone-persons-optional).
+([#51](threat-model.md#gone-persons-cleanup-bincleanupphp-post-v1cleanup))
+
+**The IDs of deleted persons stay in the backend log for up to 14 days.** Mention this in the church's record of
+processing activities. ([#52](threat-model.md#gone-persons-cleanup-bincleanupphp-post-v1cleanup))
+
+## Known limits worth knowing
+
+- **Concurrent edits:** two people saving the settings at the same moment can overwrite each other; an admin's change
+  can replace a password someone set a moment earlier without the usual question; a write that lands after leaving
+  the page replaces the password unseen. Set a new one if in doubt.
+  ([#9](threat-model.md#extension-churchtools-layer-and-kv-store),
+  [#28](threat-model.md#extension-passwörter-verwalten-an-admin-acting-for-another-person),
+  [#24](threat-model.md#password-policy-and-secondary-passwords))
+- **Clipboard:** a copied password stays in the clipboard after „Fertig“; clear it or copy something else.
+  ([#20](threat-model.md#password-policy-and-secondary-passwords))
+- **Shown in clear:** a generated password is shown in clear once, so it can be noted; mind who sees the screen.
+  ([#22](threat-model.md#password-policy-and-secondary-passwords))
