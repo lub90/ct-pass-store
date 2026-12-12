@@ -48,6 +48,11 @@ Do these steps in this order:
    hosting account for unknown files and scheduled jobs (cron) at the hoster; if you suspect the hoster itself, move
    to another host. Then upload a clean release. Don't reconnect yet.
 3. **Restore or check the data in ChurchTools, before the reconnect.**
+   - First write down every OAuth client of the instance (in ChurchTools under „Administration → OAuth-Clients“),
+     or at least the client ID the settings name now (`oauthClientId`). A restore replaces the settings and with them
+     that client ID, and the reconnect deletes only the client the settings name then. The client that was in use
+     during the takeover can be another one, for example after a reconnect between the backup and the takeover, or
+     after one the attacker forced; step 4 deletes it by hand.
    - If you have a backup from before the takeover, restore it now („Einstellungen“ → „Sicherung“). It brings back the
      stored passwords, the settings, „Zugriff“ and the public key; if the public key differs, the page asks you to
      confirm it separately. Restore before the reconnect: the backup's settings name the old OAuth client, which the
@@ -62,11 +67,13 @@ Do these steps in this order:
      `TODO.md`); don't let users set new passwords under a key you don't hold.
 4. **Reconnect and rotate every secret** („Einstellungen“ → „Einrichtung“, after steps 1 to 3;
    [Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect gives the service user a new
-   password and replaces the OAuth client. **Check in ChurchTools that the old OAuth client is deleted**, and delete
-   it by hand if it is still there: only that cuts off the logins the attacker kept. Deleting a client revokes every
-   OAuth token issued for it at once; changing a person's password does not (both measured on a test instance).
-   Also have the users who logged in to the extension meanwhile change their ChurchTools password, because the
-   attacker may have it.
+   password and replaces the OAuth client the settings name.
+   **Then delete in ChurchTools („Administration → OAuth-Clients“) every OAuth client of the backend except the new
+   one, and every client nobody knows**: the ones you wrote down in step 3, and one the wizard reports it could not
+   delete. The new one is the client the reconnect just created; its client ID is `OAUTH_CLIENT_ID` in the new
+   `config/credentials.php`. Deleting a client revokes every OAuth token issued for it at once, which cuts off the
+   logins the attacker kept; a password reset by an admin does not (both measured on a test instance). Also have the
+   users who logged in to the extension meanwhile change their ChurchTools password, because the attacker may have it.
 5. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
    so in practice all users must, unless you restored the stored passwords from a backup made before the takeover.
 6. **Treat it as a personal-data breach:** assess whether it must be reported under the applicable data-protection
