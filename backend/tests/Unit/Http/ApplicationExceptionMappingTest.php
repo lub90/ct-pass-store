@@ -89,9 +89,15 @@ final class ApplicationExceptionMappingTest extends TestCase
             $type = \CtPassStore\Http\Problem\ProblemMapping::type($reason);
             self::assertNotSame('', \CtPassStore\Http\Problem\ProblemMapping::fixedDetail($reason), $reason->value);
             self::assertNotSame(\CtPassStore\Http\Problem\ProblemType::InternalError, $type, $reason->value);
+            self::assertDoesNotMatchRegularExpression('/\bftp\b/i', \CtPassStore\Http\Problem\ProblemMapping::fixedDetail($reason), $reason->value);
         }
-        self::assertStringContainsString(
-            'delete config/credentials.php over SFTP (or FTPS).',
+    }
+
+    /** SU-11: the detail names an encrypted upload, as the docs do. */
+    public function testAlreadyConfiguredSaysToDeleteCredentialsOverSftpOrFtps(): void
+    {
+        self::assertSame(
+            'The backend is already set up. To run the wizard again, delete config/credentials.php over SFTP (or FTPS).',
             \CtPassStore\Http\Problem\ProblemMapping::fixedDetail(\CtPassStore\Application\Failure\Reason::AlreadyConfigured),
         );
     }
