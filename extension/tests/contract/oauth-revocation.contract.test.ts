@@ -81,6 +81,8 @@ describe('ChurchTools OAuth token revocation, measured on the test instance', ()
 
         const after = await whoami(second.access);
         expect(after.status, redactBody(after.text)).toBe(401);
+        const original = await whoami(first.access);
+        expect(original.status, redactBody(original.text)).toBe(401);
         const refreshed = await refresh(second.refresh);
         expect(refreshed.status, redactBody(refreshed.text)).toBeGreaterThanOrEqual(400);
         expect(refreshed.status, redactBody(refreshed.text)).toBeLessThan(500);

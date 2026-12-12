@@ -70,8 +70,10 @@ Do these steps in this order:
    password and replaces the OAuth client the settings name.
    **Then delete in ChurchTools („Administration → OAuth-Clients“) every OAuth client of the backend except the new
    one, and every client nobody knows**: the ones you wrote down in step 3, and one the wizard reports it could not
-   delete. The new one is the client the reconnect just created; its client ID is `OAUTH_CLIENT_ID` in the new
-   `config/credentials.php`. Deleting a client revokes every OAuth token issued for it at once, which cuts off the
+   delete. Leave clients of other integrations alone. The new one is the client the reconnect just created: the
+   wizard lists its ID under „In ChurchTools angelegt“. If you no longer have that list, it is `OAUTH_CLIENT_ID` in
+   the new `config/credentials.php`; read it on the server and keep no copy, because the file holds every backend
+   secret. Deleting a client revokes every OAuth token issued for it at once, which cuts off the
    logins the attacker kept; a password reset by an admin does not (both measured on a test instance). Also have the
    users who logged in to the extension meanwhile change their ChurchTools password, because the attacker may have it.
 5. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
