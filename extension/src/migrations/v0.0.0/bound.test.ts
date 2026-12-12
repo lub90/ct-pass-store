@@ -5,7 +5,7 @@ import { newMigrationSession, type MigrationSession } from './session';
 const URL_A = 'https://pw.example';
 const bound = (over: Partial<MigrationSession> = {}): MigrationSession => ({ ...newMigrationSession(), binding: 'ok', backendUrl: URL_A, oauth: { identifier: 'c1', secret: 's' }, ...over });
 
-describe('boundHere (m70: one predicate for the done page’s banner and dialog)', () => {
+describe('boundHere (one predicate for the done page’s banner and dialog)', () => {
     it('only this session’s passed binding check for exactly this address and client', () => {
         expect(boundHere(bound(), URL_A, 'c1')).toBe(true);
         expect(boundHere(bound(), URL_A, 'c2')).toBe(false);

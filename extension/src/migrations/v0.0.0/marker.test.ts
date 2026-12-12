@@ -51,7 +51,7 @@ describe('ensureSetupCompletedMarker', () => {
         return id === undefined ? null : ct.values(MODULE, id);
     };
 
-    it('creates the category when missing, through ensureCategories (the one creation path, M3), and writes {"setupCompleted": true} once', async () => {
+    it('creates the category when missing, through ensureCategories (the one creation path), and writes {"setupCompleted": true} once', async () => {
         const ct = instance(FOUR);
         const create = vi.spyOn(ct, 'createCategory');
         await ensureSetupCompletedMarker(ct, MODULE);

@@ -8,10 +8,10 @@ import { ExtensionStore } from '@/store/repository';
 import { loadMigrationFacts } from './facts';
 
 /**
- * F4: the three call sites that tell the layouts apart (startup, the backup's `layout`, the migration's facts) agree
+ * The three call sites that tell the layouts apart (startup, the backup's `layout`, the migration's facts) agree
  * on the same stored values. `kind`: what the newest `settings` value is.
  */
-describe('the layout call sites agree (F4)', () => {
+describe('the layout call sites agree', () => {
     const MODULE = 7;
     const OPERATOR = 1;
     const NONE: Permissions = {
@@ -62,7 +62,7 @@ describe('the layout call sites agree (F4)', () => {
         const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
         const kv = new MemoryKv({ settings: [JSON.stringify(value === V2 ? OLD : V2), JSON.stringify(value)], ...(marker ? { setupCompleted: [] } : {}) });
         const startup = (await new ExtensionStore(kv).readStartup()).outdatedLayout;
-        // Two settings values (one of each layout) never pass the restore's reader: the refusal carries the layout (I3).
+        // Two settings values (one of each layout) never pass the restore's reader: the refusal carries the layout.
         const collected = await collectBackup(ct, context, OPERATOR, new Date(), 'ct.example', V000_BACKUP).catch((e: unknown) => {
             if (e instanceof BackupUnreadableError) return e;
             throw e;

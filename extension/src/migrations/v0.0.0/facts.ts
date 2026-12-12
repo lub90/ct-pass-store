@@ -59,7 +59,7 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
     const settingsIsV2 = isCurrentLayoutSettings(newest);
     const oldSettings = settingsIsV2 ? null : newest;
     const older = parsed.slice(1);
-    // I2: identical old duplicates are converted together in step 9; differing ones stop the migration.
+    // Identical old duplicates are converted together in step 9; differing ones stop the migration.
     const oldSettingsDiffer = !settingsIsV2 && collapseIdentical(parsed).length > 1;
     let v2Settings = settingsIsV2 ? setup.settings : null;
     // Step 9 replaced the newest value and was interrupted before it deleted the older (old-layout) duplicates: the
@@ -75,7 +75,7 @@ export async function loadMigrationFacts(ct: CtApi, store: ExtensionStore, conte
             v2Settings = { oauthClientId };
         }
     }
-    // N2: an `access` category that exists while the operator's rights on it (O1) aren't effective yet reads as nothing;
+    // An `access` category that exists while the operator's rights on it (O1) aren't effective yet reads as nothing;
     // that is not the same as missing. (`settings` is no such sign: before step 4 the operator never holds O1 on it.)
     const accessUnreadable = listed.some((c) => c.name === 'access') && !setup.categories.access;
     return {

@@ -100,7 +100,7 @@ async function remove(): Promise<void> {
         if (e instanceof CleanupNotEffectiveError) message = t('migration.rights.notEffective', { domains: e.domains.map((d) => d.label).join(', ') });
         else if (e instanceof CtForbiddenError) message = t('setup.forbidden');
         else message = t('setup.failed');
-        // What was removed is gone now: the listing is read again. `load` clears the error, so it is set after (I5).
+        // What was removed is gone now: the listing is read again. `load` clears the error, so it is set after.
         await load();
         error.value = message;
     } finally {

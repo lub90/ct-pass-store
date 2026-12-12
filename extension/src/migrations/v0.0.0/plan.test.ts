@@ -124,8 +124,8 @@ describe('nextMigrationStep', () => {
         expect(nextMigrationStep(afterConnect(), full({ done: setupDone, binding: 'failed' }))).toBe('binding');
     });
 
-    describe('Review Focus 2: interrupted after step 9 (settings layout 2, setupCompleted still there)', () => {
-        it('a new session resumes at backend, then the rights again (F3: only the session marks them done), then serviceUser; backup, categories, groups and clients are not repeated', () => {
+    describe('interrupted after step 9 (settings layout 2, setupCompleted still there)', () => {
+        it('a new session resumes at backend, then the rights again (only the session marks them done), then serviceUser; backup, categories, groups and clients are not repeated', () => {
             expect(nextMigrationStep(afterConnect(), newMigrationSession())).toBe('backend');
             expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example' })).toBe('rights');
             expect(nextMigrationStep(afterConnect(), { ...newMigrationSession(), backendUrl: 'https://b.example', rights: 'cleaned' })).toBe('serviceUser');
@@ -166,7 +166,7 @@ describe('nextMigrationStep', () => {
     });
 });
 
-describe('F3: a layout-2 settings value the migration did not write (planted while setupCompleted exists)', () => {
+describe('a layout-2 settings value the migration did not write (planted while setupCompleted exists)', () => {
     const planted = (over: Partial<MigrationFacts> = {}): MigrationFacts =>
         fresh({ oldSettings: null, settingsIsV2: true, machineClientsMoved: true, settings: { oauthClientId: 'x' }, ...over });
 
@@ -185,7 +185,7 @@ describe('F3: a layout-2 settings value the migration did not write (planted whi
         expect(nextMigrationStep(planted({ ...groupsOnly, access: withService, settings: null }), newMigrationSession())).toBe('settingsTampered');
     });
 
-    it('access not readable yet (rights not effective, N2) is a retry, never the tampered stop', () => {
+    it('access not readable yet (rights not effective) is a retry, never the tampered stop', () => {
         expect(nextMigrationStep(planted({ accessUnreadable: true }), newMigrationSession())).toBe('unreadable');
         expect(nextMigrationStep(planted({ accessUnreadable: true }), full({ done: setupDone, binding: 'ok' }))).toBe('unreadable');
         expect(nextMigrationStep(planted({ accessUnreadable: true, operator: { operator: false, superAdmin: true, missing: ['view'] } }), newMigrationSession())).toBe('requirements');

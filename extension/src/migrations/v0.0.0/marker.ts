@@ -13,7 +13,7 @@ const MARKER_RIGHTS = ['view custom data', 'create custom data'] as const;
 /**
  * Migration step 4 (wizard spec 7): makes sure the old layout's marker `{"setupCompleted": true}` exists, so a migration
  * interrupted before step 10 is still seen as old (spec 6.3). The category comes from `ensureCategories` with its
- * extra categories (the one creation path, M3: created only if the list after the see-all grant lacks it, also
+ * extra categories (the one creation path: created only if the list after the see-all grant lacks it, also
  * right before the create), and the value is written only if the category has none: never a second value. Needs
  * `create custom category` for a missing category; the 403 is the caller's.
  */

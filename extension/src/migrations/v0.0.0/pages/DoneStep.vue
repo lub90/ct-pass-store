@@ -9,7 +9,7 @@
  * - A resume after the address was written but before the marker was deleted (a reload, the session's secrets gone):
  *   only the marker is deleted. Unless this session's binding check passed for the stored address and client, the page
  *   shows the stored address's host and asks the backend-address dialog (`confirmBackendUrlChange`) first: the value
- *   may have been written outside the migration (security review F3). Declining deletes nothing.
+ *   may have been written outside the migration. Declining deletes nothing.
  * - The operator check (W3) runs before each of the two writes.
  * Then the self-test runs once with the login of step 9. Test names and messages are the backend's plain text.
  */
@@ -51,7 +51,7 @@ const declined = ref(false);
 let alive = true;
 onBeforeUnmount(() => (alive = false));
 
-/** The host of the stored address, shown before it is accepted on a resume (F3); the same rule as the dialog (m70). */
+/** The host of the stored address, shown before it is accepted on a resume; the same rule as the dialog. */
 const storedHost = computed(() => storedHostToConfirm(props.session, props.storedBackendUrl, props.storedOauthClientId));
 
 class Declined extends Error {}

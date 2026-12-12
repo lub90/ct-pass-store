@@ -100,7 +100,7 @@ describe('„Sicherung“ with the support of the old installation', () => {
 
 describe('„Sicherung“ with the support: the marker a restore keeps', () => {
     const START = { ...RESTORE_START, viewGroupIds: [40] };
-    it('a v2 file without a backend address says the old setup marker stays (I1)', async () => {
+    it('a v2 file without a backend address says the old setup marker stays', async () => {
         const { wrapper } = await start({ ...START, categories: [...FULL.categories, 'setupCompleted'] as typeof FULL.categories, values: [{ categoryId: SETUP_COMPLETED_ID, value: { setupCompleted: true } }] });
         await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: undefined }] }));
         expect(wrapper.find('main .cps-restore__marker-kept').text()).toBe('Die Datei enthält keine Backend-Adresse, deshalb bleibt die Einrichtungsmarke der alten Version (setupCompleted) bestehen: Danach ist die Erweiterung weiter im Zustand „Datenumstellung nötig“.');
@@ -117,7 +117,7 @@ describe('„Sicherung“ with the support: the backup of a half-migrated instan
         Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((b: Blob) => (blobs.push(b), 'blob:x/1')) });
     });
 
-    it('a half-migrated instance (settings already v2, the old marker still there) gets its own text (I3)', async () => {
+    it('a half-migrated instance (settings already v2, the old marker still there) gets its own text', async () => {
         const { wrapper } = await start({
             ...FULL,
             publicKey: pem,

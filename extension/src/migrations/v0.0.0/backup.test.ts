@@ -45,7 +45,7 @@ describe('readBackup of an old file with V000_BACKUP', () => {
         expect(r.file.categories.settings).toEqual([oldSettings]);
         expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
     });
-    it('refuses differing duplicates in settings, naming the category (F7)', () => {
+    it('refuses differing duplicates in settings, naming the category', () => {
         expect(problem(parse(base({ categories: { settings: [oldSettings, { ...oldSettings, adminUsers: [9] }] } })))).toEqual(dup('settings'));
         // Arrays keep their order: a reordered list is a different value.
         expect(problem(parse(base({ categories: { settings: [{ ...oldSettings, adminUsers: [1, 2] }, { ...oldSettings, adminUsers: [2, 1] }] } })))).toEqual(dup('settings'));
@@ -143,7 +143,7 @@ describe('collectBackup of an old installation with V000_BACKUP', () => {
         expect(file.categories).toEqual({ settings: [OLD_SETTINGS], encryptionSettings: [], passwordStore: [{ personId: 5, secondaryPwd: 'AAAA' }], setupCompleted: [MARKER] });
     });
 
-    it('detects the layout on the highest-ID settings value, as startup and the migration do (F5)', async () => {
+    it('detects the layout on the highest-ID settings value, as startup and the migration do', async () => {
         // Probed below the reader's check: a file with both a v2 and an old settings value is refused by it.
         const unreadableOf = async (ct: CtApi) => (await collect(ct).catch((e: unknown) => e)) as BackupUnreadableError;
         expect((await unreadableOf(instance(V2, [v(101, 11, SETTINGS), v(109, 11, OLD_SETTINGS)], [11]))).layout).toBe('old');
@@ -162,12 +162,12 @@ describe('collectBackup of an old installation with V000_BACKUP', () => {
         expect(file.categories.setupCompleted).toEqual([MARKER]);
     });
 
-    it("a collected old file reads back with the restore's reader and the support (I3)", async () => {
+    it("a collected old file reads back with the restore's reader and the support", async () => {
         const oldFile = await collect(instance(OLD, [v(101, 11, OLD_SETTINGS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' }), v(105, 15, MARKER)], []));
         expect(readBackup(JSON.stringify(oldFile), V000_BACKUP)).toMatchObject({ ok: true, file: { layout: 'old', categories: oldFile.categories } });
     });
 
-    describe('a file the restore would refuse is never returned (I3)', () => {
+    describe('a file the restore would refuse is never returned', () => {
         const refused = async (ct: CtApi) => {
             const error = await collect(ct).catch((e: unknown) => e);
             expect(error).toBeInstanceOf(BackupUnreadableError);
@@ -228,7 +228,7 @@ describe('planRestore with V000_BACKUP', () => {
         expect(p.layout).toBe('v2');
     });
 
-    it('deletes the setupCompleted category (I1) after settings when the restored settings hold backendUrl', () => {
+    it('deletes the setupCompleted category after settings when the restored settings hold backendUrl', () => {
         const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
         const p = plan(file({ settings: [settings], access: [{}] }), state({ setupCompleted: [{}] }));
         expect(p.writes.map((w) => w.category)).toEqual(['access', 'settings', 'setupCompleted']);
@@ -284,7 +284,7 @@ describe('planRestore with V000_BACKUP', () => {
         expect(valuesOf(p, 'passwordStore')).toEqual([pw(1)]);
     });
 
-    it('an old-layout file without access does not say that no group rights are checked (m17)', () => {
+    it('an old-layout file without access does not say that no group rights are checked', () => {
         const old = plan(file({ settings: [{}] }, { layout: 'old' }), state());
         expect(old.accessChange).toBeNull();
         expect(old.accessMissing).toBe(false);
@@ -362,7 +362,7 @@ describe('executeRestore with V000_BACKUP', () => {
         expect(dataChanges.length).toBeGreaterThanOrEqual(3);
     });
 
-    it('a layout-2 restore with backendUrl deletes the setupCompleted category, so the layout is new (I1)', async () => {
+    it('a layout-2 restore with backendUrl deletes the setupCompleted category, so the layout is new', async () => {
         const ct = instance([...V2, { id: 15, name: 'setupCompleted' }], [...existing(), v(201, 15, { setupCompleted: true })]);
         const settings = { schema: 2, revision: 1, backendUrl: 'https://pw.example' };
         const parsed = { format: 'ctpassstore-backup', formatVersion: 1, layout: 'v2', createdAt: '2026-11-16T10:00:00.000Z', instance: 'church.example.org', extensionVersion: '1.0.0', categories: { settings: [settings] } } as const;

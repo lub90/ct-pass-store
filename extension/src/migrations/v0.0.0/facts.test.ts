@@ -108,7 +108,7 @@ describe('loadMigrationFacts', () => {
     });
 });
 
-describe('loadMigrationFacts: duplicate settings values (I2)', () => {
+describe('loadMigrationFacts: duplicate settings values', () => {
     it('old values with differing content are told; identical ones are not', async () => {
         const differing = instance(OLD_CATEGORIES, [value(109, 11, { ...OLD, passwordLength: 20 }), value(101, 11, OLD), ...STANDARD_VALUES.slice(1)]);
         expect((await loadMigrationFacts(differing.ct, differing.store, context)).oldSettingsDiffer).toBe(true);
@@ -162,7 +162,7 @@ describe('loadMigrationFacts: duplicate settings values (I2)', () => {
     });
 });
 
-describe('loadMigrationFacts: access not readable yet (N2)', () => {
+describe('loadMigrationFacts: access not readable yet', () => {
     it("a category that exists without the operator's rights effective yet is unreadable, not missing", async () => {
         const v2 = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'c1' };
         const categories = [...OLD_CATEGORIES, { id: 12, name: 'access' }];

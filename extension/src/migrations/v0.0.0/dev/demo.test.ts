@@ -104,7 +104,7 @@ describe('the demo scenario of the old installation (v0.0.0)', () => {
         }
     });
 
-    it('lists a distinctive fragment of the real public key (m69), not the PEM frame', () => {
+    it('lists a distinctive fragment of the real public key, not the PEM frame', () => {
         const fragments = DEMO_STRINGS.filter((s) => DEMO_OLD_PUBLIC_KEY.includes(s));
         expect(fragments.length).toBeGreaterThan(0);
         for (const s of fragments) expect(s).not.toMatch(/BEGIN|END|PUBLIC KEY|^MII/);

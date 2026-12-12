@@ -3,7 +3,7 @@ import { oldUserRefusal } from './old-user';
 
 const facts = { operatorId: 1, serviceUserId: 2 as number | null, groupMembers: new Set([3, 4]) };
 
-describe('oldUserRefusal (Review Focus 4)', () => {
+describe('oldUserRefusal', () => {
     it('refuses the operator, the new service user and members of the users or admins group, each with its reason', () => {
         expect(oldUserRefusal(1, facts)).toBe('operator');
         expect(oldUserRefusal(2, facts)).toBe('serviceUser');

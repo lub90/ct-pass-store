@@ -6,7 +6,7 @@
  * Reading only: `collectBackup` adds the operator's own read rights and never revokes any; the operator check (W3) runs
  * right before it.
  *
- * The file is checked by the restore's own reader before it is offered (security review F5, in `collectBackup` since I3):
+ * The file is checked by the restore's own reader before it is offered (in `collectBackup`):
  * a backup the restore would refuse is never offered nor counted, and the page names the category that doesn't fit.
  */
 import { onBeforeUnmount, ref } from 'vue';

@@ -6,7 +6,7 @@
  * Plain data, no imports: `scripts/check-dist.js` imports this file with Node to read `DEMO_STRINGS`.
  */
 export const DEMO_STRINGS: string[] = [
-    // DEMO_OLD_PUBLIC_KEY (m69): a piece of the key itself, not of the PEM frame every key shares.
+    // DEMO_OLD_PUBLIC_KEY: a piece of the key itself, not of the PEM frame every key shares.
     'yTz0HhZaSycBo2vUxB7z',
     'Altschnittstelle',
     'ctpassstore-alt',

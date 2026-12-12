@@ -10,7 +10,7 @@ const en: MigrationTexts = {
             restored: 'The extension is now in the state “data migration needed”. The data migration comes next.',
             start: 'Start the migration now',
         },
-        // The hint on the setup's backend step (security review Q3b).
+        // The hint on the setup's backend step.
         setupHint: 'Are you updating an old CtPassStore installation? Then the “data migration” should have appeared instead of the setup. Stop here and check what the category “settings” holds and who may change it in ChurchTools.',
         intro: 'The assistant converts the data of the old CtPassStore installation to the new format. Each step is saved in ChurchTools right away.',
         steps: {

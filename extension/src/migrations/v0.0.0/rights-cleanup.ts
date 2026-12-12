@@ -3,7 +3,7 @@
  * a status or a group role, outside what the new installation needs. Preselected for removal: every write right and
  * every right on `encryptionSettings` or `passwordStore`; view rights are listed, not preselected.
  *
- * Never listed (controller ruling for M4; removing them would break the installation just set up): O1 and the rights
+ * Never listed (removing them would break the installation just set up): O1 and the rights
  * the operator granted themselves (`view`, `create custom category`, `view custom category` on -1, wizard spec 3.2 and
  * W3), S1–S3 of the new service user once it exists (resume case), and the table rows (3.2) of the roles of the users
  * and admins groups, which step 5 has just granted.
@@ -35,7 +35,7 @@ export interface CleanupDomain {
 
 /**
  * One selection of one right of one domain. Items are per (domain, right, selection), not per (domain, right): a
- * domain that holds a right on several categories can lose one of them and keep the others (Review Focus 5).
+ * domain that holds a right on several categories can lose one of them and keep the others.
  */
 export interface CleanupItem {
     domain: CleanupDomain;

@@ -6,14 +6,14 @@
  * second tab is the normal path (rule 2). The migration session lives only in this component's memory and is dropped
  * when it unmounts or the migration ends; it never goes to any storage.
  *
- * - An old `settings` value that can't be converted, or several differing ones (I2), stop the wizard before any write
- *   (Review Focus 1), with the restore link (M4).
- * - `access` or layout-2 `settings` that can't be read yet (rights not effective) is a retry, not a stop (N2). So it
+ * - An old `settings` value that can't be converted, or several differing ones, stop the wizard before any write, with the restore
+ *   link.
+ * - `access` or layout-2 `settings` that can't be read yet (rights not effective) is a retry, not a stop. So it
  *   can't loop forever (r1, e.g. a second operator without O1 after step 9), it also offers to grant the operator
  *   their own O1 rights on the four categories (add-only, read back, as step 4) and links to the restore.
  * - Step 4 with no key while `passwordStore` has entries stops it too (`keyLost`).
  * - A layout-2 `settings` value the wizard didn't write (no groups, service user or client while the marker exists)
- *   stops it before the backup (`settingsTampered`, security review F3), pointing to the restore.
+ *   stops it before the backup (`settingsTampered`, wizard spec 7), pointing to the restore.
  * - Step 9 replaces the old `settings` value in place (same value ID, layout 2, no `backendUrl`), then as the setup.
  * - Step 10 writes `backendUrl`, then deletes `setupCompleted`; step 11 deletes the old API user or is skipped.
  */
@@ -110,7 +110,7 @@ const converted = computed<ConvertResult | null>(() => {
     if (!f || f.settingsIsV2 || f.oldSettings === null) return null;
     return convertSettings(f.oldSettings);
 });
-/** Review Focus 1: a value that can't be converted, or differing duplicates (I2), stop the wizard before any write. */
+/** A value that can't be converted, or differing duplicates, stop the wizard before any write. */
 const settingsProblem = computed(() => {
     if (!facts.value?.operator.operator) return null;
     if (facts.value.oldSettingsDiffer) return t('migration.settingsDuplicates');
@@ -186,10 +186,10 @@ async function recheck(): Promise<boolean> {
 /**
  * Step 9 (spec 7): the old `settings` value is replaced in place by layout 2 without `backendUrl` (`replaceV000Settings`,
  * same value ID), with the new client's `oauthClientId` in the same write: a layout-2 value without it while the marker
- * exists counts as changed outside the migration (F3), so there is no moment in between. Read fresh right before: a
+ * exists counts as changed outside the migration, so there is no moment in between. Read fresh right before: a
  * value that is layout 2 already (a resume, another tab) stays as it is.
  *
- * Identical old duplicates (I2): the newest is replaced, then the older ones are deleted (value first, deletions last,
+ * Identical old duplicates: the newest is replaced, then the older ones are deleted (value first, deletions last,
  * as `resolveDuplicates`: an interruption leaves duplicates, never a lost value; the next run deletes them). Differing
  * ones are refused here too (the planner stops before step 3 already).
  */

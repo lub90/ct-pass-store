@@ -78,7 +78,7 @@ const OLD: HarnessOptions = {
     settings: OLD_SETTINGS,
     access: null,
     categories: ['settings', 'encryptionSettings', 'passwordStore', 'setupCompleted'],
-    // A real RSA-4096 key: the backup of step 2 must pass the restore's own check (F5).
+    // A real RSA-4096 key: the backup of step 2 must pass the restore's own check.
     publicKey: DEMO_OLD_PUBLIC_KEY,
     values: [
         { categoryId: STORE_ID, value: ENTRY },
@@ -267,19 +267,19 @@ describe('the migration wizard: entry', () => {
         expect(h.wrapper.find('.cps-migration').exists()).toBe(false);
     });
 
-    it('an old settings value that can’t be converted stops with a clear text before any write (Review Focus 1)', async () => {
+    it('an old settings value that can’t be converted stops with a clear text before any write', async () => {
         const h = await start({ ...OLD, settings: { ...OLD_SETTINGS, passwordLength: 4 } });
         const grants = vi.spyOn(h.ct, 'applyPermissions');
         expect(main(h.wrapper)).toContain('Die alten Einstellungen (settings) können nicht umgestellt werden: Die Passwortlänge ist kleiner als 8.');
         expect(button(h.wrapper, TEXT.createBackup)).toBeUndefined();
         expect(h.writes).toEqual([]);
         expect(grants).not.toHaveBeenCalled();
-        // M4: the same way back as for settings changed outside the migration.
+        // The same way back as for settings changed outside the migration.
         expect(h.wrapper.find('.cps-migration a[href="/settings/backup"]').exists()).toBe(true);
     });
 });
 
-describe('an old settings value with an extra `schema` key (Review Focus 1)', () => {
+describe('an old settings value with an extra `schema` key', () => {
     const PLANTED = { ...OLD_SETTINGS, schema: 2 };
 
     it('still counts as the old layout: the backup is asked first, and step 9 converts it in place', async () => {
@@ -296,7 +296,7 @@ describe('an old settings value with an extra `schema` key (Review Focus 1)', ()
     });
 });
 
-describe('F3: a layout-2 settings value planted while setupCompleted exists', () => {
+describe('a layout-2 settings value planted while setupCompleted exists', () => {
     const EVIL = 'https://evil.example';
     const PLANTED_V2 = { schema: 2, revision: 1, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12, oauthClientId: 'x' };
     const TAMPERED = 'Die Einstellungen (settings) wurden außerhalb der Datenumstellung geändert';
@@ -321,7 +321,7 @@ describe('F3: a layout-2 settings value planted while setupCompleted exists', ()
         expect(main(h.wrapper)).toContain('The settings were changed outside the migration');
     });
 
-    it('access that exists but can’t be read yet (rights not effective, N2) is a retry, not the tampered stop', async () => {
+    it('access that exists but can’t be read yet (rights not effective) is a retry, not the tampered stop', async () => {
         // Step 4 let the operator see every category; O1 on access isn't effective yet.
         const seen = [...OLD_PERMISSIONS['view custom category'], ACCESS_ID];
         const h = await start({ ...OLD, settings: PLANTED_V2, categories: [...OLD.categories!, 'access'], permissions: { ...OLD_PERMISSIONS, 'view custom category': seen } });
@@ -431,7 +431,7 @@ describe('F3: a layout-2 settings value planted while setupCompleted exists', ()
     });
 });
 
-describe('F5: the migration backup must be restorable', () => {
+describe('the migration backup must be restorable', () => {
     it('a backup the restore would refuse is not offered: the category is named, no download, no checkbox', async () => {
         const h = await start({ ...OLD, publicKey: 'NOT-A-KEY' });
         await click(h.wrapper, TEXT.createBackup);
@@ -613,7 +613,7 @@ describe('page 7: rights cleanup', () => {
         const h = await start(OLD);
         await seedOldRights(h);
         await passClients(h.wrapper);
-        // m51: the new service user doesn't exist yet at step 7, so the intro doesn't talk about its rights.
+        // The new service user doesn't exist yet at step 7, so the intro doesn't talk about its rights.
         expect(main(h.wrapper)).toContain('Deine Rechte und die der beiden Gruppen bleiben und stehen nicht hier.');
         expect(main(h.wrapper)).not.toContain('neuen Dienstnutzers');
         const rows = h.wrapper.findAll('.cps-migration__right');
@@ -639,7 +639,7 @@ describe('page 7: rights cleanup', () => {
         expect(await h.fakeCt.domainPermissions('status', 1)).toEqual([{ authId: await authId(h, 'ctpassstore:view'), dataId: null }]);
     });
 
-    it('removed rights that don’t go away keep their error visible after the listing is read again (I5)', async () => {
+    it('removed rights that don’t go away keep their error visible after the listing is read again', async () => {
         const h = await start(OLD);
         await seedOldRights(h);
         await passClients(h.wrapper);
@@ -732,7 +732,7 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         const settingsWrites = () => h.writes.filter((w) => w.categoryId === SETTINGS_ID).length;
         const before = settingsWrites();
         await click(h.wrapper, TEXT.connect);
-        // Same value ID, layout 2, the old fields gone, no backendUrl yet; the new client in the same write (F3: a
+        // Same value ID, layout 2, the old fields gone, no backendUrl yet; the new client in the same write (a
         // layout-2 value without it while the marker exists would stop a resume as changed outside the migration).
         const values = await settingsValues(h);
         expect(values.map((v) => v.id)).toEqual([SETTINGS_VALUE_ID]);
@@ -754,7 +754,7 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
         expect(await categoryNames(h)).not.toContain('setupCompleted');
         expect(main(h.wrapper)).toContain('Die Datenumstellung ist abgeschlossen.');
-        // M1: a reload doesn't come back to step 11 (the state is no longer outdated-installation).
+        // A reload doesn't come back to step 11 (the state is no longer outdated-installation).
         expect(main(h.wrapper)).toContain('Lädst du die Seite vorher neu, kommt dieser Schritt nicht wieder: Lösch den alten API-Nutzer dann von Hand in der Personenverwaltung von ChurchTools.');
         await click(h.wrapper, TEXT.toOldUser);
         expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
@@ -770,7 +770,7 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
     });
 });
 
-describe('duplicate old settings values (I2)', () => {
+describe('duplicate old settings values', () => {
     it('identical ones: step 9 replaces the newest and deletes the others, and the migration goes through step 10', async () => {
         const h = await start({ ...OLD, values: [...OLD.values!, { categoryId: SETTINGS_ID, value: { ...OLD_SETTINGS } }] });
         expect(await settingsValues(h)).toHaveLength(2);
@@ -903,7 +903,7 @@ describe('page 11: the old API user', () => {
     });
 });
 
-describe('resuming after a reload (Review Focus 2)', () => {
+describe('resuming after a reload', () => {
     it('after the categories: the backup is asked again, nothing is created twice', async () => {
         const h = await start(OLD);
         await passCategories(h.wrapper);
@@ -954,7 +954,7 @@ describe('resuming after a reload (Review Focus 2)', () => {
             await w.find<HTMLInputElement>('#cps-setup-backend-url').setValue(BACKEND_URL);
             await settle();
             await click(w, TEXT.check);
-            // F3: the rights are listed again (only the session marks them done).
+            // The rights are listed again (only the session marks them done).
             await passRightsPage(w);
             expect(heading(w)).toBe('Schritt 8 von 11: Dienstnutzer');
             await click(w, TEXT.serviceSubmit);

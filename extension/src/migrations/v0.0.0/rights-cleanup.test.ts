@@ -197,7 +197,7 @@ describe('cleanupCandidates (wizard spec 7 step 7)', () => {
         );
     });
 
-    it('rights granted by status are listed, a status `view` not preselected (Review Focus 5)', async () => {
+    it('rights granted by status are listed, a status `view` not preselected', async () => {
         const { ct, ids } = await installation();
         const { items } = await cleanupCandidates(ct, ids, KEEP, [SETUP_COMPLETED]);
         const status = items.filter((i) => i.domain.type === 'status');

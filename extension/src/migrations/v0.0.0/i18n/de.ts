@@ -10,7 +10,7 @@ const de = {
             restored: 'Die Erweiterung ist jetzt im Zustand „Datenumstellung nötig“. Als Nächstes kommt die Datenumstellung.',
             start: 'Datenumstellung jetzt starten',
         },
-        // The hint on the setup's backend step (security review Q3b).
+        // The hint on the setup's backend step.
         setupHint: 'Aktualisierst du eine alte CtPassStore-Installation? Dann hätte statt der Einrichtung die „Datenumstellung“ erscheinen müssen. Hör hier auf und prüf, was in der Kategorie „settings“ steht und wer sie in ChurchTools ändern darf.',
         intro: 'Der Assistent stellt die Daten der alten CtPassStore-Installation auf das neue Format um. Jeder Schritt wird sofort in ChurchTools gespeichert.',
         steps: {
