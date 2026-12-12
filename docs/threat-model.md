@@ -28,7 +28,7 @@ access and backend changes → machine-client reads.
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 42 | Whoever can upload the extension module (`administer custom modules`) replaces its code, and with it every user's session and typed passwords | Same trust as ChurchTools system admins | proposed |
+| 42 | Whoever can upload the extension module (`administer custom modules`) replaces its code, and with it every user's session and typed passwords | Same trust as ChurchTools system admins | approved |
 
 ## Backend: authentication, admin role and audit log
 
@@ -84,13 +84,13 @@ Backend spec 3.2, 4.3, 4.4, D9; extension spec 16.
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 1 | A person removed from the admin group (or from `view`) stays admin until their token expires (15 minutes) | No revocation list; emergency revocation is rotating `JWT_SECRET` | proposed |
-| 2 | Changing the admin group takes up to 20 minutes (5 minutes cache plus 15 minutes token) | Same as above, plus the settings/access cache | proposed |
-| 3 | ChurchTools system admins and the service user are trusted | They can grant themselves any right, join the admin group or read `passwordStore` directly; the backend can't defend against them | proposed |
-| 4 | A stolen `JWT_SECRET` forges admin tokens | The secret forges any user's token anyway; mitigation is file permissions and rotation; see #78 for a backend host taken over | proposed |
-| 5 | Every role in the admin group counts (extension spec 16.1) | A church that adds observers in another role makes them admins; documented, not enforced | proposed |
-| 6 | An access-only outage of ChurchTools blocks logins for its duration (502/503), as a settings outage does | The alternative would silently demote admins | proposed |
-| 7 | Up to 100 sequential group pages per login | Only members of very many groups are affected, and only their own logins slow down | proposed |
+| 1 | A person removed from the admin group (or from `view`) stays admin until their token expires (15 minutes) | No revocation list; emergency revocation is rotating `JWT_SECRET` | approved |
+| 2 | Changing the admin group takes up to 20 minutes (5 minutes cache plus 15 minutes token) | Same as above, plus the settings/access cache | approved |
+| 3 | ChurchTools system admins and the service user are trusted | They can grant themselves any right, join the admin group or read `passwordStore` directly; the backend can't defend against them | approved |
+| 4 | A stolen `JWT_SECRET` forges admin tokens | The secret forges any user's token anyway; mitigation is file permissions and rotation; see #78 for a backend host taken over | approved |
+| 5 | Every role in the admin group counts (extension spec 16.1) | A church that adds observers in another role makes them admins; documented, not enforced | approved |
+| 6 | An access-only outage of ChurchTools blocks logins for its duration (502/503), as a settings outage does | The alternative would silently demote admins | approved |
+| 7 | Up to 100 sequential group pages per login | Only members of very many groups are affected, and only their own logins slow down | approved |
 
 ## Backend tuning file (`config/tuning.php`)
 
@@ -177,7 +177,7 @@ The release folder on the web server: `public/` as web root, the optional OPcach
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 49 | Host PHP configuration is outside the backend's control: whether a folder `php.ini` merges or replaces, and the host's OPcache settings | The host decides; the template and `backend/docs/configuration.md` („OPcache“, „Test the backend“) document the checks | proposed |
+| 49 | Host PHP configuration is outside the backend's control: whether a folder `php.ini` merges or replaces, and the host's OPcache settings | The host decides; the template and `backend/docs/configuration.md` („OPcache“, „Test the backend“) document the checks | approved |
 | 78 | Someone who runs code on the backend's web host gets the ChurchTools accounts of everyone who logs in while it lasts (OAuth `refresh_token`, scope `api`; all of ChurchTools once a super admin logs in), the ChurchTools passwords and new secondary passwords sent to the backend, WiFi as anyone (forged answers to machine clients), and every secret in `credentials.php`; not the stored secondary passwords | Code can't defend against hostile code on its own host; no runtime detection (compare #49). Mitigations are documented, not enforced: hosting hygiene, the super admin account only for operator tasks, comparing the deployed files with the release, `requirePasswordForPasswordChange` kept on (the OAuth tokens make a takeover severe anyway; off opens #21) | approved |
 
 ## Backend build (`bin/build.sh`)
@@ -268,8 +268,8 @@ behaviour: backend spec 4.8.
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 51 | No cap on the number of entries one cleanup deletes; a ChurchTools defect or a human mass-archive removes all those entries on the next `apply` run, and the persons must set new secondary passwords | ChurchTools is trusted (#3); the cleanup deletes only on ChurchTools' explicit per-person answer, never on an error, a batch answer or a missing person; a fixed limit would block legitimate bulk cleanups by the office, so the maintainer decided against a deletion cap. Optional, not built: a waiting period before deleting (`TODO.md`) | proposed |
-| 52 | Deleted persons' IDs stay in the logs for up to 14 days | Audit trail of the cleanup (data minimisation vs. traceability) | proposed |
+| 51 | No cap on the number of entries one cleanup deletes; a ChurchTools defect or a human mass-archive removes all those entries on the next `apply` run, and the persons must set new secondary passwords | ChurchTools is trusted (#3); the cleanup deletes only on ChurchTools' explicit per-person answer, never on an error, a batch answer or a missing person; a fixed limit would block legitimate bulk cleanups by the office, so the maintainer decided against a deletion cap. Optional, not built: a waiting period before deleting (`TODO.md`) | approved |
+| 52 | Deleted persons' IDs stay in the logs for up to 14 days | Audit trail of the cleanup (data minimisation vs. traceability) | approved |
 
 ## Extension: ChurchTools layer and KV store
 
@@ -323,12 +323,12 @@ Code in `src/store/`, `src/model/` and the shared library `ct-utils` (ChurchTool
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 8 | The extension has the user's full ChurchTools session: any script on the page, including a compromised dependency or another extension, can act as the user | It can't defend against the page it runs in; it keeps its dependencies few and audited | proposed |
-| 9 | Concurrent saves can still overwrite each other in the short window between the read and the write | The ChurchTools KV has no version or compare-and-set | proposed |
-| 10 | Settings editors are trusted for content: `backendUrl`, `texts` and the policy within the schema | The extension enforces the form, not the intent | proposed |
+| 8 | The extension has the user's full ChurchTools session: any script on the page, including a compromised dependency or another extension, can act as the user | It can't defend against the page it runs in; it keeps its dependencies few and audited | approved |
+| 9 | Concurrent saves can still overwrite each other in the short window between the read and the write | The ChurchTools KV has no version or compare-and-set | approved |
+| 10 | Settings editors are trusted for content: `backendUrl`, `texts` and the policy within the schema | The extension enforces the form, not the intent | approved |
 | 11 | Not used: both sides read duplicates fail-closed | The fail-closed rule (rows above) leaves no risk to accept | withdrawn |
-| 41 | Category names are trusted: both sides find `settings`, `access`, `passwordStore` by name, first match | Only whoever may create or rename categories (ChurchTools admins) can shadow one | proposed |
-| 45 | A keepable planted duplicate with `revision` = `MAX_REVISION` blocks resolving in the extension; it has to be deleted through the ChurchTools REST API (user guide) | Availability only; whoever can plant a value can stop the service anyway | proposed |
+| 41 | Category names are trusted: both sides find `settings`, `access`, `passwordStore` by name, first match | Only whoever may create or rename categories (ChurchTools admins) can shadow one | approved |
+| 45 | A keepable planted duplicate with `revision` = `MAX_REVISION` blocks resolving in the extension; it has to be deleted through the ChurchTools REST API (user guide) | Availability only; whoever can plant a value can stop the service anyway | approved |
 
 ## Extension: backend channel
 
@@ -379,9 +379,9 @@ and the shared contract cases; extension spec 7.3, 8.2; backend spec 4.1–4.9.
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
 | 74 | The settings editors (normally only the operator, a ChurchTools super admin) are trusted with `backendUrl`: whoever can change it (and whoever can grant that right or controls a group holding it) can make users' browsers send their ChurchTools password (when `requirePasswordForPasswordChange` is on), new secondary passwords and backend tokens to another server, so they must be as trustworthy as ChurchTools administrators. Normal users get no prompt (they can't judge it) | Extension spec E15; mitigated by the change warning on „Backend & Status“ and the backend's `notice` log line | approved |
-| 12 | Read-parity gap for odd stored addresses: a stored `backendUrl` with bidi controls in the host passes PHP `parse_url` (machine clients keep working) but fails the browser URL parser, so the extension fails closed (no login, no requests) | New addresses with such characters can't be saved through the extension | proposed |
+| 12 | Read-parity gap for odd stored addresses: a stored `backendUrl` with bidi controls in the host passes PHP `parse_url` (machine clients keep working) but fails the browser URL parser, so the extension fails closed (no login, no requests) | New addresses with such characters can't be saved through the extension | approved |
 | 13 | The backend is trusted for content within the contract: a malicious backend can lie about stored entries, rules or self-test results | The extension checks shapes only; see #78 for a backend host taken over | proposed |
-| 14 | Redirects are failures: a backend URL that redirects (`http` → `https`, a moved host) shows "unreachable" | The token and passwords are never re-sent elsewhere | proposed |
+| 14 | Redirects are failures: a backend URL that redirects (`http` → `https`, a moved host) shows "unreachable" | The token and passwords are never re-sent elsewhere | approved |
 
 ## Extension: login, token and session
 
@@ -426,9 +426,9 @@ OAuth login with PKCE, the callback route and the backend token in the browser (
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 15 | The backend token isn't revoked on ChurchTools logout; it stays valid until it expires (15 minutes) | No backend logout; emergency: rotate `JWT_SECRET`. Same-tab reuse is prevented (row above) | proposed |
-| 16 | Login data of an abandoned page login stays in `sessionStorage` until the next callback or the tab closes | The verifier is useless without a code and the client secret | proposed |
-| 17 | Any page that loads the callback with a bogus query during a running page login aborts that login | The login data is single-use; the user reloads, no access is gained | proposed |
+| 15 | The backend token isn't revoked on ChurchTools logout; it stays valid until it expires (15 minutes) | No backend logout; emergency: rotate `JWT_SECRET`. Same-tab reuse is prevented (row above) | approved |
+| 16 | Login data of an abandoned page login stays in `sessionStorage` until the next callback or the tab closes | The verifier is useless without a code and the client secret | approved |
+| 17 | Any page that loads the callback with a bogus query during a running page login aborts that login | The login data is single-use; the user reloads, no access is gained | approved |
 | 77 | vue-router keeps route paths (with query) and scroll offsets in `sessionStorage['vue-router:scroll']`, readable by a script on the ChurchTools page | That script could already read the page (#8); the value holds no secrets, and the wizard leak tests scan it for every secret (`views/settings/storage-spy.ts`; they run on memory history, so they see only what the wizard itself causes). Without a `scrollBehavior` the app leaves `history.scrollRestoration` alone and vue-router stores paths only if something else on the page sets it to `manual`; then a `pagehide` on the callback route (closing the renewal popup) can store the callback's `code` and `state`, which are single-use, already handed to the opener for the exchange, and useless without the verifier and the client secret. Adding a router `scrollBehavior` makes that the normal case, so it means looking at #77 again | approved |
 
 ## Extension: app state, startup and routing
@@ -468,8 +468,8 @@ The startup flow and app state (extension spec 3.2; `src/app/useAppState.ts`, `a
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 25 | Frame and navigation follow the stored token's `admin` flag without a backend round-trip at startup; a user who edits it sees the admin frame with empty pages | The backend refuses every admin request | proposed |
-| 26 | Settings editors get the settings pages in `backend-error` (spec 3.1.2) | So a broken backend can be fixed; the pages use ChurchTools KV under ChurchTools' own rights | proposed |
+| 25 | Frame and navigation follow the stored token's `admin` flag without a backend round-trip at startup; a user who edits it sees the admin frame with empty pages | The backend refuses every admin request | approved |
+| 26 | Settings editors get the settings pages in `backend-error` (spec 3.1.2) | So a broken backend can be fixed; the pages use ChurchTools KV under ChurchTools' own rights | approved |
 
 ## Password policy and secondary passwords
 
@@ -518,13 +518,13 @@ The policy (backend `PasswordPolicy`, backend spec 5.1), its client mirror (`src
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 18 | No blocklist or strength meter for custom secondary passwords; a common pattern passes | Churches that need more switch `allowCustomPassword` off (generated passwords: about 6.2 bits per character, 74+ bits at 12 characters) | proposed |
-| 19 | The ct-radius character-set contract rests on a copied fixture: ct-radius (branch `feature/backend-cleanup`, not yet released or merged to its `main`) runs a copy of `shared/password-policy-cases.json` in `typescript/tests/parity/passwordPolicy.test.ts`, with source path and sha256 recorded in `tests/parity/SOURCES.json`. A copy, not a live read: after a change here ct-radius tests the old cases until someone copies the file again | A change of the fixture needs a manual re-copy in ct-radius (`TODO.md`); a stale copy is caught only if someone compares the hash | proposed |
-| 20 | A copied generated password stays in the system clipboard (and clipboard managers) after „Fertig“ | The extension can't clear it reliably | proposed |
-| 21 | Switching off `requirePasswordForPasswordChange` lets anyone at an unlocked, logged-in screen replace the user's secondary password in one click and see the new one | An admin's explicit choice | proposed |
-| 22 | The generated password is shown in clear by default (the eye hides it) | It is meant to be noted once | proposed |
-| 23 | The typed ChurchTools password stays in memory while the form is open, also after a failed attempt or an unknown outcome | So the person needn't type it again; a script on the page can read it anyway (#8) | proposed |
-| 24 | A write that lands after the person left the page replaces the secondary password without anyone seeing the new one | The status is re-read; the person generates another | proposed |
+| 18 | No blocklist or strength meter for custom secondary passwords; a common pattern passes | Churches that need more switch `allowCustomPassword` off (generated passwords: about 6.2 bits per character, 74+ bits at 12 characters) | approved |
+| 19 | The ct-radius character-set contract rests on a copied fixture: ct-radius (branch `feature/backend-cleanup`, not yet released or merged to its `main`) runs a copy of `shared/password-policy-cases.json` in `typescript/tests/parity/passwordPolicy.test.ts`, with source path and sha256 recorded in `tests/parity/SOURCES.json`. A copy, not a live read: after a change here ct-radius tests the old cases until someone copies the file again | A change of the fixture needs a manual re-copy in ct-radius (`TODO.md`); a stale copy is caught only if someone compares the hash | approved |
+| 20 | A copied generated password stays in the system clipboard (and clipboard managers) after „Fertig“ | The extension can't clear it reliably | approved |
+| 21 | Switching off `requirePasswordForPasswordChange` lets anyone at an unlocked, logged-in screen replace the user's secondary password in one click and see the new one | An admin's explicit choice | approved |
+| 22 | The generated password is shown in clear by default (the eye hides it) | It is meant to be noted once | approved |
+| 23 | The typed ChurchTools password stays in memory while the form is open, also after a failed attempt or an unknown outcome | So the person needn't type it again; a script on the page can read it anyway (#8) | approved |
+| 24 | A write that lands after the person left the page replaces the secondary password without anyone seeing the new one | The status is re-read; the person generates another | approved |
 
 ## Extension: „Passwörter verwalten“ (an admin acting for another person)
 
@@ -570,10 +570,10 @@ Extension spec 4.3: `src/views/ManageView.vue`, `src/admin/manage.ts` (`searchUs
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 27 | The users-group restriction is a UI convenience: the `admin` claim (or a stolen admin token) can set or delete the entry of **any** existing ChurchTools person, and read it. Reading gives only whether the entry exists and its ciphertext, which the admin can't decrypt without the private key. The gain is setting it: the admin chooses or sees the new secondary password and can log into WiFi as that person; deleting it locks the person out | By design an admin may read, set and delete any entry (backend spec, „Admin user“ and D9); whoever controls the admin group's membership holds that role and is trusted with it (extension spec 16.1 rule 4); whether consumers such as ct-radius check the users group is their contract | proposed |
-| 28 | Replace without a question after a concurrent change: if the status was `none` when the flow opened and someone sets a password meanwhile, the admin's write replaces it without the dialog | The backend has no conditional write | proposed |
-| 29 | The member list is read once per visit; a person removed from the users group stays selectable until the page is opened again | The backend would accept the change anyway (#27) | proposed |
-| 30 | The target's person ID ends up in the browser history (`/manage/<id>`) | IDs only, no names | proposed |
+| 27 | The users-group restriction is a UI convenience: the `admin` claim (or a stolen admin token) can set or delete the entry of **any** existing ChurchTools person, and read it. Reading gives only whether the entry exists and its ciphertext, which the admin can't decrypt without the private key. The gain is setting it: the admin chooses or sees the new secondary password and can log into WiFi as that person; deleting it locks the person out | By design an admin may read, set and delete any entry (backend spec, „Admin user“ and D9); whoever controls the admin group's membership holds that role and is trusted with it (extension spec 16.1 rule 4); whether consumers such as ct-radius check the users group is their contract | approved |
+| 28 | Replace without a question after a concurrent change: if the status was `none` when the flow opened and someone sets a password meanwhile, the admin's write replaces it without the dialog | The backend has no conditional write | approved |
+| 29 | The member list is read once per visit; a person removed from the users group stays selectable until the page is opened again | The backend would accept the change anyway (#27) | approved |
+| 30 | The target's person ID ends up in the browser history (`/manage/<id>`) | IDs only, no names | approved |
 
 ## Extension: settings overview, „Passwortregeln“ and „Texte“
 
@@ -617,7 +617,7 @@ TextsView}.vue`, the `repair {kept, broken}` part of invalid `settings` reads (`
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 31 | Repair is reachable only when `settings` break during a visit; with a broken value at startup the app is `setup-needed` | Only the setup wizard or a manual fix helps then | proposed |
+| 31 | Repair is reachable only when `settings` break during a visit; with a broken value at startup the app is `setup-needed` | Only the setup wizard or a manual fix helps then | approved |
 
 ## Extension: „Zugriff“ and machine clients
 
@@ -657,9 +657,9 @@ what is enabled; the shared reading rules are in "ChurchTools layer and KV store
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
 | 32 | Not used: key fingerprints use node-forge's SHA-256 (`forge.md.sha256`), no self-written hash | Tested against `node:crypto` at the padding boundaries, on all byte values, a subarray view and 200 000 bytes, plus the shared vectors; display only, no security decision depends on it | withdrawn |
-| 33 | `createdBy` keeps the creator's person ID as long as the client exists | An audit note visible to the admin group and the service user only; removing the client removes it | proposed |
-| 34 | Whoever writes `access` is trusted to manage machine clients and can add a reader that survives their own removal. Normally only the operator writes `access` (wizard spec W2; admins only read it), plus anyone the church grants the right to by hand (the rights check warns, 16.4 rule 4) | The extension makes every enabled client visible and removable; detection relies on admins reviewing „Zugriff“ and on the backend's `notice` lines for every change of the enabled clients | proposed |
-| 47 | „Zugriff“ reads every member of the users and admin groups to show their active counts (one paged read per group and visit) | Availability only, admin session | proposed |
+| 33 | `createdBy` keeps the creator's person ID as long as the client exists | An audit note visible to the admin group and the service user only; removing the client removes it | approved |
+| 34 | Whoever writes `access` is trusted to manage machine clients and can add a reader that survives their own removal. Normally only the operator writes `access` (wizard spec W2; admins only read it), plus anyone the church grants the right to by hand (the rights check warns, 16.4 rule 4) | The extension makes every enabled client visible and removable; detection relies on admins reviewing „Zugriff“ and on the backend's `notice` lines for every change of the enabled clients | approved |
+| 47 | „Zugriff“ reads every member of the users and admin groups to show their active counts (one paged read per group and visit) | Availability only, admin session | approved |
 
 ## Setup, migration, backup and restore
 
@@ -789,10 +789,10 @@ Extension spec 13.5/13.6: demo mode (`src/dev/` and a migration folder's demo sc
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 35 | The demo state lives in `localStorage` of the dev origin (`cps-demo-state`, plain text), including anything typed in demo mode | Development only; don't type real passwords into the demo | proposed |
-| 36 | Real mode covers the ChurchTools side only: no backend login on the dev server (no `/oauth` proxy, which would authorize as the token's user without asking) | Backend flows are tested on the hosted test build and in the contract and browser checks | proposed |
-| 37 | Local processes and users can use the real-mode proxy (they can send any `Host`, `Origin` and `Sec-Fetch-Site`) | A process of the developer's own account could read `.env` anyway; real mode belongs on a single-user machine | proposed |
-| 38 | A login token is a long-lived credential | Use a dedicated test account on a test instance with only the rights needed; changing its password revokes it | proposed |
+| 35 | The demo state lives in `localStorage` of the dev origin (`cps-demo-state`, plain text), including anything typed in demo mode | Development only; don't type real passwords into the demo | approved |
+| 36 | Real mode covers the ChurchTools side only: no backend login on the dev server (no `/oauth` proxy, which would authorize as the token's user without asking) | Backend flows are tested on the hosted test build and in the contract and browser checks | approved |
+| 37 | Local processes and users can use the real-mode proxy (they can send any `Host`, `Origin` and `Sec-Fetch-Site`) | A process of the developer's own account could read `.env` anyway; real mode belongs on a single-user machine | approved |
+| 38 | A login token is a long-lived credential | Use a dedicated test account on a test instance with only the rights needed; changing its password revokes it | approved |
 
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
@@ -890,9 +890,9 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 43 | Dependencies in the release build are trusted: npm and Composer packages run in the read-only `build` job that produces the ZIP; a compromised one can change it, and the attestation then vouches for it | Lock files, audits and few dependencies are the mitigation | proposed |
-| 44 | Runner image, Node 24 and Composer v2 float; only actions (by SHA) and gitleaks (by sha256) are pinned | Fetched over TLS from their vendors | proposed |
-| 48 | Moderate advisories in dev-only npm dependencies (`glob`, `minimatch` through the lint toolchain) are tolerated | CI gates on `high`; they act on the developer's own file patterns and aren't in the bundle; the production audit shows only the unreachable `@intlify/*` SSR advisory | proposed |
+| 43 | Dependencies in the release build are trusted: npm and Composer packages run in the read-only `build` job that produces the ZIP; a compromised one can change it, and the attestation then vouches for it | Lock files, audits and few dependencies are the mitigation | approved |
+| 44 | Runner image, Node 24 and Composer v2 float; only actions (by SHA) and gitleaks (by sha256) are pinned | Fetched over TLS from their vendors | approved |
+| 48 | Moderate advisories in dev-only npm dependencies (`glob`, `minimatch` through the lint toolchain) are tolerated | CI gates on `high`; they act on the developer's own file patterns and aren't in the bundle; the production audit shows only the unreachable `@intlify/*` SSR advisory | approved |
 
 ## Test harnesses and the shared test instance
 
@@ -953,11 +953,11 @@ cleanup contract case, `CleanupContractTest`) with their HTTPS router. Facts mea
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 39 | The contract run needs the admin fixture's password and a temporary "login to external system" grant for the normal test user | Test instance only | proposed |
-| 40 | One wire check of the "admin" backend subject uses a token minted with the sandbox's own secret; the admin subjects otherwise log in for real on a sandbox whose made-up `access` names an existing group of the normal user | The test instance has no admin group | proposed |
-| 46 | A contract run makes 3 deliberately failed ChurchTools logins for the normal test user, never resent | Test instance only; its lockout policy is unknown | proposed |
+| 39 | The contract run needs the admin fixture's password and a temporary "login to external system" grant for the normal test user | Test instance only | approved |
+| 40 | One wire check of the "admin" backend subject uses a token minted with the sandbox's own secret; the admin subjects otherwise log in for real on a sandbox whose made-up `access` names an existing group of the normal user | The test instance has no admin group | approved |
+| 46 | A contract run makes 3 deliberately failed ChurchTools logins for the normal test user, never resent | Test instance only; its lockout policy is unknown | approved |
 | 76 | A machine client in ct-radius' contract run can read every `passwordStore` entry of the shared test instance through the sandbox, as a real `entries:read` client could | The instance holds only test data; by caller duty (`backend/docs/development.md`) the key is generated per run and kept in memory, which this repo can't enforce | approved |
-| 50 | Developer tooling trusts the developer's machine: the load test, the cleanup contract case and the contract suites read the real `credentials.php`/`phpunit.xml` and write to the instance they name | The documented "test instance only" rule, the opt-in and the URL equality check | proposed |
+| 50 | Developer tooling trusts the developer's machine: the load test, the cleanup contract case and the contract suites read the real `credentials.php`/`phpunit.xml` and write to the instance they name | The documented "test instance only" rule, the opt-in and the URL equality check | approved |
 | 70 | Callers that still install dev packages (the extension's contract harness from the developer checkout, ct-radius' parity run) run dev-package autoload files next to the test instance's API token | Test instance only; mitigation: the `--no-dev` install in `backend/docs/development.md` | approved |
 
 ## Accepted-risk index
@@ -966,58 +966,58 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 
 | # | Section | Risk | Status |
 | --- | --- | --- | --- |
-| 1 | Backend: authentication | The 15-minute window after removal from the admin group | proposed |
-| 2 | Backend: authentication | Changing the admin group takes up to 20 minutes | proposed |
-| 3 | Backend: authentication | ChurchTools system admins and the service user are trusted | proposed |
-| 4 | Backend: authentication | A stolen `JWT_SECRET` forges admin tokens (see #78) | proposed |
-| 5 | Backend: authentication | Every role in the admin group counts | proposed |
-| 6 | Backend: authentication | An access-only outage blocks logins | proposed |
-| 7 | Backend: authentication | Up to 100 sequential group pages per login | proposed |
-| 8 | KV store | The extension has the user's full ChurchTools session | proposed |
-| 9 | KV store | Concurrent saves can still overwrite each other (no compare-and-set) | proposed |
-| 10 | KV store | Settings editors are trusted for content | proposed |
+| 1 | Backend: authentication | The 15-minute window after removal from the admin group | approved |
+| 2 | Backend: authentication | Changing the admin group takes up to 20 minutes | approved |
+| 3 | Backend: authentication | ChurchTools system admins and the service user are trusted | approved |
+| 4 | Backend: authentication | A stolen `JWT_SECRET` forges admin tokens (see #78) | approved |
+| 5 | Backend: authentication | Every role in the admin group counts | approved |
+| 6 | Backend: authentication | An access-only outage blocks logins | approved |
+| 7 | Backend: authentication | Up to 100 sequential group pages per login | approved |
+| 8 | KV store | The extension has the user's full ChurchTools session | approved |
+| 9 | KV store | Concurrent saves can still overwrite each other (no compare-and-set) | approved |
+| 10 | KV store | Settings editors are trusted for content | approved |
 | 11 | KV store | Not used: both sides read duplicates fail-closed | withdrawn |
-| 12 | Backend channel | Read-parity gap for stored addresses with bidi controls in the host (extension fails closed) | proposed |
+| 12 | Backend channel | Read-parity gap for stored addresses with bidi controls in the host (extension fails closed) | approved |
 | 13 | Backend channel | The backend is trusted for content within the contract (see #78) | proposed |
-| 14 | Backend channel | Redirects are failures | proposed |
-| 15 | Login | The backend token isn't revoked on ChurchTools logout | proposed |
-| 16 | Login | Login data of an abandoned page login stays in `sessionStorage` | proposed |
-| 17 | Login | A bogus callback during a running page login aborts it | proposed |
-| 18 | Password policy | No blocklist or strength meter for custom secondary passwords | proposed |
-| 19 | Password policy | ct-radius runs a copy of the shared fixture; a stale copy after a change here | proposed |
-| 20 | Password policy | A copied generated password stays in the clipboard | proposed |
-| 21 | Password policy | Switching off `requirePasswordForPasswordChange` allows one-click replacement at an unlocked screen | proposed |
-| 22 | Password policy | The generated password is shown in clear by default | proposed |
-| 23 | Password policy | The typed ChurchTools password stays in memory while the form is open | proposed |
-| 24 | Password policy | A write that lands after leaving the page replaces the password unseen | proposed |
-| 25 | App state | Frame follows the stored token's `admin` flag without a round-trip | proposed |
-| 26 | App state | Settings editors get the settings pages in `backend-error` | proposed |
-| 27 | Passwörter verwalten | The users-group restriction is a UI convenience | proposed |
-| 28 | Passwörter verwalten | Replace without a question after a concurrent change | proposed |
-| 29 | Passwörter verwalten | The member list is read once per visit | proposed |
-| 30 | Passwörter verwalten | The target's person ID ends up in the browser history | proposed |
-| 31 | Settings pages | Repair is reachable only when `settings` break during a visit | proposed |
+| 14 | Backend channel | Redirects are failures | approved |
+| 15 | Login | The backend token isn't revoked on ChurchTools logout | approved |
+| 16 | Login | Login data of an abandoned page login stays in `sessionStorage` | approved |
+| 17 | Login | A bogus callback during a running page login aborts it | approved |
+| 18 | Password policy | No blocklist or strength meter for custom secondary passwords | approved |
+| 19 | Password policy | ct-radius runs a copy of the shared fixture; a stale copy after a change here | approved |
+| 20 | Password policy | A copied generated password stays in the clipboard | approved |
+| 21 | Password policy | Switching off `requirePasswordForPasswordChange` allows one-click replacement at an unlocked screen | approved |
+| 22 | Password policy | The generated password is shown in clear by default | approved |
+| 23 | Password policy | The typed ChurchTools password stays in memory while the form is open | approved |
+| 24 | Password policy | A write that lands after leaving the page replaces the password unseen | approved |
+| 25 | App state | Frame follows the stored token's `admin` flag without a round-trip | approved |
+| 26 | App state | Settings editors get the settings pages in `backend-error` | approved |
+| 27 | Passwörter verwalten | The users-group restriction is a UI convenience | approved |
+| 28 | Passwörter verwalten | Replace without a question after a concurrent change | approved |
+| 29 | Passwörter verwalten | The member list is read once per visit | approved |
+| 30 | Passwörter verwalten | The target's person ID ends up in the browser history | approved |
+| 31 | Settings pages | Repair is reachable only when `settings` break during a visit | approved |
 | 32 | Zugriff | Not used: fingerprints use node-forge's SHA-256 | withdrawn |
-| 33 | Zugriff | `createdBy` keeps the creator's person ID | proposed |
-| 34 | Zugriff | Whoever writes `access` (normally only the operator) is trusted to manage machine clients (detection: backend `notice` log) | proposed |
-| 35 | Build/dev | Demo state in `localStorage` of the dev origin | proposed |
-| 36 | Build/dev | Real mode covers the ChurchTools side only | proposed |
-| 37 | Build/dev | Local processes and users can use the real-mode proxy | proposed |
-| 38 | Build/dev | A login token is a long-lived credential | proposed |
-| 39 | Test harnesses | The contract run needs the admin fixture's password and a temporary login grant | proposed |
-| 40 | Test harnesses | One wire check of the admin backend subject uses a token minted with the sandbox secret | proposed |
-| 41 | KV store | Category names are trusted | proposed |
-| 42 | Whole system | Whoever can upload the extension module replaces its code | proposed |
-| 43 | Repository, CI, release | Dependencies in the release build are trusted (the attestation vouches for what they build) | proposed |
-| 44 | Repository, CI, release | Runner image, Node 24 and Composer v2 float (only actions and gitleaks are pinned) | proposed |
-| 45 | KV store | A keepable planted duplicate with `revision` = `MAX_REVISION` blocks resolving in the extension (availability only) | proposed |
-| 46 | Test harnesses | A contract run makes 3 deliberately failed ChurchTools logins for the normal test user | proposed |
-| 47 | Zugriff | „Zugriff“ reads every member of the users and admin groups to count them | proposed |
-| 48 | Repository, CI, release | Moderate advisories in dev-only npm dependencies tolerated while CI gates on `high` | proposed |
-| 49 | Backend hosting | Host PHP configuration is outside the backend's control | proposed |
-| 50 | Test harnesses | Developer tooling trusts the developer's machine and writes to the instance its config names | proposed |
-| 51 | Gone-persons cleanup | No cap on how many entries one cleanup run deletes | proposed |
-| 52 | Gone-persons cleanup | Deleted persons' IDs stay in the logs for up to 14 days | proposed |
+| 33 | Zugriff | `createdBy` keeps the creator's person ID | approved |
+| 34 | Zugriff | Whoever writes `access` (normally only the operator) is trusted to manage machine clients (detection: backend `notice` log) | approved |
+| 35 | Build/dev | Demo state in `localStorage` of the dev origin | approved |
+| 36 | Build/dev | Real mode covers the ChurchTools side only | approved |
+| 37 | Build/dev | Local processes and users can use the real-mode proxy | approved |
+| 38 | Build/dev | A login token is a long-lived credential | approved |
+| 39 | Test harnesses | The contract run needs the admin fixture's password and a temporary login grant | approved |
+| 40 | Test harnesses | One wire check of the admin backend subject uses a token minted with the sandbox secret | approved |
+| 41 | KV store | Category names are trusted | approved |
+| 42 | Whole system | Whoever can upload the extension module replaces its code | approved |
+| 43 | Repository, CI, release | Dependencies in the release build are trusted (the attestation vouches for what they build) | approved |
+| 44 | Repository, CI, release | Runner image, Node 24 and Composer v2 float (only actions and gitleaks are pinned) | approved |
+| 45 | KV store | A keepable planted duplicate with `revision` = `MAX_REVISION` blocks resolving in the extension (availability only) | approved |
+| 46 | Test harnesses | A contract run makes 3 deliberately failed ChurchTools logins for the normal test user | approved |
+| 47 | Zugriff | „Zugriff“ reads every member of the users and admin groups to count them | approved |
+| 48 | Repository, CI, release | Moderate advisories in dev-only npm dependencies tolerated while CI gates on `high` | approved |
+| 49 | Backend hosting | Host PHP configuration is outside the backend's control | approved |
+| 50 | Test harnesses | Developer tooling trusts the developer's machine and writes to the instance its config names | approved |
+| 51 | Gone-persons cleanup | No cap on how many entries one cleanup run deletes | approved |
+| 52 | Gone-persons cleanup | Deleted persons' IDs stay in the logs for up to 14 days | approved |
 | 53 | Setup, migration, backup | Setup mode open to the first caller until the binding check | approved |
 | 54 | Setup, migration, backup | Private key and its password pass through the operator's browser and computer | approved |
 | 55 | Setup, migration, backup | The operator can plant `passwordStore` entries through a restore | approved |
