@@ -9,7 +9,7 @@ import { EXTENSION_KEY } from '@/config';
 import { BackendSandbox, sandboxChildEnv, sandboxOverrideEnv, sandboxSetupEnv, sweepStaleDirs } from './backend-sandbox';
 import { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, retryAfterSeconds, scrubAxiosError } from './ct-session';
-import { statusCategoryIds, TEMP_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
+import { removeOAuthClient, statusCategoryIds, TEMP_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
 import { record } from './record';
 import { redactBody } from './redact';
 import type { ContractEnv } from './setup';
@@ -219,6 +219,51 @@ describe('CtSession', () => {
         await expect(new CtSession(env).login(env.normal, wait)).rejects.toThrow('answered 400');
         expect(wait).not.toHaveBeenCalled();
         expect(fetch).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('removeOAuthClient, the cleanup step of a temporary OAuth client', () => {
+    afterEach(() => vi.unstubAllGlobals());
+
+    /** A fake instance: the DELETE answers `deleteStatus`, the list afterwards holds `listed`. */
+    function instance(deleteStatus: number, listed: string[]) {
+        const calls: string[] = [];
+        vi.stubGlobal(
+            'fetch',
+            vi.fn(async (url: string, init: RequestInit) => {
+                const path = new URL(url).pathname;
+                calls.push(`${init.method} ${path}`);
+                if (path === '/api/csrftoken') return new Response('{"data":"csrf"}');
+                if (init.method === 'DELETE') return new Response(deleteStatus === 204 ? null : '{"message":"not found"}', { status: deleteStatus });
+                return new Response(JSON.stringify({ data: listed.map((identifier) => ({ identifier })) }));
+            }),
+        );
+        return calls;
+    }
+
+    it('deletes the client and checks that it is no longer listed', async () => {
+        const calls = instance(204, ['other']);
+        await expect(removeOAuthClient(new CtSession(env, TOKEN), 'abc')).resolves.toBeUndefined();
+        expect(calls).toEqual(['GET /api/csrftoken', 'DELETE /api/oauthclients/abc', 'GET /api/oauthclients']);
+    });
+
+    it('counts a client a case already deleted (404, not listed) as deleted', async () => {
+        instance(404, ['other']);
+        await expect(removeOAuthClient(new CtSession(env, TOKEN), 'abc')).resolves.toBeUndefined();
+    });
+
+    it('fails when the client is still listed, after a 404 or a 204', async () => {
+        for (const status of [404, 204]) {
+            instance(status, ['abc']);
+            await expect(removeOAuthClient(new CtSession(env, TOKEN), 'abc'), String(status)).rejects.toThrow(/still listed/);
+        }
+    });
+
+    it('fails on any other answer to the DELETE', async () => {
+        for (const status of [400, 403, 500]) {
+            instance(status, []);
+            await expect(removeOAuthClient(new CtSession(env, TOKEN), 'abc'), String(status)).rejects.toThrow(`answered ${status}`);
+        }
     });
 });
 

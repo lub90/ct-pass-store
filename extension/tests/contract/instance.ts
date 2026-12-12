@@ -4,6 +4,7 @@ import { EXTENSION_KEY } from '@/config';
 import { createBackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { Cleanup } from './cleanup';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
+import { redactBody } from './redact';
 import type { ContractEnv, FixtureUser } from './setup';
 
 /** Every temporary object of the contract layer carries this name, so a crashed run's leftovers can be found. */
@@ -115,8 +116,19 @@ async function oauthClients(admin: CtSession): Promise<Record<string, unknown>[]
     return listOf(await admin.ok('GET', '/oauthclients'));
 }
 
-async function deleteOAuthClient(admin: CtSession, identifier: string): Promise<void> {
+/** Deletes an OAuth client; anything but a 2xx answer, or the client still listed afterwards, fails. */
+export async function deleteOAuthClient(admin: CtSession, identifier: string): Promise<void> {
     await admin.ok('DELETE', `/oauthclients/${encodeURIComponent(identifier)}`, { csrf: true });
+    if ((await oauthClients(admin)).some((c) => c.identifier === identifier)) throw new Error('the temporary OAuth client is still listed after DELETE');
+}
+
+/**
+ * The cleanup step of a temporary OAuth client: like `deleteOAuthClient`, but one that is already gone (`404` and no
+ * longer listed) counts as deleted, because a case may delete it itself (`oauth-revocation.contract.test.ts`).
+ */
+export async function removeOAuthClient(admin: CtSession, identifier: string): Promise<void> {
+    const a = await admin.request('DELETE', `/oauthclients/${encodeURIComponent(identifier)}`, { csrf: true });
+    if ((a.status < 200 || a.status >= 300) && a.status !== 404) throw new Error(`DELETE of the temporary OAuth client answered ${a.status}: ${redactBody(a.text)}`);
     if ((await oauthClients(admin)).some((c) => c.identifier === identifier)) throw new Error('the temporary OAuth client is still listed after DELETE');
 }
 
@@ -149,7 +161,7 @@ export async function createTempOAuthClient(env: ContractEnv, admin: CtSession, 
     const api = ctApiFor(env, { jar: admin.jar });
     const created = await createBackendOAuthClient(api, env.root, { name: TEMP_NAME });
     // Registered right after the create, before anything else can fail.
-    cleanup.add('temporary OAuth client deleted', () => deleteOAuthClient(admin, created.identifier));
+    cleanup.add('temporary OAuth client deleted (or already gone)', () => removeOAuthClient(admin, created.identifier));
     return { identifier: created.identifier, secret: created.secret, numericId: created.id, redirectUri };
 }
 
