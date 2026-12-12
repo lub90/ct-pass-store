@@ -6,8 +6,8 @@
  *    would refuse as a new value over the current one (`planRestore`'s `refusal`);
  * 2. the comparison per category (now / from the file, or unchanged; „umgewandelt von Version n“), and a warning
  *    naming both hosts when the file is of another instance; for a layout-2 file with `access` what changes there
- *    (groups, service user, machine clients by name: `RestoreAccess`, security review F1), for one without it that no
- *    group rights are checked (m17); and the key fingerprints of the file and now when the restore writes the key;
+ *    (groups, service user, machine clients by name: `RestoreAccess`), for one without it that no
+ *    group rights are checked; and the key fingerprints of the file and now when the restore writes the key;
  * 3. the confirmations: the typed host of this instance when anything exists, its own confirmation when the public key
  *    differs (naming the entries that become unreadable), and the warning dialog of „Backend & Status“ when
  *    `backendUrl` changes;

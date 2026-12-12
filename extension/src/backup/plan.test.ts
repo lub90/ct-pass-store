@@ -189,7 +189,7 @@ describe('planRestore comparison', () => {
     });
 });
 
-describe('planRestore: settings and access as the store would write them (F2, F8)', () => {
+describe('planRestore: settings and access as the store would write them', () => {
     const settings = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16 };
     const client = (id: string, name: string) => ({ id, name, publicKeys: ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'], permissions: ['entries:read'], createdAt: '2026-11-01' });
     const access = (clients: unknown[], revision = 1) => ({ schema: 2, revision, groups: { users: { groupId: 1, createdBySetup: true }, admins: { groupId: 2, createdBySetup: true } }, machineClients: clients });
@@ -274,7 +274,7 @@ describe('planRestore: settings and access as the store would write them (F2, F8
     });
 });
 
-describe('planRestore accessChange (F1): what the restore changes in access', () => {
+describe('planRestore accessChange: what the restore changes in access', () => {
     const keyOf = (n: number) => Buffer.alloc(32, n).toString('base64url');
     const KEY_A = keyOf(1);
     const KEY_B = keyOf(2);
@@ -346,7 +346,7 @@ describe('planRestore accessChange (F1): what the restore changes in access', ()
         expect(planRestore(file({ access: [access()] }), state({ access: ['not json'] })).accessChange!.noCurrent).toBe(true);
     });
 
-    it('is null for a file without access; a v2 one says so (m17)', () => {
+    it('is null for a file without access; a v2 one says so', () => {
         const v2 = planRestore(file({ settings: [{}] }), state({ access: [access()] }));
         expect(v2.accessChange).toBeNull();
         expect(v2.accessMissing).toBe(true);
@@ -359,7 +359,7 @@ describe('planRestore accessChange (F1): what the restore changes in access', ()
     });
 });
 
-describe('planRestore keyFingerprints (F1)', () => {
+describe('planRestore keyFingerprints', () => {
     let pemA: string;
     let pemB: string;
     beforeAll(() => {

@@ -28,7 +28,7 @@ export interface WriteStep {
     deleteCount: number;
     values: unknown[];
     /**
-     * The outdated installation's marker into a layout-2 instance (I1): the whole category is deleted with its values
+     * The outdated installation's marker into a layout-2 instance: the whole category is deleted with its values
      * (the support's `deleteMarker`), not only the values, since the category alone keeps the layout old.
      */
     deleteCategory?: true;
@@ -57,7 +57,7 @@ export interface ShownClient {
 }
 
 /**
- * What a layout-2 restore changes in `access` (F1): the groups that get the module's rights, the service user, and the
+ * What a layout-2 restore changes in `access`: the groups that get the module's rights, the service user, and the
  * machine clients the backend enables, each from the file against the current value. `current: null`: not there now.
  */
 export interface AccessChange {
@@ -89,7 +89,7 @@ export interface RestorePlan {
     layout: BackupLayout;
     /** A layout-2 file with `access` (not refused): what changes there; else `null`. */
     accessChange: AccessChange | null;
-    /** A layout-2 file without `access`: no group rights are checked or granted after the restore (m17). */
+    /** A layout-2 file without `access`: no group rights are checked or granted after the restore. */
     accessMissing: boolean;
     /** The restore writes `encryptionSettings` (any layout): the key fingerprints of the file and now. */
     keyFingerprints: { file: KeyShown; current: KeyShown; differs: boolean } | null;
@@ -232,7 +232,7 @@ export function planRestore(file: ParsedBackup, current: CurrentState, outdated?
         const planned = values !== undefined || (pair && (category === 'encryptionSettings' || category === 'passwordStore'));
         if (planned) writes.push({ category, deleteCount: now(category).length, values: values ?? [] });
     }
-    // A layout-2 file ends the old layout (I1): the marker category goes, after `settings`, but only when the restored
+    // A layout-2 file ends the old layout: the marker category goes, after `settings`, but only when the restored
     // `settings` hold `backendUrl` (`deleteMarker`'s precondition, as in the migration's support). Otherwise the category stays
     // (its values are emptied as before) and the instance stays `outdated-installation`.
     let markerKept = false;

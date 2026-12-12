@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * What a layout-2 restore changes in `access` (security review F1), shown in the comparison before the typed host:
+ * What a layout-2 restore changes in `access`, shown in the comparison before the typed host:
  * the users and admins groups (ID, name, active member count) and the service user (name, login), each now and from
  * the file, and the machine clients added, removed or changed (id, name, creator, key fingerprints, as on „Zugriff“),
  * the unchanged ones counted. What differs from now is marked. After a reinstall nothing is there now: all is new.

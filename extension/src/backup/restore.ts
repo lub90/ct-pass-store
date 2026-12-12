@@ -47,7 +47,7 @@ function throttled(ct: CtApi, schedule: ReturnType<typeof throttle>): CtApi {
  * Writes a restore plan (wizard spec 8.2 steps 4 and 5): creates missing categories, grants the operator O1 (read back,
  * 403 retried), then per `WriteStep` in the plan's order: `recheck()` (the operator check), a fresh read of the
  * category, delete of every current value, then each file value created as its JSON text. Stops at the first failure
- * with a `RestoreError`; a `deleteCategory` step deletes the marker category instead (I1, the support's `deleteMarker`,
+ * with a `RestoreError`; a `deleteCategory` step deletes the marker category instead (the support's `deleteMarker`,
  * a no-op when it is gone). A step on the outdated installation's marker is written only with the migration's support
  * `outdated`; without it, or a step on any other category outside the four, the restore stops while preparing, before
  * any ChurchTools call. A second run with the same plan ends with exactly the file's values, as every step deletes what
@@ -114,7 +114,7 @@ export async function executeRestore(
         if (!allowed) throw new RestoreError(index, category, 0, 'recheck');
         try {
             if (write.deleteCategory) {
-                // The category goes with its values (I1); the plan puts this step after `settings`, which hold
+                // The category goes with its values; the plan puts this step after `settings`, which hold
                 // `backendUrl` (`deleteMarker`'s precondition). Prepare checked that only the support's marker gets here.
                 if (outdated === undefined) throw new Error(`No step on ${category} without its support`);
                 await outdated.deleteMarker(ct, context, operatorId);

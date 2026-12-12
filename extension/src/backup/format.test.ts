@@ -97,7 +97,7 @@ describe('readBackup problems', () => {
         expect(r.file.categories.access).toEqual([access]);
         expect(r.file.categories.encryptionSettings).toEqual([{ publicKey: pem }]);
     });
-    it('refuses differing duplicates in settings, access or encryptionSettings, naming the category (F7)', () => {
+    it('refuses differing duplicates in settings, access or encryptionSettings, naming the category', () => {
         const dup = (category: string) => ({ kind: 'invalid', category, duplicates: true });
         expect(problem(parse(base({ categories: { settings: [settings, settings, { ...settings, passwordLength: 17 }] } })))).toEqual(dup('settings'));
         expect(problem(parse(base({ categories: { access: [access, { ...access, revision: 2 }] } })))).toEqual(dup('access'));

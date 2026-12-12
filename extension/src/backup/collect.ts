@@ -19,7 +19,7 @@ export class BackupValueError extends Error {
 }
 
 /**
- * The collected file would be refused by the restore's own reader (`readBackup`, security review F5 / I3), so it is
+ * The collected file would be refused by the restore's own reader (`readBackup`), so it is
  * not handed out. `category`: the first category that doesn't fit (none: the header); `duplicates`: it holds several
  * differing values; `outdatedText`: the i18n key of the support's own text for an old file it can't restore (its
  * `halfMigrated`, e.g. an outdated installation converted only half-way), else `null`. Names the category, never a value.
@@ -100,7 +100,7 @@ export async function readStoredTexts(ct: CtApi, moduleId: number, operatorId: n
  * IDs left out; a value that isn't JSON stops the backup (`BackupValueError`). `instance` is the ChurchTools host or URL.
  *
  * The layout is decided by `isOutdatedLayout` on the highest-ID `settings` value and the module's category names, as
- * at startup and in the migration (F4, F5). An outdated installation is collected only through the migration's support
+ * at startup and in the migration. An outdated installation is collected only through the migration's support
  * `outdated` (its marker read, its `absent` categories left out, so a backup taken in the middle of the migration stays
  * restorable); without it, `OutdatedInstallationError` before any file is built. The file is checked by the restore's
  * reader before it is returned: one it would refuse is a `BackupUnreadableError`.
@@ -135,7 +135,7 @@ export async function collectBackup(
         for (const name of support.absent) delete content[name];
     }
     const file = buildBackup({ layout, createdAt: now, instance, extensionVersion: APP_VERSION }, content);
-    // The restore's own check (F5, I3): a file it would refuse is never handed out, by any caller.
+    // The restore's own check: a file it would refuse is never handed out, by any caller.
     const check = readBackup(JSON.stringify(file), outdated);
     if (!check.ok) {
         const outdatedText = support !== null && support.halfMigrated(newest) ? support.texts.halfMigrated : null;

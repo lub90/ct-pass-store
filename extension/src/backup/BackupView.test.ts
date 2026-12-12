@@ -80,7 +80,7 @@ describe('„Sicherung“', () => {
         expect(button(wrapper, 'Sicherung herunterladen')?.attributes('disabled')).toBeUndefined();
     });
 
-    it('a file the restore would refuse is not offered: the category is named, no download (I3)', async () => {
+    it('a file the restore would refuse is not offered: the category is named, no download', async () => {
         const { wrapper } = await start({ ...FULL, publicKey: 'NOT-A-KEY' });
         await click(wrapper, 'Sicherung herunterladen');
         expect(blobs).toHaveLength(0);
@@ -89,7 +89,7 @@ describe('„Sicherung“', () => {
     });
 
     // Why it is refused (its own text) is the migration's support; without it, the outdated installation's notice.
-    it('a half-migrated instance (settings already v2, the old marker still there) is not offered (I3)', async () => {
+    it('a half-migrated instance (settings already v2, the old marker still there) is not offered', async () => {
         const { wrapper } = await start({
             ...FULL,
             publicKey: pem,
@@ -102,7 +102,7 @@ describe('„Sicherung“', () => {
         expect(wrapper.find('main').text()).not.toContain('Die Sicherung wurde heruntergeladen.');
     });
 
-    it('differing duplicates in settings name the category and ask to resolve them (I3)', async () => {
+    it('differing duplicates in settings name the category and ask to resolve them', async () => {
         const { wrapper, fakeCt } = await start({ ...FULL, publicKey: pem });
         await fakeCt.createValue(7, SETTINGS_ID, JSON.stringify({ ...SETTINGS, passwordLength: 20 }));
         await click(wrapper, 'Sicherung herunterladen');
@@ -312,7 +312,7 @@ describe('„Sicherung“: restore', () => {
         expect(await parsed(fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, backendUrl: 'https://neu.example', revision: SETTINGS.revision + 1 }]);
     });
 
-    it('refuses an address with an IDN host before any write, naming the category (F2)', async () => {
+    it('refuses an address with an IDN host before any write, naming the category', async () => {
         const { wrapper, writes, fakeCt } = await start(RESTORE_START);
         const deletes = vi.spyOn(fakeCt, 'deleteValue');
         await pickFile(wrapper, backupOf({ settings: [{ ...SETTINGS, backendUrl: 'https://p\u0430ypal.example' }], passwordStore: [ENTRY] }));
@@ -346,7 +346,7 @@ describe('„Sicherung“: restore', () => {
         expect(writes).toEqual([]);
     });
 
-    it('refuses a file with two differing settings values, asking to resolve the duplicates first (F7)', async () => {
+    it('refuses a file with two differing settings values, asking to resolve the duplicates first', async () => {
         const { wrapper, writes } = await start(RESTORE_START);
         await pickFile(wrapper, backupOf({ settings: [SETTINGS, { ...SETTINGS, passwordLength: 20 }] }));
         const error = wrapper.find('main .ceu-banner--error').text();
@@ -398,7 +398,7 @@ describe('„Sicherung“: restore', () => {
         expect(h.wrapper.find('main').text()).toContain('Die Sicherung wurde zurückgespielt.');
         expect(await parsed(h.fakeCt, STORE_ID)).toEqual([ENTRY, ENTRY]);
         expect(await parsed(h.fakeCt, ENCRYPTION_ID)).toEqual([{ publicKey: pem }]);
-        // Revisions raised above the current ones and the file's (F8).
+        // Revisions raised above the current ones and the file's.
         expect(await parsed(h.fakeCt, ACCESS_ID)).toEqual([{ ...RESTORED_ACCESS, revision: ACCESS.revision + 1 }]);
         expect(await parsed(h.fakeCt, SETTINGS_ID)).toEqual([{ ...SETTINGS, revision: SETTINGS.revision + 1 }]);
         // Each group's role holds the module rights again (A1/A2 for admins, U1/U2 for users), read back.
@@ -538,9 +538,9 @@ describe('„Sicherung“: restore', () => {
     });
 });
 
-// --- The confirmation shows what changes in access and the key (security review F1, m17) ------------------------------
+// --- The confirmation shows what changes in access and the key ------------------------------
 
-describe('„Sicherung“: restore shows what changes in access (F1)', () => {
+describe('„Sicherung“: restore shows what changes in access', () => {
     const keyOf = (n: number) => Buffer.alloc(32, n).toString('base64url');
     const client = (id: string, n: number, over: Record<string, unknown> = {}) => ({ id, name: `Client ${id}`, publicKeys: [keyOf(n)], permissions: ['entries:read'], createdAt: '2026-11-01', ...over });
     const accessRow = (wrapper: VueWrapper, part: string) => wrapper.find(`main .cps-restore__access [data-part="${part}"]`);
@@ -674,7 +674,7 @@ describe('„Sicherung“: restore shows what changes in access (F1)', () => {
         expect(wrapper.findAll('main .cps-restore__clients-added li')).toHaveLength(1);
     });
 
-    it('a v2 file without access says that no group rights are checked or granted (m17)', async () => {
+    it('a v2 file without access says that no group rights are checked or granted', async () => {
         const { wrapper } = await start(START);
         await pickFile(wrapper, backupOf({ settings: [SETTINGS] }));
         expect(wrapper.find('main .cps-restore__no-access').text()).toBe('Die Datei enthält keinen Zugriff (access): Beim Zurückspielen werden keine Gruppenrechte geprüft oder vergeben.');

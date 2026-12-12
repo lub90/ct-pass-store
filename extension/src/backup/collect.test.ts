@@ -45,7 +45,7 @@ function instance(categories: { id: number; name: string }[], values: CtValue[],
     });
 }
 const context = { moduleId: MODULE, me: { id: OPERATOR, name: 'Olga Operator' } };
-// Values the restore's reader accepts (I3: every collected file is checked by it).
+// Values the restore's reader accepts (every collected file is checked by it).
 const SETTINGS = { schema: 2, revision: 3, requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 16, backendUrl: 'https://pw.example' };
 const ACCESS = { schema: 2, revision: 1, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [] };
 const OLD_SETTINGS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, adminUsers: [1], readAccessUsers: [], passwordLength: 8, backendUrl: 'https://pw.example' };
@@ -74,7 +74,7 @@ describe('collectBackup', () => {
         expect(JSON.stringify(file)).not.toMatch(/"id"|dataCategoryId/);
     });
 
-    it('detects the layout on the highest-ID settings value, as startup and the migration do (F5)', async () => {
+    it('detects the layout on the highest-ID settings value, as startup and the migration do', async () => {
         // Probed below the reader's check: a file with both a v2 and an old settings value is refused by it.
         const unreadableOf = async (ct: CtApi) => (await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e)) as BackupUnreadableError;
         const newestV2 = instance(V2, [v(109, 11, SETTINGS), v(101, 11, OLD_SETTINGS)], [11]);
@@ -136,13 +136,13 @@ describe('collectBackup', () => {
         expect([create, update, del].every((s) => s.mock.calls.length === 0)).toBe(true);
     });
 
-    it("a collected file reads back with the restore's reader (I3; an old instance: migrations/v0.0.0/backup.test.ts)", async () => {
+    it("a collected file reads back with the restore's reader (an old instance: migrations/v0.0.0/backup.test.ts)", async () => {
         const v2 = instance(V2, [v(101, 11, SETTINGS), v(102, 12, ACCESS), v(103, 13, KEY), v(104, 14, { personId: 5, secondaryPwd: 'AAAA' })], []);
         const v2File = await collectBackup(v2, context, OPERATOR, NOW, 'ct.example');
         expect(readBackup(JSON.stringify(v2File))).toMatchObject({ ok: true, file: { layout: 'v2', categories: v2File.categories } });
     });
 
-    describe('a file the restore would refuse is never returned (I3)', () => {
+    describe('a file the restore would refuse is never returned', () => {
         const refused = async (ct: CtApi) => {
             const error = await collectBackup(ct, context, OPERATOR, NOW, 'ct.example').catch((e: unknown) => e);
             expect(error).toBeInstanceOf(BackupUnreadableError);

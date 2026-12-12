@@ -3,7 +3,7 @@
  * „Sicherung“ (wizard spec 8.1, operators only): downloads one JSON file with the stored values of every category of the
  * module. The file holds the encrypted entries and the public key, no secret. The operator check (W3) runs again right
  * before the read, which first adds the operator's own read rights (`collectBackup`); a file the restore would refuse is
- * not offered (`collectBackup`'s self-check, I3). The backup of an outdated installation is collected through the
+ * not offered (`collectBackup`'s self-check). The backup of an outdated installation is collected through the
  * migration's support, if any (`OUTDATED_BACKUP`); without it, the page says the installation is outdated. Restoring is
  * `RestorePanel`.
  */
