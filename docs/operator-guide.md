@@ -56,10 +56,10 @@ Do these steps in this order:
    - Either way, check the admin group's members and the rights and OAuth clients in ChurchTools.
    - Check the public key: the restore page shows the stored key's fingerprint („Fingerabdruck des öffentlichen
      Schlüssels“) next to the backup's. Without a backup, compare it with the public key from the setup download:
-     `openssl pkey -pubin -in <public key file> -outform DER | sha256sum` gives the same fingerprint in its first 16
-     characters. If they differ and you have no backup with the original key, there is no supported way to write the
-     original key back (see „No key-rotation story“ in the project's `TODO.md`); don't let users set new passwords
-     under a key you don't hold.
+     `openssl pkey -pubin -in <public key file> -outform DER | sha256sum` prints 64 characters; its first 16 are the
+     fingerprint the extension shows in groups of four. If they differ and you have no backup with the original key,
+     there is no supported way to write the original key back (see „No key-rotation story“ in the project's
+     `TODO.md`); don't let users set new passwords under a key you don't hold.
 4. **Reconnect and rotate every secret** („Einstellungen“ → „Einrichtung“, after steps 1 to 3;
    [Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect gives the service user a new
    password and replaces the OAuth client; check that the old client is deleted in ChurchTools. Deleting the OAuth
