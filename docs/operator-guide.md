@@ -44,19 +44,30 @@ set up when nobody ran the assistant, treat it as a suspected takeover (next sec
 Do these steps in this order:
 
 1. **Lock the hosting account:** set a new password, turn on two-factor login, and check who else has access.
-2. **Replace the backend:** remove the deployed backend completely, `config/credentials.php` included, and upload a
-   clean release. Reconnect it („Einstellungen“ → „Einrichtung“) only after step 1 and the clean upload.
-3. **Rotate every secret** ([Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect
-   gives the service user a new password and replaces the OAuth client; check that the old client is deleted in
-   ChurchTools. Deleting the OAuth client is the step most likely to cut off the logins the attacker kept (OAuth
-   refresh tokens), but this is not measured yet. Also have the users who logged in to the extension meanwhile change
-   their ChurchTools password and end their sessions in ChurchTools; whether that revokes the kept logins is not
-   measured either.
-4. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
-   so in practice all users must, unless you restore the stored passwords from a backup made before the takeover
-   („Einstellungen“ → „Sicherung“).
-5. **Check for changes:** the settings, „Zugriff“ (machine clients, admin group), the public key, the admin group's
-   members, and the rights and OAuth clients in ChurchTools.
+2. **Replace the backend:** remove the deployed backend completely, `config/credentials.php` included. Check the whole
+   hosting account for unknown files and scheduled jobs (cron) at the hoster; if you suspect the hoster itself, move
+   to another host. Then upload a clean release. Don't reconnect yet.
+3. **Restore or check the data in ChurchTools, before the reconnect.**
+   - If you have a backup from before the takeover, restore it now („Einstellungen“ → „Sicherung“). It brings back the
+     stored passwords, the settings, „Zugriff“ and the public key; if the public key differs, the page asks you to
+     confirm it separately. Restore before the reconnect: the backup's settings name the old OAuth client, which the
+     reconnect then replaces. If you restore after a reconnect, reconnect again afterwards.
+   - Without such a backup, check the settings and „Zugriff“ (backend address, machine clients, admin group) by hand.
+   - Either way, check the admin group's members and the rights and OAuth clients in ChurchTools.
+   - Check the public key: the restore page shows the stored key's fingerprint („Fingerabdruck des öffentlichen
+     Schlüssels“) next to the backup's. Without a backup, compare it with the public key from the setup download:
+     `openssl pkey -pubin -in <public key file> -outform DER | sha256sum` gives the same fingerprint in its first 16
+     characters. If they differ and you have no backup with the original key, there is no supported way to write the
+     original key back (see „No key-rotation story“ in the project's `TODO.md`); don't let users set new passwords
+     under a key you don't hold.
+4. **Reconnect and rotate every secret** („Einstellungen“ → „Einrichtung“, after steps 1 to 3;
+   [Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect gives the service user a new
+   password and replaces the OAuth client; check that the old client is deleted in ChurchTools. Deleting the OAuth
+   client is the step most likely to cut off the logins the attacker kept (OAuth refresh tokens), but this is not
+   measured yet. Also have the users who logged in to the extension meanwhile change their ChurchTools password and
+   end their sessions in ChurchTools; whether that revokes the kept logins is not measured either.
+5. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
+   so in practice all users must, unless you restored the stored passwords from a backup made before the takeover.
 6. **Treat it as a personal-data breach:** assess whether it must be reported under the applicable data-protection
    law (e.g. GDPR Art. 33, within 72 hours; churches may fall under church data-protection law instead).
 
@@ -125,8 +136,7 @@ login to the backend ends at once. ([#1](threat-model.md#backend-authentication-
 
 **Normally only the operator.** Whoever can write the extension's `settings` or `access` data in ChurchTools controls
 where passwords are sent (the backend address), who may read them (the machine clients) and who may set them (the
-admin group). Don't
-grant these rights to anyone else, see the user guide on
+admin group). Don't grant these rights to anyone else, see the user guide on
 [who must be trusted](../extension/docs/user-guide.md#who-must-be-trusted-with-the-backend-address).
 ([#10](threat-model.md#extension-churchtools-layer-and-kv-store),
 [#34](threat-model.md#extension-zugriff-and-machine-clients), [#74](threat-model.md#extension-backend-channel))

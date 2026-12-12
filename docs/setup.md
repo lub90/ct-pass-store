@@ -184,8 +184,8 @@ settings have no access configuration.
 1. **Backup (step 2):** the assistant creates the backup of everything the old installation stores and you download
    it. „Weiter“ is enabled only after the download and the ticked confirmation. It undoes the migration if needed:
    restore it under „Einstellungen“ → „Sicherung“.
-2. **Backend (step 3):** delete all files of the old backend on the server by SFTP (or FTPS) (also
-   `config/credentials.php`), upload the new one (see [Upload the backend](#upload-the-backend)) and continue right
+2. **Backend (step 3):** delete all files of the old backend on the server by SFTP (or FTPS), also
+   `config/credentials.php`, upload the new one (see [Upload the backend](#upload-the-backend)) and continue right
    away. The old backend address is prefilled.
 3. **Categories, groups, machine clients (steps 4 to 6):** the assistant creates `access` and gives you the rights on all
    categories, creates the groups (the admin group is prefilled with the old admins who still exist) and moves the
