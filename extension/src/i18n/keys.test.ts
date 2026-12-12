@@ -10,35 +10,30 @@ function keys(obj: Record<string, unknown>, prefix = ''): string[] {
     );
 }
 
+const at = (messages: object, key: string): unknown =>
+    key.split('.').reduce<unknown>((o, k) => (typeof o === 'object' && o !== null ? (o as Record<string, unknown>)[k] : undefined), messages);
+
 describe('message files', () => {
     it('have the same keys in de and en', () => {
         expect(keys(en).sort()).toEqual(keys(de).sort());
     });
     it('use one apostrophe in English: the typographic ’, like the “ ” quotes', () => {
-        for (const key of keys(en)) {
-            const value = key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], en);
-            expect(value, key).not.toContain("'");
-        }
+        for (const key of keys(en)) expect(at(en, key), key).not.toContain("'");
     });
     it('name an encrypted upload (SFTP or FTPS), never plain FTP (operator guide, „Hosting the backend“)', () => {
-        const value = (messages: Record<string, unknown>, key: string): string => String(key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages));
-        for (const messages of [de, en]) for (const key of keys(messages)) expect(value(messages, key), key).not.toMatch(/\bFTP\b/);
+        for (const messages of [de, en]) for (const key of keys(messages)) expect(String(at(messages, key)), key).not.toMatch(/\bftp\b/i);
         expect(en.setup.backend.configuredCauses).toContain('delete config/credentials.php on the server (by SFTP or FTPS)');
         expect(en.setup.reconnect.guide).toContain('First delete config/credentials.php on the server (by SFTP or FTPS)');
         expect(de.setup.reconnect.guide).toContain('Lösche zuerst config/credentials.php auf dem Server (per SFTP oder FTPS)');
     });
     it('have no empty messages', () => {
         for (const messages of [de, en]) {
-            for (const key of keys(messages)) {
-                const value = key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages);
-                expect(value, key).not.toBe('');
-            }
+            for (const key of keys(messages)) expect(at(messages, key), key).not.toBe('');
         }
     });
     it('never say the setup assistant isn’t there yet: it is (wizard spec part A); only migration and backup are to come', () => {
-        const value = (messages: Record<string, unknown>, key: string): string => String(key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages));
-        for (const key of keys(de)) expect(value(de, key), key).not.toMatch(/sobald es ihn gibt|Einrichtungsassistent[^.]*es gibt ihn noch nicht/);
-        for (const key of keys(en)) expect(value(en, key), key).not.toMatch(/setup assistant[^.]*(once it’s available|isn’t available yet)/);
+        for (const key of keys(de)) expect(String(at(de, key)), key).not.toMatch(/sobald es ihn gibt|Einrichtungsassistent[^.]*es gibt ihn noch nicht/);
+        for (const key of keys(en)) expect(String(at(en, key)), key).not.toMatch(/setup assistant[^.]*(once it’s available|isn’t available yet)/);
     });
     it('point the operator to the real operations heading when the web-cron address was missed (de and en)', () => {
         expect(en.setup.done.cronMissed).toBe(

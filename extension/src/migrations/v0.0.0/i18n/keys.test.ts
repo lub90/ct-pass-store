@@ -45,8 +45,7 @@ describe('the migration\'s message files', () => {
         expect(keys(en).sort()).toEqual(keys(de).sort());
     });
     it('name an encrypted upload (SFTP or FTPS), never plain FTP (operator guide, „Hosting the backend“)', () => {
-        const value = (messages: Record<string, unknown>, key: string): string => String(key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown>)[k], messages));
-        for (const messages of [de, en]) for (const key of keys(messages)) expect(value(messages, key), key).not.toMatch(/\bFTP\b/);
+        for (const messages of [de, en]) for (const key of keys(messages)) expect(String(at(messages, key)), key).not.toMatch(/\bftp\b/i);
     });
     it('use one apostrophe in English: the typographic ’, like the “ ” quotes', () => {
         for (const key of keys(en)) expect(at(en, key), key).not.toContain("'");
