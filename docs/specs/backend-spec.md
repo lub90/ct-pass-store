@@ -688,8 +688,9 @@ real bugs are `internal-error`.
 
 ### 4.10 `/v1/setup` (first configuration)
 
-**D6.** The backend configures itself from a request of the extension's setup wizard. The admin needs only an upload
-by SFTP (or FTPS): no shell, no build script, no copying secrets. The extension side is section 5 of [`wizard-spec.md`](wizard-spec.md).
+**D6.** The backend configures itself from a request of the extension's setup wizard. The admin needs only an upload by
+SFTP (or FTPS): no shell, no build script, no copying secrets. The extension side is section 5 of
+[`wizard-spec.md`](wizard-spec.md).
 
 1. **Setup mode.** It exists only while `config/credentials.php` doesn't exist (3.1). Then:
    - `GET /v1/setup` and `POST /v1/setup` work, with the CORS rules of 4.2 for this route.
@@ -1294,7 +1295,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one |
   | `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one, put it in both places. Rotate it if it may have leaked (4.12). |
 
-  The first three can also be replaced together: delete `config/credentials.php` over SFTP or FTPS and run the
+  The first three can also be replaced together: delete `config/credentials.php` over SFTP (or FTPS) and run the
   extension's setup wizard again (4.10). It sets a new random password for the service user (which invalidates the old
   token) and creates a new OAuth client; the backend fetches the new token and generates a new `JWT_SECRET`.
 - **Setup mode is open to the first caller** (4.10, D6). Between the upload and the setup, anyone who finds the
@@ -1302,7 +1303,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   - They can only connect it to an instance where they have a working login and an OAuth client, which in practice
     means their own instance. A member of the real instance can't create an OAuth client there.
   - The real admin always notices: the wizard gets `409 already-configured` or values that don't match, and its own
-    OAuth login against the backend fails. The fix is to delete `credentials.php` over SFTP or FTPS.
+    OAuth login against the backend fails. The fix is to delete `credentials.php` over SFTP (or FTPS).
   - No passwords exist yet at that point. The worst case is a blocked setup, not a data leak.
   - The setup docs tell the admin to run the wizard right after the upload, without a break.
 
@@ -1345,8 +1346,8 @@ The security stores (`jti` replay cache, rate-limit counters;
     without `credentials.php` or dev files. The build ships only tracked files, and fails if `vendor/` holds dev tools
     (6.6).
   - The admin uploads the zip's contents by SFTP (or FTPS), sets `public/` as the web root and **right away** runs the
-    extension's setup wizard, which configures the backend through `/v1/setup` (4.10). The backend sets its own file modes
-    (3.1), because uploads don't keep them.
+    extension's setup wizard, which configures the backend through `/v1/setup` (4.10). The backend sets its own file
+    modes (3.1), because uploads don't keep them.
   - Developers run `composer install`.
 - **Versioning** follows [`versioning.md`](versioning.md): backend and extension share `MAJOR.MINOR`; tags are
   `backend-v*.*.*`. The release check fails if the backend's `MAJOR.MINOR` differs from `extension/package.json`. The
@@ -1535,7 +1536,7 @@ setup wizard configures the backend directly with `POST /v1/setup` (4.10). Setup
 valid setup wins, and the extension checks that it was its own.
 
 **Why:** with a setup code, someone has to run `setup.sh` (shell, Composer) to create it, and copy it into the
-backend. Without a code, installing is "upload by SFTP, click in the extension".
+backend. Without a code, installing is "upload by SFTP (or FTPS), click in the extension".
 
 **The binding check makes a takeover visible.** After `POST /v1/setup`, the extension:
 
@@ -1544,7 +1545,7 @@ backend. Without a code, installing is "upload by SFTP, click in the extension".
   this client.
 
 `409`, values that don't match, or a failed login give the admin a clear warning with the fix (delete
-`credentials.php` over SFTP or FTPS and repeat). The remaining risk is a blocked setup (6.3).
+`credentials.php` over SFTP (or FTPS) and repeat). The remaining risk is a blocked setup (6.3).
 
 The login is meaningful because of the binding the setup writes (4.10): `CT_API_URL = <Origin>/api` comes from the `Origin`, and the allowed CORS origin
 is derived from `CT_API_URL`, so the two hold by construction. A backend that accepts this instance's page (CORS) also
@@ -1562,7 +1563,7 @@ admin's own login token would be a permanent credential for the whole instance.
 | Option | Why not |
 | --- | --- |
 | Setup code from `setup.sh`, entered in a PHP wizard page | Needs a shell and Composer; the admin copies a code and a bundle by hand. |
-| The backend writes a code to a file outside `public/` on the first visit; the admin downloads it by SFTP or FTPS | Protects only the few minutes between upload and setup, and adds a manual step that confuses non-technical admins. |
+| The backend writes a code to a file outside `public/` on the first visit; the admin downloads it by SFTP (or FTPS) | Protects only the few minutes between upload and setup, and adds a manual step that confuses non-technical admins. |
 | A backend HTML page that receives the data by form POST or `postMessage` | The extension can't read the result in the other tab, so the binding check needs a second round trip; the admin sees two UIs; the backend would need HTML templates. |
 | The setup values in the link's query string | Secrets would land in access logs, browser history and `Referer` headers. |
 

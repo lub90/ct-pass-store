@@ -26,7 +26,7 @@ CtPassStore provides an extension to ChurchTools that allows every user to have 
 
 ### Prerequisites
 - A running ChurchTools instance with extensions enabled and a super admin to run the setup
-- Web hosting for the PHP backend (PHP 8.3 or newer, HTTPS, upload access by SFTP or FTPS is enough)
+- Web hosting for the PHP backend (PHP 8.3 or newer, HTTPS, upload access by SFTP (or FTPS) is enough)
 
 ### CtPassStore Components
 

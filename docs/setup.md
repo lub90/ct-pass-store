@@ -110,7 +110,7 @@ Open the extension from the toolbar. As operator you see the assistant („Einri
 Erweiterung wird gerade eingerichtet“ until it is done. Each step is saved in ChurchTools before the next one starts,
 so you can reload the page or come back later: the assistant carries on where you stopped and reuses what exists.
 One exception: if you stop after „Verbinden“ (step 8) and before „Fertig“ (step 10), the backend is already set up,
-and step 2 says so when you come back. Delete `config/credentials.php` on the server (by SFTP or FTPS), check again
+and step 2 says so when you come back. Delete `config/credentials.php` on the server by SFTP (or FTPS), check again
 in step 2 and carry on.
 
 The assistant checks the server first (PHP 8.3 or newer with the extensions `curl`, `json`, `mbstring`, `openssl` and
@@ -184,7 +184,7 @@ settings have no access configuration.
 1. **Backup (step 2):** the assistant creates the backup of everything the old installation stores and you download
    it. „Weiter“ is enabled only after the download and the ticked confirmation. It undoes the migration if needed:
    restore it under „Einstellungen“ → „Sicherung“.
-2. **Backend (step 3):** delete all files of the old backend on the server by SFTP or FTPS (also
+2. **Backend (step 3):** delete all files of the old backend on the server by SFTP (or FTPS) (also
    `config/credentials.php`), upload the new one (see [Upload the backend](#upload-the-backend)) and continue right
    away. The old backend address is prefilled.
 3. **Categories, groups, machine clients (steps 4 to 6):** the assistant creates `access` and gives you the rights on all

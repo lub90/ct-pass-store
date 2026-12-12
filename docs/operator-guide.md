@@ -126,9 +126,8 @@ login to the backend ends at once. ([#1](threat-model.md#backend-authentication-
 **Normally only the operator.** Whoever can write the extension's `settings` or `access` data in ChurchTools controls
 where passwords are sent (the backend address), who may read them (the machine clients) and who may set them (the
 admin group). Don't
-grant these rights to anyone else, see
-[Who must be trusted with the backend
-address](../extension/docs/user-guide.md#who-must-be-trusted-with-the-backend-address).
+grant these rights to anyone else, see the user guide on
+[who must be trusted](../extension/docs/user-guide.md#who-must-be-trusted-with-the-backend-address).
 ([#10](threat-model.md#extension-churchtools-layer-and-kv-store),
 [#34](threat-model.md#extension-zugriff-and-machine-clients), [#74](threat-model.md#extension-backend-channel))
 

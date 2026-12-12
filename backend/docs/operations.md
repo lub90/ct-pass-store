@@ -59,7 +59,7 @@ Reconnect when:
 
 How:
 
-1. Delete `config/credentials.php` on the server by SFTP or FTPS. If you took write permission on `config/` away after
+1. Delete `config/credentials.php` on the server by SFTP (or FTPS). If you took write permission on `config/` away after
    the setup, give yourself write permission first (see
    [Upload and set permissions](configuration.md#upload-and-set-permissions)). The backend then waits for its setup
    again; until the next step is done, it accepts the first valid setup from anyone, so continue at once.
