@@ -53,6 +53,9 @@ const REVIEW_PHRASE = [
 ].join('|');
 const PATTERN = new RegExp(String.raw`\bW(?:1[6-9]|2[0-5])\b|\bTask [0-9]+\b|the plan asks|` + REVIEW_ID + '|' + REVIEW_PHRASE, 'g');
 
+/** The folders the guard scans, relative to the extension; the scope test checks this same list. */
+const SCANNED_DIRS = ['src', 'e2e', 'scripts', 'tests'] as const;
+
 function files(dir: string): string[] {
     return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const full = path.join(dir, entry.name);
@@ -78,7 +81,7 @@ function hits(pattern: RegExp, dirs: readonly string[]): string[] {
 
 describe('process IDs', () => {
     it('no comment or test title cites a process ID (W16–W25, Task N, the plan asks, review IDs)', () => {
-        expect(hits(PATTERN, ['src', 'e2e', 'scripts', 'tests'])).toEqual([]);
+        expect(hits(PATTERN, SCANNED_DIRS)).toEqual([]);
     });
 
     // [text, the exact text the pattern must find]: one row per alternative, so narrowing or deleting any of them fails.
@@ -128,7 +131,7 @@ describe('process IDs', () => {
     });
 
     it('scans the folders and file types it promises', () => {
-        const scanned = ['src', 'e2e', 'scripts', 'tests'].flatMap((dir) => files(path.join(ROOT, dir)).map((f) => path.relative(ROOT, f)));
+        const scanned = SCANNED_DIRS.flatMap((dir) => files(path.join(ROOT, dir)).map((f) => path.relative(ROOT, f)));
         expect(scanned).toEqual(
             expect.arrayContaining([
                 'scripts/check-dist.js',
