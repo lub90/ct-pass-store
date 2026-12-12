@@ -62,10 +62,11 @@ Do these steps in this order:
      `TODO.md`); don't let users set new passwords under a key you don't hold.
 4. **Reconnect and rotate every secret** („Einstellungen“ → „Einrichtung“, after steps 1 to 3;
    [Rotating secrets](../backend/docs/configuration.md#rotating-secrets)). The reconnect gives the service user a new
-   password and replaces the OAuth client; check that the old client is deleted in ChurchTools. Deleting the OAuth
-   client is the step most likely to cut off the logins the attacker kept (OAuth refresh tokens), but this is not
-   measured yet. Also have the users who logged in to the extension meanwhile change their ChurchTools password and
-   end their sessions in ChurchTools; whether that revokes the kept logins is not measured either.
+   password and replaces the OAuth client. **Check in ChurchTools that the old OAuth client is deleted**, and delete
+   it by hand if it is still there: only that cuts off the logins the attacker kept. Deleting a client revokes every
+   OAuth token issued for it at once; changing a person's password does not (both measured on a test instance).
+   Also have the users who logged in to the extension meanwhile change their ChurchTools password, because the
+   attacker may have it.
 5. **Have the users set new secondary passwords.** The attacker could have stored passwords of its choice for anyone,
    so in practice all users must, unless you restored the stored passwords from a backup made before the takeover.
 6. **Treat it as a personal-data breach:** assess whether it must be reported under the applicable data-protection

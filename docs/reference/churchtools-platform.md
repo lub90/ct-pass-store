@@ -204,6 +204,13 @@ seeing their password or login token. Observed behavior:
   - The access token is an **RS256-signed JWT** with the claims `iss` (the **application's name**, not a URL), `aud`
     (the client ID), `sub` (the **person ID** as a string), `scopes`, `jti`, `iat`, `nbf` and `exp`.
   - It's valid for **1 hour**. A refresh token is issued; refreshing gives another hour.
+  - **Revocation** (measured on the test instance, 2026-12-12, confidential client, scope `api`):
+    - Refreshing **rotates** the refresh token: the old one then answers `400 invalid_grant`.
+    - A password reset by an admin (`setPersonPassword`) revokes **neither** token: the old access token still
+      works, and the refresh token still gives a new, working access token. A user's own password change in the
+      UI and logging out were not measured.
+    - **Deleting the OAuth client** revokes everything at once: the old access token answers `401`, and a refresh
+      answers `404` ("OAuthClientEntity … not found").
   - Since there's no published public key, the signature can't be verified locally. To trust a token, call the API
     with it.
 - **Using the REST API with OAuth:** send `Authorization: Bearer <access token>`. This only works with the **`api`
