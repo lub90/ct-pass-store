@@ -111,8 +111,10 @@ MINOR findings are collected and then fixed or explicitly justified. At the end 
 verdicts of the extra reviewers per review point, the number of rounds and any open MINOR findings.
 
 After three review rounds at one review point without approval, the maintainer decides. If reviewers contradict each
-other, the security finding wins; if that is unclear, the maintainer decides. The agents' own instructions are in
-[`.claude/`](.claude/), including the workflow rules in [`.claude/CLAUDE.md`](.claude/CLAUDE.md).
+other, the security finding wins; if that is unclear, the maintainer decides. The agents' own instructions and the
+security-reviewer's write guard are in [`.claude/`](.claude/). [`.claude/CLAUDE.md`](.claude/CLAUDE.md) opts the
+project into the maintainer's user-level `review-gates` skill, which carries these steps; without that skill, Claude
+follows this section.
 
 ## Building and releasing
 
