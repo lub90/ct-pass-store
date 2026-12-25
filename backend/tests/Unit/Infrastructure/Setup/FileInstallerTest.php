@@ -403,6 +403,7 @@ final class FileInstallerTest extends TestCase
             self::fail('SetupCheckFailedException expected.');
         } catch (SetupCheckFailedException $e) {
             self::assertStringContainsString('security level view own data', $e->report->tests[2]['message']);
+            self::assertStringContainsString('no login name', $e->report->tests[2]['message']);
         }
     }
 

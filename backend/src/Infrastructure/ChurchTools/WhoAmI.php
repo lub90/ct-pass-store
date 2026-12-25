@@ -28,7 +28,7 @@ final class WhoAmI
         $id = $data['id'] ?? null;
         $username = $data['cmsUserId'] ?? null;
         if (is_int($id) && $id > 0 && $username === null) {
-            throw new UsernameHiddenException();
+            throw new UsernameHiddenException($id);
         }
         if (!is_int($id) || !is_string($username)) {
             throw new InvalidResponseException('GET whoami: unexpected person data.');

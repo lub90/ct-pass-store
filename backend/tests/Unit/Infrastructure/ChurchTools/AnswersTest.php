@@ -72,7 +72,10 @@ final class AnswersTest extends TestCase
                 self::assertStringContainsString('cmsUserId', $text);
                 self::assertStringContainsString('security level view own data', $text);
                 self::assertStringNotContainsString('Jane', $text);
+                self::assertStringContainsString('no login name', $text);
             }
+            self::assertStringContainsString('user 5 ', $e->getMessage(), 'The log says whose rights to check.');
+            self::assertDoesNotMatchRegularExpression('/\d/', (string) $e->publicDetail(), 'The client gets no ID.');
         }
     }
 

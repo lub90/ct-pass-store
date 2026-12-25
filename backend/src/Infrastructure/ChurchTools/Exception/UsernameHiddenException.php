@@ -14,13 +14,14 @@ final class UsernameHiddenException extends ChurchToolsException
 {
     protected const REASON = Reason::UpstreamInvalid;
 
-    public function __construct()
+    /** `$personId` is for the log only; the client's text never names it. */
+    public function __construct(int $personId)
     {
-        parent::__construct('GET whoami: the person has no cmsUserId; the right churchdb "security level view own data" is missing or too low.');
+        parent::__construct('GET whoami: user ' . $personId . ' has no cmsUserId: the right churchdb "security level view own data" is missing or too low, or the person has no login name.');
     }
 
     public function publicDetail(): string
     {
-        return 'ChurchTools doesn\'t show this person their own login name (cmsUserId). The person needs the right "Sicherheitslevel eigene Daten sehen" (churchdb "security level view own data") with at least the level of the field "Benutzername".';
+        return 'ChurchTools doesn\'t show this person their own login name (cmsUserId). Either the person has no login name (field "Benutzername"), or they need the right "Sicherheitslevel eigene Daten sehen" (churchdb "security level view own data") with at least the level of that field.';
     }
 }

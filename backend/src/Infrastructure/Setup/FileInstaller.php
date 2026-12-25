@@ -224,7 +224,7 @@ final class FileInstaller implements Installer
         } catch (NotAuthenticatedException) {
             return [CheckOutcome::fail('ChurchTools doesn\'t accept the service user\'s login token it just returned; try again.'), null];
         } catch (UsernameHiddenException) {
-            return [CheckOutcome::fail('ChurchTools doesn\'t show the service user its own login name (cmsUserId). Give the service user the right "Sicherheitslevel eigene Daten sehen" (churchdb "security level view own data") with at least the level of the field "Benutzername" and try again.'), null];
+            return [CheckOutcome::fail('ChurchTools doesn\'t show the service user its own login name (cmsUserId). Either it has no login name (field "Benutzername"), or it needs the right "Sicherheitslevel eigene Daten sehen" (churchdb "security level view own data") with at least the level of that field. Fix it and try again.'), null];
         }
         if ($person->id !== $fetched->personId) {
             return [CheckOutcome::fail('The login token ChurchTools returned belongs to another person than the service user. Check the service user in ChurchTools and try again.'), null];
