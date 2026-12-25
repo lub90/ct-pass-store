@@ -8,6 +8,8 @@
  *   the person may not see, shows the error.
  * - For the operator only (W3; the rights check reads rights only they may read): a status dot per group from the
  *   rights check (16.4; for the admins with rule 6) with its findings, and „Gruppe ändern“ (16.5, `GroupChangePanel`).
+ * - A group change that isn't finished (16.5, `PendingGroupChange`): shown to all, finished by the operator; until then
+ *   no other change starts.
  * - Every stored machine client entry, from the store's `clientEntries`: those the backend enables („aktiv“), and
  *   those it disables („falsch konfiguriert“, USER DECISION 2026-11-14) with their reasons. Each row shows the name
  *   (isolated, `<bdi>`), the permission, when and by whom it was created, and a fingerprint per key, so look-alikes
@@ -40,6 +42,7 @@ import type { ClientEntry, Read } from '../../store/repository';
 import { Banner, PageHeader, Pill, StatusLine, useConfirm, isolate } from 'ct-extension-utils';
 import DuplicatesChooser from './DuplicatesChooser.vue';
 import GroupChangePanel from './GroupChangePanel.vue';
+import PendingGroupChange from './PendingGroupChange.vue';
 
 type Role = 'users' | 'admins';
 type GroupView =
@@ -73,6 +76,8 @@ const done = ref(false);
 const changed = ref(false);
 /** The role whose „Gruppe ändern“ is open. */
 const changing = ref<Role | null>(null);
+/** Why the open group change stopped the last time, if it did in this session. */
+const changeFailure = shallowRef<unknown>(null);
 
 /** The rights check's verdict per group (16.4): the findings that aren't ok, or `unchecked` when it couldn't run. */
 type Status = { level: 'ok' | 'warn' | 'fail'; findings: RightsFinding[] } | 'unchecked';
@@ -123,6 +128,7 @@ function reload(): void {
     conflict.value = false;
     actionError.value = null;
     done.value = false;
+    changeFailure.value = null;
     void load();
 }
 
@@ -185,15 +191,25 @@ const findingText = (f: RightsFinding): string => t(f.detail, { right: f.right }
 function startChange(role: Role): void {
     changed.value = false;
     done.value = false;
+    changeFailure.value = null;
     changing.value = role;
 }
 function changeDone(): void {
     changing.value = null;
+    changeFailure.value = null;
     void load().then(() => {
         changed.value = true;
     });
 }
-/** Closing the panel; `stale`: `access` changed already (steps were left), so the page reads again. */
+/** `access` holds the new group, but steps are left: the page reads again and shows the open change. */
+function changeInterrupted(error: unknown): void {
+    changing.value = null;
+    changed.value = false;
+    done.value = false;
+    changeFailure.value = error;
+    void load();
+}
+/** Closing the panel; `stale`: a try failed, so the page reads again. */
 function changeCancelled(stale: boolean): void {
     changing.value = null;
     if (stale) void load();
@@ -491,6 +507,15 @@ async function remove(row: Row): Promise<void> {
                     <h2 class="cps-access__heading">
                         {{ t('access.groupsTitle') }}
                     </h2>
+                    <PendingGroupChange
+                        v-if="value.pendingGroupChange"
+                        :pending="value.pendingGroupChange"
+                        :groups="value.groups"
+                        :operator="operator"
+                        :failure="changeFailure"
+                        @done="changeDone()"
+                        @failed="changeInterrupted"
+                    />
                     <div
                         v-for="role in (['users', 'admins'] as const)"
                         :key="role"
@@ -556,7 +581,7 @@ async function remove(row: Row): Promise<void> {
                             <button
                                 type="button"
                                 class="ceu-btn ceu-btn--ghost"
-                                :disabled="changing !== null"
+                                :disabled="changing !== null || value.pendingGroupChange !== undefined"
                                 @click="startChange(role)"
                             >
                                 {{ t('access.changeGroup') }}
@@ -568,6 +593,7 @@ async function remove(row: Row): Promise<void> {
                             :access="value"
                             :old-name="groupName(role)"
                             @done="changeDone()"
+                            @interrupted="changeInterrupted"
                             @cancel="changeCancelled"
                         />
                     </div>

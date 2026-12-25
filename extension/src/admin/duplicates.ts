@@ -89,7 +89,7 @@ function parsed(text: string): Record<string, unknown> {
 }
 
 const SETTINGS_FIELDS = ['backendUrl', 'oauthClientId', 'requirePasswordForPasswordChange', 'allowCustomPassword', 'passwordLength', 'texts'] as const;
-const KNOWN = { settings: new Set<string>(['schema', 'revision', ...SETTINGS_FIELDS]), access: new Set<string>(['schema', 'revision', 'groups', 'serviceUser', 'machineClients']) };
+const KNOWN = { settings: new Set<string>(['schema', 'revision', ...SETTINGS_FIELDS]), access: new Set<string>(['schema', 'revision', 'groups', 'serviceUser', 'pendingGroupChange', 'machineClients']) };
 
 /** A field with its full stored value (`full`, what `differs` compares). */
 type RawField = Omit<ShownField, 'differs'> & { full: string };
@@ -120,6 +120,7 @@ function fieldsOf(category: 'settings' | 'access', raw: Record<string, unknown>)
             shownField('groups.users', idOf(groups.users)),
             shownField('groups.admins', idOf(groups.admins)),
             shownField('serviceUser.personId', isObject(service) ? service.personId : service),
+            shownField('pendingGroupChange', raw.pendingGroupChange),
         ];
     }
     return SETTINGS_FIELDS.map((name) => {

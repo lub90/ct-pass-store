@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ChurchToolsKv, CtHttpError, type CtApi, type PermissionCatalog, type PermissionChange, type Permissions } from 'ct-utils';
+import { ChurchToolsKv, CtForbiddenError, CtHttpError, type CtApi, type PermissionCatalog, type PermissionChange, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { ConflictError } from '@/model/errors';
+import type { PendingGroupChange } from '@/model/schemas';
 import { ExtensionStore } from '@/store/repository';
 import {
     changeGroup,
@@ -9,13 +10,17 @@ import {
     finishGroupChange,
     GroupChangedElsewhereError,
     GroupChangeError,
-    groupChanges,
+    groupGrants,
+    groupRevokes,
     NotOperatorError,
     OAuthClientUnknownError,
     planItems,
     revokeChanges,
     RightsNotEffectiveError,
     type GroupChangeRequest,
+    type GroupIds,
+    type GroupRole,
+    type GroupRoleIds,
 } from './group-change';
 import { changesFor, type RightIds } from './rights';
 
@@ -42,7 +47,9 @@ const role = (domainId: number, operation: PermissionChange['operation'], authId
     ...(dataId ? { dataId } : {}),
 });
 
-describe('groupChanges (extension spec 16.5)', () => {
+const groupChanges = (role: GroupRole, ids: RightIds, groups: GroupIds, roles: GroupRoleIds) => ({ grant: groupGrants(role, ids, groups, roles), revoke: groupRevokes(role, ids, groups, roles) });
+
+describe('groupGrants and groupRevokes (extension spec 16.5)', () => {
     it('users: grants U1–U3 on every role of the new group and A5 on the new users group to the admins; revokes the same on the old', () => {
         const { grant, revoke } = groupChanges('users', IDS, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430, 431], adminRoleIds: [410] });
         expect(sorted(grant)).toEqual(
@@ -88,7 +95,11 @@ describe('groupChanges (extension spec 16.5)', () => {
     it('needs the OAuth client’s ID: without it nothing is planned (a grant without U3 would be too few)', () => {
         const without: RightIds = { ...IDS };
         delete without.oauthClientId;
-        expect(() => groupChanges('users', without, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] })).toThrow('oauthClient');
+        const groups = { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 };
+        const roles = { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] };
+        expect(() => groupGrants('users', without, groups, roles)).toThrow('oauthClient');
+        // Without it U3 would silently stay on the old group.
+        expect(() => groupRevokes('users', without, groups, roles)).toThrow('oauthClient');
     });
 });
 
@@ -218,8 +229,8 @@ async function world(o: { access?: unknown; oauthClients?: { id: number; identif
     };
     const store = new ExtensionStore(new ChurchToolsKv(ct, 'ctpassstore'));
     const save = store.saveAccess.bind(store);
-    store.saveAccess = (next, revision, drop) => (events.push('access'), save(next, revision, drop));
-    const storedAccess = async () => JSON.parse((await fake.values(7, 12))[0]!.value) as typeof ACCESS_VALUE;
+    store.saveAccess = (next, revision, drop) => (events.push(next.pendingGroupChange ? 'access' : 'clear'), save(next, revision, drop));
+    const storedAccess = async () => JSON.parse((await fake.values(7, 12))[0]!.value) as typeof ACCESS_VALUE & { pendingGroupChange?: PendingGroupChange };
     const rights = async (roleId: number) => Object.fromEntries((await fake.domainPermissions('group_role', roleId)).map((r) => [[...catalog].find(([, id]) => id === r.authId)![0], r.dataId]));
     return { fake, ct, store, events, storedAccess, rights, ids };
 }
@@ -234,9 +245,11 @@ describe('changeGroup (16.5 write order)', () => {
     it('users to an existing group: grant → access → revoke; only the table’s rights leave the old group', async () => {
         const w = await world();
         expect(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes)).toEqual({ groupId: 43, createdBySetup: false });
-        expect(w.events).toEqual(['grant', 'access', 'revoke']);
+        expect(w.events).toEqual(['grant', 'access', 'revoke', 'clear']);
         expect((await w.storedAccess()).groups).toEqual({ users: { groupId: 43, createdBySetup: false }, admins: { groupId: 41, createdBySetup: true } });
-        expect((await w.storedAccess()).revision).toBe(4);
+        // The new group with the open change, then without it.
+        expect((await w.storedAccess()).revision).toBe(5);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
         for (const role of [430, 431]) {
             expect(await w.rights(role)).toEqual({
                 'ctpassstore:view': null,
@@ -256,7 +269,7 @@ describe('changeGroup (16.5 write order)', () => {
     it('users to a new group with members, deleting the old one (created by the setup): delete comes last', async () => {
         const w = await world();
         const result = await changeGroup(w.ct, w.store, usersTo({ kind: 'new', name: 'Neue Nutzer', members: [2, 3] }, true), yes);
-        expect(w.events).toEqual(['create Neue Nutzer', 'grant', 'access', 'revoke', 'delete 40']);
+        expect(w.events).toEqual(['create Neue Nutzer', 'grant', 'access', 'revoke', 'delete 40', 'clear']);
         expect(result.createdBySetup).toBe(true);
         expect(w.fake.memberRoles(result.groupId).map((m) => m.personId)).toEqual([2, 3]);
         await expect(w.fake.groupDetails(40)).rejects.toMatchObject({ status: 404 });
@@ -265,7 +278,7 @@ describe('changeGroup (16.5 write order)', () => {
     it('never deletes an old group the setup didn’t create, even when asked', async () => {
         const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 40, createdBySetup: false } } } });
         await changeGroup(w.ct, w.store, { ...usersTo({ kind: 'existing', groupId: 43 }, true), oldGroup: { groupId: 40, createdBySetup: false } }, yes);
-        expect(w.events).toEqual(['grant', 'access', 'revoke']);
+        expect(w.events).toEqual(['grant', 'access', 'revoke', 'clear']);
     });
 
     it('admins to an existing group the operator isn’t in: the operator is added first (W11)', async () => {
@@ -368,54 +381,6 @@ describe('changeGroup: church rights, resuming and reuse', () => {
         expect([...((await w.rights(410))['churchgroup:view group'] as number[])].sort()).toEqual([43, 99]);
     });
 
-    it('a failed revoke: access holds the new group; the remaining steps can be finished later', async () => {
-        const w = await world();
-        let fail = true;
-        const flaky: CtApi = { ...w.ct, applyPermissions: (c) => (c[0]?.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : w.ct.applyPermissions(c)) };
-        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
-        expect(error.step).toBe('revoke');
-        expect((await w.storedAccess()).groups.users.groupId).toBe(43);
-        expect((await w.rights(400))['ctpassstore:view']).toBeNull();
-        expect(error.remaining).toBeDefined();
-        w.events.length = 0;
-        await finishGroupChange(w.ct, error.remaining!, yes);
-        expect(w.events).toEqual(['revoke', 'delete 40']);
-        await expect(w.fake.groupDetails(40)).rejects.toMatchObject({ status: 404 });
-    });
-
-    it('a failed revoke without delete: finishing removes exactly the table’s rights', async () => {
-        const w = await world();
-        let fail = true;
-        const flaky: CtApi = { ...w.ct, applyPermissions: (c) => (c[0]?.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : w.ct.applyPermissions(c)) };
-        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e));
-        expect(error.remaining?.deleteGroupId).toBeNull();
-        await finishGroupChange(w.ct, error.remaining!, yes);
-        expect(await w.rights(400)).toEqual({ 'churchdb:view': null });
-        expect((await w.rights(410))['churchgroup:view group']).toEqual([43]);
-    });
-
-    it('a failed delete: the revoke is done; finishing deletes the old group only', async () => {
-        const w = await world();
-        const flaky: CtApi = { ...w.ct, deleteGroup: () => Promise.reject(new CtHttpError(500)) };
-        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
-        expect(error.step).toBe('delete');
-        expect(error.remaining).toEqual({ revoke: [], deleteGroupId: 40 });
-        w.events.length = 0;
-        await finishGroupChange(w.ct, error.remaining!, yes);
-        expect(w.events).toEqual(['delete 40']);
-    });
-
-    it('finishing re-checks the operator first: nothing is written without', async () => {
-        const w = await world();
-        const flaky: CtApi = { ...w.ct, deleteGroup: () => Promise.reject(new CtHttpError(500)) };
-        const error = failure(await changeGroup(flaky, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
-        w.events.length = 0;
-        const again = failure(await finishGroupChange(w.ct, error.remaining!, () => Promise.resolve(false)).catch((e: unknown) => e));
-        expect(again.cause).toBeInstanceOf(NotOperatorError);
-        expect(again.remaining).toEqual(error.remaining);
-        expect(w.events).toEqual([]);
-    });
-
     it('a stored createdBySetup that differs from the plan’s: nothing is written', async () => {
         const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 40, createdBySetup: false } } } });
         const error = failure(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }, true), yes).catch((e: unknown) => e));
@@ -434,5 +399,236 @@ describe('changeGroup: church rights, resuming and reuse', () => {
         await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: error.createdGroupId!, createdBySetup: true }), yes);
         expect(w.events.filter((e) => e.startsWith('create'))).toEqual(['create Neue Nutzer']);
         expect((await w.storedAccess()).groups.users).toEqual({ groupId: error.createdGroupId, createdBySetup: true });
+    });
+});
+
+// --- An interrupted change (16.5): the open change is stored and finished from there ---
+
+describe.each([
+    { role: 'users', old: 40, oldRole: 400, target: 43 },
+    { role: 'admins', old: 41, oldRole: 410, target: 44 },
+] as const)('an interrupted change of the $role group', ({ role, old, oldRole, target }) => {
+    const request = (deleteOld = false): GroupChangeRequest => ({ role, moduleId: 7, me: ME, oldGroup: { groupId: old, createdBySetup: true }, target: { kind: 'existing', groupId: target }, deleteOld });
+    type World = Awaited<ReturnType<typeof world>>;
+    /** Both old groups hold a right the church gave them itself; it must stay. */
+    const kept = { 'churchdb:view': null };
+    const churchWorld = async (): Promise<World> => {
+        const w = await world();
+        await w.fake.applyPermissions([{ domainType: 'group_role', domainId: oldRole, operation: 'save', authId: w.ids.catalog.get('churchdb:view')! }]);
+        return w;
+    };
+    /** Runs the change with calls that fail after the `access` write, and forgets the error (like a closed tab). */
+    async function interrupted(w: World, broken: Partial<CtApi>, deleteOld = false): Promise<GroupChangeError> {
+        const error = failure(await changeGroup({ ...w.ct, ...broken }, w.store, request(deleteOld), yes).catch((e: unknown) => e));
+        w.events.length = 0;
+        return error;
+    }
+    const noRevoke = (w: World): Partial<CtApi> => ({ applyPermissions: (c) => (c[0]?.operation === 'save' ? w.ct.applyPermissions(c) : Promise.reject(new CtHttpError(500))) });
+    const noDelete: Partial<CtApi> = { deleteGroup: () => Promise.reject(new CtHttpError(500)) };
+    /** Another session: only what is stored is known. */
+    const finish = async (w: World, o: { keepOld?: boolean } = {}, recheck = yes) => {
+        const pending = (await w.storedAccess()).pendingGroupChange!;
+        return finishGroupChange(w.ct, new ExtensionStore(new ChurchToolsKv(w.ct, 'ctpassstore')), { moduleId: 7, pending, ...o }, recheck);
+    };
+
+    it('stopped before the revoke: access holds the new group and names the old one; another session finishes', async () => {
+        const w = await churchWorld();
+        const error = await interrupted(w, noRevoke(w));
+        expect(error.step).toBe('revoke');
+        expect(error.saved).toBe(true);
+        const stored = await w.storedAccess();
+        expect(stored.groups[role].groupId).toBe(target);
+        expect(stored.pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: false });
+        expect((await w.rights(oldRole))['ctpassstore:view']).toBeNull();
+        await finish(w);
+        expect(w.events).toEqual(['revoke']);
+        expect(await w.rights(oldRole)).toEqual(kept);
+        expect((await w.rights(role === 'users' ? 410 : 440))['churchgroup:view group']).toEqual([role === 'users' ? 43 : 40]);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+        expect((await w.fake.groupDetails(old)).id).toBe(old);
+    });
+
+    it('stopped before the revoke with the delete chosen: finishing revokes, then deletes', async () => {
+        const w = await world();
+        await interrupted(w, noRevoke(w), true);
+        expect((await w.storedAccess()).pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: true });
+        await finish(w);
+        expect(w.events).toEqual(['revoke', `delete ${old}`]);
+        await expect(w.fake.groupDetails(old)).rejects.toMatchObject({ status: 404 });
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('only the delete is left: finishing deletes and sends no rights', async () => {
+        const w = await world();
+        const error = await interrupted(w, noDelete, true);
+        expect(error.step).toBe('delete');
+        expect((await w.storedAccess()).pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: true });
+        await finish(w);
+        expect(w.events).toEqual([`delete ${old}`]);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('finishing without the delete keeps the group, but takes its rights', async () => {
+        const w = await churchWorld();
+        await interrupted(w, noRevoke(w), true);
+        await finish(w, { keepOld: true });
+        expect(w.events).toEqual(['revoke']);
+        expect((await w.fake.groupDetails(old)).id).toBe(old);
+        expect(await w.rights(oldRole)).toEqual(kept);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('only the last save is left (the group is deleted already): finishing just clears the open change', async () => {
+        const w = await world();
+        await interrupted(w, noDelete, true);
+        await w.fake.deleteGroup(old);
+        await finish(w);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+        expect((await w.storedAccess()).groups[role].groupId).toBe(target);
+    });
+
+    it.each([
+        ['a conflict', () => new ConflictError(9)],
+        ['no answer', () => new CtHttpError(500)],
+    ])('the last save fails (%s): the change says so, stays open, and can be finished', async (_what, cause) => {
+        const w = await churchWorld();
+        const save = w.store.saveAccess;
+        w.store.saveAccess = (next, revision, drop) => (next.pendingGroupChange ? save(next, revision, drop) : Promise.reject(cause()));
+        const error = await interrupted(w, {});
+        expect(error.step).toBe('clear');
+        expect(error.saved).toBe(true);
+        expect(error.cause).toEqual(cause());
+        expect((await w.storedAccess()).pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: false });
+        await finish(w);
+        expect(w.events).toEqual([]);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('the old group can’t be read: stops before anything is written', async () => {
+        const w = await churchWorld();
+        const error = await interrupted(w, { groupRoles: (id) => (id === old ? Promise.reject(new CtForbiddenError('no', 'view group')) : w.ct.groupRoles(id)) });
+        expect(error.step).toBe('prepare');
+        expect(await w.storedAccess()).toEqual(ACCESS_VALUE);
+    });
+
+    it('the group is the current one again (assigned elsewhere): it keeps its rights and isn’t deleted', async () => {
+        const w = await world();
+        await interrupted(w, noRevoke(w), true);
+        const now = await w.store.readAccess();
+        if (now.state !== 'ok') throw new Error('not ok');
+        await w.store.saveAccess({ ...now.value, groups: { ...now.value.groups, [role]: { groupId: old, createdBySetup: true } } }, now.value.revision);
+        w.events.length = 0;
+        const before = await w.rights(oldRole);
+        await finish(w);
+        expect(w.events).toEqual([]);
+        expect(await w.rights(oldRole)).toEqual(before);
+        expect((await w.fake.groupDetails(old)).id).toBe(old);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('the group now serves the other role: it keeps what that role needs and isn’t deleted', async () => {
+        const w = await world();
+        await interrupted(w, noRevoke(w), true);
+        const other = role === 'users' ? 'admins' : 'users';
+        const now = await w.store.readAccess();
+        if (now.state !== 'ok') throw new Error('not ok');
+        await w.store.saveAccess({ ...now.value, groups: { ...now.value.groups, [other]: { groupId: old, createdBySetup: true } } }, now.value.revision);
+        await finish(w);
+        expect((await w.rights(oldRole))['ctpassstore:view']).toBeNull();
+        expect((await w.rights(oldRole))['ctpassstore:view custom data']).toEqual([11]);
+        expect((await w.fake.groupDetails(old)).id).toBe(old);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it.each([
+        ['revoke', 0, []],
+        ['delete', 1, ['revoke']],
+        ['clear', 2, ['revoke', 'delete']],
+    ] as const)('the operator check runs before the step %s: it stops there and the change stays open', async (step, passes, events) => {
+        const w = await world();
+        await interrupted(w, noRevoke(w), true);
+        let left: number = passes;
+        const error = failure(await finish(w, {}, () => Promise.resolve(left-- > 0)).catch((e: unknown) => e));
+        expect(error.step).toBe(step);
+        expect(error.cause).toBeInstanceOf(NotOperatorError);
+        expect(w.events.map((e) => e.split(' ')[0])).toEqual(events);
+        expect((await w.storedAccess()).pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: true });
+    });
+
+    it('an old group both roles share is never marked for deletion', async () => {
+        const both = { groupId: old, createdBySetup: true };
+        const w = await world({ access: { ...ACCESS_VALUE, groups: { users: both, admins: both } } });
+        const save = w.store.saveAccess;
+        w.store.saveAccess = (next, revision, drop) => (next.pendingGroupChange ? save(next, revision, drop) : Promise.reject(new CtHttpError(500)));
+        await interrupted(w, {}, true);
+        expect((await w.storedAccess()).pendingGroupChange).toEqual({ role, oldGroupId: old, deleteOld: false });
+    });
+
+    it('no second change while one is open: nothing is written', async () => {
+        const w = await world();
+        await interrupted(w, noRevoke(w));
+        const stored = await w.storedAccess();
+        const again: GroupChangeRequest = { ...request(), oldGroup: stored.groups[role], target: { kind: 'new', name: 'Noch eine', members: [] } };
+        const error = failure(await changeGroup(w.ct, w.store, again, yes).catch((e: unknown) => e));
+        expect(error.step).toBe('prepare');
+        expect(error.saved).toBe(false);
+        expect(error.cause).toBeInstanceOf(GroupChangedElsewhereError);
+        expect(w.events).toEqual([]);
+        expect(await w.storedAccess()).toEqual(stored);
+    });
+});
+
+describe('finishGroupChange against what is stored', () => {
+    const pending: PendingGroupChange = { role: 'users', oldGroupId: 44, deleteOld: true };
+    const run = (w: Awaited<ReturnType<typeof world>>, shown: PendingGroupChange) => finishGroupChange(w.ct, w.store, { moduleId: 7, pending: shown }, yes);
+
+    it('finished elsewhere already: nothing is written', async () => {
+        const w = await world();
+        await run(w, pending);
+        expect(w.events).toEqual([]);
+        expect((await w.fake.groupDetails(44)).id).toBe(44);
+    });
+
+    it.each([
+        ['role', { ...pending, role: 'admins' as const }],
+        ['group', { ...pending, oldGroupId: 43 }],
+        ['delete', { ...pending, deleteOld: false }],
+    ])('another open change than the one shown (%s): nothing is written', async (_what, shown) => {
+        const w = await world({ access: { ...ACCESS_VALUE, pendingGroupChange: pending } });
+        const error = failure(await run(w, shown).catch((e: unknown) => e));
+        expect(error.cause).toBeInstanceOf(GroupChangedElsewhereError);
+        expect(w.events).toEqual([]);
+    });
+
+    it('finished elsewhere between revoke and delete (the group kept there): it isn’t deleted here', async () => {
+        const w = await world({ access: { ...ACCESS_VALUE, groups: { ...ACCESS_VALUE.groups, users: { groupId: 43, createdBySetup: false } }, pendingGroupChange: { ...pending, oldGroupId: 40 } } });
+        const elsewhere: CtApi = {
+            ...w.ct,
+            applyPermissions: async (changes) => {
+                await w.ct.applyPermissions(changes);
+                await w.fake.updateValue(7, 12, 102, JSON.stringify({ ...ACCESS_VALUE, revision: 4, groups: { ...ACCESS_VALUE.groups, users: { groupId: 43, createdBySetup: false } } }));
+            },
+        };
+        await finishGroupChange(elsewhere, w.store, { moduleId: 7, pending: { ...pending, oldGroupId: 40 } }, yes);
+        expect(w.events).toEqual(['revoke']);
+        expect((await w.fake.groupDetails(40)).id).toBe(40);
+    });
+
+    it('a planted open change on a church group takes only the table’s rights there', async () => {
+        const w = await world({ access: { ...ACCESS_VALUE, pendingGroupChange: { ...pending, deleteOld: false } } });
+        const churchdbView = w.ids.catalog.get('churchdb:view')!;
+        await w.fake.applyPermissions([...changesFor('users', { kind: 'group', roleIds: [440] }, w.ids), { domainType: 'group_role', domainId: 440, operation: 'save', authId: churchdbView }]);
+        await run(w, { ...pending, deleteOld: false });
+        expect(await w.rights(440)).toEqual({ 'churchdb:view': null });
+        expect(w.events).toEqual(['revoke', 'clear']);
+    });
+
+    it('without the OAuth client nothing is written and the change stays open (U3 would stay on the group)', async () => {
+        const w = await world({ oauthClients: [], access: { ...ACCESS_VALUE, pendingGroupChange: pending } });
+        const error = failure(await run(w, pending).catch((e: unknown) => e));
+        expect(error.step).toBe('revoke');
+        expect(error.cause).toBeInstanceOf(OAuthClientUnknownError);
+        expect(w.events).toEqual([]);
+        expect((await w.storedAccess()).pendingGroupChange).toEqual(pending);
     });
 });

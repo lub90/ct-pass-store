@@ -303,6 +303,22 @@ describe('planRestore accessChange: what the restore changes in access', () => {
         expect(plan.accessMissing).toBe(false);
     });
 
+    it('carries an open group change of the file, and shows it when it isn’t the one open now', () => {
+        const open = { role: 'users', oldGroupId: 50, deleteOld: true };
+        const other = { role: 'admins', oldGroupId: 51, deleteOld: false };
+        const changeOf = (fromFile: Record<string, unknown>, now: Record<string, unknown>) => planRestore(file({ access: [access(fromFile)] }), state({ access: [access(now)] })).accessChange!.pending;
+        expect(changeOf({}, { pendingGroupChange: open })).toEqual({ brought: null, dropped: [open] });
+        expect(changeOf({ pendingGroupChange: open }, {})).toEqual({ brought: open, dropped: [] });
+        expect(changeOf({ pendingGroupChange: other }, { pendingGroupChange: open })).toEqual({ brought: other, dropped: [open] });
+        expect(changeOf({ pendingGroupChange: open }, { pendingGroupChange: open })).toEqual({ brought: null, dropped: [] });
+        expect(changeOf({}, {})).toEqual({ brought: null, dropped: [] });
+        // Several different values now: each one's open change goes, although none counts as the current value.
+        const several = state({ access: [access({ pendingGroupChange: open }), access({ revision: 9 }), access({ revision: 10, pendingGroupChange: open }), access({ pendingGroupChange: other })] });
+        expect(planRestore(file({ access: [access()] }), several).accessChange!.pending).toEqual({ brought: null, dropped: [open, other] });
+        const plan = planRestore(file({ access: [access({ pendingGroupChange: open })] }), state({ access: [access()] }));
+        expect(plan.writes.find((w) => w.category === 'access')!.values[0]).toMatchObject({ pendingGroupChange: open });
+    });
+
     it('lists machine clients added, removed and changed by id, and counts the unchanged ones', () => {
         const now = access({ machineClients: [client('same', KEY_A), client('gone', KEY_B, { createdBy: 12 }), client('swap', KEY_C)] });
         const fromFile = access({ machineClients: [client('same', KEY_A), client('new', keyOf(4), { createdBy: 13, permissions: [] }), client('swap', keyOf(5))] });

@@ -8,7 +8,7 @@ import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ME, ORIGIN, SETTINGS_ID, STORE_ID, an
 import { CtForbiddenError, CtHttpError, type CtApi } from 'ct-utils';
 import { changesFor } from '../../setup/rights';
 import { keyFingerprint } from '../../admin/machine-clients';
-import { InvalidValueError } from '../../model/errors';
+import { ConflictError, InvalidValueError } from '../../model/errors';
 
 afterEach(cleanup);
 
@@ -747,6 +747,7 @@ async function operatorPage(o: Partial<Parameters<typeof start>[0]> = {}, before
 const plain = (text: string) => text.replace(/[\u2068\u2069]/g, '');
 const status = (w: VueWrapper, role: 'users' | 'admins') => group(w, role).find('.cps-access__status');
 const panel = (w: VueWrapper) => w.find('.cps-groupchange');
+const pendingBox = (w: VueWrapper) => w.find('.cps-pendingchange');
 
 async function openChange(w: VueWrapper, role: 'users' | 'admins'): Promise<void> {
     group(w, role).findAll('button').find((b) => b.text() === TEXT.change)!.element.click();
@@ -872,7 +873,7 @@ describe('Zugriff: „Gruppe ändern“ (16.5)', () => {
         await click(h.wrapper, 'Plan anzeigen');
         await panel(h.wrapper).find<HTMLInputElement>('.cps-groupchange__delete input[type="checkbox"]').setValue(true);
         await click(h.wrapper, 'Gruppe jetzt ändern');
-        expect(order).toEqual(['grant', 'access', 'revoke', 'delete 40']);
+        expect(order).toEqual(['grant', 'access', 'revoke', 'delete 40', 'access']);
         expect(((await h.storedAccess()).groups as Record<string, unknown>).users).toEqual({ groupId: 43, createdBySetup: false });
         expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
         expect(group(h.wrapper, 'users').find('.cps-access__group-name').text()).toBe('Gemeinde');
@@ -967,41 +968,66 @@ describe('Zugriff: „Gruppe ändern“ after a failure', () => {
     }
     const usersGroupId = async (h: Awaited<ReturnType<typeof operatorPage>>) => ((await h.storedAccess()).groups as Record<string, { groupId: number; createdBySetup: boolean }>).users!;
 
-    it('a failed revoke names the old group, says its rights are still there, and finishes on „Restliche Schritte wiederholen“', async () => {
-        const h = await operatorPage();
+    /** The change stops after the `access` write: `applyPermissions` or `deleteGroup` fails until `repair()`. */
+    function breakAfterAccess(h: Awaited<ReturnType<typeof operatorPage>>, what: 'revoke' | 'delete'): () => void {
         const apply = h.ct.applyPermissions.bind(h.ct);
-        let fail = true;
-        vi.spyOn(h.ct, 'applyPermissions').mockImplementation((c) => (c[0]!.operation !== 'save' && fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : apply(c)));
+        const spy =
+            what === 'revoke'
+                ? vi.spyOn(h.ct, 'applyPermissions').mockImplementation((c) => (c[0]!.operation === 'save' ? apply(c) : Promise.reject(new CtHttpError(500))))
+                : vi.spyOn(h.ct, 'deleteGroup').mockRejectedValue(new CtHttpError(500));
+        return () => spy.mockRestore();
+    }
+
+    it('a failed revoke: the page shows the open change with the step that failed, and finishes it from there', async () => {
+        const h = await operatorPage();
+        const repair = breakAfterAccess(h, 'revoke');
         await runTo43(h);
-        const alert = plain(panel(h.wrapper).find('[role="alert"]').text());
-        expect(alert).toContain('„CtPassStore Nutzer“');
-        expect(alert).toContain('in ChurchTools selbst');
+        expect(panel(h.wrapper).exists()).toBe(false);
+        expect(group(h.wrapper, 'users').find('.cps-access__group-name').text()).toBe('Gemeinde');
+        expect(plain(pendingBox(h.wrapper).text())).toContain('„CtPassStore Nutzer“ (ID 40)');
+        expect(pendingBox(h.wrapper).find('[role="alert"]').text()).toContain('„Rechte entziehen“');
         expect((await usersGroupId(h)).groupId).toBe(43);
-        expect(button(h.wrapper, 'Gruppe jetzt ändern')).toBeUndefined();
-        await click(h.wrapper, 'Restliche Schritte wiederholen');
+        repair();
+        await click(h.wrapper, 'Wechsel abschließen');
         expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
+        expect(pendingBox(h.wrapper).exists()).toBe(false);
         const view = (await h.fakeCt.permissionDefinitions()).get('ctpassstore:view')!;
         expect((await h.fakeCt.domainPermissions('group_role', 400)).some((r) => r.authId === view)).toBe(false);
     });
 
-    it('a failed delete says the old group is still there; repeating deletes it', async () => {
+    it('a failed delete: the open change offers it again, after a question that names the group', async () => {
         const h = await operatorPage();
-        const remove = h.ct.deleteGroup.bind(h.ct);
-        let fail = true;
-        vi.spyOn(h.ct, 'deleteGroup').mockImplementation((id) => (fail ? ((fail = false), Promise.reject(new CtHttpError(500))) : remove(id)));
+        const repair = breakAfterAccess(h, 'delete');
         await runTo43(h, true);
-        expect(plain(panel(h.wrapper).find('[role="alert"]').text())).toContain('nicht gelöscht');
-        await click(h.wrapper, 'Restliche Schritte wiederholen');
+        expect(pendingBox(h.wrapper).find('[role="alert"]').text()).toContain('„Alte Gruppe löschen“');
+        repair();
+        await click(h.wrapper, 'Abschließen und Gruppe löschen');
+        await answer('Abschließen und Gruppe löschen');
         await expect(h.fakeCt.groupDetails(40)).rejects.toMatchObject({ status: 404 });
         expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
     });
 
-    it('cancelling with steps left reads the page again (it shows the new group)', async () => {
+    it('a failed last save: the page shows the open change, not „still the old group“', async () => {
         const h = await operatorPage();
-        vi.spyOn(h.ct, 'deleteGroup').mockRejectedValue(new CtHttpError(500));
-        await runTo43(h, true);
+        const save = h.store.saveAccess.bind(h.store);
+        vi.spyOn(h.store, 'saveAccess').mockImplementation((next, ...rest) => (next.pendingGroupChange ? save(next, ...rest) : Promise.reject(new CtHttpError(500))));
+        await runTo43(h);
+        expect(panel(h.wrapper).exists()).toBe(false);
+        expect(pendingBox(h.wrapper).find('[role="alert"]').text()).toContain('„Wechsel abschließen“');
+    });
+
+    it('cancelling after a failed try reads the page again (the write may have reached ChurchTools)', async () => {
+        const h = await operatorPage();
+        const save = h.store.saveAccess.bind(h.store);
+        vi.spyOn(h.store, 'saveAccess').mockImplementationOnce(async (...args) => {
+            await save(...args);
+            throw new CtHttpError(504);
+        });
+        await runTo43(h);
+        expect(panel(h.wrapper).exists()).toBe(true);
         await click(h.wrapper, 'Abbrechen');
         expect(group(h.wrapper, 'users').find('.cps-access__group-name').text()).toBe('Gemeinde');
+        expect(pendingBox(h.wrapper).exists()).toBe(true);
     });
 
     it('a failure after creating the new group: the retry reuses it instead of creating a second one', async () => {
@@ -1021,5 +1047,183 @@ describe('Zugriff: „Gruppe ändern“ after a failure', () => {
         const stored = await usersGroupId(h);
         expect(stored.createdBySetup).toBe(true);
         expect(stored.groupId).toBe(await create.mock.results[0]!.value);
+    });
+});
+
+describe('Zugriff: an open group change (spec 16.5)', () => {
+    /** What an interrupted change of the users group from 40 to 43 leaves, as a new session finds it. */
+    const stored = (pendingGroupChange: unknown, users = 43) => ({ ...ACCESS, groups: { ...ACCESS.groups, users: { groupId: users, createdBySetup: false } }, pendingGroupChange });
+    const REVOKE = { role: 'users', oldGroupId: 40, deleteOld: false };
+    const DELETE = { role: 'users', oldGroupId: 40, deleteOld: true };
+    const changeButtons = (w: VueWrapper) => w.findAll('button').filter((b) => b.text() === TEXT.change);
+
+    it.each([
+        ['users', 40, 'CtPassStore Nutzer', 'Nutzer'],
+        ['admins', 42, 'CtPassStore API', 'Admins'],
+    ] as const)('names the old group of the %s role after a page load and blocks another change', async (role, oldGroupId, name, label) => {
+        const h = await operatorPage({ access: stored({ role, oldGroupId, deleteOld: false }), viewGroupIds: [40, 42, 43, 44] });
+        const text = plain(pendingBox(h.wrapper).text());
+        expect(text).toContain(`„${name}“ (ID ${oldGroupId})`);
+        expect(text).toContain(`„${label}“`);
+        expect(text).toContain('CtPassStore-Rechte');
+        expect(text).not.toContain('gelöscht');
+        expect(changeButtons(h.wrapper).map((b) => b.attributes('disabled') !== undefined)).toEqual([true, true]);
+    });
+
+    it('without an open change there is no such box', async () => {
+        const h = await operatorPage();
+        expect(pendingBox(h.wrapper).exists()).toBe(false);
+        expect(changeButtons(h.wrapper).map((b) => b.attributes('disabled') !== undefined)).toEqual([false, false]);
+    });
+
+    it('finishes without a question when nothing is deleted', async () => {
+        const h = await operatorPage({ access: stored(REVOKE) });
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect(dialog()).toBeNull();
+        expect(await h.storedAccess()).not.toHaveProperty('pendingGroupChange');
+        expect((await h.fakeCt.groupDetails(40)).id).toBe(40);
+        expect(h.wrapper.find('.cps-access__done').text()).toBe('✓ Gruppe geändert.');
+        expect(changeButtons(h.wrapper).every((b) => b.attributes('disabled') === undefined)).toBe(true);
+    });
+
+    it('asks before deleting, with the group’s name, ID and members; cancelling writes nothing', async () => {
+        const h = await operatorPage({ access: stored(DELETE) });
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        const remove = vi.spyOn(h.ct, 'deleteGroup');
+        expect(pendingBox(h.wrapper).text()).toContain('gelöscht');
+        await click(h.wrapper, 'Abschließen und Gruppe löschen');
+        const question = plain(dialog()!.textContent ?? '');
+        expect(question).toContain('CtPassStore Nutzer');
+        expect(question).toContain('ID 40');
+        expect(question).toContain('3 Mitglieder');
+        expect(dialog()!.querySelector('[data-confirm]')!.className).toContain('danger');
+        await answer('Abbrechen');
+        expect(apply).not.toHaveBeenCalled();
+        expect(remove).not.toHaveBeenCalled();
+        expect(await h.storedAccess()).toHaveProperty('pendingGroupChange', DELETE);
+    });
+
+    it('can keep the group instead of deleting it', async () => {
+        const h = await operatorPage({ access: stored(DELETE) });
+        const remove = vi.spyOn(h.ct, 'deleteGroup');
+        await click(h.wrapper, 'Abschließen, Gruppe behalten');
+        expect(remove).not.toHaveBeenCalled();
+        expect(await h.storedAccess()).not.toHaveProperty('pendingGroupChange');
+        const view = (await h.fakeCt.permissionDefinitions()).get('ctpassstore:view')!;
+        expect((await h.fakeCt.domainPermissions('group_role', 400)).some((r) => r.authId === view)).toBe(false);
+    });
+
+    it('a group that is gone already is named by its ID and finished without a question', async () => {
+        const h = await operatorPage({ access: stored(DELETE), groups: MORE_GROUPS.filter((g) => g.id !== 40), groupRoles: ROLES.filter((r) => r.groupId !== 40) });
+        expect(pendingBox(h.wrapper).text()).toContain('ID 40');
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect(await h.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it.each([
+        ['not answering', () => new CtHttpError(500)],
+        ['no right', () => new CtForbiddenError('no', 'view group')],
+    ])('a group whose members can’t be read (%s) is still deleted only after the question', async (_what, error) => {
+        const h = await operatorPage({ access: stored(DELETE) }, (x) => {
+            const read = x.ct.group.bind(x.ct);
+            vi.spyOn(x.ct, 'group').mockImplementation((id) => (id === 40 ? Promise.reject(error()) : read(id)));
+            return Promise.resolve();
+        });
+        const remove = vi.spyOn(h.ct, 'deleteGroup');
+        // The name comes from the group itself, without its members.
+        expect(plain(pendingBox(h.wrapper).text())).toContain('„CtPassStore Nutzer“ (ID 40)');
+        await click(h.wrapper, 'Abschließen und Gruppe löschen');
+        const question = plain(dialog()!.textContent ?? '');
+        expect(question).toContain('ID 40');
+        expect(question).toContain('Wie viele Mitglieder sie hat, ließ sich nicht prüfen.');
+        await answer('Abbrechen');
+        expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('a group that can’t be read at all is named by its ID, and still deleted only after the question', async () => {
+        const h = await operatorPage({ access: stored(DELETE) }, (x) => {
+            const hidden = () => Promise.reject(new CtForbiddenError('no', 'view group'));
+            const read = x.ct.group.bind(x.ct);
+            vi.spyOn(x.ct, 'group').mockImplementation((id) => (id === 40 ? hidden() : read(id)));
+            vi.spyOn(x.ct, 'groupDetails').mockImplementation(hidden);
+            return Promise.resolve();
+        });
+        expect(pendingBox(h.wrapper).text()).toContain('mit der ID 40');
+        await click(h.wrapper, 'Abschließen und Gruppe löschen');
+        expect(dialog()!.textContent).toContain('ID 40');
+        await answer('Abbrechen');
+        expect(await h.storedAccess()).toHaveProperty('pendingGroupChange', DELETE);
+    });
+
+    it('no delete without the question, also when access changes after the page was read', async () => {
+        const h = await operatorPage({ access: stored(DELETE, 40) });
+        const remove = vi.spyOn(h.ct, 'deleteGroup');
+        const now = await h.store.readAccess();
+        if (now.state !== 'ok') throw new Error('not ok');
+        await h.store.saveAccess({ ...now.value, groups: { ...now.value.groups, users: { groupId: 43, createdBySetup: false } } }, now.value.revision);
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect(dialog()).toBeNull();
+        expect(remove).not.toHaveBeenCalled();
+        expect((await h.fakeCt.groupDetails(40)).id).toBe(40);
+    });
+
+    it('leaving the page with the question open: confirming then writes nothing', async () => {
+        const h = await operatorPage({ access: stored(DELETE) });
+        const remove = vi.spyOn(h.ct, 'deleteGroup');
+        await click(h.wrapper, 'Abschließen und Gruppe löschen');
+        await h.router.push('/settings');
+        await settle();
+        dialog()?.querySelector<HTMLButtonElement>('[data-confirm]')?.click();
+        await settle();
+        expect(remove).not.toHaveBeenCalled();
+        expect(await h.storedAccess()).toHaveProperty('pendingGroupChange', DELETE);
+    });
+
+    it.each([
+        ['another change is stored now', async (h: Awaited<ReturnType<typeof operatorPage>>) => {
+            const now = await h.store.readAccess();
+            if (now.state !== 'ok') throw new Error('not ok');
+            await h.store.saveAccess({ ...now.value, pendingGroupChange: { role: 'admins', oldGroupId: 44, deleteOld: false } }, now.value.revision);
+        }, 'inzwischen anderswo geändert'],
+        ['a conflict on the last save', (h: Awaited<ReturnType<typeof operatorPage>>) => Promise.resolve(void vi.spyOn(h.store, 'saveAccess').mockRejectedValue(new ConflictError(9))), 'inzwischen anderswo geändert'],
+        ['an unknown OAuth client', (h: Awaited<ReturnType<typeof operatorPage>>) => Promise.resolve(void vi.spyOn(h.ct, 'oauthClientNumericId').mockResolvedValue(null)), 'kennt den OAuth-Client aus den Einstellungen nicht'],
+        ['no right to read the old group', (h: Awaited<ReturnType<typeof operatorPage>>) => Promise.resolve(void vi.spyOn(h.ct, 'groupRoles').mockRejectedValue(new CtForbiddenError('no', 'view group'))), 'das Recht „view group“ auf die Gruppe mit der ID 40'],
+    ])('says why it stopped: %s', async (_what, breakIt, text) => {
+        const h = await operatorPage({ access: stored(REVOKE) });
+        await breakIt(h);
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect(pendingBox(h.wrapper).find('[role="alert"]').text()).toContain(text);
+    });
+
+    it.each(['users', 'admins'] as const)('a group that is the %s group again isn’t offered for deletion', async (role) => {
+        const access = stored(DELETE);
+        const h = await operatorPage({ access: { ...access, groups: { ...access.groups, [role]: { groupId: 40, createdBySetup: true } } } });
+        expect(button(h.wrapper, 'Abschließen und Gruppe löschen')).toBeUndefined();
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect((await h.fakeCt.groupDetails(40)).id).toBe(40);
+        expect(await h.storedAccess()).not.toHaveProperty('pendingGroupChange');
+    });
+
+    it('someone who can’t run the setup sees it, without buttons, and learns who can finish it', async () => {
+        const { wrapper } = await open({ path: '/settings/access', groups: MORE_GROUPS, access: stored(DELETE) });
+        expect(plain(pendingBox(wrapper).text())).toContain('„CtPassStore Nutzer“ (ID 40)');
+        expect(pendingBox(wrapper).text()).toContain('wer die Einrichtung ausführen darf');
+        expect(pendingBox(wrapper).findAll('button')).toEqual([]);
+    });
+
+    it('no operator any more: nothing is written, and it says why', async () => {
+        const h = await operatorPage({ access: stored(REVOKE) });
+        const apply = vi.spyOn(h.ct, 'applyPermissions');
+        vi.spyOn(h.ct, 'globalPermissions').mockResolvedValue({ ...OPERATOR, 'create custom category': false });
+        await click(h.wrapper, 'Wechsel abschließen');
+        expect(pendingBox(h.wrapper).find('[role="alert"]').text()).toContain('Du erfüllst die Voraussetzungen für die Einrichtung nicht mehr');
+        expect(apply).not.toHaveBeenCalled();
+        expect(await h.storedAccess()).toHaveProperty('pendingGroupChange', REVOKE);
+    });
+
+    it('a group name is plain text', async () => {
+        const h = await operatorPage({ access: stored(REVOKE), groups: MORE_GROUPS.map((g) => (g.id === 40 ? { ...g, name: '<b>{x}</b>' } : g)) });
+        expect(pendingBox(h.wrapper).text()).toContain('<b>{x}</b>');
+        expect(pendingBox(h.wrapper).find('b').exists()).toBe(false);
     });
 });

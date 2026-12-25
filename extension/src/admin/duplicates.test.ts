@@ -166,8 +166,16 @@ describe('describeDuplicates: access', () => {
             ['groups.users', '40', false],
             ['groups.admins', '41', false],
             ['serviceUser.personId', '42', false],
+            ['pendingGroupChange', '–', false],
         ]);
         expect(shown.map((v) => v.clientsDiffer)).toEqual([true, true]);
+    });
+
+    it('an open group change in only one value differs', async () => {
+        const shown = describeDuplicates('access', await values('access', access, { ...access, pendingGroupChange: { role: 'users', oldGroupId: 50, deleteOld: true } }));
+        expect(field(at(shown, 1), 'pendingGroupChange')).toMatchObject({ text: '–', differs: true });
+        expect(field(at(shown, 2), 'pendingGroupChange')?.text).toContain('50');
+        expect(at(shown, 2).otherFields).toBeUndefined();
     });
 
     it('the enabled-client sets compare in full and in any order: a look-alike key or a longer name differs, the same set doesn\'t (S3)', async () => {

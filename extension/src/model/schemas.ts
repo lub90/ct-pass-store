@@ -129,6 +129,13 @@ export type MachineClient = v.InferOutput<typeof MachineClientSchema>;
 /** The person the setup created (or the operator reused) as the service user. */
 const ServiceUserRef = v.looseObject({ personId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)), createdBySetup: v.boolean() });
 const GroupRef = v.looseObject({ groupId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)), createdBySetup: v.boolean() });
+/** A group change past its `access` write (spec 16.5): the old group still has to lose its rights, and maybe be deleted. */
+const PendingGroupChangeSchema = v.looseObject({
+    role: v.picklist(['users', 'admins']),
+    oldGroupId: v.pipe(v.number(), v.safeInteger(), v.minValue(1)),
+    deleteOld: v.boolean(),
+});
+export type PendingGroupChange = v.InferOutput<typeof PendingGroupChangeSchema>;
 
 /** Keys the old (v1) layout had in a category; they are never read into a value and never written back. */
 export const RETIRED_KEYS: Record<'settings' | 'access', readonly string[]> = {
@@ -159,6 +166,7 @@ export const AccessSchema = v.looseObject({
         v.transform((groups) => Object.fromEntries(Object.entries(groups).filter(([key]) => key !== 'service')) as typeof groups),
     ),
     serviceUser: v.optional(ServiceUserRef),
+    pendingGroupChange: v.optional(PendingGroupChangeSchema),
     machineClients: v.pipe(
         v.array(MachineClientSchema),
         v.check((clients) => conflictingClients(clients).size === 0, 'client ids must be unique and a public key must belong to one client only'),

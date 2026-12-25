@@ -59,6 +59,19 @@ describe('schemas', () => {
         expect(v.safeParse(AccessSchema, bad).success).toBe(false);
     });
 
+    it('an open group change is optional; its role, group ID and delete flag are checked', () => {
+        const g = { groupId: 1, createdBySetup: false };
+        const base = { schema: 2, revision: 1, groups: { users: g, admins: g }, machineClients: [] };
+        const pending = { role: 'users', oldGroupId: 40, deleteOld: true };
+        const ok = (pendingGroupChange: unknown) => v.safeParse(AccessSchema, { ...base, pendingGroupChange }).success;
+        expect(v.safeParse(AccessSchema, base).success).toBe(true);
+        expect(ok(pending)).toBe(true);
+        expect(ok({ ...pending, role: 'admins', deleteOld: false })).toBe(true);
+        for (const bad of [null, { ...pending, role: 'service' }, { ...pending, oldGroupId: 0 }, { ...pending, oldGroupId: 1.5 }, { ...pending, oldGroupId: '40' }, { ...pending, deleteOld: 'yes' }, { role: 'users', oldGroupId: 40 }]) {
+            expect(ok(bad), JSON.stringify(bad)).toBe(false);
+        }
+    });
+
     it('never throws on malformed keys', () => {
         const g = { groupId: 1, createdBySetup: false };
         for (const bad of ['!!!', 'AAAAA', 'A']) {
