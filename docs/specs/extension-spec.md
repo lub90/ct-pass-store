@@ -865,6 +865,7 @@ why it's needed. Nothing else is granted.
 | S2 | service user (person) | `view custom category`, `view custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The backend reads policy, groups, machine clients, the public key and the entries. |
 | S3 | service user (person) | `create custom data`, `edit custom data`, `delete custom data` | `passwordStore` | Only the backend writes entries (backend spec 2). |
 | S4 | service user (person) | `churchdb` `view`, `view alldata` (every department), `view archive`, `view hidden persons` | – | Existence checks and the cleanup of gone persons (backend spec 4.8, decision D7). |
+| S4 | service user (person) | `churchdb` `security level view own data` | level 2 | Its own login name (`cmsUserId`) in `whoami`, which the backend's setup reads. Some statuses give no level (measured), and ChurchTools then hides it. |
 | O1 | operator (person) | `view custom category`, `view custom data`, `create custom data`, `edit custom data`, `delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | Wizard spec 3.2: writing the settings; backup and restore. Granted by the setup right after the categories. |
 
 A3 is unused: admins don't write `settings` and `access` (wizard spec W2); only the operator writes them.
@@ -879,7 +880,8 @@ for the service user.
 - In code, once: `src/setup/rights.ts`, as data. The setup, the check and the group change read it.
 - In the user guide, as a table generated from or checked against the code (13.4.6).
 - The backend's own check of the service user (backend spec 4.8) must agree with rows S1–S4; a contract case runs both
-  against the test instance.
+  against the test instance. One deliberate exception: only the extension asks for the level for own data (S4),
+  because a running backend doesn't need it.
 
 ### 16.4 Rights check
 
@@ -895,7 +897,9 @@ per group and role, with the traffic-light levels ok / warn / fail:
    the church assigned keep their other rights; the check ignores them.
    **The service user** (a person, wizard spec 3.4): its **effective** rights (all origins) are checked with the
    backend's rules (backend spec 4.8): a missing S1–S4 right, a `ctpassstore` right beyond S1–S3, administrative
-   rights, the backend's `churchdb` deny-list and `security level person` above 1 are **fail**. The shared cases in
+   rights, the backend's `churchdb` deny-list and `security level person` above 1 are **fail**. For `security level view
+   own data` any level from 1 up passes: which one is enough depends on the instance, and the backend's setup finds out.
+   The shared cases in
    `shared/service-user-rights-cases.json` keep both checks in step. Rule 6 doesn't apply to it.
 4. **Others with access:** any group role, group-type role, status or person outside the mapped groups that can write
    `settings`, `access` or `passwordStore`, or read `access` → **warn**, naming them. The list is complete: the holders come from REST

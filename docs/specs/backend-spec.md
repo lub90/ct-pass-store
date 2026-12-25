@@ -599,7 +599,8 @@ Deletes the entry of person `{id}`.
     above 1. Each of these `churchdb` rights must be absent or exactly `false` or `[]`; anything else counts as granted
     (fail closed). The excess rights are named, e.g. `churchdb write access`, `churchdb security level person above 1`.
     The `churchdb` part is a **deny-list** on purpose: ChurchTools gives every user default read values there
-    (`security level view own data`, `view group`, …), which an allow-list would reject.
+    (`security level view own data`, `view group`, …), which an allow-list would reject. A missing `security level view
+    own data` isn't reported either: only the setup needs it (4.10), so an installation set up by hand works without it.
   - the service user **can read persons** (D7): `churchdb` `view`, `view alldata` for **every** department of the
     instance (from `GET /person/masterdata`), `view archive` and `view hidden persons`. Anything but exactly `true`
     (or, for `view alldata`, a list of integers containing the department) counts as missing. The check fails with

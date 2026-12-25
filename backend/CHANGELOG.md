@@ -91,6 +91,9 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Fixed
 
+- When ChurchTools hides a person's login name (`cmsUserId`), the setup and the login name the missing right
+  („Sicherheitslevel eigene Daten sehen“) instead of a general `502 upstream-invalid`; the setup reports it as a failed
+  check (`422`).
 - `credentials.php` is never printed when its opening `<?php` is missing or text stands before it, neither in a response
   nor by `bin/cleanup.php`. If a server ran an earlier version with such a file, rotate every secret in it.
 - Security updates of the bundled libraries: phpseclib 3.0.60, Slim 4.16.3, slim/psr7 1.9.0, Guzzle 7.19.1 and
