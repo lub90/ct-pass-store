@@ -3,7 +3,7 @@
  * What a layout-2 restore changes in `access`, shown in the comparison before the typed host:
  * the users and admins groups (ID, name, active member count) and the service user (name, login), each now and from
  * the file, and the machine clients added, removed or changed (id, name, creator, key fingerprints, as on „Zugriff“),
- * the unchanged ones counted. What differs from now is marked. After a reinstall nothing is there now: all is new.
+ * the unchanged ones counted. An open group change (spec 16.5) that the restore drops or brings is named. What differs from now is marked. After a reinstall nothing is there now: all is new.
  *
  * The names are read once, when shown (a new plan mounts this anew): read-only, with the operator's rights, through
  * the restore's throttle. A group or person ChurchTools doesn't show (404, no right, any error) is „unbekannt“ by its
@@ -195,6 +195,23 @@ const lists = [
                 </tr>
             </tbody>
         </table>
+        <template v-if="change.pending.differs">
+            <p
+                v-if="change.pending.current"
+                class="cps-restore__pending-dropped"
+            >
+                {{ t('backup.restore.access.pendingDropped', { role: t(`access.roles.${change.pending.current.role}`), id: change.pending.current.oldGroupId }) }}
+            </p>
+            <p
+                v-if="change.pending.file"
+                class="cps-restore__pending-file"
+            >
+                {{ t('backup.restore.access.pendingFile', { role: t(`access.roles.${change.pending.file.role}`), id: change.pending.file.oldGroupId }) }}
+                <template v-if="change.pending.file.deleteOld">
+                    {{ t('backup.restore.access.pendingFileDelete') }}
+                </template>
+            </p>
+        </template>
         <template
             v-for="list in lists"
             :key="list.kind"

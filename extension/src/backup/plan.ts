@@ -1,6 +1,6 @@
 import { describeEntry } from '@/admin/machine-clients';
 import { rsaKeyFingerprint } from '@/crypto/fingerprint';
-import { bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
+import { type PendingGroupChange, bareUrl, isUsableRevision, SCHEMA_VERSION } from '@/model/schemas';
 import { asNewValue, type NewValueProblem } from '@/store/new-value';
 import { VALUE_LIMIT } from '@/store/repository';
 import { collapseIdentical, SINGLE, type BackupCategory, type BackupLayout, type ParsedBackup } from './format';
@@ -65,6 +65,8 @@ export interface AccessChange {
     noCurrent: boolean;
     groups: { role: 'users' | 'admins'; file: number | null; current: number | null; differs: boolean }[];
     serviceUser: { file: number | null; current: number | null; differs: boolean };
+    /** An open group change (spec 16.5): the restore drops the current one, or brings one from the file. */
+    pending: { file: PendingGroupChange | null; current: PendingGroupChange | null; differs: boolean };
     /** By id: in the file only, now only, in both but not the same (the file's version shown); the rest counted. */
     clients: { added: ShownClient[]; removed: ShownClient[]; changed: ShownClient[]; unchanged: number };
 }
@@ -168,8 +170,16 @@ function accessParts(value: unknown) {
     return {
         group: (role: 'users' | 'admins'): number | null => positiveId(field(field(groups, role), 'groupId')),
         serviceUser: positiveId(field(field(value, 'serviceUser'), 'personId')),
+        pending: pendingOf(field(value, 'pendingGroupChange')),
         clients: byId,
     };
+}
+
+function pendingOf(value: unknown): PendingGroupChange | null {
+    const role = field(value, 'role');
+    const oldGroupId = positiveId(field(value, 'oldGroupId'));
+    if ((role !== 'users' && role !== 'admins') || oldGroupId === null) return null;
+    return { role, oldGroupId, deleteOld: field(value, 'deleteOld') === true };
 }
 
 function accessChangeOf(written: unknown, current: unknown[]): AccessChange {
@@ -189,6 +199,7 @@ function accessChangeOf(written: unknown, current: unknown[]): AccessChange {
         noCurrent,
         groups: (['users', 'admins'] as const).map((role) => ({ role, ...pairOf(file.group(role), now.group(role)) })),
         serviceUser: pairOf(file.serviceUser, now.serviceUser),
+        pending: { file: file.pending, current: now.pending, differs: JSON.stringify(file.pending) !== JSON.stringify(now.pending) },
         clients,
     };
 }

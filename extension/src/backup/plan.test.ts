@@ -303,6 +303,19 @@ describe('planRestore accessChange: what the restore changes in access', () => {
         expect(plan.accessMissing).toBe(false);
     });
 
+    it('carries an open group change of the file, and shows it when it isn’t the one open now', () => {
+        const open = { role: 'users', oldGroupId: 50, deleteOld: true };
+        const other = { role: 'admins', oldGroupId: 51, deleteOld: false };
+        const changeOf = (fromFile: Record<string, unknown>, now: Record<string, unknown>) => planRestore(file({ access: [access(fromFile)] }), state({ access: [access(now)] })).accessChange!.pending;
+        expect(changeOf({}, { pendingGroupChange: open })).toEqual({ file: null, current: open, differs: true });
+        expect(changeOf({ pendingGroupChange: open }, {})).toEqual({ file: open, current: null, differs: true });
+        expect(changeOf({ pendingGroupChange: other }, { pendingGroupChange: open })).toEqual({ file: other, current: open, differs: true });
+        expect(changeOf({ pendingGroupChange: open }, { pendingGroupChange: open })).toEqual({ file: open, current: open, differs: false });
+        expect(changeOf({}, {})).toEqual({ file: null, current: null, differs: false });
+        const plan = planRestore(file({ access: [access({ pendingGroupChange: open })] }), state({ access: [access()] }));
+        expect(plan.writes.find((w) => w.category === 'access')!.values[0]).toMatchObject({ pendingGroupChange: open });
+    });
+
     it('lists machine clients added, removed and changed by id, and counts the unchanged ones', () => {
         const now = access({ machineClients: [client('same', KEY_A), client('gone', KEY_B, { createdBy: 12 }), client('swap', KEY_C)] });
         const fromFile = access({ machineClients: [client('same', KEY_A), client('new', keyOf(4), { createdBy: 13, permissions: [] }), client('swap', keyOf(5))] });

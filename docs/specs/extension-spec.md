@@ -954,7 +954,8 @@ An interruption leaves too many rights, never too few:
 
 - **After the `access` write** the open change stays in `access`. „Zugriff“ names the old group in every session, and an
   operator finishes from there. Finishing reads everything fresh and can be repeated. It asks before a delete (group,
-  ID, member count) and can also keep the group. A group that has its role again loses nothing, and a group either role
+  ID, member count) and can also keep the group; without that question nothing is deleted. A restore (12) that would drop
+  the open change, or brings one, says so in its confirmation. A group that has its role again loses nothing, and a group either role
   uses is never deleted. Until it is finished, „Gruppe ändern“ is disabled for both roles.
 - **Before the `access` write** the old group is still the assigned one, and the new group may already have rights. Only
   the open panel says so; repeating the change with the same group completes it. The check (16.4) looks at the assigned

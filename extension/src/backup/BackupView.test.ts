@@ -644,6 +644,19 @@ describe('„Sicherung“: restore shows what changes in access', () => {
         expect(changed[0]!.find('code').text()).toBe(keyFingerprint(Buffer.alloc(32, 9)));
     });
 
+    it('says that a restore drops the open group change, and which one the file brings', async () => {
+        const open = { role: 'users', oldGroupId: 50, deleteOld: false };
+        const dropped = await start({ ...START, access: { ...RESTORED_ACCESS, pendingGroupChange: open } });
+        await pickFile(dropped.wrapper, backupOf({ access: [RESTORED_ACCESS] }));
+        expect(dropped.wrapper.find('main .cps-restore__pending-dropped').text()).toContain('ID 50');
+        expect(dropped.wrapper.find('main .cps-restore__pending-file').exists()).toBe(false);
+        dropped.wrapper.unmount();
+        const brought = await start({ ...START, access: RESTORED_ACCESS });
+        await pickFile(brought.wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, pendingGroupChange: { ...open, deleteOld: true } }] }));
+        expect(brought.wrapper.find('main .cps-restore__pending-file').text()).toContain('ID 50');
+        expect(brought.wrapper.find('main .cps-restore__pending-dropped').exists()).toBe(false);
+    });
+
     it('a changed service user shows name and login of both', async () => {
         const persons = [...PERSONS, { id: 2901, firstName: 'Eve', lastName: 'Evil', cmsUserId: 'eve' }];
         const { wrapper } = await start({ ...START, persons, access: RESTORED_ACCESS });

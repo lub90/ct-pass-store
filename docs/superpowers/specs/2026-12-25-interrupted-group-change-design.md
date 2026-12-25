@@ -33,4 +33,8 @@ in use; „Gruppe ändern“ says so and can be repeated). A list of several ope
   abschließen“. If the group is to be deleted, a danger dialog names it and its member count first (the value may come
   from a restored backup), and „Abschließen, Gruppe behalten“ skips the delete.
 - The panel hands over to this warning when a change stops after the `access` write.
-- Backup and restore carry the field like the rest of `access`.
+- A finish deletes only what the page asked about, whatever `access` says by then.
+- Backup and restore carry the field like the rest of `access`. The restore's confirmation names an open change it would
+  drop or bring; the duplicates chooser compares the field.
+- Known limit: after the revoke the admins may lack „view group“ on the old group. If ChurchTools then refuses to show
+  its roles (not measured), the page names the missing right.

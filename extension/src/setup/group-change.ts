@@ -365,6 +365,8 @@ export async function changeGroup(ct: CtApi, store: ExtensionStore, request: Gro
         const ids = await tableIds(ct, store, request.moduleId);
         const otherGroupId = access.groups[other].groupId;
         const adminRoleIds = role === 'users' ? await rolesOf(ct, access.groups.admins.groupId) : [];
+        // Only needed after the `access` write, but an old group that can't be read must stop the change here.
+        await rolesOf(ct, request.oldGroup.groupId);
         const { target } = request;
         if (target.kind === 'existing' && (target.groupId === request.oldGroup.groupId || target.groupId === otherGroupId)) throw new Error('Not a group to change to');
 
