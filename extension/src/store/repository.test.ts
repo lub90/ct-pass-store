@@ -177,6 +177,19 @@ describe('ExtensionStore writes', () => {
         expect(written.note).toBe(1);
     });
 
+    it('an open group change stays with a save of the read value, and goes when the save leaves it out', async () => {
+        const pendingGroupChange = { role: 'users', oldGroupId: 40, deleteOld: true };
+        const kv = new MemoryKv({ access: [JSON.stringify({ ...access, pendingGroupChange })] });
+        const store = new ExtensionStore(kv);
+        const r = await store.readAccess();
+        if (r.state !== 'ok') throw new Error('not ok');
+        await store.saveAccess({ ...r.value, machineClients: [] }, 1);
+        expect(JSON.parse(kv.writes[0]!.value!)).toMatchObject({ pendingGroupChange });
+        const { pendingGroupChange: _finished, ...rest } = r.value;
+        await store.saveAccess(rest as typeof r.value, 2);
+        expect(JSON.parse(kv.writes[1]!.value!)).not.toHaveProperty('pendingGroupChange');
+    });
+
     it('never deletes values the caller has not seen: a save over duplicates is a conflict, nothing written (E1)', async () => {
         const { kv, store } = setup([JSON.stringify(settings), JSON.stringify(settings), JSON.stringify(settings)]);
         await expect(store.saveSettings(settings, 1)).rejects.toBeInstanceOf(ConflictError);
