@@ -1387,8 +1387,9 @@ The security stores (`jti` replay cache, rate-limit counters;
 - **Forbidden functions** (`eval`, `unserialize`, `exec`, `str_shuffle`, `rand`, `mt_rand`, loose comparison of
   secrets, …) are banned through a PHPStan rule set (e.g. `spaze/phpstan-disallowed-calls`), not through brittle
   source scans in tests.
-- A GitHub Actions workflow runs on every push and pull request, for PHP 8.3, 8.4 and 8.5 (and the next PHP version
-  as an advisory run that doesn't fail the workflow):
+- A GitHub Actions workflow runs these checks on every push and pull request that changes `backend/` or `shared/`, for
+  PHP 8.3, 8.4 and 8.5 (and the next PHP version as an advisory run that doesn't fail the workflow). Its closing job
+  `backend ok` is a required check and reports on every pull request:
   - `composer validate`
   - `composer audit`
   - code style

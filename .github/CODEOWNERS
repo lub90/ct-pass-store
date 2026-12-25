@@ -7,6 +7,7 @@
 /.gitleaks.toml @lub90
 /.gitleaksignore @lub90
 /scripts/check-gitleaks-exceptions.sh @lub90
+/scripts/ci-needed.mjs @lub90
 /backend/tests/keys/ @lub90
 # Claude Code instructions, in any folder
 .claude/ @lub90

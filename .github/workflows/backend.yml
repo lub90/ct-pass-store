@@ -9,12 +9,9 @@ on:
       # The parity fixtures the backend tests read too (shared/*.json).
       - 'shared/**'
       - '.github/workflows/backend.yml'
+      - 'scripts/ci-needed.mjs'
+  # Every pull request: the job "changes" decides whether the checks are needed (the paths above).
   pull_request:
-    paths:
-      - 'backend/**'
-      # The parity fixtures the backend tests read too (shared/*.json).
-      - 'shared/**'
-      - '.github/workflows/backend.yml'
   # Weekly as well, so the dependency audit also runs when nothing changed.
   schedule:
     - cron: '17 5 * * 1'
@@ -28,7 +25,29 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: backend changes
+    runs-on: ubuntu-latest
+    outputs:
+      needed: ${{ steps.needed.outputs.needed }}
+    steps:
+      # A pull request's merge commit with its parents, for the comparison with the base branch.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Are the checks needed?
+        id: needed
+        run: node scripts/ci-needed.mjs .github/workflows/backend.yml >> "$GITHUB_OUTPUT"
+
   check:
+    needs: changes
+    if: needs.changes.outputs.needed == 'true'
     name: check (PHP ${{ matrix.php }}${{ matrix.advisory && ', advisory' || '' }})
     runs-on: ubuntu-latest
     # An advisory run shows problems with the next PHP version early without failing the workflow; its job still shows
@@ -98,3 +117,23 @@ jobs:
         env:
           COMPOSER_CACHE_DIR: ${{ steps.composer-cache.outputs.dir }}
         run: composer test:build
+
+  # The required status check of this workflow: reports on every pull request, also when the checks weren't needed.
+  # Its name is part of the ruleset on GitHub.
+  backend-ok:
+    name: backend ok
+    needs: [changes, check]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checks passed or not needed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          NEEDED: ${{ needs.changes.outputs.needed }}
+          CHECKS: ${{ needs.check.result }}
+        run: |
+          echo "changes: $CHANGES, needed: $NEEDED, checks: $CHECKS"
+          case "$CHANGES/$NEEDED/$CHECKS" in
+            success/true/success | success/false/skipped) ;;
+            *) exit 1 ;;
+          esac

@@ -457,7 +457,7 @@ ask the maintainer first) and a test account; never a production instance.
 
 ## CI and releases
 
-`.github/workflows/extension.yml` runs on pushes and pull requests that touch `extension/`, `shared/`,
+`.github/workflows/extension.yml` runs its checks for pushes and pull requests that touch `extension/`, `shared/`,
 `backend/docs/problems.md` (read by a test), the backend files the PHP cross-check in `src/crypto/keypair.test.ts`
 loads (`backend/src/Infrastructure/Crypto/`, `backend/src/Application/Exception/ConfigurationException.php`,
 `backend/composer.json`, `backend/composer.lock`) or the workflow itself, and weekly, with read-only permissions, on
@@ -476,6 +476,16 @@ then fails it.
 `.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
 whole history and the `private-check` job (tests of `scripts/`, the docs check, the privacy check over the
 pushed commits).
+
+**Required checks.** The ruleset on `develop` and `main` lets a pull request merge only when four checks are green:
+`secret scan (gitleaks)`, `pre-commit privacy check`, `backend ok` and `extension ok`. The last two are the closing jobs
+of `backend.yml` and `extension.yml`. Both workflows start on every pull request; `scripts/ci-needed.mjs` compares its
+changes with the `paths:` list under `push:` in the workflow, and only a match runs the checks. The closing job is green
+when the checks passed or weren't needed, and red otherwise. Don't make the check jobs themselves required: a pull
+request that doesn't need them would never get them. Whoever renames one of the four jobs must rename it in the ruleset
+too, or every pull request waits for the old name. The weekly runs on `main` can still turn red without a change, when
+a new advisory hits a dependency.
+
 The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the
 backend's tests, including the sandbox's PHPUnit tests in `backend/tests/Unit/Sandbox/`.
 
@@ -495,9 +505,9 @@ upload-artifact v8); read both release notes before bumping either.
 `.github/CODEOWNERS` names the maintainer (`@lub90`) as owner of the workflows, `.gitleaks.toml`, `.gitleaksignore`,
 `CODEOWNERS` itself, the Claude Code setup (`CLAUDE.md` and `.claude/` in any folder, `.mcp.json`), `SECURITY.md`, `docs/threat-model.md`, the
 backend files that decide what the web server serves and what gets deployed (`backend/.htaccess`, `backend/public/`,
-`backend/bin/build.sh`), the secret-scan self-check `scripts/check-gitleaks-exceptions.sh` and the test keys in
+`backend/bin/build.sh`), the secret-scan self-check `scripts/check-gitleaks-exceptions.sh`, `scripts/ci-needed.mjs` and the test keys in
 `backend/tests/keys/` (allowlisted by path): a change to any of them needs the owner's review. That is enforced only
-when the branch protection of `develop` and `main` requires code owner reviews, which the maintainer sets on GitHub; without it,
+when the ruleset of `develop` and `main` requires code owner reviews, which the maintainer sets on GitHub; without it,
 the file is only a reviewer hint.
 
 ### Secret scan (gitleaks)
