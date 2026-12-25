@@ -774,11 +774,13 @@ Neither the unit nor the app layer needs network access.
   PHP 8.3 with the backend's runtime dependencies (`composer install --no-dev`, for the PHP cross-check in
   `keypair.test.ts`) → lint → typecheck → unit and app tests (with `CPS_PHP_CROSS_CHECK=1`: a missing PHP or
   `backend/vendor` fails the cross-check there instead of skipping it) → build → build check →
-  `npm audit --audit-level=high`. The workflow runs on pushes and pull requests that change `extension/`, `shared/`
-  (the cases its tests read), `backend/docs/problems.md` (the extension's `problem-coverage.test.ts` reads it) or the
+  `npm audit --audit-level=high`. The checks run for pushes and pull requests that change `extension/`, `shared/`
+  (the cases its tests read), `backend/docs/problems.md` or `backend/docs/operations.md` (the extension's
+  `problem-coverage.test.ts` and `keys.test.ts` read them) or the
   backend files that cross-check loads (`backend/src/Infrastructure/Crypto/`, `backend/composer.json`,
   `backend/composer.lock`, `backend/src/Application/Exception/ConfigurationException.php`), and on a weekly schedule,
-  so the audit also runs without changes.
+  so the audit also runs without changes. The workflow itself starts on every pull request: its closing job
+  `extension ok` is a required check and reports green when the checks passed or weren't needed.
 - The scan of the whole git history with gitleaks (pinned version and checksum; default rules plus path-scoped
   test-file exceptions in `.gitleaks.toml`) and the privacy check run in `.github/workflows/repository.yml` on every
   push and pull request, whichever part of the repository changed.

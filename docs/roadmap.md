@@ -29,8 +29,8 @@ Planned:
 - **Make PHP 8.6 required** once its advisory run has been green for a few weeks. A red advisory job sends no failure
   mail (the workflow run still succeeds), so look at the job in the Actions tab, including the weekly scheduled runs,
   before promoting it. Then drop `advisory: true` from its matrix entry, add it to the tested versions in backend spec
-  6.5 and 6.6, and add its job, then named `check (PHP 8.6)`, to the required status checks of the protected branches.
-  The advisory job itself is never a required check.
+  6.5 and 6.6. The required status check `backend ok` covers its job from then on; nothing changes in the ruleset on
+  GitHub.
 - **Early 2027: decide on raising the minimum to PHP 8.4.** Check what the usual shared hosting offers. Raising it
   means `^8.4` in `backend/composer.json` (`require` and `config.platform`), the runtime check of the setup
   (`PhpRuntimeCheck`, catalog SU-09), the CI matrix, `phpVersion.min` in `backend/phpstan.dist.neon`, decision D3 and
