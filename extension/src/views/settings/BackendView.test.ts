@@ -12,6 +12,7 @@ import { BACKEND, SETTINGS, answer, button, cleanup, click, dialog, settle, star
 afterEach(cleanup);
 
 const TEXT = {
+    readOnly: 'Du kannst diese Einstellungen nur ansehen. Ändern kann sie, wer in ChurchTools das Recht „edit custom data“ auf die Kategorie „settings“ hat.',
     title: 'Backend & Status',
     label: 'Backend-Adresse',
     save: 'Speichern',
@@ -77,8 +78,29 @@ const deferred = <T>() => {
 };
 
 describe('Backend & Status: rights', () => {
-    it('without „edit custom data“ on settings: a banner naming it, no field, nothing read, no self-test', async () => {
-        const { wrapper, router, storeReads, selfTests } = await start({ path: '/', edit: ['access'] });
+    it('an admin without „edit custom data“ on settings sees address, version and self-test, with nothing to save', async () => {
+        const { wrapper, selfTests } = await start({ path: '/settings/backend', edit: [], selfTest: result([{ name: 'KV', status: 'fail', message: 'broken' }]) });
+        expect(wrapper.find('.cps-settings-form__readonly').text()).toBe(TEXT.readOnly);
+        expect(input(wrapper).element.value).toBe(BACKEND);
+        expect(input(wrapper).element.matches(':disabled')).toBe(true);
+        expect(button(wrapper, TEXT.save)).toBeUndefined();
+        expect(button(wrapper, TEXT.discard)).toBeUndefined();
+        expect(wrapper.find('.cps-backend__version').text()).toBe('Backend-Version: 0.1.7');
+        expect(checks(wrapper)).toEqual([{ dot: 'ceu-pill--error', label: 'Fehler', name: 'KV', message: 'broken' }]);
+        expect(selfTests).toEqual([false]);
+        await click(wrapper, TEXT.runAgain);
+        expect(selfTests).toEqual([false, false]);
+    });
+
+    it('the write test is only for those who may edit the settings', async () => {
+        const { wrapper } = await start({ path: '/settings/backend', edit: ['access'] });
+        expect(button(wrapper, TEXT.runAgain)).toBeDefined();
+        expect(button(wrapper, TEXT.runWrite)).toBeUndefined();
+        expect(wrapper.text()).not.toContain(TEXT.writeHelp);
+    });
+
+    it('neither admin nor editor of settings: a banner naming the right, no field, nothing read, no self-test', async () => {
+        const { wrapper, router, storeReads, selfTests } = await start({ path: '/', admin: false, edit: ['access'] });
         const before = storeReads.settings;
         await router.push('/settings/backend');
         await settle();

@@ -22,9 +22,11 @@ import type { SettingsV2 } from '../model/schemas';
 import { loadOperatorStatus, type OperatorStatus } from '../setup/provision/operator';
 import type { Read } from '../store/repository';
 import {
+    canViewAccess,
     computeAppState,
     loginOutcome,
     settingsEditorFrom,
+    settingsReaderIn,
     settingsReady,
     type AppState,
     type Failure,
@@ -38,6 +40,8 @@ export interface AppStateHandle {
     /** Why the state is `backend-error`, if it is. */
     failure: ComputedRef<Failure | null>;
     settingsEditor: Ref<SettingsEditor>;
+    /** The person sees the settings pages, also without the right to change them (`settingsReaderIn`: the admins). */
+    settingsReader: ComputedRef<boolean>;
     /** The operator (W3): super admin with `view` and `create custom category`; only they may set up, reconnect, back up and restore. */
     operator: Ref<boolean>;
     /** Why not, for the pages that tell it; `null` until known (or when it couldn't be read). */
@@ -112,6 +116,8 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
     const ready = ref(false);
     const loginError = ref<{ error: unknown } | null>(null);
     const settingsEditor = ref<SettingsEditor>({ settings: false, access: false });
+    /** `view custom data` on `access` (A2). */
+    const viewAccess = ref(false);
     const operator = ref(false);
     const operatorStatus = ref<OperatorStatus | null>(null);
     const accessUnconfigured = ref(false);
@@ -145,6 +151,8 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         }),
     );
 
+    const settingsReader = computed(() => settingsReaderIn(state.value, viewAccess.value));
+
     const failure = computed<Failure | null>(() => {
         if (state.value !== 'backend-error') return null;
         if (ctError.value) return { kind: 'churchtools', error: ctError.value.error };
@@ -165,14 +173,17 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         else ctError.value = { error };
     }
 
-    async function readEditor(permissions: Awaited<ReturnType<typeof ct.globalPermissions>>): Promise<SettingsEditor> {
+    /** What the person may change and see of the settings. Only for display: ChurchTools checks each read and write. */
+    async function readSettingsRights(permissions: Awaited<ReturnType<typeof ct.globalPermissions>>): Promise<{ editor: SettingsEditor; viewAccess: boolean }> {
+        const none = { editor: { settings: false, access: false }, viewAccess: false };
         try {
             const moduleId = await ct.moduleId(EXTENSION_KEY);
-            if (moduleId === null) return { settings: false, access: false };
-            return settingsEditorFrom(permissions, await ct.categories(moduleId));
+            if (moduleId === null) return none;
+            const categories = await ct.categories(moduleId);
+            return { editor: settingsEditorFrom(permissions, categories), viewAccess: canViewAccess(permissions, categories) };
         } catch {
-            // Display only: without the categories nobody is shown the settings pages; ChurchTools checks writes anyway.
-            return { settings: false, access: false };
+            // Without the categories nobody counts as settings editor, nor as admin by their ChurchTools rights.
+            return none;
         }
     }
 
@@ -191,14 +202,15 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
                 operatorStatus.value = null;
             }
             operator.value = operatorStatus.value?.operator === true;
-            const [{ outdatedLayout: old, settings: read }, access, editor] = await Promise.all([
+            const [{ outdatedLayout: old, settings: read }, access, rights] = await Promise.all([
                 store.readStartup(),
                 // `access` matters here only for a newer schema and duplicates (row 4a); people who can't read it
                 // aren't stopped by it here (the backend refuses duplicates anyway).
                 store.readAccess().catch(() => null),
-                readEditor(permissions),
+                readSettingsRights(permissions),
             ]);
-            settingsEditor.value = editor;
+            settingsEditor.value = rights.editor;
+            viewAccess.value = rights.viewAccess;
             outdatedLayout.value = old;
             // A newer value among several is row 4a, not 4 (S4): editors choose one (the newer one can't be kept).
             const newer = [read, access].find((r): r is Extract<Read<unknown>, { state: 'newer' }> => r?.state === 'newer');
@@ -330,6 +342,7 @@ export function createAppState(deps: AppStateDeps): AppStateHandle {
         state,
         failure,
         settingsEditor,
+        settingsReader,
         operator,
         operatorStatus,
         accessUnconfigured,

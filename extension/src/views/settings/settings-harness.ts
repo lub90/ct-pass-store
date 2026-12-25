@@ -356,6 +356,13 @@ export async function start(o: HarnessOptions) {
         await router.push(path);
         await settle();
     };
+    /** Like `openWith`, for a person who may not write: ChurchTools simply answers with this value from now on. */
+    const openServed = async (value: unknown, path: string): Promise<void> => {
+        const real = ct.values;
+        ct.values = async (moduleId, categoryId) => (await real(moduleId, categoryId)).map((v) => (categoryId === SETTINGS_ID ? { ...v, value: encode(value) } : v));
+        await router.push(path);
+        await settle();
+    };
     /** Deletes the stored settings value (nothing stored any more). */
     const removeStored = async (): Promise<void> => {
         await fakeCt.deleteValue(7, SETTINGS_ID, SETTINGS_VALUE_ID);
@@ -385,7 +392,7 @@ export async function start(o: HarnessOptions) {
                 return { id: x.id, value: x.value };
             }
         });
-    return { fakeBackend, authStorage: storage, popups, remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith };
+    return { fakeBackend, authStorage: storage, popups, remount, plant, all, session, auth, backendUrls, storedAccess, changeAccessElsewhere, replaceAccess, removeStored, wrapper, router, fakeCt, ct, store, reads, storeReads, writes, selfTests, stored, changeElsewhere, replaceStored, openWith, openServed };
 }
 
 export async function settle(): Promise<void> {

@@ -58,7 +58,7 @@ const confirm = useConfirm();
 
 /** Editors of `access` change it; admins read it (A2). */
 const canEdit = computed(() => app.settingsEditor.value.access);
-const allowed = computed(() => canEdit.value || app.state.value === 'admin');
+const allowed = computed(() => canEdit.value || app.settingsReader.value);
 /** The rights check and the group change: the operator only, who also edits `access` (O1). */
 const operator = computed(() => app.operator.value && canEdit.value);
 const ctBase = services.ctBaseUrl ?? instanceBaseUrl();

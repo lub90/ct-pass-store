@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * „Backend & Status“ (spec 4.8). Needs „edit custom data“ on `settings`, like the overview's card; without it nothing
- * is read and nothing is asked of the backend.
+ * „Backend & Status“ (spec 4.8). Changing the address needs „edit custom data“ on `settings`; admins without it see
+ * the page read-only (spec 3.1). For everybody else nothing is read and nothing is asked of the backend.
  *
  * The address: the field follows the rules of the store and the backend (`normalizeBackendUrl`). The save writes the
  * value as read with only `backendUrl` changed (everything else stays as stored, revision-guarded). Whoever sets this
@@ -10,7 +10,8 @@
  * takes effect with the next page load, and the page says so.
  *
  * The self-test (`GET /v1/test`, admins only, as the backend requires): the read-only run once on open, then on the
- * buttons; the write test (`?write=1`) only on its own button. Every request goes through `services.backend` with the
+ * buttons; the write test (`?write=1`) only on its own button, for editors of `settings`. While the login has failed
+ * there is no token to ask with: the page says why and offers to log in again. Every request goes through `services.backend` with the
  * address of startup, so the token only ever goes to the configured backend. A typed address is never contacted, not
  * even without a token: there is no pre-save reachability check (the self-test after the reload is that check).
  * Check names, messages and problem details are plain text.
@@ -25,6 +26,7 @@ import { useAppState } from '../../app/useAppState';
 import { useSession } from '../../app/useSession';
 import type { SelfTestResult } from '../../backend/api';
 import { PopupBlocked, PopupClosed } from '../../backend/auth';
+import { failureMessage } from '../../app/app-state';
 import { BackendProblem, problemMessageKey, problemParams } from '../../backend/problems';
 import { bareUrl, connectedHost, type SettingsV2 } from '../../model/schemas';
 import { Banner, Field, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
@@ -36,7 +38,9 @@ const session = useSession();
 const app = useAppState();
 const confirm = useConfirm();
 
-const allowed = computed(() => app.settingsEditor.value.settings);
+/** Editors of `settings` change them; admins see them read-only (spec 3.1). */
+const canEdit = computed(() => app.settingsEditor.value.settings);
+const allowed = computed(() => canEdit.value || app.settingsReader.value);
 const admin = computed(() => app.state.value === 'admin');
 /** The address the app runs with (startup); the only one ever asked. */
 const runningUrl = computed(() => app.settings.value?.backendUrl ?? null);
@@ -144,7 +148,7 @@ const shownError = computed(() => {
  */
 async function runSelfTest(write: boolean, interactive: boolean): Promise<void> {
     const url = runningUrl.value;
-    if (!url || running.value || !admin.value || !allowed.value) return;
+    if (!url || running.value || !admin.value || !allowed.value || (write && !canEdit.value)) return;
     running.value = true;
     runError.value = null;
     try {
@@ -166,6 +170,9 @@ async function runSelfTest(write: boolean, interactive: boolean): Promise<void> 
     }
 }
 
+/** The backend login failed (spec 3.2 row 7): why, instead of a self-test that would need its token. */
+const loginFailure = computed(() => (app.failure.value?.kind === 'login' ? failureMessage(app.failure.value, true) : null));
+
 let ranOnOpen = false;
 watch(
     [allowed, admin, runningUrl],
@@ -184,6 +191,7 @@ watch(
         :title="t('pages.backend')"
         :intro="t('backend.intro')"
         :allowed="allowed"
+        :readonly="!canEdit"
         :missing-right="t('settings.missingRight', { right: 'edit custom data', category: 'settings' })"
         :form="form"
         :unrepairable="unrepairable"
@@ -254,7 +262,34 @@ watch(
             {{ t('backend.version', { version }) }}
         </p>
         <p
-            v-if="!admin"
+            v-else-if="loginFailure"
+            class="cps-backend__version"
+        >
+            {{ t('backend.versionUnknown') }}
+        </p>
+        <template v-if="loginFailure">
+            <p class="cps-backend__muted">
+                {{ t('backend.notLoggedIn') }}
+            </p>
+            <div class="cps-backend__error">
+                <p>{{ t(loginFailure.key, loginFailure.params) }}</p>
+                <details v-if="loginFailure.detail">
+                    <summary>{{ t('state.details') }}</summary>
+                    <p>{{ loginFailure.detail }}</p>
+                </details>
+            </div>
+            <div class="ceu-form-actions">
+                <button
+                    type="button"
+                    class="ceu-btn ceu-btn--ghost"
+                    @click="app.loginAgain()"
+                >
+                    {{ t('state.loginAgain') }}
+                </button>
+            </div>
+        </template>
+        <p
+            v-else-if="!admin"
             class="cps-backend__muted"
         >
             {{ t('backend.adminsOnly') }}
@@ -318,10 +353,16 @@ watch(
                     {{ t('backend.runAgain') }}
                 </button>
             </div>
-            <p class="cps-backend__write-help cps-backend__muted">
+            <p
+                v-if="canEdit"
+                class="cps-backend__write-help cps-backend__muted"
+            >
                 {{ t('backend.writeHelp') }}
             </p>
-            <div class="ceu-form-actions">
+            <div
+                v-if="canEdit"
+                class="ceu-form-actions"
+            >
                 <button
                     type="button"
                     class="ceu-btn ceu-btn--ghost"

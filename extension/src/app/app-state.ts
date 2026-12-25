@@ -95,25 +95,36 @@ export interface SettingsEditor {
     access: boolean;
 }
 
-/** `edit custom data` on the categories named `settings` and `access`, matched by id. */
-export function settingsEditorFrom(permissions: Permissions, categories: readonly CtCategory[]): SettingsEditor {
-    const can = (name: string): boolean => {
-        const category = categories.find((c) => c.name === name);
-        return category !== undefined && permissions['edit custom data'].includes(category.id);
-    };
-    return { settings: can('settings'), access: can('access') };
+/** Whether the person has the right on the category of that name, matched by id. */
+function hasOn(right: 'view custom data' | 'edit custom data', name: string, permissions: Permissions, categories: readonly CtCategory[]): boolean {
+    const category = categories.find((c) => c.name === name);
+    return category !== undefined && permissions[right].includes(category.id);
 }
+
+/** `edit custom data` on the categories named `settings` and `access`. */
+export function settingsEditorFrom(permissions: Permissions, categories: readonly CtCategory[]): SettingsEditor {
+    return { settings: hasOn('edit custom data', 'settings', permissions, categories), access: hasOn('edit custom data', 'access', permissions, categories) };
+}
+
+/** `view custom data` on `access`: the admin group has it (A2), the users group doesn't (U2). */
+export const canViewAccess = (permissions: Permissions, categories: readonly CtCategory[]): boolean => hasOn('view custom data', 'access', permissions, categories);
+
+/**
+ * Who sees the settings pages read-only (spec 3.1): the admins. In `backend-error` no login answer says who is one;
+ * then `viewAccess`, the right only admins have in ChurchTools, decides.
+ */
+export const settingsReaderIn = (state: AppState, viewAccess: boolean): boolean => state === 'admin' || (state === 'backend-error' && viewAccess);
 
 export const isSettingsEditor = (e: SettingsEditor): boolean => e.settings || e.access;
 
 export type NavPath = '/' | '/manage' | '/settings' | '/about';
 
-/** The frame by role (E3): the card for normal users, the sidebar when there is more than one page to reach. */
-export function frameFor(state: AppState, editor: SettingsEditor): { mode: 'card' | 'sidebar'; nav: NavPath[] } {
+/** The frame by role (E3): the card for normal users, the sidebar when there is more than one page to reach. `reader`: `settingsReaderIn`. */
+export function frameFor(state: AppState, editor: SettingsEditor, reader = false): { mode: 'card' | 'sidebar'; nav: NavPath[] } {
     if (state === 'admin') return { mode: 'sidebar', nav: ['/', '/manage', '/settings', '/about'] };
     if (state === 'user' && isSettingsEditor(editor)) return { mode: 'sidebar', nav: ['/', '/settings', '/about'] };
-    // Spec 3.1.2: a broken backend can always be fixed by someone with the right.
-    if (state === 'backend-error' && isSettingsEditor(editor)) return { mode: 'sidebar', nav: ['/', '/settings'] };
+    // Spec 3.1.2: a broken backend can always be fixed by someone with the right, and looked at by admins.
+    if (state === 'backend-error' && (reader || isSettingsEditor(editor))) return { mode: 'sidebar', nav: ['/', '/settings'] };
     return { mode: 'card', nav: [] };
 }
 
@@ -137,17 +148,18 @@ export type RouteRequirement = 'admin' | 'editor' | 'operator';
  * the state allows it, and none for a role it isn't meant for. Display only: each page checks its rights again, and
  * the backend and ChurchTools decide every request.
  */
-export function routeView(state: AppState, editor: SettingsEditor, path: string, requires?: RouteRequirement, operator = false): 'page' | 'missing-rights' | 'state' {
+export function routeView(state: AppState, editor: SettingsEditor, path: string, requires?: RouteRequirement, operator = false, reader = false): 'page' | 'missing-rights' | 'state' {
+    const settingsPages = reader || isSettingsEditor(editor);
     const shown =
         state === 'user' ||
         state === 'admin' ||
-        (state === 'backend-error' && isSettingsEditor(editor) && isSettingsPath(path)) ||
+        (state === 'backend-error' && settingsPages && isSettingsPath(path)) ||
         // Reconnect (wizard spec 6) repairs a broken backend: the operator reaches it whatever else is broken.
         (state === 'backend-error' && operator && path === SETUP_PATH) ||
         (state !== 'loading' && operator && path === BACKUP_PATH);
     if (!shown) return 'state';
     if (requires === 'admin' && state !== 'admin') return 'missing-rights';
-    if (requires === 'editor' && state !== 'admin' && !isSettingsEditor(editor)) return 'missing-rights';
+    if (requires === 'editor' && state !== 'admin' && !settingsPages) return 'missing-rights';
     if (requires === 'operator' && !operator) return 'missing-rights';
     return 'page';
 }
@@ -174,7 +186,7 @@ export interface FailureMessage {
     params: { status?: number; n?: number; categories?: string };
     /** Offer „Erneut anmelden“. */
     loginAction: boolean;
-    /** The backend's technical `detail` (English), plain text, only for settings editors (spec 8.2). */
+    /** The backend's technical `detail` (English), plain text, only for settings editors and readers (spec 8.2). */
     detail?: string;
 }
 
@@ -192,7 +204,7 @@ function isLoginFlowError(error: unknown): boolean {
 }
 
 /**
- * The text of a `backend-error`. `detailed`: the person is a settings editor (spec 3.2 row 7) and sees the problem
+ * The text of a `backend-error`. `detailed`: the person is a settings editor or reader (spec 3.2 row 7) and sees the problem
  * text; everyone else only that the service is unreachable.
  */
 export function failureMessage(failure: Failure, detailed: boolean): FailureMessage {

@@ -9,7 +9,9 @@ import {
     failureMessage,
     frameFor,
     loginOutcome,
+    canViewAccess,
     settingsEditorFrom,
+    settingsReaderIn,
     settingsReady,
     routeView,
     type AppState,
@@ -206,6 +208,29 @@ describe('settingsEditorFrom (spec 3.1 row 3)', () => {
     });
 });
 
+describe('settingsReaderIn (spec 3.1)', () => {
+    const viewsAccess = canViewAccess(perms({ 'view custom data': [11, 12] }), categories);
+    const viewsSettingsOnly = canViewAccess(perms({ 'view custom data': [11] }), categories);
+    it('„view custom data“ on access tells an admin from a user in ChurchTools (A2, U2); other rights do not', () => {
+        expect(viewsAccess).toBe(true);
+        expect(viewsSettingsOnly).toBe(false);
+        expect(canViewAccess(perms({ 'view custom category': [12], 'create custom data': [12], 'edit custom data': [12] }), categories)).toBe(false);
+        expect(canViewAccess(perms({ 'view custom data': [12] }), [])).toBe(false);
+        expect(canViewAccess(perms({ 'view custom data': [21] }), [{ id: 21, name: 'other', shorty: 'access' }])).toBe(false);
+    });
+    it('logged in, only the backend says who is an admin; the ChurchTools right does not count', () => {
+        expect(settingsReaderIn('admin', false)).toBe(true);
+        expect(settingsReaderIn('user', true)).toBe(false);
+    });
+    it('in backend-error nobody is known to be an admin: the ChurchTools right decides', () => {
+        expect(settingsReaderIn('backend-error', true)).toBe(true);
+        expect(settingsReaderIn('backend-error', false)).toBe(false);
+    });
+    it.each(['loading', 'no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'version-mismatch'] as const)('nobody in %s', (state) => {
+        expect(settingsReaderIn(state, true)).toBe(false);
+    });
+});
+
 const none = { settings: false, access: false };
 const editor = { settings: true, access: false };
 const accessEditor = { settings: false, access: true };
@@ -227,10 +252,13 @@ describe('frameFor (E3, spec 3.1)', () => {
         expect(frameFor('backend-error', accessEditor)).toEqual({ mode: 'sidebar', nav: ['/', '/settings'] });
         expect(frameFor('backend-error', none)).toEqual({ mode: 'card', nav: [] });
     });
+    it('readers keep „Einstellungen“ in backend-error too', () => {
+        expect(frameFor('backend-error', none, true)).toEqual({ mode: 'sidebar', nav: ['/', '/settings'] });
+    });
     it.each(['loading', 'no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'version-mismatch'] as const)(
         '%s is a card without navigation, also for settings editors',
         (state) => {
-            expect(frameFor(state, { settings: true, access: true })).toEqual({ mode: 'card', nav: [] });
+            expect(frameFor(state, { settings: true, access: true }, true)).toEqual({ mode: 'card', nav: [] });
         },
     );
 });
@@ -281,7 +309,13 @@ describe('routeView: no page content before the state and the role allow it', ()
         expect(routeView('user', accessEditor, '/settings/rules', 'editor')).toBe('page');
         expect(routeView('user', none, '/settings/rules', 'editor')).toBe('missing-rights');
     });
-    it('in backend-error only settings editors see the settings routes', () => {
+    it('in backend-error readers see the settings routes, but no operator or other page', () => {
+        for (const path of ['/settings', '/settings/rules', '/settings/backend']) expect(routeView('backend-error', none, path, 'editor', false, true)).toBe('page');
+        expect(routeView('backend-error', none, '/settings/backup', 'operator', false, true)).toBe('missing-rights');
+        expect(routeView('backend-error', none, '/settings/setup', 'operator', false, true)).toBe('missing-rights');
+        for (const path of ['/', '/manage', '/about', '/settingsx']) expect(routeView('backend-error', none, path, undefined, false, true)).toBe('state');
+    });
+    it('in backend-error only settings editors and readers see the settings routes', () => {
         for (const path of ['/settings', '/settings/backend', '/settings/access/clients/new']) {
             expect(routeView('backend-error', editor, path, 'editor')).toBe('page');
             expect(routeView('backend-error', accessEditor, path, 'editor')).toBe('page');
@@ -291,7 +325,7 @@ describe('routeView: no page content before the state and the role allow it', ()
     });
     it.each(['loading', 'no-access', 'outdated-installation', 'update-needed', 'setup-needed', 'version-mismatch'] as const)('%s shows no route', (state) => {
         for (const path of ['/', '/settings', '/settings/backend', '/about']) {
-            for (const requires of [undefined, 'admin', 'editor', 'operator'] as const) expect(routeView(state, { settings: true, access: true }, path, requires, true)).toBe('state');
+            for (const requires of [undefined, 'admin', 'editor', 'operator'] as const) expect(routeView(state, { settings: true, access: true }, path, requires, true, true)).toBe('state');
         }
     });
 });

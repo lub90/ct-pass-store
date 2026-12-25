@@ -2,8 +2,8 @@
 /**
  * The settings overview (spec 4.4): one card per settings page. A card the person can't use is shown disabled with
  * the missing ChurchTools right. „Einrichtung“ is shown to operators only (wizard spec 3.1.3), whether or not they are
- * admins; „Sicherung“ likewise. Admins reach „Zugriff“
- * read-only (wizard spec 3.1). Display only: ChurchTools and the backend decide every request.
+ * admins; „Sicherung“ likewise. Admins reach
+ * every settings page, read-only without the edit right (wizard spec 3.1). Display only: ChurchTools and the backend decide every request.
  *
  * Two pills, each read only when the person may read it: the number of machine clients (`access`, for admins and
  * editors of `access`) and the self-test (`GET /v1/test`, admins only — the backend answers it for admins only), sent
@@ -24,10 +24,11 @@ const app = useAppState();
 
 const admin = computed(() => app.state.value === 'admin');
 const editor = computed(() => app.settingsEditor.value);
-const allowed = computed(() => admin.value || isSettingsEditor(editor.value));
-/** Editors of `access` change it; admins read it (A2) and see the page read-only. */
-const canAccess = computed(() => editor.value.access || admin.value);
-const canSettings = computed(() => editor.value.settings);
+/** Editors change `settings` and `access`; admins read both (A1, A2) and see the pages read-only. */
+const reader = computed(() => app.settingsReader.value);
+const allowed = computed(() => reader.value || isSettingsEditor(editor.value));
+const canAccess = computed(() => editor.value.access || reader.value);
+const canSettings = computed(() => editor.value.settings || reader.value);
 
 type Pill = { text: string; kind: 'ok' | 'neutral' | 'warning' };
 

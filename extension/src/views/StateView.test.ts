@@ -24,6 +24,7 @@ function mountState(o: Options) {
         state: computed(() => o.state),
         failure: computed(() => null),
         settingsEditor: ref(o.editor),
+        settingsReader: ref(false),
         operator: ref(o.operator),
         admin: ref(false),
         storedSchema: ref(null),

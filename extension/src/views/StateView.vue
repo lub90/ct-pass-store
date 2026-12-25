@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * The states without a page (spec 3.2): `no-access`, `outdated-installation`, `update-needed`, `backend-error` and `version-mismatch`.
- * Problem details are plain text and only for settings editors (spec 8.2); users see short sentences.
+ * Problem details are plain text and only for settings editors and admins (`settingsReader`, spec 8.2); users see short
+ * sentences.
  */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -14,7 +15,9 @@ const { t } = useI18n();
 const app = useAppState();
 
 const editor = computed(() => isSettingsEditor(app.settingsEditor.value));
-const message = computed(() => (app.failure.value ? failureMessage(app.failure.value, editor.value) : null));
+/** Who can open the settings pages, so the problem's details and the link there. */
+const detailed = computed(() => editor.value || app.settingsReader.value);
+const message = computed(() => (app.failure.value ? failureMessage(app.failure.value, detailed.value) : null));
 </script>
 
 <template>
@@ -34,13 +37,13 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
         <Banner kind="error">
             <!-- Plural texts („in einer Minute“ | „in {n} Minuten“) pick their form from the named `n`. -->
             <p>{{ t(message.key, message.params) }}</p>
-            <details v-if="editor && message.detail">
+            <details v-if="detailed && message.detail">
                 <summary>{{ t('state.details') }}</summary>
                 <p>{{ message.detail }}</p>
             </details>
         </Banner>
         <p
-            v-if="editor && app.failure.value?.kind === 'login'"
+            v-if="detailed && app.failure.value?.kind === 'login'"
             class="cps-state__link"
         >
             <RouterLink
@@ -51,7 +54,7 @@ const message = computed(() => (app.failure.value ? failureMessage(app.failure.v
             </RouterLink>
         </p>
         <p
-            v-if="editor && app.failure.value?.kind === 'duplicates'"
+            v-if="detailed && app.failure.value?.kind === 'duplicates'"
             class="cps-state__link"
         >
             <RouterLink
