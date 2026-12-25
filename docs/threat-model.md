@@ -906,7 +906,7 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | 43 | Dependencies in the release build are trusted: npm and Composer packages run in the read-only `build` job that produces the ZIP; a compromised one can change it, and the attestation then vouches for it | Lock files, audits and few dependencies are the mitigation | approved |
 | 44 | Runner image, Node 24 and Composer v2 float; only actions (by SHA) and gitleaks (by sha256) are pinned | Fetched over TLS from their vendors | approved |
 | 48 | Moderate advisories in dev-only npm dependencies (such as `glob`, `minimatch` through the lint toolchain) are tolerated | CI gates on `high`; they act on the developer's own file patterns and aren't in the bundle | approved |
-| `repository/plugin-trust` | Whoever can push to the coding-rules plugin's repository can weaken the review gates and run code on the maintainer's machine at the next plugin update | The maintainer's own repository, as with the shared libraries (#65); the plugin isn't part of the build or the release | proposed |
+| `repository/plugin-trust` | Whoever can push to the coding-rules plugin's repository can weaken the review gates and run code on the maintainer's machine at the next plugin update | The maintainer's own repository, as with the shared libraries (#65); the plugin isn't part of the build or the release | approved |
 
 ## Test harnesses and the shared test instance
 
@@ -1060,4 +1060,4 @@ Every accepted risk; the sections above give the reason. #74 is the extension sp
 | 78 | Backend hosting | Someone who runs code on the backend's web host gets the accounts and passwords passing through it and can plant or delete entries and change ChurchTools lastingly; not the stored secondary passwords | approved |
 | 79 | Backend hosting | Anonymous requests can grow the log without a size limit | approved |
 | 80 | Setup, migration, backup | A restore doesn't show changed `settings` fields other than `backendUrl` | approved |
-| `repository/plugin-trust` | Repository, CI, release | The coding-rules plugin's repository is trusted | proposed |
+| `repository/plugin-trust` | Repository, CI, release | The coding-rules plugin's repository is trusted | approved |
