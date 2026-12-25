@@ -91,6 +91,8 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Fixed
 
+- Security updates of the bundled libraries: phpseclib 3.0.60, Slim 4.16.3, slim/psr7 1.9.0, Guzzle 7.19.1 and
+  guzzlehttp/psr7 2.13.8. `composer audit` reports nothing.
 - Wrong HTTP methods and unknown routes now answer `405` and `404` instead of crashing.
 - `{id}` is validated (`400 invalid-id`) instead of cast to an integer.
 - Request bodies that aren't JSON objects, invalid settings and a missing configuration are rejected with clear errors.
