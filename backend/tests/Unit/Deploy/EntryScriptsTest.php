@@ -98,6 +98,16 @@ final class EntryScriptsTest extends TestCase
         self::assertStringNotContainsString('misconfigured', $result['output']);
     }
 
+    public function testAMalformedHostGetsTheUsualAnswer(): void
+    {
+        foreach (['a@b', 'a b', 'x[y', 'ct.invalid:99999'] as $host) {
+            $result = $this->runWebEntry(['HTTP_HOST' => $host]);
+
+            self::assertStringContainsString('#missing-token', $result['output'], $host);
+            self::assertStringNotContainsString('Fatal', $result['output'], $host);
+        }
+    }
+
     public function testTheWebEntryLogsIntoTheLogsFolderOfTheCopy(): void
     {
         $result = $this->runWebEntry();

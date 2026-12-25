@@ -44,6 +44,23 @@ final class RsaPasswordCipherTest extends TestCase
         }
     }
 
+    /**
+     * The tests above encrypt and decrypt with phpseclib, so an error on both sides would cancel out. This ciphertext was
+     * made with OpenSSL (`openssl pkeyutl -encrypt`, OAEP, `rsa_oaep_md:sha256`, `rsa_mgf1_md:sha256`) for publicKey1.
+     */
+    public function testACiphertextMadeByOpensslDecryptsWithTheSameParameters(): void
+    {
+        $ciphertext = 'mGr2VKvfxBi1Ga9cnAREHmhK5+NYoECWYEaxtxkChm8TLB40MPolfU+cqlJPH6XwWNvj1W+AJQ9prmJvYbYtVpbaFs/mDV9y31kw'
+            . 'alDQSNoYVvbXdGziPGDwmhm0/6QB1KCK9KYi/AvLoKf0ksTm9RlYv8QoK3F1w+lizfnBh24N4LbJprDogmjfjwbRuSSqbAjLnpVk'
+            . 'miRFgpzZQnRedSJj0BYyw9rtsmJL2hBkNlywVK55eeUvUPFj0FPdBv+foPjpsleCdps/MWWf6aIn+VusjFsNu6+2AN4GaHx/rLhS'
+            . 'rXh5hqd2m627goygQGg54cyRxK0/aS8zXdIvc0IrTCjfMjfJfN8gUqUddEbiPk0J8ie2lb86SZ5K0b34NB/4RTA4/0uB0gdBfqrN'
+            . '/EvPe27L4K5jXsXZ2mIie3ZFK5NciD8IaX23Aop9I2dH+IqoUaQsp2MVn47V2u6TxpAkKoSaBnItmSCQ4twYVwwuyWmG7Q2zOfmU'
+            . 'U474XBWUwjFwAbZ87xlfpVx/zp0QJ2oAkEucSYeUyD51l6mDwxr9EqB5PQcr8pZ/Dnj223OavLVuXiRVBbLlenadYKU8B5GwBtkF'
+            . 'hKMxX53FpWEWJ7cWDUJZaqU9pKIzniKGjc8hAnCrSDHxY237cc5IWQSPHkWvnhKwbpzaV2Hz0hshngob74k=';
+
+        self::assertSame('Aa1!known-answer', self::decrypt($ciphertext));
+    }
+
     public function testCiphertextIsBase64OfOneRsa4096Block(): void
     {
         $ciphertext = $this->cipher()->encrypt('Aa1!aaaaaaaa');

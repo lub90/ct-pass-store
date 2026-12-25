@@ -124,10 +124,38 @@ final class RouterTest extends TestCase
         [$status, $stderr, $body] = $this->routerAnswer(self::normalEnv($dir), '/v1/entries/1', 'Bearer ' . self::DUMMY_TOKEN);
 
         self::assertSame(401, $status, $stderr);
+        // Not `missing-token`: the header has reached the kernel.
+        self::assertStringContainsString('#invalid-token', $body);
         self::assertStringNotContainsString(self::DUMMY_TOKEN, $body . $stderr);
         $logs = glob($dir . '/logs/app*.log') ?: [];
         self::assertCount(1, $logs, 'the refused request must write the app log');
         self::assertStringNotContainsString(self::DUMMY_TOKEN, (string) file_get_contents($logs[0]));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function malformedHosts(): iterable
+    {
+        yield 'user info' => ['a@b'];
+        yield 'space' => ['a b'];
+        yield 'stray bracket' => ['x[y'];
+        yield 'port out of range' => ['ct.invalid:99999'];
+    }
+
+    /**
+     * The backend never uses the client's `Host`, so a malformed one changes nothing: the usual Problem Details with the
+     * security headers, not a PHP fatal error while Slim builds the request.
+     */
+    #[DataProvider('malformedHosts')]
+    public function testAMalformedHostGetsTheUsualAnswer(string $host): void
+    {
+        [$status, $stderr, $body, $headers] = $this->routerAnswer(self::normalEnv($this->tempDir()), '/v1/entries/1', host: $host);
+
+        self::assertSame(401, $status, $stderr);
+        self::assertStringContainsString('#missing-token', $body);
+        self::assertContains('Content-Type: application/problem+json', $headers);
+        self::assertContains('Cache-Control: no-store', $headers);
+        self::assertContains('X-Content-Type-Options: nosniff', $headers);
+        self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $stderr), 'PHP complained: ' . $stderr);
     }
 
     public function testTheSandboxAllowsTheOriginOfItsChurchToolsUrl(): void
@@ -167,7 +195,7 @@ final class RouterTest extends TestCase
         $source = implode("\n", array_filter($lines, static fn(string $line): bool => !str_starts_with(ltrim($line), '//')));
 
         self::assertStringContainsString('SandboxApp::create(', $source);
-        self::assertStringContainsString('$app->run();', $source);
+        self::assertStringContainsString('$app->run(CtPassStore\Http\IncomingRequest::fromGlobals());', $source);
         // The kernel is started once, directly only in setup mode: after the setup-mode check, before the normal path.
         self::assertSame(1, substr_count($source, 'Kernel::bootstrap('));
         $setupCheck = strpos($source, 'CPS_SANDBOX_SETUP_MODE');
@@ -325,9 +353,10 @@ final class RouterTest extends TestCase
      * @param string $authorization the value of an Authorization header to send, '' for none
      * @param string|null $routerPath the router to start, null for the real one
      * @param string $origin the value of an Origin header to send, '' for none
+     * @param string $host the value of the Host header to send, '' for the server's own address
      * @return array{int, string, string, list<string>} the status, everything the server wrote to stderr, the body and the response header lines
      */
-    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = '', ?string $routerPath = null, string $origin = ''): array
+    private function routerAnswer(array $env, string $path = '/v1/no-such-route', string $authorization = '', ?string $routerPath = null, string $origin = '', string $host = ''): array
     {
         $root = dirname(__DIR__, 3);
         $routerPath ??= $root . '/tests/Sandbox/router.php';
@@ -352,7 +381,7 @@ final class RouterTest extends TestCase
                     usleep(50_000);
                 }
             }
-            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS, 'header' => implode("\r\n", array_filter([$authorization === '' ? '' : 'Authorization: ' . $authorization, $origin === '' ? '' : 'Origin: ' . $origin]))]]);
+            $context = stream_context_create(['http' => ['ignore_errors' => true, 'timeout' => self::READY_SECONDS, 'header' => implode("\r\n", array_filter([$authorization === '' ? '' : 'Authorization: ' . $authorization, $origin === '' ? '' : 'Origin: ' . $origin, $host === '' ? '' : 'Host: ' . $host]))]]);
             do {
                 $stream = @fopen('http://127.0.0.1:' . $port . $path, 'r', false, $context);
                 if ($stream === false) {

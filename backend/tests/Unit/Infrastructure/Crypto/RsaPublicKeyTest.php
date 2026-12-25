@@ -6,6 +6,7 @@ namespace CtPassStore\Tests\Unit\Infrastructure\Crypto;
 
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Infrastructure\Crypto\RsaPublicKey;
+use CtPassStore\Tests\Support\PhpProcess;
 use phpseclib3\Crypt\PublicKeyLoader;
 use phpseclib3\Crypt\RSA;
 use phpseclib3\Math\BigInteger;
@@ -84,6 +85,57 @@ final class RsaPublicKeyTest extends TestCase
         $this->expectException(ConfigurationException::class);
         $this->expectExceptionMessage('must have the public exponent 65537');
         RsaPublicKey::fromPem(self::withExponent($e));
+    }
+
+    /** One DER element: tag, length, content. */
+    private static function der(string $tag, string $content): string
+    {
+        $length = strlen($content);
+        $bytes = $length < 128 ? chr($length) : (static fn(string $b): string => chr(0x80 | strlen($b)) . $b)(ltrim(pack('N', $length), "\x00"));
+
+        return $tag . $bytes . $content;
+    }
+
+    private static function pem(string $der): string
+    {
+        return "-----BEGIN PUBLIC KEY-----\n" . chunk_split(base64_encode($der), 64, "\n") . '-----END PUBLIC KEY-----';
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hostilePems(): iterable
+    {
+        // phpseclib before 3.0.60 ran out of memory on the nesting (GHSA-p7g3-qqpm-q8jh), a fatal error no catch sees.
+        $nested = '';
+        for ($i = 0; $i < 11_000; $i++) {
+            $nested = self::der("\x30", $nested);
+        }
+        yield 'deeply nested DER' => [self::pem($nested)];
+        // 32768 bits; phpseclib before 3.0.60 had no upper limit (GHSA-xhwq-rw23-wrqv).
+        $rsaKey = self::der("\x30", self::der("\x02", "\x00" . str_repeat("\xff", 4096)) . self::der("\x02", "\x01\x00\x01"));
+        $algorithm = self::der("\x30", (string) hex2bin('06092a864886f70d0101010500'));
+        yield 'modulus of 32768 bits' => [self::pem(self::der("\x30", $algorithm . self::der("\x03", "\x00" . $rsaKey)))];
+    }
+
+    /**
+     * In a process of its own with PHP's default memory limit: a regression ends it with a fatal error.
+     */
+    #[DataProvider('hostilePems')]
+    public function testAHostileKeyIsRejectedWithoutExhaustingMemory(string $pem): void
+    {
+        $file = (string) tempnam(sys_get_temp_dir(), 'cps-hostile-key-');
+        file_put_contents($file, $pem);
+        $code = 'require $argv[1]; try { CtPassStore\Infrastructure\Crypto\RsaPublicKey::fromPem((string) file_get_contents($argv[2])); echo "accepted"; }'
+            . ' catch (CtPassStore\Application\Exception\ConfigurationException $e) { echo $e->getMessage(); }';
+        try {
+            $result = PhpProcess::run(['-d', 'memory_limit=128M', '-r', $code, dirname(__DIR__, 4) . '/vendor/autoload.php', $file], [], sys_get_temp_dir());
+        } finally {
+            unlink($file);
+        }
+
+        self::assertSame('The publicKey in the encryption settings can\'t be read.', $result['output']);
+        self::assertSame(0, $result['exit']);
     }
 
     #[DataProvider('rejectedPems')]

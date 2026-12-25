@@ -39,7 +39,7 @@ if (getenv('CPS_SANDBOX_SETUP_MODE') === '1') {
         http_response_code(500);
         exit;
     }
-    CtPassStore\Kernel::bootstrap($configDir . '/credentials.php', $cache, $logFile, $configDir . '/credentials.php.no-tuning')->run();
+    CtPassStore\Kernel::bootstrap($configDir . '/credentials.php', $cache, $logFile, $configDir . '/credentials.php.no-tuning')->run(CtPassStore\Http\IncomingRequest::fromGlobals());
     exit;
 }
 
@@ -54,4 +54,4 @@ try {
     http_response_code(500);
     exit;
 }
-$app->run();
+$app->run(CtPassStore\Http\IncomingRequest::fromGlobals());

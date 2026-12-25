@@ -12,4 +12,4 @@ CtPassStore\Kernel::bootstrap(
     __DIR__ . '/../cache',
     __DIR__ . '/../logs/app.log',
     __DIR__ . '/../config/tuning.php',
-)->run();
+)->run(CtPassStore\Http\IncomingRequest::fromGlobals());

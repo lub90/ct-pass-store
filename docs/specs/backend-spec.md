@@ -232,6 +232,7 @@ Users log in through ChurchTools' OAuth server (D4). Each ChurchTools instance n
 - **Authentication:** Every endpoint except `POST /v1/auth/token`, `POST /v1/cleanup` and `OPTIONS` requires a bearer
   token (4.3). `POST /v1/cleanup` accepts only its own token, `CLEANUP_TOKEN` (4.12).
 - **Errors** follow RFC 9457 "Problem Details" (D2, see 4.9). This includes `404`, `405` and `500`.
+- **`Host`:** the backend never uses the client's `Host` header; a malformed one doesn't change the answer.
 - **Unknown routes** return `404` with type `not-found`.
 - **Wrong HTTP methods** on known routes return `405` with type `method-not-allowed` and an `Allow` header.
 - **No side effects** on any error response: nothing is written to ChurchTools (asserted by the API tests). Clients

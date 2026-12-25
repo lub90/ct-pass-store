@@ -85,13 +85,14 @@ normal case names it ("→ PV-05").
 - [x] **EN-01** (N · U) Encrypt, then decrypt with the test private key, gives the plaintext back — 5.2.1–2
 - [x] **EN-09** (! · U) Counterparts of EN-01: decrypting with another private key fails; a ciphertext with one flipped
   bit, a truncated or an extended ciphertext fails to decrypt (no wrong plaintext comes out) — 5.2.1
+  A ciphertext made by OpenSSL with the same parameters decrypts too (independent of phpseclib) — 5.2.1
 - [x] **EN-02** (N · U) The output is valid base64, and decoded it's exactly 512 bytes (RSA-4096) — 5.2.2
 - [x] **EN-03** (! · U) Encrypting the same plaintext twice gives different ciphertexts (OAEP is randomized) — 5.2.3
 - [x] **EN-04** (! · U) The padding is OAEP with SHA-256 and MGF1-SHA-256: decrypting with PKCS#1 v1.5 or OAEP-SHA1
   fails — 5.2.1
 - [x] **EN-05** (! · U) A 2048-bit public key is rejected as `misconfigured` — 5.2.4
 - [x] **EN-06** (S · U) An unparsable key, an empty key or a private key instead of a public one is rejected as
-  `misconfigured` — 5.2.4
+  `misconfigured`; so are a deeply nested DER key and a 32768-bit modulus, without exhausting memory — 5.2.4
 - [x] **EN-10** (! · U) Key types and formats: an EC key, an Ed25519 key and an X.509 certificate are rejected
   (`misconfigured`); an RSA key with 8192 bits and a PEM with CRLF line endings are accepted — 3.2, 5.2.4
 - [x] **EN-07** (! · U) Neither the exception message nor the log of a failed encryption contains the plaintext — 5.2.5
