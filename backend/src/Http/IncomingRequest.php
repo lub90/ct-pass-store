@@ -9,7 +9,7 @@ use Slim\Factory\ServerRequestCreatorFactory;
 
 /**
  * The request as Slim's `App::run()` builds it, for the entry script. slim/psr7 throws on a malformed `Host`, and in
- * `run()` that happens before any middleware: a PHP fatal error instead of Problem Details (spec 4.1). The backend never
+ * `run()` that happens before any middleware: a PHP fatal error instead of Problem Details (spec 4.1). The PHP code never
  * uses the client's `Host`, so a malformed one is replaced and the request gets the answer it would get anyway.
  */
 final class IncomingRequest

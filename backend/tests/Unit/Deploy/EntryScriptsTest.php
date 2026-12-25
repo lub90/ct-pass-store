@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Unit\Deploy;
 
 use CtPassStore\Tests\Support\PhpProcess;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -98,14 +99,19 @@ final class EntryScriptsTest extends TestCase
         self::assertStringNotContainsString('misconfigured', $result['output']);
     }
 
-    public function testAMalformedHostGetsTheUsualAnswer(): void
+    /** @return array<string, array{string}> */
+    public static function malformedHosts(): array
     {
-        foreach (['a@b', 'a b', 'x[y', 'ct.invalid:99999'] as $host) {
-            $result = $this->runWebEntry(['HTTP_HOST' => $host]);
+        return ['user info' => ['a@b'], 'space' => ['a b'], 'stray bracket' => ['x[y'], 'port out of range' => ['ct.invalid:99999']];
+    }
 
-            self::assertStringContainsString('#missing-token', $result['output'], $host);
-            self::assertStringNotContainsString('Fatal', $result['output'], $host);
-        }
+    #[DataProvider('malformedHosts')]
+    public function testAMalformedHostGetsTheUsualAnswer(string $host): void
+    {
+        $result = $this->runWebEntry(['HTTP_HOST' => $host]);
+
+        self::assertStringContainsString('#missing-token', $result['output']);
+        self::assertStringNotContainsString('Fatal', $result['output']);
     }
 
     public function testTheWebEntryLogsIntoTheLogsFolderOfTheCopy(): void

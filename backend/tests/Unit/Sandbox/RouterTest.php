@@ -232,6 +232,8 @@ final class RouterTest extends TestCase
 
         self::assertSame(503, $unknown, $unknownErrors);
         self::assertSame(200, $setup, $setupErrors);
+        [$badHost, $badHostErrors] = $this->routerAnswer($env, '/v1/setup', host: 'a@b');
+        self::assertSame(200, $badHost, $badHostErrors);
         self::assertSame(0, preg_match('/PHP (Warning|Deprecated|Notice|Fatal)/', $unknownErrors . $setupErrors), 'PHP complained');
     }
 

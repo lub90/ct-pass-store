@@ -669,6 +669,8 @@ general rules of spec 4.1, 4.3 and 6.3 hold under hostile input.
 - [x] **HP-03** (S · A) A non-empty body with a missing or wrong `Content-Type` (`text/plain`,
   `multipart/form-data`, `application/x-www-form-urlencoded`) → `415 unsupported-media-type`, never parsed as form
   data. An empty body needs no `Content-Type` — 4.1
+- [x] **HP-04** (! · U) A malformed `Host` (user info, a space, a stray bracket, a port above 65535) gets the usual Problem
+  Details with the security headers and no PHP error (`RouterTest`, `EntryScriptsTest`) — 4.1
 
 ### Resource exhaustion and overflows
 
