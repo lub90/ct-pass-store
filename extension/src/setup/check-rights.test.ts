@@ -273,6 +273,7 @@ describe('checkRights', () => {
     });
 });
 
+// One deliberate difference isn't a shared case: only this check asks for the level for own data (backend spec 4.8).
 describe('shared service-user cases (same verdict as the backend)', () => {
     it('has the cases that pin both checks agree (wizard spec 3.4 rule 4)', () => {
         expect(shared.departments).toEqual(IDS.departmentIds);

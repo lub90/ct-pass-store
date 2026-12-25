@@ -107,6 +107,15 @@ final class ServiceUserRightsCheckTest extends TestCase
         self::assertTrue($this->check($this->minimal())->ok);
     }
 
+    /** Deliberately unlike the extension's check: only the setup reads the service user's own login name (spec 4.8). */
+    public function testTheLevelForItsOwnDataIsNotAskedFor(): void
+    {
+        $churchdb = self::PERSONS_RIGHT['churchdb'];
+        unset($churchdb['security level view own data']);
+
+        self::assertTrue($this->check(['churchdb' => $churchdb] + $this->minimal())->ok);
+    }
+
     public function testNoRightsAtAllFailOnlyForThePersonsRight(): void
     {
         $this->fake->setServiceUserPermissions([]);
