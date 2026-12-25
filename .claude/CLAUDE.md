@@ -1,3 +1,10 @@
+## Project settings
+
+- Issue tracker: GitHub issues
+- Merge mode: pull request
+- Pushing: only when the owner says so
+- CI: GitHub Actions
+
 ## Development workflow (Superpowers + review gates)
 
 This project uses the review-gates workflow: load the `review-gates` skill at the start of feature work, when writing a plan, after each "(point A)" task and before finishing a development branch, and follow it.

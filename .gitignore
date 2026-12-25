@@ -6,6 +6,10 @@
 # Claude Code: personal settings stay local
 .claude/settings.local.json
 
+# Worktrees of the issue branches and personal Claude notes
+.worktrees/
+CLAUDE.local.md
+
 # Brainstorming mockups of the superpowers plugin
 .superpowers/
 
