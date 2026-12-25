@@ -1,6 +1,6 @@
 # Repository-wide checks that must run on every push and pull request, whichever part of the repository changed:
 # the secret scan of the whole history (gitleaks) and the pre-commit privacy check with the tests of scripts/.
-# Deliberately without a path filter (extension.yml has one).
+# Deliberately without a path filter (backend.yml and extension.yml have one).
 name: Repository
 
 on:
