@@ -399,6 +399,7 @@ const en: Messages = {
         runWrite: 'Run write test',
         version: 'Backend version: {version}',
         versionUnknown: 'Backend version: unknown until the login works',
+        notWithDuplicates: 'The self-test runs again once only one value is stored for “{categories}” and the page has been reloaded.',
         notLoggedIn: 'The self-test needs a login to the backend, and that failed.',
     },
     about: {

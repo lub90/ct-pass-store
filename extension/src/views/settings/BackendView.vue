@@ -172,6 +172,8 @@ async function runSelfTest(write: boolean, interactive: boolean): Promise<void> 
 
 /** The backend login failed (spec 3.2 row 7): why, instead of a self-test that would need its token. */
 const loginFailure = computed(() => (app.failure.value?.kind === 'login' ? failureMessage(app.failure.value, true) : null));
+/** Several stored values (row 4a): no login either, whoever asks. */
+const duplicates = computed(() => (app.failure.value?.kind === 'duplicates' ? app.failure.value.categories.join(', ') : null));
 
 let ranOnOpen = false;
 watch(
@@ -288,6 +290,12 @@ watch(
                 </button>
             </div>
         </template>
+        <p
+            v-else-if="duplicates"
+            class="cps-backend__muted"
+        >
+            {{ t('backend.notWithDuplicates', { categories: duplicates }) }}
+        </p>
         <p
             v-else-if="!admin"
             class="cps-backend__muted"

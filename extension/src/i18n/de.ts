@@ -410,6 +410,7 @@ const de = {
         runWrite: 'Schreibtest ausführen',
         version: 'Backend-Version: {version}',
         versionUnknown: 'Backend-Version: unbekannt, solange die Anmeldung nicht klappt',
+        notWithDuplicates: 'Der Selbsttest läuft erst wieder, wenn für „{categories}“ nur noch ein Wert gespeichert und die Seite neu geladen ist.',
         notLoggedIn: 'Der Selbsttest braucht eine Anmeldung beim Backend, und die hat nicht geklappt.',
     },
     // „Über“ (spec 4.9).

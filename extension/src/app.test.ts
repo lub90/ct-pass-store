@@ -424,6 +424,13 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
     });
 
+    it('an admin whose categories cannot be read is not recognised as one in backend-error (fail closed)', async () => {
+        const { wrapper } = await startWithStorage(seedLogin('/'), { path: '/auth/callback?code=good-code&state=state-1', login: unreachable, perms: ADMIN, appCt: rejectCategories });
+        expect(wrapper.find('main').text()).toContain(TEXT.unavailable);
+        expect(wrapper.find('nav').exists()).toBe(false);
+        expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
+    });
+
     it('in backend-error, settings editors still do not get the admin-only settings pages', async () => {
         const { wrapper, router } = await startWithStorage(seedLogin('/'), {
             path: '/auth/callback?code=good-code&state=state-1',
@@ -476,6 +483,18 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(storedSettings(fakeCt)).toEqual([{ ...SETTINGS, backendUrl: 'https://pw-new.example', revision: 2 }]);
         expect(wrapper.find('.cps-backend__reload').text()).toContain('Die neue Adresse gilt erst, wenn die Seite neu geladen ist.');
         expect(backendCalls).not.toContain('selfTest');
+    });
+
+    it('in backend-error, a settings editor sees why the self-test can’t run and can log in again', async () => {
+        const { wrapper, router, assigned } = await editorInBackendError();
+        await router.push('/settings/backend');
+        await settle();
+        const selfTest = wrapper.find('.cps-backend__selftest');
+        expect(selfTest.text()).toContain('Backend-Version: unbekannt, solange die Anmeldung nicht klappt');
+        expect(selfTest.text()).toContain('Der Selbsttest braucht eine Anmeldung beim Backend, und die hat nicht geklappt.');
+        await selfTest.findAll('button').find((b) => b.text() === 'Erneut anmelden')!.trigger('click');
+        await settle();
+        expect(assigned).toHaveLength(1);
     });
 
     it('in backend-error, a settings editor gets „Passwortregeln“ with the stored length', async () => {
@@ -553,10 +572,13 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
     });
 
     it('in backend-error, an admin sees „Zugriff“ with the stored groups, without anything to change', async () => {
-        const { wrapper, router } = await adminInBackendError();
+        const access = { ...ACCESS, groups: { ...ACCESS.groups, admins: { groupId: 4711, createdBySetup: true } }, machineClients: [{ id: 'wlan' }] };
+        const { wrapper, router } = await adminInBackendError({ access });
         await router.push('/settings/access');
         await settle();
-        expect(wrapper.find('main [data-role="admins"]').exists()).toBe(true);
+        expect(wrapper.find('main [data-role="admins"] .cps-access__group-link').attributes('href')).toContain('4711');
+        // The stored client is listed (a broken one here), but without „Entfernen“.
+        expect(wrapper.find('main').text()).toContain('wlan');
         expect(wrapper.text()).not.toContain(MISSING_RIGHT);
         expect(wrapper.findAll('main button')).toHaveLength(0);
     });

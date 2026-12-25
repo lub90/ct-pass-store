@@ -221,6 +221,7 @@ describe('Texte: rights and stored problems', () => {
         await router.push('/settings/texts');
         await settle();
         expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
         expect(field(wrapper, 'de', 'title').exists()).toBe(false);
         expect(storeReads.settings).toBe(before);
     });

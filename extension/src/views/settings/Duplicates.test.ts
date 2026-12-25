@@ -321,6 +321,8 @@ describe('duplicate settings at startup', () => {
         expect(wrapper.find('main').text()).toContain('In ChurchTools sind mehrere Werte für „settings“ gespeichert.');
         expect(wrapper.find('main').text()).toContain('Du kannst diese Einstellungen nur ansehen.');
         expect(wrapper.text()).not.toContain('evil.example');
+        expect(wrapper.text()).not.toContain('dürfen nur Admins');
+        if (path === '/settings/backend') expect(wrapper.find('.cps-backend__selftest').text()).toContain('Der Selbsttest läuft erst wieder, wenn für „settings“ nur noch ein Wert gespeichert und die Seite neu geladen ist.');
         expect(wrapper.findAll('main button')).toHaveLength(0);
         expect(writes).toEqual([]);
         expect(selfTests).toEqual([]);

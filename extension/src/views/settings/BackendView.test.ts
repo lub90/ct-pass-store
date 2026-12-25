@@ -92,6 +92,14 @@ describe('Backend & Status: rights', () => {
         expect(selfTests).toEqual([false, false]);
     });
 
+    it('an admin without the edit right learns that the address changed since startup', async () => {
+        const { wrapper, openServed } = await start({ path: '/settings', edit: [] });
+        await openServed({ ...SETTINGS, backendUrl: NEW, revision: 5 }, '/settings/backend');
+        expect(input(wrapper).element.value).toBe(NEW);
+        expect(wrapper.find('.cps-backend__reload').text()).toContain(TEXT.reloadNote);
+        expect(button(wrapper, TEXT.reload)).toBeDefined();
+    });
+
     it('the write test is only for those who may edit the settings', async () => {
         const { wrapper } = await start({ path: '/settings/backend', edit: ['access'] });
         expect(button(wrapper, TEXT.runAgain)).toBeDefined();
@@ -106,6 +114,7 @@ describe('Backend & Status: rights', () => {
         await settle();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
         expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
         expect(input(wrapper).exists()).toBe(false);
         expect(storeReads.settings).toBe(before);
         expect(selfTests).toEqual([]);

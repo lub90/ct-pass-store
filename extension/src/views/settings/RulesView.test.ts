@@ -366,7 +366,6 @@ describe('rights (spec 8.1)', () => {
             s.element.click();
             s.element.closest('label')!.click();
         }
-        wrapper.find<HTMLFormElement>('main form').element.requestSubmit();
         await settle();
         expect(switches.map((s) => s.attributes('aria-checked'))).toEqual(['true', 'false']);
         expect(button(wrapper, TEXT.save)).toBeUndefined();
@@ -375,6 +374,38 @@ describe('rights (spec 8.1)', () => {
         await settle();
         expect(dialog()).toBeNull();
         expect(writes).toEqual([]);
+    });
+    it('read-only: even a changed field (e.g. through the browser tools) is not submitted', async () => {
+        const { wrapper, store } = await start({ path: '/settings/rules', edit: [] });
+        const save = vi.spyOn(store, 'saveSettings');
+        const length = wrapper.find<HTMLInputElement>('#cps-rules-length').element;
+        length.value = '30';
+        length.dispatchEvent(new Event('input'));
+        await settle();
+        wrapper.find<HTMLFormElement>('main form').element.requestSubmit();
+        await settle();
+        expect(save).not.toHaveBeenCalled();
+    });
+    it('read-only: a failed read says so and offers to try again', async () => {
+        const { wrapper, router, store } = await start({ path: '/settings', edit: [] });
+        const read = vi.spyOn(store, 'readSettings').mockRejectedValue(new Error('network'));
+        await router.push('/settings/rules');
+        await settle();
+        expect(wrapper.find('main').text()).toContain('ChurchTools antwortet gerade nicht.');
+        read.mockRestore();
+        await click(wrapper, 'Erneut versuchen');
+        expect(wrapper.find<HTMLInputElement>('#cps-rules-length').element.value).toBe('16');
+    });
+    it.each([
+        ['missing', { state: 'missing' as const }, 'Es sind noch keine Einstellungen gespeichert.'],
+        ['newer', { state: 'newer' as const, schema: 3 }, 'stammen von einer neueren Version'],
+    ])('read-only: a %s value is named, without a form', async (_name, read, text) => {
+        const { wrapper, router, store } = await start({ path: '/settings', edit: [] });
+        vi.spyOn(store, 'readSettings').mockResolvedValue(read);
+        await router.push('/settings/rules');
+        await settle();
+        expect(wrapper.find('main').text()).toContain(text);
+        expect(wrapper.find('main form').exists()).toBe(false);
     });
     it('an editor gets no read-only note and usable fields', async () => {
         const { wrapper } = await start({ path: '/settings/rules' });
@@ -405,6 +436,7 @@ describe('rights (spec 8.1)', () => {
         await settle();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
         expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
         expect(wrapper.find('#cps-rules-length').exists()).toBe(false);
         expect(button(wrapper, TEXT.save)).toBeUndefined();
         expect(reads.settings).toBe(before);

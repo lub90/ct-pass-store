@@ -106,12 +106,12 @@ export function settingsEditorFrom(permissions: Permissions, categories: readonl
     return { settings: hasOn('edit custom data', 'settings', permissions, categories), access: hasOn('edit custom data', 'access', permissions, categories) };
 }
 
-/** `view custom data` on `access`: the admin group has it (A2), the users group doesn't (U2). */
+/** `view custom data` on `access`: the admin group has it (A2), like the operator, the users group doesn't (U2). */
 export const canViewAccess = (permissions: Permissions, categories: readonly CtCategory[]): boolean => hasOn('view custom data', 'access', permissions, categories);
 
 /**
  * Who sees the settings pages read-only (spec 3.1): the admins. In `backend-error` no login answer says who is one;
- * then `viewAccess`, the right only admins have in ChurchTools, decides.
+ * then `viewAccess` decides, a right users don't have. Display only.
  */
 export const settingsReaderIn = (state: AppState, viewAccess: boolean): boolean => state === 'admin' || (state === 'backend-error' && viewAccess);
 
