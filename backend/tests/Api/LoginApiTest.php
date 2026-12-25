@@ -392,7 +392,7 @@ final class LoginApiTest extends ApiTestCase
         self::assertStringContainsString('security level view own data', $body['detail']);
         // The person's ID is for the operator's log only.
         self::assertStringNotContainsString((string) self::PERSON, $body['detail']);
-        $log = array_filter($this->log->getRecords(), static fn ($record): bool => str_contains(print_r($record, true), 'user ' . self::PERSON . ' has no cmsUserId'));
+        $log = array_filter($this->log->getRecords(), static fn($record): bool => str_contains(print_r($record, true), 'user ' . self::PERSON . ' has no cmsUserId'));
         self::assertCount(1, $log);
         $this->assertNoTokenIssued($response);
     }
