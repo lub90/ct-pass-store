@@ -106,9 +106,7 @@ async function check(): Promise<void> {
                     v-for="(test, i) in outcome.failed"
                     :key="i"
                 >
-                    <bdi>{{ test.name }}</bdi><template v-if="test.message">
-                        : <bdi>{{ test.message }}</bdi>
-                    </template>
+                    <bdi>{{ test.name }}</bdi>{{ test.message ? ': ' : '' }}<bdi>{{ test.message }}</bdi>
                 </li>
             </ul>
         </template>
