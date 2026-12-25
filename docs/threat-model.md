@@ -756,7 +756,7 @@ reconnecting the backend, the migration from the old CtPassStore, and backup and
 | 67 | In an old installation without `setupCompleted`, a planted complete layout-2 `settings` value pre-empts the migration | Writing `settings` needs a right the church granted by hand; the error banner and the migration guide | approved |
 | 68 | Backup and restore grant the operator `view custom data` on every module category and never take it back | Like #61; add-only and read back | approved |
 | 69 | The migration's rights cleanup finds module-right assignments only through current holders; grants to a status nobody has or to a role of an empty group stay | No cheap enumeration; follow-up in `TODO.md` | approved |
-| 75 | A foreign person the operator confirmed on step 6 („Diese Person verwenden“) keeps S1–S4 when a check after the grant fails (rights not effective after the retries, or `excess` appearing between the reads); nothing is revoked automatically | Needs the operator's explicit confirmation of a named person who held no refused rights before the grant; the error names the person and says the rights must be removed in ChurchTools | approved; the level for the person's own record that S4 now includes: proposed |
+| 75 | A foreign person the operator confirmed on step 6 („Diese Person verwenden“) keeps S1–S4 when a check after the grant fails (rights not effective after the retries, or `excess` appearing between the reads); nothing is revoked automatically | Needs the operator's explicit confirmation of a named person who held no refused rights before the grant; the error names the person and says the rights must be removed in ChurchTools | approved (since #7 this includes the level for the person's own record in S4) |
 | 80 | A restore doesn't show changed `settings` fields other than `backendUrl` (password rules, `oauthClientId`, texts), so a swapped backup file can change them unnoticed | Needs write access to the operator's stored backup and an operator who restores it; the schema limits still apply, `backendUrl` and `access` changes are shown, and the settings pages show the values afterwards | approved |
 
 ## Extension: build/dev boundary and secrets in the dev setup
@@ -1051,7 +1051,7 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 72 | Tuning file | Stricter values can hurt availability | approved |
 | 73 | Backend build | No content scan of the built folder | approved |
 | 74 | Backend channel | The settings editors (normally the operator) are trusted with `backendUrl` (extension spec E15) | approved |
-| 75 | Setup, migration, backup | A foreign service user the operator confirmed keeps S1–S4 after a failed check | approved; level for own data in S4: proposed |
+| 75 | Setup, migration, backup | A foreign service user the operator confirmed keeps S1–S4 after a failed check | approved (with the level for own data in S4) |
 | 76 | Test harnesses | A machine client in ct-radius' contract run reads the shared test instance's entries | approved |
 | 77 | Login | vue-router keeps route paths and scroll offsets in `sessionStorage` | approved |
 | 78 | Backend hosting | Someone who runs code on the backend's web host gets the accounts and passwords passing through it and can plant or delete entries and change ChurchTools lastingly; not the stored secondary passwords | approved |
