@@ -8,7 +8,7 @@
 //              to a tracked file or to a directory that contains tracked files (resolved relative to the file);
 //   - anchors: "file.md#a" and "#a" need a heading of that file whose GitHub slug is "a", or an <a id/name="a">;
 //   - history: dated status markers ("New 2026-11-15", ...) and the word "formerly" don't belong in current docs.
-//              Not checked: CHANGELOG.md and the in-progress feature files docs/specs/*-design.md and *-plan.md.
+//              Not checked: CHANGELOG.md and the feature designs and plans in docs/superpowers/.
 // Output: one line "<path>:<line>: <message>" per problem, sorted by path and line; exit 1. Clean: no output, exit 0.
 // Exit code 2: usage or git error.
 import { execFileSync } from 'node:child_process';
@@ -17,7 +17,7 @@ import { join, resolve, posix } from 'node:path';
 
 const DATED = /\b(?:New|Updated|Resolved|Correction|Approved|Proposed)\s+\d{4}-\d{2}-\d{2}/g; // case-sensitive
 const FORMERLY = /\bformerly\b/gi;
-const HISTORY_EXEMPT = /(?:^|\/)CHANGELOG\.md$|^docs\/specs\/[^/]*-(?:design|plan)\.md$/;
+const HISTORY_EXEMPT = /(?:^|\/)CHANGELOG\.md$|^docs\/superpowers\/(?:specs|plans)\/[^/]*\.md$/;
 
 class UsageError extends Error {}
 

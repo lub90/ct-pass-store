@@ -80,7 +80,7 @@ You can reach out and share your feedback or code either through:
 
 Together we can make this project stronger.
 
-To contribute code or documentation, start with [`CONTRIBUTING.md`](CONTRIBUTING.md).
+To contribute code or documentation, start with [`CONTRIBUTING.md`](CONTRIBUTING.md). Please report security problems privately, as [`SECURITY.md`](SECURITY.md) describes.
 
 ## 📜 License
 

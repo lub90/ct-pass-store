@@ -3,7 +3,7 @@
 What can go wrong, by component: the assets, the attackers, the scenarios with their mitigation, residual risk and the
 tests that pin them, and the accepted risks. The backend's full security rules are in
 [`docs/specs/backend-spec.md`](specs/backend-spec.md) (section 6); the reasons behind the design are in
-[`docs/architecture.md`](architecture.md). Accepted risks carry a number that other documents cite; the
+[`docs/architecture.md`](architecture.md). Accepted risks carry a number, newer ones a name (`<component>/<slug>`), that other documents cite; the
 [index](#accepted-risk-index) at the end lists them all. "Approved" means the maintainer accepted the risk,
 "proposed" means it waits for the maintainer.
 
@@ -852,13 +852,13 @@ this section covers what the split adds.
 
 The workflows in `.github/workflows/` (`repository.yml` for the repository-wide scans, `backend.yml`, `extension.yml`,
 the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksignore`, the pre-commit check
-(`.githooks/pre-commit`, `scripts/check-private.mjs`), and the Claude Code review setup (`.claude/`).
+(`.githooks/pre-commit`, `scripts/check-private.mjs`), and the Claude Code review setup (`CLAUDE.md` and the coding-rules plugin).
 
 ### Assets
 
 - The integrity of the release ZIPs and what a church can verify about them.
 - The repository's history (no secrets, no private terms).
-- The review gates themselves (`.claude/agents/*`, `.claude/hooks/*`, `docs/threat-model.md`, CODEOWNERS).
+- The review gates themselves (`CLAUDE.md`, the coding-rules plugin, `docs/threat-model.md`, CODEOWNERS).
 - The developer's real credentials (`backend/config/credentials.php`, `backend/phpunit.xml`, `extension/.env`, fixtures).
 
 ### Attackers
@@ -867,9 +867,10 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | --- | --- |
 | Compromised GitHub Action or tool fetched at run time | Run in a CI or release job |
 | Malicious or compromised npm or Composer package | Run in the jobs that install it |
-| Contributor or tool with write access to the repo | Change workflows, `.claude/` agents and hooks, the threat model, the scan config, in a PR |
+| Whoever can push to the coding-rules plugin's repository | Change the reviewers and the workflow, or run code on the maintainer's machine through the plugin's hooks, from the next plugin update on |
+| Contributor or tool with write access to the repo | Change workflows, `CLAUDE.md`, the threat model or the scan config, or add `.claude/` agents or hooks, in a PR |
 | Mistaken developer | `git add -A` an untracked log or `.env`, commit a private value, merge with a conflict resolution |
-| The security-reviewer subagent | Write files despite its role |
+| A reviewer subagent | Write files despite its role |
 
 ### Scenarios and mitigations
 
@@ -887,7 +888,7 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | The extension release build (`extension-release.yml`, `npm run check`) runs `keypair.test.ts` without PHP and `backend/vendor`, and installing the backend's Composer packages there would run Composer runtime code in the job that produces the extension ZIP | The PHP cross-check is an explicit opt-in: only `extension.yml` sets `CPS_PHP_CROSS_CHECK=1`; the release build sets nothing, installs no backend and skips the case, so it runs no Composer code and #43 isn't widened | A release of a commit that never ran `extension.yml` (outside its path filter, or with a failed or bypassed run) isn't cross-checked | `php-cross-check.test.ts` (the decision), `keypair.test.ts` |
 | The docs check (`scripts/check-docs.mjs`, `repository.yml`) is made to read or run something it shouldn't through a crafted tracked Markdown file (a symlinked `.md`, a link target outside the repository, a huge line) | It reads only `git ls-files` output, skips anything that isn't a regular file (`lstat`), resolves link targets only against the tracked-path set (never the file system, `..` outside the root is reported), runs `git` with `execFileSync` and fixed arguments, and prints only path, line and the link target; it runs in a `contents: read` job without secrets | A pathological line can slow the regexes down; that only fails the contributor's own CI run | `check-docs.test.mjs` (untracked target counts as missing, untracked files not scanned, tracked symlinked `.md` skipped, link escaping the root reported, non-git `--root` exits 2) |
 | A credential in git history (a root `.env` with a non-placeholder `VITE_PASSWORD`, on `origin`) | Deliberately not allowlisted; `extension/docs/development.md` („Secret scan“) gives the order: rotate first, then add the fingerprint with a reason. Every allowlist in `.gitleaks.toml` names the one rule it applies to (`targetRules`): the source-file allowlists are `condition = "AND"` (exact path and anchored exact value), so any other secret in those files is reported, and every other rule scans them; only the two PEM key files are path-only, for the `private-key` rule. Without `targetRules`, gitleaks 8.30 skips a file whose path a global allowlist matches whatever its `condition` (every value in those files would be hidden), so no block may omit it; the self-check (`scripts/check-gitleaks-exceptions.sh`) catches such a block for every path of every allowlist, and a gitleaks update that changes the allowlist semantics; its probe value is first shown to be reported in an uncovered file, so it can't pass or fail by chance, and a path that isn't an anchored literal of an existing file, or a config without paths, fails it. Reviewed findings in deleted files (history only) are fingerprints in `.gitleaksignore` (bound to commit, file, rule and line), each with a comment | Rotation of that password and a green full-history scan are the maintainer's, before a release. A different private key committed at one of the two PEM test-key paths is not reported by the `private-key` rule (path-only block; `backend/tests/keys/` is in `CODEOWNERS`, but the change shows only as a modified test key in review). The self-check refuses what it can't probe: every block needs exactly one `targetRules` and one `paths` line, and `commits`, `stopwords`, quoted keys and other tables fail it. | `repository.yml` step „Check that the exceptions hide only their listed values“ (`scripts/check-gitleaks-exceptions.sh`: a generated value added to each allowlisted file must be its one finding) |
-| A pull request edits `.gitleaks.toml` or `.gitleaksignore` to hide a secret it adds, or weakens the review gates, the threat model or the deploy rules | `.github/CODEOWNERS` names the maintainer for `.github/workflows/`, `CODEOWNERS`, `.gitleaks.toml`, `.gitleaksignore`, `.claude/`, `docs/threat-model.md`, `backend/.htaccess`, `backend/public/`, `backend/bin/build.sh`, `backend/config/php.ini-example`, `.githooks/`, `scripts/check-private.mjs`, `scripts/install-hooks.sh`, `scripts/check-gitleaks-exceptions.sh`, `backend/tests/keys/` | Effective only with branch protection that requires code-owner review (the maintainer sets it on GitHub) | – |
+| A pull request edits `.gitleaks.toml` or `.gitleaksignore` to hide a secret it adds, or weakens the review gates, the threat model or the deploy rules | `.github/CODEOWNERS` names the maintainer for `.github/workflows/`, `CODEOWNERS`, `.gitleaks.toml`, `.gitleaksignore`, `CLAUDE.md` and `.claude/` in any folder, `.mcp.json`, `SECURITY.md`, `docs/threat-model.md`, `backend/.htaccess`, `backend/public/`, `backend/bin/build.sh`, `backend/config/php.ini-example`, `.githooks/`, `scripts/check-private.mjs`, `scripts/install-hooks.sh`, `scripts/check-gitleaks-exceptions.sh`, `backend/tests/keys/` | Effective only with branch protection on `develop` and `main` that requires code-owner review (the maintainer sets it on GitHub) | – |
 | A secret file at the repository root is committed (`.env` from an old layout, an untracked browser log) | Root `.gitignore` ignores `/.env`, `/.env.*`, `/*.log`, `/log-*.txt`; the opt-in pre-commit hook blocks staged lines matching `.private-terms` or local credential values (never printed) and runs gitleaks when present; CI runs its tests and a range check | The hook is opt-in | `check-private.test.mjs` |
 | The privacy check leaks what it guards (prints a matched value, an error quoting a credential file, a JSON parse error with fixture content) | Hits print only `<file>:<line>: matches <source> entry #<n>`; paths matching a term are withheld; internal errors print only `internal error (<Name>)`; invalid fixture JSON yields a fixed note; an unreadable `extension/.env` is named without a value and the check goes on; a failing `git` call is named by its subcommand only; patterns are escaped literals joined by `[\s._-]*` (no ReDoS) | – | `check-private.test.mjs` |
 | Argument injection into `git` through `check-private.mjs --range=<value>` (`--range=--output=<file>`) | Both forms refuse a leading `-` | – | `check-private.test.mjs` („--range=<value> starting with "-" is a usage error“) |
@@ -895,7 +896,8 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | A protected value is committed inside a binary file (NUL byte in the content) | The file path is checked in every mode; gitleaks (CI always, hook if installed) is the only scan of such content; `CONTRIBUTING.md` („Pre-commit check“ > „Known gaps“) names it | Documented gap, no code fix | `check-private.test.mjs` |
 | A term reaches the repository in the **path** of an empty file, a binary file, a mode-only change or a rename of either (no `+++` line) | `checkDiff` takes each path from the `diff --git a/<p> b/<p>` header (with `--no-renames` split at its exact middle, so paths with ` b/`, spaces, tabs, quotes, backslashes and non-ASCII come out right) or from `diff --cc <p>`, once per file and commit; a `deleted file mode` line drops it; the `+++` path is used only when the header can't be split | – | `check-private.test.mjs` (empty file with a quoted non-ASCII path and with ` b/` inside, quoted paths with a tab, binary, rename of an empty file, delete, `--range` binary once per commit, binary and empty file added by a merge) |
 | In a linked worktree, credential values in the main checkout are not checked, or a worktree's own file of a kind (an `extension/.env.local`, one copied fixture) hides the main checkout's | The credential files (`extension/.env*`, `backend/phpunit.xml`, `backend/tests/Contract/fixtures/`) of the worktree and of the main checkout are both read, the worktree's first; the tracked `extension/.env-example` doesn't count; the worktree's own block list wins | – | `check-private.test.mjs` (the „linked worktree: …“ cases) |
-| The security-reviewer subagent edits code despite its role | `only-threat-model-writes.sh` blocks `Write`/`Edit` outside `docs/threat-model.md` at the top of a worktree with the same git common dir (realpath, `..`, symlinks); every error path exits 2 (`ERR` trap, missing `jq`/`git`, bad JSON, no git worktree); its tests run in `repository.yml` | `Bash` is unguarded; the agent instructions forbid changing files with it (process guard) | `only-threat-model-writes.test.sh` |
+| A reviewer subagent changes files despite its role | The coding-rules plugin's `security-reviewer` and `test-reviewer` have no `Write` or `Edit` tool; the main agent compares `git status` and `HEAD` of the worktree and the main checkout before and after each run | `Bash` is unguarded; the agent instructions forbid changing files with it (process guard). The comparison is a workflow step too, and only detects: it doesn't show ignored files (such as `extension/.env`) or files outside the two checkouts | – |
+| A changed coding-rules plugin weakens the review gates, or its `SessionStart` hook runs code on the maintainer's machine, next to the real credentials | The plugin comes from the maintainer's own repository; it isn't part of the build or the release ZIPs, and CI doesn't use it | Neither this repository's CI nor its `CODEOWNERS` covers the plugin, and no file here pins its version (accepted risk `repository/plugin-trust`) | – |
 
 ### Accepted risks
 
@@ -904,6 +906,7 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | 43 | Dependencies in the release build are trusted: npm and Composer packages run in the read-only `build` job that produces the ZIP; a compromised one can change it, and the attestation then vouches for it | Lock files, audits and few dependencies are the mitigation | approved |
 | 44 | Runner image, Node 24 and Composer v2 float; only actions (by SHA) and gitleaks (by sha256) are pinned | Fetched over TLS from their vendors | approved |
 | 48 | Moderate advisories in dev-only npm dependencies (such as `glob`, `minimatch` through the lint toolchain) are tolerated | CI gates on `high`; they act on the developer's own file patterns and aren't in the bundle | approved |
+| `repository/plugin-trust` | Whoever can push to the coding-rules plugin's repository can weaken the review gates and run code on the maintainer's machine at the next plugin update | The maintainer's own repository, as with the shared libraries (#65); the plugin isn't part of the build or the release | approved |
 
 ## Test harnesses and the shared test instance
 
@@ -973,7 +976,7 @@ cleanup contract case, `CleanupContractTest`) with their HTTPS router. Facts mea
 
 ## Accepted-risk index
 
-Every numbered accepted risk; the sections above give the reason. #74 is the extension spec decision E15.
+Every accepted risk; the sections above give the reason. #74 is the extension spec decision E15.
 
 | # | Section | Risk | Status |
 | --- | --- | --- | --- |
@@ -1057,3 +1060,4 @@ Every numbered accepted risk; the sections above give the reason. #74 is the ext
 | 78 | Backend hosting | Someone who runs code on the backend's web host gets the accounts and passwords passing through it and can plant or delete entries and change ChurchTools lastingly; not the stored secondary passwords | approved |
 | 79 | Backend hosting | Anonymous requests can grow the log without a size limit | approved |
 | 80 | Setup, migration, backup | A restore doesn't show changed `settings` fields other than `backendUrl` | approved |
+| `repository/plugin-trust` | Repository, CI, release | The coding-rules plugin's repository is trusted | approved |
