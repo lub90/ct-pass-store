@@ -26,4 +26,5 @@ The general rules come from the coding-rules plugin.
   work here:
   - Release: a pull request from `develop` to `main`, merged with a merge commit (never squash or rebase). Then tag that
     commit on `main` and push the tag.
-  - Hotfix: two pull requests from the `fix/` branch, one to `main` and one to `develop`.
+  - Hotfix: branch `fix/` off `main` and open two pull requests from it, one to `main` and one to `develop`. Then tag the
+    merge commit on `main` as for a release, when the owner says so.
