@@ -29,4 +29,5 @@ the client form, „Einrichtung“ and „Sicherung“ (nothing to look at witho
 - **„Backend & Status“:** the read-only test runs on open and on „Erneut prüfen“. The write test stays with people who
   may edit `settings`, since it writes. After a failed login the backend answers no self-test (it needs the admin's
   token); the page shows the address, says the version is unknown, why the login failed, and offers „Erneut anmelden“.
+  With several stored values it says that the self-test waits until one is chosen.
 - People who are neither admin nor settings editor see none of this, as before.

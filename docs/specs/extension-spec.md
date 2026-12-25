@@ -335,7 +335,8 @@ refused at the field and by the store (stored texts with them are dropped on rea
   Both go to the address the app runs with. A read-only run also updates the overview's pill.
 - Shows the backend version.
 - After a failed backend login there is no token for a self-test and no version to show. The page then says so, says why
-  the login failed, and offers „Erneut anmelden“.
+  the login failed, and offers „Erneut anmelden“. With several stored values (3.2 row 4a) it says that the self-test
+  waits until one is chosen.
 - **Rights:** changing the address needs `edit custom data` on `settings` (E15), for admins too; without it admins see
   the page read-only (4.4). For anyone else the page names the missing right and reads nothing, and the overview shows
   its card disabled. The self-test needs the admin role (the backend answers it only for admins).
