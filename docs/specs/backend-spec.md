@@ -389,6 +389,8 @@ All three fields are required, non-empty strings of at most 2,048 characters.
      `1` or anything else → `403 no-service-access`.
    - The username (`cmsUserId`) from `whoami` goes into the backend token (claim `username`). It's needed later for
      the primary password check (5.5), because ChurchTools' login checks username and password, not a person ID.
+     ChurchTools leaves it out (`null`) when the person's right `churchdb` `security level view own data` is lower than
+     the field's level (measured): then `502 upstream-invalid` with a `detail` that names the right, and no token.
    - Only if `access.groups.admins.groupId` is set and valid (3.2): `GET /api/persons/{personId}/groups`. The person is
      an admin if an entry has `group.domainIdentifier` equal to the group ID (compared as integers) and
      `groupMemberStatus` `active`. `waiting`, `requested`, `to_delete` and other groups don't count. Otherwise
@@ -742,7 +744,8 @@ SFTP (or FTPS): no shell, no build script, no copying secrets. The extension sid
         `success`. `totp` or `twoFactorSetup` (the instance requires a second factor for this person) fail with a
         `message` saying so;
       - `GET /api/persons/{personId}/logintoken` in that session returns the token (`personId` from the login
-        answer); `whoami` with that token returns the same person;
+        answer); `whoami` with that token returns the same person. Without `cmsUserId` in the answer the check
+        fails with a `message` that names the right `security level view own data`;
       - the module lookup succeeds (`view` on the extension, measured);
       - the OAuth client is accepted: exchanging a made-up code answers `invalid_grant` (measured);
       - the service user's rights pass the rights check of 4.8: no administrative rights, and enough rights for the

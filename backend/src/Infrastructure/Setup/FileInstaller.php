@@ -22,6 +22,7 @@ use CtPassStore\Infrastructure\ChurchTools\Exception\NotFoundException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\NotPermittedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceCredentialRejectedException;
 use CtPassStore\Infrastructure\ChurchTools\Exception\ServiceLoginRejectedException;
+use CtPassStore\Infrastructure\ChurchTools\Exception\UsernameHiddenException;
 use CtPassStore\Infrastructure\ChurchTools\ServiceTokenFetcher;
 use CtPassStore\Infrastructure\Kv\ExtensionData;
 use CtPassStore\Infrastructure\Kv\KvSchema;
@@ -222,6 +223,8 @@ final class FileInstaller implements Installer
             return [CheckOutcome::fail('ChurchTools returned a login token for the service user that can\'t be used.'), null];
         } catch (NotAuthenticatedException) {
             return [CheckOutcome::fail('ChurchTools doesn\'t accept the service user\'s login token it just returned; try again.'), null];
+        } catch (UsernameHiddenException) {
+            return [CheckOutcome::fail('ChurchTools doesn\'t show the service user its own login name (cmsUserId). Give the service user the right "Sicherheitslevel eigene Daten sehen" (churchdb "security level view own data") with at least the level of the field "Benutzername" and try again.'), null];
         }
         if ($person->id !== $fetched->personId) {
             return [CheckOutcome::fail('The login token ChurchTools returned belongs to another person than the service user. Check the service user in ChurchTools and try again.'), null];

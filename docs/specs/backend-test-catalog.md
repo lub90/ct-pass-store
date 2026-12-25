@@ -293,8 +293,11 @@ normal case names it ("→ PV-05").
   `not-found` or `oauth-code-invalid`. The contract case runs against the fake and the real instance — 4.4.2
 - [x] **AX-14** (! · A) `whoami` returns the anonymous person (`-1` or `0`) or a non-integer ID → `502 upstream-invalid`,
   no token issued — 4.4.4
-- [x] **AX-19** (! · A) `whoami` without `cmsUserId`, or with an empty one → `502 upstream-invalid`, no token issued (the
+- [x] **AX-19** (! · A) `whoami` with an empty `cmsUserId`, or one that isn't a string → `502 upstream-invalid`, no token issued (the
   primary password check would otherwise have no username) — 4.4.4
+- [x] **AX-21** (! · U+A) `whoami` of a real person (positive `id`) without `cmsUserId`, or with `null` → `502
+  upstream-invalid` whose `detail` names the right `security level view own data`, no token issued; the anonymous
+  person and other malformed answers keep the general text — 4.4.4
 - [x] **AX-15** (! · A) `permissions/global` without a `ctpassstore` key, or with `view` as `"true"`, `1`, `null` or a
   list → `403 no-service-access` (fail closed) — 4.4.4
 - [x] **AX-16** (N · A) `sub` `"5"` (string) and `whoami` `5` (number) match; `sub` `"05"`, `"5a"` or `5.5` don't — 4.4.3–4
@@ -857,7 +860,7 @@ Cases for the setup mode (`SetupModesApiTest`) and the installer.
   `instanceUrl`, `oauthClientId` and the tests of the self-check run with the new values; success is logged as `info`
   with origin and IP — 4.10.4, 4.10.7, 4.10.8, 4.10.9, wizard 11.1
 - [x] **SU-14** (! · U) Each install check failing on its own (bad origin, wrong password, a token whose `whoami` is another
-  person, `totp`, missing module, administrative rights, missing write rights, OAuth client rejected) →
+  person or hides the login name (the message names the right), `totp`, missing module, administrative rights, missing write rights, OAuth client rejected) →
   `SetupCheckFailedException` with every check listed in order, the later ones `Not run, because an earlier check
   failed.`; no `credentials.php`, `cache/` or `logs/`; logged as `warning` with the failed check names and the IP —
   4.10.5, 4.10.9

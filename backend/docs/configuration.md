@@ -48,14 +48,15 @@ rights in ChurchTools' rights management:
 | Persons (`churchdb`) | "Personen eines Bereiches sehen" (`view alldata`) | **Every** department of the instance |
 | Persons (`churchdb`) | "Personenarchiv sehen" (`view archive`) | Seeing archived persons |
 | Persons (`churchdb`) | "Auch versteckte Personen sehen" (`view hidden persons`) | Seeing hidden persons |
+| Persons (`churchdb`) | "Sicherheitslevel eigene Daten sehen" (`security level view own data`) | At least the level of the field "Benutzername"; the assistant grants 2. Only the setup needs it: without it ChurchTools hides the service user's own login name. `/v1/test` doesn't check it. |
 
 Do **not** give it administrative rights such as `administer settings`, `administer persons` or
 `administer custom modules`, and no write access to any other extension category, `access` included. None of the persons rights above is
 administrative. `/v1/test` fails when the service user has more rights than needed, and also when it lacks one of the
-rights in the table: for the persons right it names the missing parts, e.g.
+other rights in the table: for the persons right it names the missing parts, e.g.
 `The service user can't read persons (missing: churchdb view archive)`.
 
-Give the four persons rights in a **dedicated role** that holds no other persons rights, and assign only that role (and
+Give the persons rights in a **dedicated role** that holds no other persons rights, and assign only that role (and
 the role with the extension rights) to the service user. In `churchdb` the service user may only read: `/v1/test` also
 fails if it may create, change, delete, archive or export persons, edit groups or group memberships, send SMS, or has a
 person security level above 1. ChurchTools' default read values (e.g. "security level view own data") are fine.
@@ -355,6 +356,8 @@ Frequent causes:
 - **`Cache folder`, `Log folder`, `File locking`:** `cache/` and `logs/` must be writable and on a local disk.
 - **The service user can't log in with a password only:** ChurchTools must not ask it for a second factor. The
   backend can't answer one, so exempt this person from it, or write `credentials.php` by hand.
+- **`Service user login` names the login name (`cmsUserId`):** the service user can't see its own login name. Give it
+  "Sicherheitslevel eigene Daten sehen" with at least the level of the field "Benutzername" and try again.
 - **`Service user write rights` fails:** the service user lacks create, edit or delete rights for `passwordStore`
   (see [Create the service user](#create-the-service-user)). The assistant grants them; check the person's rights if you changed them.
 
