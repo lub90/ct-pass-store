@@ -44,8 +44,9 @@ Rules for changing them:
   [`extension/docs/user-guide.md`](extension/docs/user-guide.md) (the extension links to it at its release tag).
 - An accepted risk is "proposed" until the maintainer approves it.
 - The documents describe the current state. History lives in git only.
-- The design and the plan of a feature in progress live in `docs/specs/` and are deleted when the branch finishes
-  (see the workflow below).
+- The design of a feature lives in `docs/superpowers/specs/`, is brought in line with what was built and stays as a
+  record. What holds from then on also goes into the documents above; they are what counts. Its plan lives in
+  `docs/superpowers/plans/` only while the feature is in progress.
 
 ## Setting up and running the tests
 
@@ -81,40 +82,12 @@ so (`backend/tests/Unit/Guards/ProcessIdsTest.php`, `extension/src/guards/proces
 
 ## Development workflow
 
-New features and larger changes go through these steps:
+Every change starts with a GitHub issue, gets its own branch off `develop` and comes back as a pull request to
+`develop`. The maintainer approves every merge.
 
-1. **Brainstorming.** The feature starts with the Superpowers brainstorming skill: goals, options, decisions. For a
-   security-relevant feature, [`docs/threat-model.md`](docs/threat-model.md) is created or updated at the same time.
-2. **Spec and plan.** The design and the implementation plan are written down as `docs/specs/<feature>-design.md` and
-   `docs/specs/<feature>-plan.md`. They live there only while the feature is in progress. The plan marks every task that
-   touches cryptography, authentication, authorization, secret storage or untrusted input as
-   `[security-critical: <area>]`, and the tasks that touch authentication, authorization, tokens, cryptography or a
-   trust boundary also as `(point A)`. Other `[security-critical]` tasks get no point A review; review point B covers
-   them.
-3. **Subagent-driven development.** Claude proposes it for the implementation. The plan is carried out task by task,
-   each with TDD and the Superpowers reviews of the task.
-4. **Review point A, after each `(point A)` task.** Once the task's own reviews approve it, the `security-reviewer`
-   reviews that task's diff. Its CRITICAL and IMPORTANT findings go back to the implementer as a fix (again with TDD and
-   the task's own reviews), and the security review repeats until it approves. Only then does the next task start.
-5. **Review point B, at the end of the branch.** The `test-reviewer` and the `security-reviewer` review the full
-   branch diff against the spec and the plan. Every CRITICAL and IMPORTANT finding becomes a new task that is worked
-   through like any other, and both reviewers run again, until both approve. Then Claude Code's built-in
-   `/security-review` runs on the branch as an independent second check; its findings are treated the same way. If it
-   contradicts the security reviewer or flags an accepted risk, the maintainer decides.
-6. **Extended security review** (with tools and fuzzing) runs only when the maintainer asks for it.
-7. **End of the branch.** The decisions that last move into the documents that describe the current state: behaviour
-   into the specs, shape and reasons into [`docs/architecture.md`](docs/architecture.md), risks into
-   [`docs/threat-model.md`](docs/threat-model.md). Then the feature's design and plan files are deleted. The branch is
-   finished only after that.
-
-MINOR findings are collected and then fixed or explicitly justified. At the end the maintainer gets a final report: the
-verdicts of the extra reviewers per review point, the number of rounds and any open MINOR findings.
-
-After three review rounds at one review point without approval, the maintainer decides. If reviewers contradict each
-other, the security finding wins; if that is unclear, the maintainer decides. The agents' own instructions and the
-security-reviewer's write guard are in [`.claude/`](.claude/). [`.claude/CLAUDE.md`](.claude/CLAUDE.md) opts the
-project into the maintainer's user-level `review-gates` skill, which carries these steps; without that skill, Claude
-follows this section.
+The maintainer works with Claude Code and the [coding-rules](https://github.com/lub90/coding-rules) plugin, which
+carries the detailed workflow (issues, branches, review gates, releases); [`CLAUDE.md`](CLAUDE.md) holds this
+project's settings for it. You don't need the plugin to contribute.
 
 ## Building and releasing
 

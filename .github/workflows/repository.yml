@@ -1,6 +1,6 @@
 # Repository-wide checks that must run on every push and pull request, whichever part of the repository changed:
-# the secret scan of the whole history (gitleaks) and the pre-commit privacy check with the tests of scripts/ and
-# .claude/hooks/. Deliberately without a path filter (extension.yml has one).
+# the secret scan of the whole history (gitleaks) and the pre-commit privacy check with the tests of scripts/.
+# Deliberately without a path filter (extension.yml has one).
 name: Repository
 
 on:
@@ -72,9 +72,6 @@ jobs:
 
       - name: Docs check
         run: node scripts/check-docs.mjs
-
-      - name: Tests of the security-reviewer write guard
-        run: bash .claude/hooks/only-threat-model-writes.test.sh
 
       - name: Check the commits of this push or pull request
         env:

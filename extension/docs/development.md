@@ -474,7 +474,7 @@ The PHP cross-check locally: it runs when PHP is on `PATH` and `backend/vendor` 
 then fails it.
 
 `.github/workflows/repository.yml` has no path filter and runs on every push and pull request: the gitleaks scan of the
-whole history and the `private-check` job (tests of `scripts/`, the docs check, the test of the `.claude/` hook, the privacy check over the
+whole history and the `private-check` job (tests of `scripts/`, the docs check, the privacy check over the
 pushed commits).
 The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the
 backend's tests, including the sandbox's PHPUnit tests in `backend/tests/Unit/Sandbox/`.
@@ -493,7 +493,7 @@ For an annotated tag the second line (`^{}`) is the commit; use it, not the tag 
 upload-artifact v8); read both release notes before bumping either.
 
 `.github/CODEOWNERS` names the maintainer (`@lub90`) as owner of the workflows, `.gitleaks.toml`, `.gitleaksignore`,
-`CODEOWNERS` itself, the Claude Code setup in `.claude/` (agents, hooks, workflow rules), `docs/threat-model.md`, the
+`CODEOWNERS` itself, the Claude Code setup (`CLAUDE.md`, `.claude/`), `docs/threat-model.md`, the
 backend files that decide what the web server serves and what gets deployed (`backend/.htaccess`, `backend/public/`,
 `backend/bin/build.sh`), the secret-scan self-check `scripts/check-gitleaks-exceptions.sh` and the test keys in
 `backend/tests/keys/` (allowlisted by path): a change to any of them needs the owner's review. That is enforced only

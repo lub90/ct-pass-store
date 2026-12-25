@@ -184,9 +184,9 @@ test('history markers', (t) => {
     'a.md': `# A\n\n${line}Resolved 2026-01-02 and Formerly.\nnew 2026-01-02 is only a lowercase phrase.\n`,
     'CHANGELOG.md': line,
     'sub/CHANGELOG.md': line,
+    'docs/superpowers/specs/x-design.md': line,
+    'docs/superpowers/plans/x.md': line,
     'docs/specs/x-design.md': line,
-    'docs/specs/x-plan.md': line,
-    'docs/specs/x-notes.md': line,
   });
   const r = check(repo);
   assert.equal(r.code, 1);
@@ -197,8 +197,8 @@ test('history markers', (t) => {
       'a.md:3: history marker: formerly',
       'a.md:4: history marker: Resolved 2026-01-02',
       'a.md:4: history marker: Formerly',
-      'docs/specs/x-notes.md:1: history marker: New 2026-11-15',
-      'docs/specs/x-notes.md:1: history marker: formerly',
+      'docs/specs/x-design.md:1: history marker: New 2026-11-15',
+      'docs/specs/x-design.md:1: history marker: formerly',
       '',
     ].join('\n'),
   );
@@ -264,9 +264,9 @@ test('a double-backtick span containing a backtick is ignored', (t) => {
   assert.equal(r.out, '');
 });
 
-test('only files directly in docs/specs are exempt from history markers', (t) => {
-  const repo = makeRepo(t, { 'docs/specs/sub/x-design.md': 'formerly\n' });
-  assert.equal(check(repo).out, 'docs/specs/sub/x-design.md:1: history marker: formerly\n');
+test('only files directly in docs/superpowers/specs and plans are exempt from history markers', (t) => {
+  const repo = makeRepo(t, { 'docs/superpowers/specs/sub/x.md': 'formerly\n' });
+  assert.equal(check(repo).out, 'docs/superpowers/specs/sub/x.md:1: history marker: formerly\n');
 });
 
 test('a link starting with / is relative to the repository root', (t) => {

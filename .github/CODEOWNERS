@@ -9,6 +9,7 @@
 /scripts/check-gitleaks-exceptions.sh @lub90
 /backend/tests/keys/ @lub90
 /.claude/ @lub90
+/CLAUDE.md @lub90
 /docs/threat-model.md @lub90
 /backend/.htaccess @lub90
 /backend/public/ @lub90

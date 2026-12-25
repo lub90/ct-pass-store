@@ -13,6 +13,9 @@ CLAUDE.local.md
 # Brainstorming mockups of the superpowers plugin
 .superpowers/
 
+# Exploitable gaps in released code, until the fix is out (coding-rules plugin, skill threat-model)
+docs/threat-model/open-gaps.private.md
+
 # Local block list of the pre-commit check (.private-terms.example)
 .private-terms
 
