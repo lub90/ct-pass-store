@@ -84,17 +84,12 @@ describe('settings overview (spec 4.4)', () => {
         expect(titles(wrapper)).toContain('Einrichtung');
     });
 
-    it('an admin without the rights on settings sees Regeln, Texte and Backend disabled, naming the right', async () => {
-        const { wrapper } = await start({ path: '/settings', edit: ['access'] });
-        for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) {
-            const c = card(wrapper, title);
-            expect(c.element.tagName).toBe('DIV');
-            expect(c.attributes('aria-disabled')).toBe('true');
-            expect(c.find('.ceu-linkcard__reason').text()).toBe(missing('settings'));
-            expect(c.find('a').exists()).toBe(false);
+    it('an admin without any edit right opens all four cards (the pages are read-only)', async () => {
+        const { wrapper } = await start({ path: '/settings', edit: [] });
+        for (const [title] of Object.values(CARDS)) {
+            expect(card(wrapper, title).element.tagName).toBe('A');
+            expect(card(wrapper, title).find('.ceu-linkcard__reason').exists()).toBe(false);
         }
-        // Admins reach „Zugriff“ (they read `access`, spec 16.2 A2).
-        expect(card(wrapper, CARDS.access[0]).element.tagName).toBe('A');
     });
 
     it('a settings editor of settings only (no admin) gets Zugriff disabled, naming the right on access', async () => {
@@ -108,7 +103,13 @@ describe('settings overview (spec 4.4)', () => {
     it('a settings editor of access only (no admin) gets Regeln, Texte and Backend disabled', async () => {
         const { wrapper } = await start({ path: '/settings', admin: false, edit: ['access'] });
         expect(card(wrapper, CARDS.access[0]).element.tagName).toBe('A');
-        for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) expect(card(wrapper, title).find('.ceu-linkcard__reason').text()).toBe(missing('settings'));
+        for (const title of [CARDS.rules[0], CARDS.texts[0], CARDS.backend[0]]) {
+            const c = card(wrapper, title);
+            expect(c.element.tagName).toBe('DIV');
+            expect(c.attributes('aria-disabled')).toBe('true');
+            expect(c.find('.ceu-linkcard__reason').text()).toBe(missing('settings'));
+            expect(c.find('a').exists()).toBe(false);
+        }
     });
 });
 
@@ -218,6 +219,7 @@ describe('self-test cache key', () => {
             state: computed(() => 'admin'),
             failure: computed(() => null),
             settingsEditor: ref({ settings: true, access: false }),
+            settingsReader: ref(true),
             operator: ref(false),
             settings: ref({ ...SETTINGS }),
             selfTestCache,
@@ -259,6 +261,7 @@ describe('the page checks its own rights, on top of the frame (spec 4.1)', () =>
             state: computed(() => state),
             failure: computed(() => null),
             settingsEditor: ref(editor),
+            settingsReader: ref(state === 'admin'),
             operator: ref(false),
             settings: ref({ ...SETTINGS }),
             selfTestCache: ref(null),
@@ -284,11 +287,11 @@ describe('the page checks its own rights, on top of the frame (spec 4.1)', () =>
         wrapper.unmount();
     });
 
-    it('an admin without settings rights gets the cards (disabled, naming the right) and no banner', async () => {
+    it('an admin without settings rights gets the cards and no banner', async () => {
         const { wrapper, readAccess, backend } = await mountAlone('admin', { settings: false, access: false });
         expect(wrapper.text()).not.toContain(BANNER);
         expect(titlesOf(wrapper)).toEqual([CARDS.rules[0], CARDS.texts[0], CARDS.access[0], CARDS.backend[0]]);
-        expect(wrapper.text()).toContain(missing('settings'));
+        expect(wrapper.text()).not.toContain(missing('settings'));
         // Admins read `access` (A2) for the clients pill.
         expect(readAccess).toHaveBeenCalledTimes(1);
         expect(backend).toHaveBeenCalledWith(BACKEND);

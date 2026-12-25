@@ -4,6 +4,9 @@
  * the read, what the stored value lacks (shown before any save), the form itself (slot) and the actions with
  * „Gespeichert“, the conflict and errors. Issues and right names are plain text. Several stored values (E1): the
  * values to choose from instead of the form (`DuplicatesChooser`), then the form of the kept one.
+ *
+ * `readonly` (admins without the edit right, spec 4.4): the same form with every control disabled (`<fieldset>`), a
+ * note naming the right, and nothing that saves, repairs or chooses.
  */
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -22,6 +25,8 @@ const props = defineProps<{
     /** The page's own right; without it nothing is loaded and `missingRight` shows. */
     allowed: boolean;
     missingRight: string;
+    /** The person may look, but not change anything. */
+    readonly?: boolean;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the frame doesn't touch the value's fields
     form: SettingsForm<any>;
     /** For an invalid value this page can't repair: what to say (plain text) and, optionally, where to go. */
@@ -128,12 +133,18 @@ function reloadPage(): void {
         >
             <p>{{ missingRight }}</p>
         </Banner>
+        <p
+            v-if="allowed && readonly"
+            class="cps-settings-form__readonly"
+        >
+            {{ t('settings.readOnly', { right: 'edit custom data', category }) }}
+        </p>
         <StatusLine
-            v-else-if="form.status.value === 'idle' || form.status.value === 'loading'"
+            v-if="allowed && (form.status.value === 'idle' || form.status.value === 'loading')"
             kind="loading"
             :text="t('state.loading')"
         />
-        <template v-else-if="form.status.value === 'error'">
+        <template v-else-if="allowed && form.status.value === 'error'">
             <StatusLine
                 kind="error"
                 :text="loadErrorText ?? ''"
@@ -149,23 +160,28 @@ function reloadPage(): void {
             </div>
         </template>
         <StatusLine
-            v-else-if="form.status.value === 'missing'"
+            v-else-if="allowed && form.status.value === 'missing'"
             kind="empty"
             :text="stored.missing"
         />
         <StatusLine
-            v-else-if="form.status.value === 'newer'"
+            v-else-if="allowed && form.status.value === 'newer'"
             kind="empty"
             :text="stored.newer"
         />
+        <StatusLine
+            v-else-if="allowed && readonly && form.status.value === 'duplicates'"
+            kind="error"
+            :text="t('state.duplicates', { categories: category })"
+        />
         <DuplicatesChooser
-            v-else-if="form.status.value === 'duplicates' && form.duplicatesRead.value"
+            v-else-if="allowed && form.status.value === 'duplicates' && form.duplicatesRead.value"
             :category="category"
             :values="form.duplicatesRead.value.values"
             @resolved="resolved"
             @reload="form.load()"
         />
-        <template v-else>
+        <template v-else-if="allowed">
             <Banner
                 v-if="invalidStored || shownIssues.length > 0"
                 :kind="invalidStored ? 'error' : 'warning'"
@@ -180,7 +196,9 @@ function reloadPage(): void {
                         {{ issue }}
                     </li>
                 </ul>
-                <p v-if="form.repairing.value">
+                <!-- Read-only: the note above says who can change it; there is nothing to save or repair here. -->
+                <template v-if="readonly" />
+                <p v-else-if="form.repairing.value">
                     {{ t('settings.repairNote') }}
                 </p>
                 <p v-else-if="invalidStored">
@@ -216,9 +234,14 @@ function reloadPage(): void {
                 v-else-if="form.value.value !== null"
                 class="cps-settings-form__form"
                 novalidate
-                @submit.prevent="valid && form.save()"
+                @submit.prevent="valid && !readonly && form.save()"
             >
-                <slot />
+                <fieldset
+                    class="cps-settings-form__fields"
+                    :disabled="readonly"
+                >
+                    <slot />
+                </fieldset>
                 <p
                     v-if="form.conflict.value"
                     class="cps-settings-form__conflict"
@@ -240,7 +263,10 @@ function reloadPage(): void {
                 >
                     {{ saveErrorText }}
                 </p>
-                <div class="ceu-form-actions">
+                <div
+                    v-if="!readonly"
+                    class="ceu-form-actions"
+                >
                     <button
                         type="submit"
                         class="ceu-btn ceu-btn--primary"
@@ -290,6 +316,20 @@ function reloadPage(): void {
     padding-left: var(--ceu-space-5);
     overflow-wrap: anywhere;
 }
+.cps-settings-form__readonly {
+    color: var(--ceu-text-muted);
+}
+/* Only groups the controls for `disabled`: no look of its own. */
+.cps-settings-form__fields {
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: 0;
+}
+.cps-settings-form__fields:disabled :deep(:is(label, button, input, textarea)) {
+    cursor: default;
+}
+.cps-settings-form__fields,
 .cps-settings-form__form {
     display: flex;
     flex-direction: column;

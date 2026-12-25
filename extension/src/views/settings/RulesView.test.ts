@@ -9,6 +9,7 @@ import { SETTINGS, answer, button, cleanup, click, dialog, settle, start } from 
 afterEach(cleanup);
 
 const TEXT = {
+    readOnly: 'Du kannst diese Einstellungen nur ansehen. Ändern kann sie, wer in ChurchTools das Recht „edit custom data“ auf die Kategorie „settings“ hat.',
     title: 'Passwortregeln',
     requirePrimary: 'ChurchTools-Passwort zur Bestätigung verlangen',
     allowCustom: 'Eigene Passwörter erlauben',
@@ -351,13 +352,91 @@ describe('leaving with changes', () => {
 });
 
 describe('rights (spec 8.1)', () => {
-    it('without „edit custom data“ on settings: a banner naming it, no form, nothing read', async () => {
-        const { wrapper, router, storeReads: reads } = await start({ path: '/settings', edit: ['access'] });
+    it('an admin without „edit custom data“ on settings sees the stored rules, with nothing to change', async () => {
+        const { wrapper, router, writes } = await start({ path: '/settings/rules', edit: [], settings: { ...SETTINGS, passwordLength: 23 } });
+        expect(wrapper.find('.cps-settings-form__readonly').text()).toBe(TEXT.readOnly);
+        expect(wrapper.text()).not.toContain(TEXT.missingRight);
+        const length = wrapper.find<HTMLInputElement>('#cps-rules-length');
+        expect(length.element.value).toBe('23');
+        expect(length.element.matches(':disabled')).toBe(true);
+        const switches = wrapper.findAll<HTMLButtonElement>('main button');
+        expect(switches.map((s) => [s.attributes('role'), s.attributes('aria-checked')])).toEqual([['switch', 'true'], ['switch', 'false']]);
+        // Neither the switch nor its label (the whole row) changes anything.
+        for (const s of switches) {
+            s.element.click();
+            s.element.closest('label')!.click();
+        }
+        await settle();
+        expect(switches.map((s) => s.attributes('aria-checked'))).toEqual(['true', 'false']);
+        expect(button(wrapper, TEXT.save)).toBeUndefined();
+        expect(button(wrapper, TEXT.discard)).toBeUndefined();
+        await router.push('/settings');
+        await settle();
+        expect(dialog()).toBeNull();
+        expect(writes).toEqual([]);
+    });
+    it('read-only: even a changed field (e.g. through the browser tools) is not submitted', async () => {
+        const { wrapper, store } = await start({ path: '/settings/rules', edit: [] });
+        const save = vi.spyOn(store, 'saveSettings');
+        const length = wrapper.find<HTMLInputElement>('#cps-rules-length').element;
+        length.value = '30';
+        length.dispatchEvent(new Event('input'));
+        await settle();
+        wrapper.find<HTMLFormElement>('main form').element.requestSubmit();
+        await settle();
+        expect(save).not.toHaveBeenCalled();
+    });
+    it('read-only: a failed read says so and offers to try again', async () => {
+        const { wrapper, router, store } = await start({ path: '/settings', edit: [] });
+        const read = vi.spyOn(store, 'readSettings').mockRejectedValue(new Error('network'));
+        await router.push('/settings/rules');
+        await settle();
+        expect(wrapper.find('main').text()).toContain('ChurchTools antwortet gerade nicht.');
+        read.mockRestore();
+        await click(wrapper, 'Erneut versuchen');
+        expect(wrapper.find<HTMLInputElement>('#cps-rules-length').element.value).toBe('16');
+    });
+    it.each([
+        ['missing', { state: 'missing' as const }, 'Es sind noch keine Einstellungen gespeichert.'],
+        ['newer', { state: 'newer' as const, schema: 3 }, 'stammen von einer neueren Version'],
+    ])('read-only: a %s value is named, without a form', async (_name, read, text) => {
+        const { wrapper, router, store } = await start({ path: '/settings', edit: [] });
+        vi.spyOn(store, 'readSettings').mockResolvedValue(read);
+        await router.push('/settings/rules');
+        await settle();
+        expect(wrapper.find('main').text()).toContain(text);
+        expect(wrapper.find('main form').exists()).toBe(false);
+    });
+    it('an editor gets no read-only note and usable fields', async () => {
+        const { wrapper } = await start({ path: '/settings/rules' });
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
+        expect(wrapper.find('#cps-rules-length').element.matches(':disabled')).toBe(false);
+    });
+    it('read-only: a part that is not used is named, without a word about saving', async () => {
+        const { wrapper } = await start({ path: '/settings/rules', edit: [], settings: { ...SETTINGS, texts: { de: { title: 'x'.repeat(61) } } } });
+        const banner = wrapper.find('.cps-settings-form__issues');
+        expect(banner.text()).toContain(TEXT.issuesTitle);
+        expect(banner.text()).not.toContain(TEXT.issuesNote);
+    });
+    it('read-only: an invalid stored value shows its problems, no repair and no replacement values', async () => {
+        const { wrapper, openServed, writes } = await start({ path: '/settings', edit: [] });
+        await openServed({ ...SETTINGS, passwordLength: 99 }, '/settings/rules');
+        const banner = wrapper.find('.cps-settings-form__issues');
+        expect(banner.text()).toContain(TEXT.invalidTitle);
+        expect(banner.text()).not.toContain('Hier lassen sie sich nicht reparieren');
+        expect(banner.text()).not.toContain('speichere, um sie zu reparieren');
+        expect(wrapper.find('main form').exists()).toBe(false);
+        expect(wrapper.find('.cps-settings-form__readonly').text()).toBe(TEXT.readOnly);
+        expect(writes).toEqual([]);
+    });
+    it('neither admin nor editor of settings: a banner naming the right, no form, nothing read', async () => {
+        const { wrapper, router, storeReads: reads } = await start({ path: '/settings', admin: false, edit: ['access'] });
         const before = reads.settings;
         await router.push('/settings/rules');
         await settle();
         expect(wrapper.find('h1').text()).toBe(TEXT.title);
         expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
         expect(wrapper.find('#cps-rules-length').exists()).toBe(false);
         expect(button(wrapper, TEXT.save)).toBeUndefined();
         expect(reads.settings).toBe(before);

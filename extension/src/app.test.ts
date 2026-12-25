@@ -46,6 +46,9 @@ const showsPage = (w: VueWrapper) => w.text().includes(TEXT.page) || w.find('mai
 /** „Mein Passwort“ (extension spec 4.2) is a real page, no placeholder. */
 const showsPasswordPage = (w: VueWrapper) => w.find('h1').exists() && w.find('h1').text() === TEXT.passwordTitle;
 
+/** The rights of the admin group (A1, A2): reads `settings` and `access`, edits neither. */
+const ADMIN = { 'view custom category': [SETTINGS_ID, ACCESS_ID], 'view custom data': [SETTINGS_ID, ACCESS_ID] };
+
 describe('frame by role (E3)', () => {
     it('a normal user gets the card without navigation and a footer link to /about', async () => {
         const { wrapper } = await start({ token: { admin: false } });
@@ -421,6 +424,13 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
     });
 
+    it('an admin whose categories cannot be read is not recognised as one in backend-error (fail closed)', async () => {
+        const { wrapper } = await startWithStorage(seedLogin('/'), { path: '/auth/callback?code=good-code&state=state-1', login: unreachable, perms: ADMIN, appCt: rejectCategories });
+        expect(wrapper.find('main').text()).toContain(TEXT.unavailable);
+        expect(wrapper.find('nav').exists()).toBe(false);
+        expect(wrapper.find('a[href="/settings/backend"]').exists()).toBe(false);
+    });
+
     it('in backend-error, settings editors still do not get the admin-only settings pages', async () => {
         const { wrapper, router } = await startWithStorage(seedLogin('/'), {
             path: '/auth/callback?code=good-code&state=state-1',
@@ -475,6 +485,18 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(backendCalls).not.toContain('selfTest');
     });
 
+    it('in backend-error, a settings editor sees why the self-test can’t run and can log in again', async () => {
+        const { wrapper, router, assigned } = await editorInBackendError();
+        await router.push('/settings/backend');
+        await settle();
+        const selfTest = wrapper.find('.cps-backend__selftest');
+        expect(selfTest.text()).toContain('Backend-Version: unbekannt, solange die Anmeldung nicht klappt');
+        expect(selfTest.text()).toContain('Der Selbsttest braucht eine Anmeldung beim Backend, und die hat nicht geklappt.');
+        await selfTest.findAll('button').find((b) => b.text() === 'Erneut anmelden')!.trigger('click');
+        await settle();
+        expect(assigned).toHaveLength(1);
+    });
+
     it('in backend-error, a settings editor gets „Passwortregeln“ with the stored length', async () => {
         const { wrapper, router } = await editorInBackendError({ settings: { ...SETTINGS, passwordLength: 23 } });
         await router.push('/settings/rules');
@@ -491,6 +513,82 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(wrapper.find('h1').text()).toBe('Zugriff');
         expect(wrapper.text()).not.toContain(MISSING_RIGHT);
         expect(wrapper.find('main [data-role="admins"] .cps-access__group-link').attributes('href')).toContain('4711');
+    });
+
+    /** The login failed, for a member of the admin group (A2): nothing says `admin: true`, only the ChurchTools rights. */
+    async function adminInBackendError(o: Options = {}) {
+        const started = await startWithStorage(seedLogin('/'), { path: '/auth/callback?code=good-code&state=state-1', perms: ADMIN, login: unreachable, ...o });
+        expect(navLinks(started.wrapper)).toEqual([
+            ['Mein Passwort', '/'],
+            ['Einstellungen', '/settings'],
+        ]);
+        return started;
+    }
+
+    it('in backend-error, an admin sees the problem with its details and gets to „Backend & Status“', async () => {
+        const problem = new BackendProblem('misconfigured', 500);
+        problem.detail = 'BACKEND_KEY missing';
+        const { wrapper } = await adminInBackendError({ login: () => Promise.reject(problem) });
+        expect(wrapper.find('main').text()).toContain('Der Dienst ist noch nicht richtig eingerichtet.');
+        expect(wrapper.find('details').text()).toContain('BACKEND_KEY missing');
+        expect(wrapper.find('main a[href="/settings/backend"]').exists()).toBe(true);
+    });
+
+    it('in backend-error, „Backend & Status“ shows an admin the address, why the login failed and „Erneut anmelden“; no save, no self-test', async () => {
+        const problem = new BackendProblem('misconfigured', 500);
+        problem.detail = '<b>BACKEND_KEY</b> missing';
+        const { wrapper, router, assigned, backendCalls } = await adminInBackendError({ login: () => Promise.reject(problem) });
+        await router.push('/settings/backend');
+        await settle();
+        const address = wrapper.find<HTMLInputElement>('#cps-backend-url');
+        expect(address.element.value).toBe(BACKEND);
+        expect(address.element.matches(':disabled')).toBe(true);
+        const buttons = wrapper.findAll('main button').map((b) => b.text());
+        expect(buttons).toEqual(['Erneut anmelden']);
+        const selfTest = wrapper.find('.cps-backend__selftest');
+        expect(selfTest.text()).toContain('Backend-Version: unbekannt, solange die Anmeldung nicht klappt');
+        expect(selfTest.text()).toContain('Der Selbsttest braucht eine Anmeldung beim Backend, und die hat nicht geklappt.');
+        expect(selfTest.text()).toContain('Der Dienst ist noch nicht richtig eingerichtet.');
+        expect(selfTest.text()).not.toContain('dürfen nur Admins');
+        expect(selfTest.find('details').text()).toContain('<b>BACKEND_KEY</b> missing');
+        expect(selfTest.find('details b').exists()).toBe(false);
+        expect(backendCalls).not.toContain('selfTest');
+        expect(assigned).toEqual([]);
+        await wrapper.find('main button').trigger('click');
+        await settle();
+        expect(assigned).toHaveLength(1);
+    });
+
+    it.each([
+        ['/settings/rules', '#cps-rules-length'],
+        ['/settings/texts', '#cps-texts-de-title'],
+    ])('in backend-error, an admin sees %s read-only', async (path, field) => {
+        const { wrapper, router } = await adminInBackendError();
+        await router.push(path);
+        await settle();
+        expect(wrapper.find(field).element.matches(':disabled')).toBe(true);
+        expect(wrapper.findAll('main button').filter((b) => b.attributes('role') !== 'switch')).toHaveLength(0);
+        expect(wrapper.text()).not.toContain(MISSING_RIGHT);
+    });
+
+    it('in backend-error, an admin sees „Zugriff“ with the stored groups, without anything to change', async () => {
+        const access = { ...ACCESS, groups: { ...ACCESS.groups, admins: { groupId: 4711, createdBySetup: true } }, machineClients: [{ id: 'wlan' }] };
+        const { wrapper, router } = await adminInBackendError({ access });
+        await router.push('/settings/access');
+        await settle();
+        expect(wrapper.find('main [data-role="admins"] .cps-access__group-link').attributes('href')).toContain('4711');
+        // The stored client is listed (a broken one here), but without „Entfernen“.
+        expect(wrapper.find('main').text()).toContain('wlan');
+        expect(wrapper.text()).not.toContain(MISSING_RIGHT);
+        expect(wrapper.findAll('main button')).toHaveLength(0);
+    });
+
+    it('in backend-error, the overview opens all four cards for an admin and asks the backend nothing', async () => {
+        const { wrapper, router, backendCalls } = await adminInBackendError();
+        await router.push('/settings');
+        await settle();
+        expect(wrapper.findAll('main a.ceu-linkcard').map((c) => c.attributes('href'))).toEqual(['/settings/rules', '/settings/texts', '/settings/access', '/settings/backend']);
+        expect(backendCalls).not.toContain('selfTest');
     });
 
     it('in backend-error, users do not get the settings pages', async () => {
@@ -760,12 +858,12 @@ describe('app states as shown (spec 3.2)', () => {
 
     const planted = { ...SETTINGS, backendUrl: 'https://evil.example' };
     it.each([
-        ['settings', { category: 'settings' as const, value: planted }, undefined],
-        ['access, for a user who can read it', { category: 'access' as const, value: ACCESS }, { 'view custom data': [SETTINGS_ID, ACCESS_ID] }],
-    ])('row 4a: duplicate %s → backend-error, no login and nothing sent to any backend, even with a token (E1)', async (_n, extra, perms) => {
+        ['settings, for a user', { category: 'settings' as const, value: planted }, undefined, TEXT.unavailable],
+        ['access, for an admin (who can read it)', { category: 'access' as const, value: ACCESS }, ADMIN, `${TEXT.duplicates.replace('settings, access', 'access')}Zu den Einstellungen`],
+    ])('row 4a: duplicate %s → backend-error, no login and nothing sent to any backend, even with a token (E1)', async (_n, extra, perms, text) => {
         for (const token of [null, { admin: false }]) {
             const { wrapper, assigned, calls, backendCalls } = await start({ extra: [extra], token, ...(perms ? { perms } : {}) });
-            expect(wrapper.find('main').text()).toBe(TEXT.unavailable);
+            expect(wrapper.find('main').text()).toBe(text);
             expect(assigned).toEqual([]);
             expect(calls).toEqual([]);
             expect(backendCalls).toEqual([]);

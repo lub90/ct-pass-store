@@ -52,12 +52,12 @@ const NAV: Record<NavPath, { label: string; icon: IconName }> = {
 const MISSING_RIGHTS = { admin: 'state.needsAdmin', editor: 'state.needsEditor', operator: 'state.needsOperator' } as const;
 
 const state = computed(() => app.state.value);
-const frame = computed(() => frameFor(state.value, app.settingsEditor.value));
+const frame = computed(() => frameFor(state.value, app.settingsEditor.value, app.settingsReader.value));
 const nav = computed(() => frame.value.nav.map((to) => ({ to, label: t(NAV[to].label), icon: NAV[to].icon, bottom: to === '/about' })));
 const current = computed(() => currentNav(route.path, frame.value.nav));
 /** The operator's warning about settings without an access configuration, on every page of `user` and `admin`. */
 const accessWarning = computed(() => app.accessUnconfigured.value && app.operator.value && (state.value === 'user' || state.value === 'admin'));
-const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value));
+const view = computed(() => routeView(state.value, app.settingsEditor.value, route.path, route.meta.requires, app.operator.value, app.settingsReader.value));
 const waiting = computed(() => state.value === 'setup-needed');
 /** Wizard spec 5: not set up yet, and the person is the operator: the setup wizard, whatever the path. */
 const setupWizard = computed(() => state.value === 'setup-needed' && app.operator.value);

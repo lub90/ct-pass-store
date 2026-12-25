@@ -104,6 +104,7 @@ const de = {
         selfTestProblems: '⚠ {n} Problem | ⚠ {n} Probleme',
         selfTestFailed: '⚠ Nicht geprüft',
         missingRight: 'Dir fehlt in ChurchTools das Recht „{right}“ auf die Kategorie „{category}“.',
+        readOnly: 'Du kannst diese Einstellungen nur ansehen. Ändern kann sie, wer in ChurchTools das Recht „{right}“ auf die Kategorie „{category}“ hat.',
         discard: 'Verwerfen',
         saved: '✓ Gespeichert',
         saving: 'Wird gespeichert …',
@@ -408,6 +409,9 @@ const de = {
         writeHelp: 'Der Schreibtest legt einen Testwert im Passwortspeicher an, liest ihn und löscht ihn wieder. Echte Passwörter bleiben unberührt.',
         runWrite: 'Schreibtest ausführen',
         version: 'Backend-Version: {version}',
+        versionUnknown: 'Backend-Version: unbekannt, solange die Anmeldung nicht klappt',
+        notWithDuplicates: 'Der Selbsttest läuft erst wieder, wenn für „{categories}“ nur noch ein Wert gespeichert und die Seite neu geladen ist.',
+        notLoggedIn: 'Der Selbsttest braucht eine Anmeldung beim Backend, und die hat nicht geklappt.',
     },
     // „Über“ (spec 4.9).
     about: {

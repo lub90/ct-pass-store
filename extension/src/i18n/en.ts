@@ -98,6 +98,7 @@ const en: Messages = {
         selfTestProblems: '⚠ {n} problem | ⚠ {n} problems',
         selfTestFailed: '⚠ Not checked',
         missingRight: 'You lack the ChurchTools right “{right}” on the category “{category}”.',
+        readOnly: 'You can only view these settings. Whoever has the ChurchTools right “{right}” on the category “{category}” can change them.',
         discard: 'Discard',
         saved: '✓ Saved',
         saving: 'Saving …',
@@ -397,6 +398,9 @@ const en: Messages = {
         writeHelp: 'The write test creates a test value in the password store, reads it and deletes it again. Real passwords stay untouched.',
         runWrite: 'Run write test',
         version: 'Backend version: {version}',
+        versionUnknown: 'Backend version: unknown until the login works',
+        notWithDuplicates: 'The self-test runs again once only one value is stored for “{categories}” and the page has been reloaded.',
+        notLoggedIn: 'The self-test needs a login to the backend, and that failed.',
     },
     about: {
         intro:

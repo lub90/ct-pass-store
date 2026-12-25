@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /**
- * „Passwortregeln“ (spec 4.5). Needs „edit custom data“ on `settings` (spec 3.1, 8.1); without it nothing is read.
+ * „Passwortregeln“ (spec 4.5). Changing needs „edit custom data“ on `settings`; admins without it see the page read-only
+ * (spec 3.1, 8.1). For everybody else nothing is read.
  * Saves the whole value as read, so `backendUrl`, `oauthClientId`, the texts and unknown fields stay as stored (E15:
  * this page never writes the backend address). An invalid stored value is rebuilt by `settingsRepair` (valid fields
  * kept, safe rules), but only when `backendUrl` and `oauthClientId` are absent or valid.
@@ -22,13 +23,17 @@ const services = useServices();
 const app = useAppState();
 const confirm = useConfirm();
 
-const allowed = computed(() => app.settingsEditor.value.settings);
+/** Editors of `settings` change them; admins see them read-only (spec 3.1). */
+const canEdit = computed(() => app.settingsEditor.value.settings);
+const allowed = computed(() => canEdit.value || app.settingsReader.value);
 
 const form = useSettingsForm<SettingsV2>(
     () => services.store.readSettings(),
     (value, revision) => services.store.saveSettings(value, revision),
     {
         repair: (read) => {
+            // Read-only: the safe values of a repair aren't stored, so they are not shown as if they were.
+            if (!canEdit.value) return null;
             const r = settingsRepair(read);
             return 'value' in r ? r.value : null;
         },
@@ -82,6 +87,7 @@ watch(
         :title="t('pages.rules')"
         :intro="t('settings.rules.intro')"
         :allowed="allowed"
+        :readonly="!canEdit"
         :missing-right="t('settings.missingRight', { right: 'edit custom data', category: 'settings' })"
         :form="form"
         :unrepairable="unrepairable"

@@ -316,6 +316,18 @@ describe('duplicate settings at startup', () => {
         expect(wrapper.find('.cps-duplicates__none').exists()).toBe(false);
     });
 
+    it.each(['/settings/rules', '/settings/texts', '/settings/backend'])('%s tells an admin who can’t edit that there are several values, without the choice', async (path) => {
+        const { wrapper, writes, selfTests } = await start({ path, edit: [], extra: [{ category: 'settings', value: { ...SETTINGS, backendUrl: 'https://evil.example' } }] });
+        expect(wrapper.find('main').text()).toContain('In ChurchTools sind mehrere Werte für „settings“ gespeichert.');
+        expect(wrapper.find('main').text()).toContain('Du kannst diese Einstellungen nur ansehen.');
+        expect(wrapper.text()).not.toContain('evil.example');
+        expect(wrapper.text()).not.toContain('dürfen nur Admins');
+        if (path === '/settings/backend') expect(wrapper.find('.cps-backend__selftest').text()).toContain('Der Selbsttest läuft erst wieder, wenn für „settings“ nur noch ein Wert gespeichert und die Seite neu geladen ist.');
+        expect(wrapper.findAll('main button')).toHaveLength(0);
+        expect(writes).toEqual([]);
+        expect(selfTests).toEqual([]);
+    });
+
     it('the overview names the category and links the page that resolves it', async () => {
         const { wrapper } = await start({ path: '/settings', extra: [{ category: 'settings', value: PLANTED }, { category: 'access', value: ACCESS }] });
         const banner = wrapper.find('.cps-settings__duplicates');

@@ -9,6 +9,7 @@ import { SETTINGS, answer, button, cleanup, click, dialog, settle, start } from 
 afterEach(cleanup);
 
 const TEXT = {
+    readOnly: 'Du kannst diese Einstellungen nur ansehen. Ändern kann sie, wer in ChurchTools das Recht „edit custom data“ auf die Kategorie „settings“ hat.',
     title: 'Texte',
     save: 'Speichern',
     saved: '✓ Gespeichert',
@@ -195,12 +196,32 @@ describe('Texte (spec 4.6)', () => {
 });
 
 describe('Texte: rights and stored problems', () => {
-    it('without „edit custom data“ on settings: a banner naming it, no fields, nothing read', async () => {
-        const { wrapper, router, storeReads } = await start({ path: '/settings', edit: ['access'] });
+    it('an admin without „edit custom data“ on settings sees the stored texts, with nothing to change', async () => {
+        const { wrapper } = await start({ path: '/settings/texts', edit: [], settings: { ...SETTINGS, texts: { de: { title: 'WLAN-Passwort' } } } });
+        expect(wrapper.find('.cps-settings-form__readonly').text()).toBe(TEXT.readOnly);
+        expect(field(wrapper, 'de', 'title').element.value).toBe('WLAN-Passwort');
+        const fields = wrapper.findAll('main input, main textarea');
+        expect(fields).toHaveLength(4);
+        expect(fields.every((f) => f.element.matches(':disabled'))).toBe(true);
+        expect(wrapper.findAll('main button')).toHaveLength(0);
+    });
+
+    it('read-only: an invalid stored value shows its problems, without sending the admin to repair it', async () => {
+        const { wrapper, openServed } = await start({ path: '/settings', edit: [] });
+        await openServed({ ...SETTINGS, passwordLength: 99 }, '/settings/texts');
+        const banner = wrapper.find('.cps-settings-form__issues');
+        expect(banner.text()).toContain('Die gespeicherten Einstellungen sind ungültig:');
+        expect(banner.text()).not.toContain(TEXT.repairOnRules);
+        expect(banner.find('a').exists()).toBe(false);
+    });
+
+    it('neither admin nor editor of settings: a banner naming the right, no fields, nothing read', async () => {
+        const { wrapper, router, storeReads } = await start({ path: '/settings', admin: false, edit: ['access'] });
         const before = storeReads.settings;
         await router.push('/settings/texts');
         await settle();
         expect(wrapper.find('main .ceu-banner--warning').text()).toBe(TEXT.missingRight);
+        expect(wrapper.find('.cps-settings-form__readonly').exists()).toBe(false);
         expect(field(wrapper, 'de', 'title').exists()).toBe(false);
         expect(storeReads.settings).toBe(before);
     });

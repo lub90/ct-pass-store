@@ -64,8 +64,9 @@ verwalten“, „Einstellungen“ and „Über“.
 
 ## Einstellungen (admins and the operator)
 
-Admins see every settings page; the operator (and anyone else with the ChurchTools right to edit the extension's
-`settings` or `access` data, normally nobody else) can change them. For everyone else the pages are read-only.
+Admins see these pages read-only: the values are shown, the fields are disabled, and a line says which right is needed
+to change them. The operator can change them (and so can anyone else with the ChurchTools right to edit the extension's
+`settings` or `access` data, normally nobody). Users don't see „Einstellungen“ at all.
 
 ![Einstellungen](images/settings-overview-desktop.png)
 
@@ -79,7 +80,8 @@ Admins see every settings page; the operator (and anyone else with the ChurchToo
   setup granted them, and who else holds them) and can assign another group with **„Gruppe ändern“**: the new group
   gets the rights, the old one loses them. If a change stops halfway, the page says which old group may still have
   rights, and the operator finishes it there with „Wechsel abschließen“.
-- **Backend & Status:** the address of the backend, its version and a self-test.
+- **Backend & Status:** the address of the backend, its version and a self-test, which admins can run too. (The write
+  test is only for the operator.) If the login to the backend fails, the page says why and offers „Erneut anmelden“.
 - **Einrichtung** (operator only): the setup assistant. On a running installation it **reconnects** the backend: after
   `config/credentials.php` was deleted on the server, it sets a new password for the service user and creates a new
   OAuth client; key, categories, groups and data stay. When and how: see

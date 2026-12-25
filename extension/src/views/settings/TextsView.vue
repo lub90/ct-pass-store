@@ -4,7 +4,8 @@
  * means the default, shown below it. Custom texts are plain text everywhere: bound as input values and shown with
  * `{{ }}`, never as HTML and never as message syntax.
  *
- * Needs „edit custom data“ on `settings`; saves the whole value as read, so the rules, `backendUrl`, `oauthClientId`
+ * Changing needs „edit custom data“ on `settings`; admins without it see the page read-only (spec 3.1). For everybody
+ * else nothing is read. Saves the whole value as read, so the rules, `backendUrl`, `oauthClientId`
  * and unknown fields stay as stored. An invalid stored value is repaired on „Passwortregeln“, not here: this page
  * doesn't show the rules it would have to write.
  */
@@ -30,7 +31,9 @@ const services = useServices();
 const app = useAppState();
 const confirm = useConfirm();
 
-const allowed = computed(() => app.settingsEditor.value.settings);
+/** Editors of `settings` change them; admins see them read-only (spec 3.1). */
+const canEdit = computed(() => app.settingsEditor.value.settings);
+const allowed = computed(() => canEdit.value || app.settingsReader.value);
 
 const form = useSettingsForm<SettingsV2>(
     () => services.store.readSettings(),
@@ -101,6 +104,7 @@ const valid = computed(() => SUPPORTED.every((lang) => PARTS.every((part) => fie
         :title="t('pages.texts')"
         :intro="t('settings.texts.intro')"
         :allowed="allowed"
+        :readonly="!canEdit"
         :missing-right="t('settings.missingRight', { right: 'edit custom data', category: 'settings' })"
         :form="form"
         :unrepairable="unrepairable"
