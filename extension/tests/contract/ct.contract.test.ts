@@ -14,7 +14,7 @@ import { ensureServiceUser, grantServiceUser, serviceUserForm, setServicePasswor
 import { changesFor, CATEGORY_NAMES, rowsFor, authIdOf, type RightIds } from '@/setup/rights';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import { Cleanup } from './cleanup';
-import { adminSession, createTempGroup, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, statusCategoryIds, TEMP_ACCESS_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
+import { adminSession, archivePerson, createTempGroup, createTempPerson, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, statusCategoryIds, TEMP_ACCESS_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
 import { record } from './record';
 import { contractEnv } from './setup';
 
@@ -26,7 +26,7 @@ import { contractEnv } from './setup';
  *   and no cookies (as the real-mode dev proxy sends it). Writes go to `passwordStore` (found by name, the only
  *   category it may write) and are removed in `finally`.
  * - Two temporary groups (named `TEMP_NAME`, deleted in `afterAll`): a team with the service user, the normal test
- *   user, a `waiting` member and an archived person (the exclusion rule on real data), and a distribution list without
+ *   user, a `waiting` member and a temporary person archived after joining (the exclusion rule on real data), and a distribution list without
  *   the service user (the forbidden case).
  * - `limited`: the normal test user's session (fixture login): `view` on the extension, no category rights.
  * - `readOnly` is not offered: no test user may read the categories without also writing them, so that case is
@@ -53,19 +53,21 @@ beforeAll(async () => {
         await removeStaleCategories(admin, ((await ctApiFor(env, { jar: admin.jar }).moduleId('ctpassstore')) as number));
         const service = ctApiFor(env, { loginToken: env.apiToken });
         const me = await service.whoami();
+        // Rights cases: the admin grants `normal` (who holds no right on the category) one right on `passwordStore`;
+        // every grant is registered in the cleanup list before it is written.
+        const adminApi = ctApiFor(env, { jar: admin.jar });
+        const archivedMemberId = await createTempPerson(adminApi, admin, cleanup);
         const known = await createTempGroup(admin, cleanup, 2, [
             [me.id, 'active'],
             [env.normal.id, 'active'],
             [env.persons.active, 'waiting'],
-            [env.persons.archived, 'active'],
+            [archivedMemberId, 'active'],
         ]);
+        await archivePerson(admin, archivedMemberId);
         const foreign = await createTempGroup(admin, cleanup, 4, [[env.normal.id, 'active']]);
         // Rights and memberships may take a moment to show.
         await eventually(() => service.group(known));
         const limitedSession = await new CtSession(env).login(env.normal);
-        // Rights cases: the admin grants `normal` (who holds no right on the category) one right on `passwordStore`;
-        // every grant is registered in the cleanup list before it is written.
-        const adminApi = ctApiFor(env, { jar: admin.jar });
         subject = {
             ...service,
             knownPersonId: env.normal.id,
@@ -76,7 +78,7 @@ beforeAll(async () => {
             anonymous: async () => ctApiFor(env, null),
             limited: async () => ctApiFor(env, { jar: limitedSession.jar }),
             inactiveMemberId: env.persons.active,
-            archivedMemberId: env.persons.archived,
+            archivedMemberId,
             writeCategoryId: (await passwordStore()).categoryId,
             provision: {
                 adminId: env.admin.id,
@@ -192,9 +194,9 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
         const api = ctApiFor(env, { jar: admin.jar });
         const undo = new Cleanup();
         /**
-         * The test instance has `settings`, `encryptionSettings` and `passwordStore` but no `access` (it has the old
-         * layout). The run never adds a real category: `access` is a throwaway category (`TEMP_ACCESS_CATEGORY`, which the
-         * wizard's calls see named `access`), deleted at the end; any other create is refused.
+         * The run never adds a real category: a real `access` (missing in the old layout) is hidden from the wizard's
+         * calls, which create a throwaway category instead (`TEMP_ACCESS_CATEGORY`, shown to them as `access`), deleted at
+         * the end; any other create is refused.
          */
         const asAccess = <T extends { name: string }>(c: T): T => (c.name === TEMP_ACCESS_CATEGORY ? { ...c, name: 'access' } : c);
         const ct: CtApi = {
@@ -293,14 +295,14 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
 });
 
 /**
- * The backup's read (wizard spec 8.1) on the test instance, which has the old layout. Read only on values: no value or
+ * The backup's read (wizard spec 8.1) on the test instance, in whichever layout it has. Read only on values: no value or
  * category is created, changed or deleted. The one write is the operator's own read rights that `collectBackup` adds
  * (`view custom category` all, `view custom data` on the categories; an add-only bulk save); the admin fixture's direct
  * grants of both are snapshotted first and put back exactly (`replace` with the snapshot's IDs, `delete` when the right
  * was absent), last-in first-out, also when the case fails.
  */
 describe('the backup against the test instance (read only)', () => {
-    it('collectBackup reads the old layout into a file readBackup accepts, and the operator\'s rights are put back', { timeout: 300_000 }, async () => {
+    it('collectBackup reads the instance into a file readBackup accepts, and the operator\'s rights are put back', { timeout: 300_000 }, async () => {
         const admin = await adminSession(env);
         const ct = ctApiFor(env, { jar: admin.jar });
         const undo = new Cleanup();
@@ -326,9 +328,11 @@ describe('the backup against the test instance (read only)', () => {
                 await eventually(async () => expect(await ownGrants(ct, me.id, authIds)).toBe(before));
             });
 
+            // Only the current layout has `access`.
+            const names = (await ct.categories((await ct.moduleId(EXTENSION_KEY)) as number)).map((c) => c.name);
             const context = await loadContext(ct);
             const file = await collectBackup(ct, context, me.id, new Date(), env.root);
-            expect(file.layout).toBe('old');
+            expect(file.layout).toBe(names.includes('access') ? 'v2' : 'old');
             const text = JSON.stringify(file);
             const read = readBackup(text);
             expect(read.ok).toBe(true);

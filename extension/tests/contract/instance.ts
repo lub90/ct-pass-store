@@ -1,4 +1,4 @@
-import type { CtCategory } from 'ct-utils';
+import { CtValidationError, type CtApi, type CtCategory } from 'ct-utils';
 import { tempLabel } from 'ct-utils/testing';
 import { EXTENSION_KEY } from '@/config';
 import { createBackendOAuthClient } from '@/setup/provision/oauth-client';
@@ -37,16 +37,52 @@ export async function removeStaleGroups(admin: CtSession): Promise<void> {
     for (const id of await staleGroups(admin)) await deleteGroup(admin, id);
 }
 
-/** Deletes a person; one that is already gone (`404`) counts as deleted. */
+/** Deletes a person; one that is already gone (`404`) counts as deleted, an archived one may have to be brought back first. */
 export async function deletePerson(admin: CtSession, id: number): Promise<void> {
-    const a = await admin.request('DELETE', `/persons/${id}`, { csrf: true });
+    const remove = () => admin.request('DELETE', `/persons/${id}`, { csrf: true });
+    let a = await remove();
+    if (a.status !== 204 && a.status !== 404) {
+        await admin.request('POST', `/persons/${id}/unarchive`, { csrf: true });
+        a = await remove();
+    }
     if (a.status !== 204 && a.status !== 404) throw new Error(`DELETE person ${id} answered ${a.status}`);
 }
 
-/** Persons with the last name `TEMP_NAME` (left by crashed runs of the person cases) are deleted. */
+/** Persons with the last name `TEMP_NAME` (left by crashed runs of the person cases), archived ones too, are deleted. */
 export async function removeStalePersons(admin: CtSession): Promise<void> {
-    const a = await admin.ok('GET', `/persons?lastName=${encodeURIComponent(TEMP_NAME)}&limit=100`);
-    for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === TEMP_PERSON_FIRST_NAME)) await deletePerson(admin, Number(p.id));
+    for (const archived of ['', '&is_archived=true']) {
+        const a = await admin.ok('GET', `/persons?lastName=${encodeURIComponent(TEMP_NAME)}&limit=100${archived}`);
+        for (const p of listOf(a).filter((x) => x.lastName === TEMP_NAME && x.firstName === TEMP_PERSON_FIRST_NAME)) await deletePerson(admin, Number(p.id));
+    }
+}
+
+/** A new person named like every temporary person, removed by `cleanup`; the privacy fields only when the instance asks for them. */
+export async function createTempPerson(api: CtApi, admin: CtSession, cleanup: Cleanup): Promise<number> {
+    const { statuses, departments, campuses } = await api.personMasterdata();
+    const person = {
+        firstName: TEMP_PERSON_FIRST_NAME,
+        lastName: TEMP_NAME,
+        cmsUserId: `ctpassstore-contract-${Date.now()}`,
+        statusId: statuses[0]!.id,
+        departmentIds: [departments[0]!.id],
+        campusId: campuses[0]!.id,
+    };
+    const id = await api.createPerson(person).catch((error: unknown) => {
+        if (!(error instanceof CtValidationError)) throw error;
+        const first = (fieldId: string) => error.fields.find((f) => f.fieldId === fieldId)?.validOptions[0];
+        const typeId = first('privacyPolicyAgreementTypeId');
+        const whoId = first('privacyPolicyAgreementWhoId');
+        if (typeId === undefined || whoId === undefined) throw error;
+        return api.createPerson({ ...person, privacy: { typeId, whoId, date: new Date().toISOString().slice(0, 10) } });
+    });
+    cleanup.add(`temporary person ${id} deleted`, () => deletePerson(admin, id));
+    return id;
+}
+
+/** Archives a person and checks it: ChurchTools refuses to add an archived person to a group, so add first, then archive. */
+export async function archivePerson(admin: CtSession, id: number): Promise<void> {
+    await admin.ok('POST', `/persons/${id}/archive`, { csrf: true });
+    if (dataOf(await admin.ok('GET', `/persons/${id}`)).isArchived !== true) throw new Error(`person ${id} is not archived after the archive call`);
 }
 
 /**
@@ -64,7 +100,7 @@ export function statusCategoryIds(categories: CtCategory[]): number[] {
 /** The category the provisioning case creates; one left by a crashed run is removed first (also `TEMP_ACCESS_CATEGORY`). */
 export const TEMP_CATEGORY = 'ctpassstore extension contract test category';
 
-/** The category the full setup run creates in place of `access` (the test instance has none); see `ct.contract.test.ts`. */
+/** The category the full setup run creates in place of `access` (a real one is hidden from it); see `ct.contract.test.ts`. */
 export const TEMP_ACCESS_CATEGORY = 'ctpassstore extension contract test access';
 
 export async function removeStaleCategories(admin: CtSession, moduleId: number): Promise<void> {

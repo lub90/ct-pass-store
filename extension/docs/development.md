@@ -223,7 +223,7 @@ file. Without any of the above, `tests/contract/setup.ts` aborts the run before 
 - **ChurchTools** (`tests/contract/ct.contract.test.ts`): the app's real `CtApi` as the service user
   (`Authorization: Login`, no cookies, as the real-mode dev proxy sends it), the normal test user's session for the
   "no category rights" cases, and an anonymous client. Two temporary groups named „ctpassstore extension contract
-  test“ (a team with the service user, the normal test user, a `waiting` member and an archived person; a
+  test“ (a team with the service user, the normal test user, a `waiting` member and a temporary person archived after joining; a
   distribution list without the service user). Probe values in `passwordStore`, deleted right away.
 - **Backend** (`tests/contract/backend.contract.test.ts`): the backend runs locally on PHP's built-in server
   (`tests/contract/backend-sandbox.ts`, 127.0.0.1, a free port, a fresh cache and log folder per sandbox, deleted

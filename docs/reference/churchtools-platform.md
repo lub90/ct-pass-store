@@ -417,8 +417,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     (`groupTypeId` 2) with the type's default role (`GET /group/roles`, `isDefault`) read it at once. Whether the role or
     the group type made the difference wasn't separated; the contract test always sets the default role.
   - **Waiting and archived members:** `/groups/{id}/members` lists `waiting` members with that `groupMemberStatus`
-    (filter for `active`). An archived person can be added (`200`), but ChurchTools leaves it out of the member list
-    itself.
+    (filter for `active`). ChurchTools leaves archived persons out of the member list itself. Adding an archived person
+    is refused (`403 Archived persons cannot be added to a group.`, measured 2026-12-25 on 3.140.2; earlier versions
+    answered `200`); a member archived afterwards stays out of the list.
   - `GET /persons/{id}` of a person the caller may not see answers `403`; of a deleted person `404`.
   - **Telling deleted, archived and active persons apart** (measured for the gone-persons cleanup):
     - A deleted person: `GET /persons/{id}` answers `404` with a JSON body whose `message` is exactly
@@ -507,7 +508,9 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     A second person with the same first and last name is refused before validation (`400 Duplicate found`, `errors:
     []`, `args.duplicatePersonId`) unless `?force=true`; the wizard always sends `force`, the login name keeps it
     unique. `DELETE /persons/{id}` → `204`.
-  - **`setPersonPassword` (wizard spec 14.5):** no password was refused: an empty one and one containing
+  - **`setPersonPassword` (wizard spec 14.5):** since 3.140.2 (measured 2026-12-25) ChurchTools refuses a password that
+    contains a part of the person's name (`200` with `status: 'fail'`, the same answer as without "simulate persons"); a
+    random one is accepted. Before, no password was refused: an empty one and one containing
     `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
     "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before:
     `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is
