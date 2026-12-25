@@ -22,3 +22,8 @@ The general rules come from the coding-rules plugin.
 - Tests against a real ChurchTools instance (contract, cleanup and load tests) run, like the browser tests, only when the
   owner says so.
 - Releases are tagged per part, `backend-vX.Y.Z` and `extension-vX.Y.Z`, not with a plain version number.
+- A ruleset on `main` and `develop` refuses direct pushes, so the plugin's local merges for releases and hotfixes don't
+  work here:
+  - Release: a pull request from `develop` to `main`, merged with a merge commit (never squash or rebase). Then tag that
+    commit on `main` and push the tag.
+  - Hotfix: two pull requests from the `fix/` branch, one to `main` and one to `develop`.

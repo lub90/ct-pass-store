@@ -362,7 +362,8 @@ Before tagging:
 4. Run `php bin/release-check.php backend-vX.Y.Z` in `backend/`. It checks that the tag equals `backend-v` plus the
    content of `VERSION`, that `MAJOR.MINOR` equals the extension's, and that the CHANGELOG has a section for the version
    with a valid date. It names every problem on stderr (exit 1); on success it prints the section (exit 0).
-5. Commit, tag `backend-vX.Y.Z` and push the tag.
+5. Bring the change to `main` by pull request (first to `develop`, then `develop` to `main`), tag the merge commit on
+   `main` `backend-vX.Y.Z` and push the tag.
 
 The workflow runs three jobs, each with only the permissions it needs:
 

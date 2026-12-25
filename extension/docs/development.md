@@ -551,7 +551,8 @@ accepts only a real date, so it fails until then. Steps for a release:
 3. Run `node scripts/release-check.js extension-vX.Y.Z`. It checks that the tag, `package.json`, `package-lock.json`
    (also its root entry `packages[""]`) and the CHANGELOG section agree, and that `X.Y` equals the first two numbers of
    `backend/VERSION`; it names every mismatch and prints the release notes when all is well.
-4. Commit, then tag `extension-vX.Y.Z` and push the tag (ask the maintainer first).
+4. Bring the change to `main` by pull request (first to `develop`, then `develop` to `main`), then tag the merge commit
+   on `main` `extension-vX.Y.Z` and push the tag (ask the maintainer first).
 
 `.github/workflows/extension-release.yml` then runs the release check, the audit and `npm run check`, and compares
 `dist/version.txt` (the app version the build carries, written by `vite.config.ts`) with the tag: a build from anything
