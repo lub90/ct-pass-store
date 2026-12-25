@@ -4,11 +4,12 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Unit\Cli;
 
+use CtPassStore\Tests\Support\CredentialsFile;
 use CtPassStore\Tests\Support\PhpProcess;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Catalog GP-19.
+ * Catalog GP-19, CF-08.
  */
 final class CleanupScriptTest extends TestCase
 {
@@ -68,6 +69,51 @@ final class CleanupScriptTest extends TestCase
 
         self::assertSame(2, $result['exit']);
         self::assertStringContainsString('Usage: php bin/cleanup.php [--apply]', $result['output']);
+    }
+
+    public function testCredentialsWithoutTheOpeningTagExitTwoAndAreNotPrinted(): void
+    {
+        $result = $this->runWith(substr(CredentialsFile::valid(), strlen("<?php\n")));
+
+        self::assertSame(2, $result['exit']);
+        self::assertSame("Configuration error: credentials.php must return an array.\n", $result['output']);
+    }
+
+    public function testTextBeforeTheOpeningTagIsDroppedAndTheCleanupRuns(): void
+    {
+        $result = $this->runWith("\xEF\xBB\xBFold-secret-before-the-tag\n" . CredentialsFile::valid());
+
+        // The usage of the unknown argument: the configuration was accepted.
+        self::assertSame(2, $result['exit']);
+        self::assertStringContainsString('Usage: php bin/cleanup.php [--apply]', $result['output']);
+        self::assertStringNotContainsString('old-secret-before-the-tag', $result['output']);
+    }
+
+    public function testTextBeforeTheOpeningTagIsNotPrintedWhenTheFileEndsTheScript(): void
+    {
+        self::assertSame('', $this->runWith("old-secret-before-the-tag\n<?php exit;")['output']);
+    }
+
+    public function testCredentialsThatFailToLoadExitTwoWithoutQuotingTheFile(): void
+    {
+        $result = $this->runWith("old-secret-before-the-tag\n<?php throw new RuntimeException('secret-in-the-message');");
+
+        self::assertSame(2, $result['exit']);
+        self::assertStringContainsString("Configuration error: config/credentials.php can't be loaded (a syntax or runtime error in the file).", $result['output']);
+        self::assertStringNotContainsString('secret', $result['output']);
+    }
+
+    /**
+     * Runs the script with an unknown argument, so a valid configuration ends with the usage and never calls ChurchTools.
+     *
+     * @return array{exit: int, output: string}
+     */
+    private function runWith(string $credentials): array
+    {
+        mkdir($this->folder . '/config');
+        file_put_contents($this->folder . '/config/credentials.php', $credentials);
+
+        return PhpProcess::run([$this->folder . '/bin/cleanup.php', '--force'], [], $this->folder);
     }
 
     public function testHtaccessDeniesInternals(): void

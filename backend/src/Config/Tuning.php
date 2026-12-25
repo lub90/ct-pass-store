@@ -67,20 +67,10 @@ final class Tuning
             throw new ConfigurationException('config/tuning.php is not readable by PHP.');
         }
 
-        $level = ob_get_level();
-        ob_start();
         try {
-            // A scope of its own: the file's variables can't see or replace ours.
-            $values = (static fn(string $file): mixed => require $file)($path);
+            $values = PhpFile::load($path);
         } catch (\Throwable) {
             throw new ConfigurationException("config/tuning.php can't be loaded (a syntax or runtime error in the file).");
-        } finally {
-            // Whatever buffers the file left open go too; never one at or below the caller's level.
-            // A buffer the file made unremovable (ob_start(null, 0, 0)) stays: stop there instead of looping forever.
-            $removable = PHP_OUTPUT_HANDLER_CLEANABLE | PHP_OUTPUT_HANDLER_REMOVABLE;
-            while (ob_get_level() > $level && (ob_get_status()['flags'] & $removable) === $removable) {
-                ob_end_clean();
-            }
         }
 
         return self::fromArray($values);

@@ -81,6 +81,10 @@ Data lives in three KV categories of the `ctpassstore` module:
   with `500 misconfigured` (see 4.9), naming the missing or invalid key (never its value) in `detail`, and logs an `error`.
   The answer (also to `OPTIONS`) has no CORS headers, so browsers show a CORS error; the admin finds the cause
   by calling the backend directly or in the log.
+- Anything the file prints is discarded (`src/Config/PhpFile.php`, used for `tuning.php` too): text before the opening
+  PHP tag never reaches a response or the output of `bin/cleanup.php`, and the values still load. Without the tag PHP
+  would print the whole file; the backend answers `500 misconfigured` instead (CLI: `Configuration error: …`, exit 2).
+  An error while loading the file ends the same way, and its message never quotes the file.
 - There is no `CORS` key: the allowed origin is derived from `CT_API_URL` (4.2). A `CORS` key left over in an old file,
   with any value, is ignored and never makes the backend `misconfigured`; the self-test (`/v1/test`) notes in the check
   "Credentials file" that it can be deleted.

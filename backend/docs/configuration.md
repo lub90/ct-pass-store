@@ -303,6 +303,9 @@ format characters (such as bidi overrides) in logged values appear escaped as `\
 | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one. |
 | `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)) and change it in both places. Do it if it may have leaked. |
 
+**Keep `<?php` as the very first characters of `credentials.php`.** Without it PHP doesn't run the file, and every
+request answers `500 misconfigured` („credentials.php must return an array“). The backend never shows the file's content.
+
 **After changing `credentials.php`, reset OPcache or restart PHP.** The backend loads `credentials.php` with
 `require`, so OPcache may keep serving the old values. PHP notices a changed file only if OPcache checks timestamps
 (`opcache.validate_timestamps=1`, as in `config/php.ini-example`) and the file's modification time changed. An upload

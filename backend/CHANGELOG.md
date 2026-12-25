@@ -91,6 +91,8 @@ A rewrite of the old backend (spec section 10). The API is not compatible with t
 
 ### Fixed
 
+- `credentials.php` is never printed when its opening `<?php` is missing or text stands before it, neither in a response
+  nor by `bin/cleanup.php`. If a server ran an earlier version with such a file, rotate every secret in it.
 - Security updates of the bundled libraries: phpseclib 3.0.60, Slim 4.16.3, slim/psr7 1.9.0, Guzzle 7.19.1 and
   guzzlehttp/psr7 2.13.8. `composer audit` reports nothing.
 - A malformed `Host` header no longer ends in a PHP error with a bare `500`; the request gets its usual answer.

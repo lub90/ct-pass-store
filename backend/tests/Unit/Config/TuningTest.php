@@ -332,6 +332,43 @@ final class TuningTest extends TestCase
         self::assertSame('loaded 5 2', $result['output']);
     }
 
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function filesWhoseOutputWouldBeFlushed(): iterable
+    {
+        yield 'exit' => ["noise\n<?php exit;"];
+        yield 'flushed buffer' => ["noise\n<?php ob_flush(); return [];"];
+        yield 'ended buffer' => ["noise\n<?php ob_end_flush(); return [];"];
+    }
+
+    #[DataProvider('filesWhoseOutputWouldBeFlushed')]
+    public function testOutputIsDiscardedEvenWhenPhpFlushesTheBuffer(string $code): void
+    {
+        self::assertStringNotContainsString('noise', $this->loadInAProcess($code)['output']);
+    }
+
+    public function testOutputAfterLoadingSurvivesAnUnremovableBuffer(): void
+    {
+        // The loader's own buffer stays open below the file's; it must not swallow the response.
+        self::assertSame('later', $this->loadInAProcess('<?php ob_start(null, 0, 0); return [];')['output']);
+    }
+
+    /**
+     * Loads the file in a PHP of its own, which then prints "later".
+     *
+     * @return array{exit: int, output: string}
+     */
+    private function loadInAProcess(string $code): array
+    {
+        $script = $this->tempFile(
+            '<?php require ' . var_export(dirname(__DIR__, 3) . '/vendor/autoload.php', true) . ';'
+            . ' \\CtPassStore\\Config\\Tuning::load($argv[1]); echo "later";',
+        );
+
+        return PhpProcess::run(['-d', 'max_execution_time=5', '-d', 'display_errors=0', $script, $this->tempFile($code)], [], sys_get_temp_dir());
+    }
+
     public function testADirectoryAtThePathIsAConfigurationError(): void
     {
         $directory = sys_get_temp_dir() . '/ctps-tuning-dir-' . bin2hex(random_bytes(6));
