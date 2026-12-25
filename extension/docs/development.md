@@ -458,7 +458,7 @@ ask the maintainer first) and a test account; never a production instance.
 ## CI and releases
 
 `.github/workflows/extension.yml` runs its checks for pushes and pull requests that touch `extension/`, `shared/`,
-`backend/docs/problems.md` (read by a test), the backend files the PHP cross-check in `src/crypto/keypair.test.ts`
+`backend/docs/problems.md` and `backend/docs/operations.md` (read by tests), the backend files the PHP cross-check in `src/crypto/keypair.test.ts`
 loads (`backend/src/Infrastructure/Crypto/`, `backend/src/Application/Exception/ConfigurationException.php`,
 `backend/composer.json`, `backend/composer.lock`) or the workflow itself, and weekly, with read-only permissions, on
 Node 24 LTS: `npm ci`, PHP 8.3 with the backend's runtime dependencies (`composer install --no-dev` in `backend/`, for
@@ -480,10 +480,12 @@ pushed commits).
 **Required checks.** The ruleset on `develop` and `main` lets a pull request merge only when four checks are green:
 `secret scan (gitleaks)`, `pre-commit privacy check`, `backend ok` and `extension ok`. The last two are the closing jobs
 of `backend.yml` and `extension.yml`. Both workflows start on every pull request; `scripts/ci-needed.mjs` compares its
-changes with the `paths:` list under `push:` in the workflow, and only a match runs the checks. The closing job is green
+changes with the `paths:` list under `push:` in the workflow, and only a match runs the checks. A test that reads a
+file outside that list needs the list extended; it takes only literal paths and `folder/**`. The closing job is green
 when the checks passed or weren't needed, and red otherwise. Don't make the check jobs themselves required: a pull
 request that doesn't need them would never get them. Whoever renames one of the four jobs must rename it in the ruleset
-too, or every pull request waits for the old name. The weekly runs on `main` can still turn red without a change, when
+too, or every pull request waits for the old name. In the ruleset, each check has GitHub Actions as its source, so
+nothing else can report it. The weekly runs on `main` can still turn red without a change, when
 a new advisory hits a dependency.
 
 The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the

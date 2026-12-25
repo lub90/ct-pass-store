@@ -771,7 +771,8 @@ Neither the unit nor the app layer needs network access.
   `keypair.test.ts`) → lint → typecheck → unit and app tests (with `CPS_PHP_CROSS_CHECK=1`: a missing PHP or
   `backend/vendor` fails the cross-check there instead of skipping it) → build → build check →
   `npm audit --audit-level=high`. The checks run for pushes and pull requests that change `extension/`, `shared/`
-  (the cases its tests read), `backend/docs/problems.md` (the extension's `problem-coverage.test.ts` reads it) or the
+  (the cases its tests read), `backend/docs/problems.md` or `backend/docs/operations.md` (the extension's
+  `problem-coverage.test.ts` and `keys.test.ts` read them) or the
   backend files that cross-check loads (`backend/src/Infrastructure/Crypto/`, `backend/composer.json`,
   `backend/composer.lock`, `backend/src/Application/Exception/ConfigurationException.php`), and on a weekly schedule,
   so the audit also runs without changes. The workflow itself starts on every pull request: its closing job

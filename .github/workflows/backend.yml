@@ -10,8 +10,10 @@ on:
       - 'shared/**'
       - '.github/workflows/backend.yml'
       - 'scripts/ci-needed.mjs'
-  # Every pull request: the job "changes" decides whether the checks are needed (the paths above).
+  # Every pull request: the job "changes" decides whether the checks are needed (the paths above). "edited" because the
+  # answer depends on the base branch, which can be changed later.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   # Weekly as well, so the dependency audit also runs when nothing changed.
   schedule:
     - cron: '17 5 * * 1'

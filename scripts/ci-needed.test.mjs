@@ -61,8 +61,9 @@ function pullRequest(t, change, { base = {}, workflow = WORKFLOW } = {}) {
 }
 
 function run(repo, event = 'pull_request', args = ['w.yml']) {
-  const r = spawnSync(process.execPath, [SCRIPT, ...args], { cwd: repo, env: { ...env, GITHUB_EVENT_NAME: event }, encoding: 'utf8' });
-  return { code: r.status, out: r.stdout };
+  const options = { cwd: repo, env: { ...env, GITHUB_EVENT_NAME: event }, encoding: 'utf8' };
+  const r = spawnSync(process.execPath, [SCRIPT, ...args], options);
+  return { code: r.status, out: r.stdout, err: r.stderr };
 }
 
 for (const [name, change, needed] of [
@@ -79,52 +80,147 @@ for (const [name, change, needed] of [
   ['no file at all', {}, false],
 ]) {
   test(`pull request that changes ${name}: needed=${needed}`, (t) => {
-    assert.deepEqual(run(pullRequest(t, change)), { code: 0, out: `needed=${needed}\n` });
+    assert.deepEqual(run(pullRequest(t, change)), { code: 0, out: `needed=${needed}\n`, err: '' });
   });
 }
 
 test('what only the base branch changed does not count', (t) => {
   const repo = pullRequest(t, { 'other.md': 'p' }, { base: { 'part/a/b.txt': 'base' } });
-  assert.deepEqual(run(repo), { code: 0, out: 'needed=false\n' });
+  assert.deepEqual(run(repo), { code: 0, out: 'needed=false\n', err: '' });
 });
 
 test('every other event needs the checks: its trigger has decided already', (t) => {
   const repo = pullRequest(t, { 'other.md': 'p' });
   for (const event of ['push', 'schedule', 'workflow_dispatch', '']) {
-    assert.deepEqual(run(repo, event), { code: 0, out: 'needed=true\n' }, event);
+    assert.deepEqual(run(repo, event), { code: 0, out: 'needed=true\n', err: '' }, event);
   }
 });
 
-test('anything unclear fails instead of skipping the checks', (t) => {
-  const failed = { code: 1, out: '' };
-  const unclear = (workflow) => run(pullRequest(t, { 'other.md': 'p' }, { workflow }));
-  assert.deepEqual(unclear('on:\n  push:\n  pull_request:\n'), failed, 'no paths');
-  assert.deepEqual(unclear("on:\n  pull_request:\n    paths:\n      - 'part/**'\n"), failed, 'paths of another trigger');
-  assert.deepEqual(unclear("on:\n  push:\n    paths:\n      - '!part/**'\n"), failed, 'negated pattern');
-  assert.deepEqual(unclear("on:\n  push:\n    paths:\n      - 'part/**'\n      - unquoted\n"), failed, 'unreadable entry');
+// Anything unclear must stop the workflow with a red check, never skip the checks.
+const entries = (...lines) => `on:\n  push:\n    paths:\n${lines.join('\n')}\n  pull_request:\n`;
+const failsWith = (r, message) => {
+  assert.equal(r.code, 1);
+  assert.equal(r.out, '');
+  assert.match(r.err, message);
+};
 
+for (const [name, workflow, message] of [
+  ['no paths under push', 'on:\n  push:\n  pull_request:\n', /no paths under push/],
+  ['only paths of another trigger', "on:\n  pull_request:\n    paths:\n      - 'part/**'\n", /no paths under push/],
+  ['an empty list', entries('      # nothing'), /no paths under push/],
+  ['an unquoted entry', entries("      - 'other/**'", '      - part/**'), /unsupported entry/],
+  ['an entry with other indentation', entries("      - 'other/**'", "        - 'part/**'"), /unsupported entry/],
+  // Patterns that mean something else to GitHub than to git, or that git doesn't know.
+  ...['!part/**', '**.txt', '**/b.txt', 'part/*', 'part/a/bb?.txt', 'part/a/b+.txt', 'part/[a]/**', ''].map((pattern) => [
+    `the pattern "${pattern}"`,
+    entries("      - 'other/**'", `      - '${pattern}'`),
+    /unsupported entry/,
+  ]),
+]) {
+  test(`fails on ${name}`, (t) => {
+    failsWith(run(pullRequest(t, { 'part/a/b.txt': 'changed' }, { workflow })), message);
+  });
+}
+
+for (const [name, line] of [
+  ['a blank line', ''],
+  ['a comment with less indentation', '    # comment'],
+  ['a comment without indentation', '# comment'],
+]) {
+  test(`${name} does not end the list`, (t) => {
+    const workflow = entries("      - 'other/**'", line, "      - 'part/**'");
+    assert.equal(run(pullRequest(t, { 'part/a/b.txt': 'changed' }, { workflow })).out, 'needed=true\n');
+  });
+}
+
+test('fails when the workflow file is missing or not named', (t) => {
   const repo = pullRequest(t, { 'other.md': 'p' });
-  assert.deepEqual(run(repo, 'pull_request', ['missing.yml']), failed, 'missing workflow');
-  assert.deepEqual(run(repo, 'pull_request', []), failed, 'no argument');
+  failsWith(run(repo, 'pull_request', ['missing.yml']), /ENOENT/);
+  failsWith(run(repo, 'pull_request', []), /usage/);
+});
+
+test('fails when HEAD is no merge commit', (t) => {
+  const repo = pullRequest(t, { 'other.md': 'p' });
   git(repo, 'checkout', '-q', 'topic');
-  assert.deepEqual(run(repo), failed, 'HEAD is no merge commit');
+  failsWith(run(repo), /not a merge commit/);
+});
+
+test('fails when git cannot compare', (t) => {
+  const repo = pullRequest(t, { 'other.md': 'p' });
+  const tree = git(repo, 'rev-parse', 'HEAD^1^{tree}').trim();
+  rmSync(join(repo, '.git/objects', tree.slice(0, 2), tree.slice(2)), { force: true });
+  failsWith(run(repo), /git diff failed/);
 });
 
 // The workflows themselves: without these properties a required check never reports, or reports green for a failure.
-for (const part of ['backend', 'extension']) {
+for (const { part, checks, needed, advisory } of [
+  {
+    part: 'backend',
+    checks: 'check',
+    needed: ['backend/src/Kernel.php', 'shared/x.json', '.github/workflows/backend.yml', 'scripts/ci-needed.mjs'],
+    advisory: ['${{ matrix.advisory }}'],
+  },
+  {
+    part: 'extension',
+    checks: 'extension',
+    needed: [
+      'extension/src/main.ts',
+      'shared/x.json',
+      'backend/docs/problems.md',
+      'backend/docs/operations.md',
+      'backend/src/Infrastructure/Crypto/RsaPublicKey.php',
+      'backend/src/Application/Exception/ConfigurationException.php',
+      'backend/composer.json',
+      'backend/composer.lock',
+      '.github/workflows/extension.yml',
+      'scripts/ci-needed.mjs',
+    ],
+    advisory: [],
+  },
+]) {
   const text = readFileSync(join(HERE, `../.github/workflows/${part}.yml`), 'utf8');
-  const job = text.slice(text.indexOf(`\n  ${part}-ok:\n`));
+  const job = (name) => new RegExp(`\n  ${name}:\n((?: {4}.*\n|\n| {2}#.*\n)+)`).exec(text)[1];
 
-  test(`${part}.yml starts on every pull request`, () => {
-    assert.match(text, /\n {2}pull_request:\n(?! {4})/);
-    assert.match(text, new RegExp(`node scripts/ci-needed\\.mjs \\.github/workflows/${part}\\.yml >> "\\$GITHUB_OUTPUT"`));
-    assert.match(text, /\n {4}needs: changes\n {4}if: needs\.changes\.outputs\.needed == 'true'\n/);
+  test(`${part}.yml starts on every pull request, also when its base branch changes`, () => {
+    assert.match(text, /\n {2}pull_request:\n {4}types: \[opened, synchronize, reopened, edited\]\n(?! {4})/);
+  });
+
+  for (const path of needed) {
+    test(`${part}.yml: a pull request that changes ${path} needs the checks`, (t) => {
+      assert.equal(run(pullRequest(t, { [path]: 'changed' }, { workflow: text })).out, 'needed=true\n');
+    });
+  }
+
+  test(`${part}.yml: a pull request that changes only the README does not need the checks`, (t) => {
+    assert.equal(run(pullRequest(t, { 'README.md': 'changed' }, { workflow: text })).out, 'needed=false\n');
+  });
+
+  test(`${part}.yml: the checks follow the answer of ci-needed.mjs`, () => {
+    const changes = job('changes');
+    assert.match(changes, /\n {4}outputs:\n {6}needed: \$\{\{ steps\.needed\.outputs\.needed \}\}\n/);
+    assert.match(changes, /\n {10}fetch-depth: 2\n/);
+    const step = `\n        id: needed\n        run: node scripts/ci-needed.mjs .github/workflows/${part}.yml >> "$GITHUB_OUTPUT"\n`;
+    assert.ok(changes.includes(step));
+    assert.doesNotMatch(changes, /\bif:/);
+    assert.match(job(checks), /^ {4}(?:name: .*\n {4})?needs: changes\n {4}if: needs\.changes\.outputs\.needed == 'true'\n/);
+  });
+
+  test(`${part}.yml: only an advisory run may fail without failing its job`, () => {
+    assert.deepEqual([...text.matchAll(/continue-on-error: (.*)/g)].map((m) => m[1]), advisory);
   });
 
   test(`${part}.yml: the closing job always reports, green only when the checks passed or weren't needed`, () => {
-    assert.match(job, new RegExp(`\\n {4}name: ${part} ok\\n`));
-    assert.match(job, /\n {4}needs: \[changes, (?:check|extension)\]\n {4}if: always\(\)\n/);
-    const script = /\n {8}run: \|\n((?: {10}.*\n?)+)/.exec(job)[1];
+    const closing = job(`${part}-ok`);
+    assert.ok(closing.startsWith(`    name: ${part} ok\n    needs: [changes, ${checks}]\n    if: always()\n`));
+    const env = `
+        env:
+          CHANGES: \${{ needs.changes.result }}
+          NEEDED: \${{ needs.changes.outputs.needed }}
+          CHECKS: \${{ needs.${checks}.result }}
+        run: |
+`;
+    assert.ok(closing.includes(env));
+    const script = /\n {8}run: \|\n((?: {10}.*\n?)+)/.exec(closing)[1];
     const results = ['success', 'failure', 'cancelled', 'skipped'];
     const green = [];
     for (const CHANGES of results) {

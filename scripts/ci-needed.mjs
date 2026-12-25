@@ -11,15 +11,21 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
+// Only literal paths and `folder/**`: other patterns mean something else to GitHub than to git.
+const ENTRY = /^ {6}- '([\w./-]+(?:\/\*\*)?)'$/;
+
 function pushPaths(file) {
-  const block = /^ {2}push:\n {4}paths:\n((?: {6}.*\n)+)/m.exec(readFileSync(file, 'utf8'));
-  if (!block) throw new Error(`no paths under push: in ${file}`);
-  const lines = block[1].trimEnd().split('\n').filter((line) => !/^ *#/.test(line));
-  return lines.map((line) => {
-    const entry = /^ {6}- '([^'!][^']*)'$/.exec(line);
+  const [, rest] = readFileSync(file, 'utf8').split(/^ {2}push:\n {4}paths:\n/m);
+  const paths = [];
+  for (const line of (rest ?? '').split('\n')) {
+    if (/^\s*(?:#|$)/.test(line)) continue; // blank or comment
+    if (/^ {0,4}[\w-]+:/.test(line)) break; // the next key: the list is over
+    const entry = ENTRY.exec(line);
     if (!entry) throw new Error(`unsupported entry in ${file}: ${line.trim()}`);
-    return entry[1];
-  });
+    paths.push(entry[1]);
+  }
+  if (paths.length === 0) throw new Error(`no paths under push: in ${file}`);
+  return paths;
 }
 
 function changed(paths) {

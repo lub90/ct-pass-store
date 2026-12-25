@@ -14,6 +14,8 @@ on:
       - 'shared/**'
       # Read by guards/problem-coverage.test.ts.
       - 'backend/docs/problems.md'
+      # Read by i18n/keys.test.ts.
+      - 'backend/docs/operations.md'
       # The PHP cross-check in src/crypto/keypair.test.ts loads the backend's RsaPublicKey with its runtime
       # dependencies.
       - 'backend/src/Infrastructure/Crypto/**'
@@ -22,8 +24,10 @@ on:
       - 'backend/composer.lock'
       - '.github/workflows/extension.yml'
       - 'scripts/ci-needed.mjs'
-  # Every pull request: the job "changes" decides whether the checks are needed (the paths above).
+  # Every pull request: the job "changes" decides whether the checks are needed (the paths above). "edited" because the
+  # answer depends on the base branch, which can be changed later.
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   # Weekly as well, so the dependency audit also runs when nothing changed.
   schedule:
     - cron: '17 5 * * 1'
