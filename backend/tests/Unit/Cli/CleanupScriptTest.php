@@ -91,7 +91,8 @@ final class CleanupScriptTest extends TestCase
 
     public function testTextBeforeTheOpeningTagIsNotPrintedWhenTheFileEndsTheScript(): void
     {
-        self::assertSame('', $this->runWith("old-secret-before-the-tag\n<?php exit;")['output']);
+        // The exit code proves that the file ran.
+        self::assertSame(['exit' => 7, 'output' => ''], $this->runWith("old-secret-before-the-tag\n<?php exit(7);"));
     }
 
     public function testCredentialsThatFailToLoadExitTwoWithoutQuotingTheFile(): void

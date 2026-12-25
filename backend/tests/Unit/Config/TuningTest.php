@@ -333,19 +333,19 @@ final class TuningTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, int, string}> the file, then the exit code and the whole output
      */
     public static function filesWhoseOutputWouldBeFlushed(): iterable
     {
-        yield 'exit' => ["noise\n<?php exit;"];
-        yield 'flushed buffer' => ["noise\n<?php ob_flush(); return [];"];
-        yield 'ended buffer' => ["noise\n<?php ob_end_flush(); return [];"];
+        yield 'exit' => ["noise\n<?php exit(7);", 7, ''];
+        yield 'flushed buffer' => ["noise\n<?php ob_flush(); return [];", 0, 'later'];
+        yield 'ended buffer' => ["noise\n<?php ob_end_flush(); return [];", 0, 'later'];
     }
 
     #[DataProvider('filesWhoseOutputWouldBeFlushed')]
-    public function testOutputIsDiscardedEvenWhenPhpFlushesTheBuffer(string $code): void
+    public function testOutputIsDiscardedEvenWhenPhpFlushesTheBuffer(string $code, int $exit, string $output): void
     {
-        self::assertStringNotContainsString('noise', $this->loadInAProcess($code)['output']);
+        self::assertSame(['exit' => $exit, 'output' => $output], $this->loadInAProcess($code));
     }
 
     public function testOutputAfterLoadingSurvivesAnUnremovableBuffer(): void

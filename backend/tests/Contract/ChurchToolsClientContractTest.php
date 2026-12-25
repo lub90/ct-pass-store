@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Contract;
 
+use CtPassStore\Config\PhpFile;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
@@ -39,7 +40,7 @@ final class ChurchToolsClientContractTest extends ChurchToolsClientContractTestC
 
     protected function oauthClient(): ?array
     {
-        $config = require __DIR__ . '/../../config/credentials.php';
+        $config = PhpFile::load(__DIR__ . '/../../config/credentials.php');
         $id = is_array($config) ? ($config['OAUTH_CLIENT_ID'] ?? null) : null;
         $secret = is_array($config) ? ($config['OAUTH_CLIENT_SECRET'] ?? null) : null;
         if (!is_string($id) || !is_string($secret) || $id === '' || $secret === '') {

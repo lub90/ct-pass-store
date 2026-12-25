@@ -304,7 +304,11 @@ format characters (such as bidi overrides) in logged values appear escaped as `\
 | `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)) and change it in both places. Do it if it may have leaked. |
 
 **Keep `<?php` as the very first characters of `credentials.php`.** Without it PHP doesn't run the file, and every
-request answers `500 misconfigured` („credentials.php must return an array“). The backend never shows the file's content.
+request answers `500 misconfigured` („credentials.php must return an array“). The backend never shows the file's content. If an
+earlier version ran with such a file, rotate every secret in it: that version sent the file to anyone who asked.
+
+**Write the values in single quotes**, as in the template. In double quotes PHP replaces `$…`, so the secret is
+silently shortened and a part of it ends up in the PHP error log.
 
 **After changing `credentials.php`, reset OPcache or restart PHP.** The backend loads `credentials.php` with
 `require`, so OPcache may keep serving the old values. PHP notices a changed file only if OPcache checks timestamps

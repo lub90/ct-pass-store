@@ -71,10 +71,30 @@ final class PhpOutputApiTest extends TestCase
         $body = json_decode($result['output'], true);
         self::assertIsArray($body, $result['output']);
         self::assertStringEndsWith('#misconfigured', (string) $body['type']);
+        self::assertSame(500, $body['status']);
+        self::assertSame('credentials.php must return an array.', $body['detail']);
+        $log = (string) file_get_contents($this->root . '/php-errors.log');
+        self::assertStringContainsString('credentials.php must return an array.', $log);
         foreach (CredentialsFile::SECRETS as $secret) {
             self::assertStringNotContainsString($secret, $result['output']);
-            self::assertStringNotContainsString($secret, (string) @file_get_contents($this->root . '/php-errors.log'));
+            self::assertStringNotContainsString($secret, $log);
         }
+    }
+
+    public function testTextBeforeTheOpeningTagIsNotPrintedWhenTheFileThrows(): void
+    {
+        file_put_contents($this->root . '/config/credentials.php', "old-secret-before-the-tag\n<?php throw new RuntimeException('secret-in-the-message');");
+
+        $result = $this->request();
+
+        self::assertStringStartsWith('{', $result['output'], 'Nothing but the problem details may be sent.');
+        $body = json_decode($result['output'], true);
+        self::assertIsArray($body, $result['output']);
+        self::assertStringEndsWith('#misconfigured', (string) $body['type']);
+        self::assertStringNotContainsString('secret', $result['output']);
+        $log = (string) file_get_contents($this->root . '/php-errors.log');
+        self::assertStringContainsString('credentials.php failed to load: RuntimeException', $log, 'Only the class is logged.');
+        self::assertStringNotContainsString('secret', $log);
     }
 
     public function testTextBeforeTheOpeningTagIsDroppedAndTheBackendWorks(): void
@@ -93,9 +113,10 @@ final class PhpOutputApiTest extends TestCase
 
     public function testTextBeforeTheOpeningTagIsNotPrintedWhenTheFileEndsTheScript(): void
     {
-        file_put_contents($this->root . '/config/credentials.php', "old-secret-before-the-tag\n<?php exit;");
+        file_put_contents($this->root . '/config/credentials.php', "old-secret-before-the-tag\n<?php exit(7);");
 
-        self::assertSame('', $this->request()['output']);
+        // The exit code proves that the file ran.
+        self::assertSame(['exit' => 7, 'output' => ''], $this->request());
     }
 
     /**
