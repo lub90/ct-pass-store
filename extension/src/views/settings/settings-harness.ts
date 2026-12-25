@@ -17,6 +17,7 @@ import { BackendProblem } from '../../backend/problems';
 import { ChurchToolsKv, CtHttpError, type CtApi, type CtValue, type Permissions } from 'ct-utils';
 import { createFakeBackend } from '../../dev/fake-backend';
 import { createFakeChurchTools, type FakeCtSeed, type FakeGroup } from 'ct-utils/testing';
+import { withOwnDataLevel } from '../../dev/fake-own-data';
 import { createAppI18n, type Language } from '../../i18n';
 import { createAppRouter } from '../../router';
 import { ExtensionStore } from '../../store/repository';
@@ -184,29 +185,31 @@ export async function start(o: HarnessOptions) {
     if (access !== null) values.push({ id: ACCESS_VALUE_ID, dataCategoryId: ACCESS_ID, value: encode(access) });
     (o.extra ?? []).forEach((x, i) => values.push({ id: 301 + i, dataCategoryId: x.category === 'settings' ? SETTINGS_ID : ACCESS_ID, value: encode(x.value) }));
     (o.values ?? []).forEach((x, i) => values.push({ id: 401 + i, dataCategoryId: x.categoryId, value: encode(x.value) }));
-    const fakeCt = createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: 7,
-        currentPersonId: ME,
-        persons: [{ id: ME, firstName: 'Anna', lastName: 'Admin' }, ...(o.persons ?? [])],
-        groups: o.groups ?? [],
-        viewGroupIds: o.viewGroupIds ?? [],
-        ...(o.groupRoles ? { groupRoles: o.groupRoles } : {}),
-        categories: [
-            { id: SETTINGS_ID, name: 'settings', shorty: 'settings' },
-            { id: ACCESS_ID, name: 'access', shorty: 'access' },
-            { id: ENCRYPTION_ID, name: 'encryptionSettings', shorty: 'eSett' },
-            { id: STORE_ID, name: 'passwordStore', shorty: 'pwdSt' },
-            { id: SETUP_COMPLETED_ID, name: 'setupCompleted', shorty: 'setC' },
-        ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
-        values,
-        permissions: o.permissions ?? permissions(o),
-        ...(o.operator || o.superAdmins ? { superAdminIds: [...(o.operator ? [ME] : []), ...(o.superAdmins ?? [])] } : {}),
-        ...(o.masterdata ? { masterdata: o.masterdata } : {}),
-        ...(o.statusSecurityLevels ? { statusSecurityLevels: o.statusSecurityLevels } : {}),
-        ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),
-        ...(o.oauthClients ? { oauthClients: o.oauthClients } : {}),
-    });
+    const fakeCt = withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: 7,
+            currentPersonId: ME,
+            persons: [{ id: ME, firstName: 'Anna', lastName: 'Admin' }, ...(o.persons ?? [])],
+            groups: o.groups ?? [],
+            viewGroupIds: o.viewGroupIds ?? [],
+            ...(o.groupRoles ? { groupRoles: o.groupRoles } : {}),
+            categories: [
+                { id: SETTINGS_ID, name: 'settings', shorty: 'settings' },
+                { id: ACCESS_ID, name: 'access', shorty: 'access' },
+                { id: ENCRYPTION_ID, name: 'encryptionSettings', shorty: 'eSett' },
+                { id: STORE_ID, name: 'passwordStore', shorty: 'pwdSt' },
+                { id: SETUP_COMPLETED_ID, name: 'setupCompleted', shorty: 'setC' },
+            ].filter((c) => (o.categories ?? ['settings', 'access']).includes(c.name as 'settings')),
+            values,
+            permissions: o.permissions ?? permissions(o),
+            ...(o.operator || o.superAdmins ? { superAdminIds: [...(o.operator ? [ME] : []), ...(o.superAdmins ?? [])] } : {}),
+            ...(o.masterdata ? { masterdata: o.masterdata } : {}),
+            ...(o.statusSecurityLevels ? { statusSecurityLevels: o.statusSecurityLevels } : {}),
+            ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),
+            ...(o.oauthClients ? { oauthClients: o.oauthClients } : {}),
+        }),
+    );
     const reads = { settings: 0, access: 0 };
     const writes: { categoryId: number; value: string }[] = [];
     const ct: CtApi = {

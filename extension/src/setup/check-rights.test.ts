@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { CtGroupDetails, DomainRight, Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
+import { withOwnDataLevel } from '@/dev/fake-own-data';
 import de from '@/i18n/de';
 import en from '@/i18n/en';
 import type { AccessV2 } from '@/model/schemas';
@@ -31,26 +32,28 @@ const CATEGORIES = { settings: 1, access: 2, encryptionSettings: 3, passwordStor
  * 3 and 4, service user 9; users group 20 (roles 200, 201), admins group 21 (roles 210, 211).
  */
 function instance() {
-    return createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: 7,
-        currentPersonId: OPERATOR,
-        persons: [1, 2, 3, 4, 9, 50, 77].map((id) => ({ id, firstName: `P${id}`, lastName: 'X' })),
-        groups: [
-            { id: USERS, name: 'CtPassStore Nutzer', memberIds: [3, 4] },
-            { id: ADMINS, name: 'CtPassStore Admins', memberIds: [OPERATOR, 2] },
-        ],
-        categories: Object.entries(CATEGORIES).map(([name, id]) => ({ id, name, shorty: name })),
-        values: [],
-        permissions: { ...NO_RIGHTS, view: true, 'create custom category': true },
-        groupRoles: [
-            { id: 200, groupId: USERS, isDefault: true },
-            { id: 201, groupId: USERS },
-            { id: 210, groupId: ADMINS, isDefault: true },
-            { id: 211, groupId: ADMINS },
-        ],
-        superAdminIds: [OPERATOR],
-    });
+    return withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: 7,
+            currentPersonId: OPERATOR,
+            persons: [1, 2, 3, 4, 9, 50, 77].map((id) => ({ id, firstName: `P${id}`, lastName: 'X' })),
+            groups: [
+                { id: USERS, name: 'CtPassStore Nutzer', memberIds: [3, 4] },
+                { id: ADMINS, name: 'CtPassStore Admins', memberIds: [OPERATOR, 2] },
+            ],
+            categories: Object.entries(CATEGORIES).map(([name, id]) => ({ id, name, shorty: name })),
+            values: [],
+            permissions: { ...NO_RIGHTS, view: true, 'create custom category': true },
+            groupRoles: [
+                { id: 200, groupId: USERS, isDefault: true },
+                { id: 201, groupId: USERS },
+                { id: 210, groupId: ADMINS, isDefault: true },
+                { id: 211, groupId: ADMINS },
+            ],
+            superAdminIds: [OPERATOR],
+        }),
+    );
 }
 
 const CATALOG = await instance().permissionDefinitions();
@@ -282,6 +285,24 @@ describe('shared service-user cases (same verdict as the backend)', () => {
     });
 });
 
+describe('the service user’s level for its own data (S4)', () => {
+    const OWN = 'security level view own data';
+    const verdict = (level: unknown) => {
+        const churchdb: Record<string, unknown> = { ...S1_TO_S4.churchdb, [OWN]: level };
+        if (level === undefined) delete churchdb[OWN];
+        const rights = { ...S1_TO_S4, churchdb };
+        return problems(checkRights(good({ serviceUser: { personId: SERVICE, createdBySetup: true, rights } })));
+    };
+
+    it.each([[[1]], [[2]], [[1, 2]], [[3]]])('level %j is enough: any level from 1 up', (level) => {
+        expect(verdict(level)).toEqual([]);
+    });
+
+    it.each([[undefined], [[]], [[0]], [[-1]], [['2']], [[1.5]], [2], [true], [null]])('%j is a missing right (fail closed)', (level) => {
+        expect(verdict(level)).toEqual([{ level: 'fail', rule: 1, holder: 'serviceUser', right: `churchdb:${OWN}`, detail: 'rightsCheck.missing' }]);
+    });
+});
+
 describe('effectiveRightsOf', () => {
     it('gives the shape of /permissions/global: module, right, effective value', () => {
         expect(
@@ -326,7 +347,7 @@ describe('loadRightsInput', () => {
         // As measured: bulk accepts an unknown person without effect, so only reading back tells.
         await ct.applyPermissions(changesFor('serviceUser', { kind: 'person', personId: 12345 }, IDS));
         const findings = checkRights(await loadRightsInput(ct, IDS, access()));
-        expect(findings.filter((f) => f.holder === 'serviceUser' && f.level === 'fail' && f.rule === 1)).toHaveLength(10);
+        expect(findings.filter((f) => f.holder === 'serviceUser' && f.level === 'fail' && f.rule === 1)).toHaveLength(11);
     });
 
     it('a deleted group is missing; without the admin right the holders are unknown', async () => {

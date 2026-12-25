@@ -406,7 +406,7 @@ describe('„Sicherung“: restore', () => {
         expect(await authIds('group_role', USERS_ROLE)).toEqual([2050, 2051, 2055]);
         expect(await authIds('group_role', ADMINS_ROLE)).toEqual([105, 2050, 2051, 2055]);
         // S1–S4 on the service user (its login is the wizard's: no question).
-        expect(await authIds('person', SERVICE_USER)).toEqual([106, 107, 108, 109, 2050, 2051, 2055, 2056, 2057, 2058]);
+        expect(await authIds('person', SERVICE_USER)).toEqual([106, 107, 108, 109, 199, 2050, 2051, 2055, 2056, 2057, 2058]);
         expect(dialog()).toBeNull();
         expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte der Gruppe „Nutzer“ vergeben.');
         expect(h.wrapper.find('main .cps-restore-rights').text()).toContain('Rechte des Dienstnutzers ctpassstore-api vergeben.');

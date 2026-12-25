@@ -110,6 +110,8 @@ const CHURCHDB_EXCESS = [
 
 const isEmptyList = (v: unknown) => Array.isArray(v) && v.length === 0;
 const covers = (have: number[] | null, need: number[]) => have !== null && (have.includes(-1) || need.every((id) => have.includes(id)));
+/** A security level of 1 or more: whether it is high enough depends on the instance, and the backend's setup finds out. */
+const hasLevel = (v: unknown) => Array.isArray(v) && v.some((level) => Number.isInteger(level) && level >= 1);
 const holderName = (personId: number) => `person ${personId}`;
 
 /** The rows of a holder with their data IDs on this instance; rows whose IDs aren't known yet are `null`. */
@@ -194,7 +196,7 @@ export function serviceUserFindings(input: ServiceUserInput | null, ids: RightId
     for (const { row, data } of resolved('serviceUser', ids)) {
         const v = value(row.module, row.key);
         if (data === null) out.push(f(1, 'unverifiedRight', rightKey(row), 'warn'));
-        else if (data === undefined ? v !== true : !(Array.isArray(v) && covers(v as number[], data))) out.push(f(1, 'missing', rightKey(row)));
+        else if (row.on === 'ownData' ? !hasLevel(v) : data === undefined ? v !== true : !(Array.isArray(v) && covers(v as number[], data))) out.push(f(1, 'missing', rightKey(row)));
     }
     // Rule 2: module rights beyond S1–S3; anything unexpected counts as granted.
     const ccc = value(MODULE, 'create custom category');

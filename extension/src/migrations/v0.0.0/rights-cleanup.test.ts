@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CtForbiddenError, CtHttpError, type PermissionChange, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
+import { withOwnDataLevel } from '@/dev/fake-own-data';
 import { NotOperatorError } from '@/setup/group-change';
 import { changesFor, type RightIds } from '@/setup/rights';
 import { applyCleanup, CleanupNotEffectiveError, cleanupCandidates, HoldersForbiddenError, type CleanupItem, type CleanupKeep } from './rights-cleanup';
@@ -57,43 +58,45 @@ const change = (domainType: PermissionChange['domainType'], domainId: number, au
  * granted by hand.
  */
 async function installation(options: { serviceUser?: boolean } = {}) {
-    const ct = createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: 7,
-        currentPersonId: OPERATOR,
-        superAdminIds: [OPERATOR],
-        persons: [
-            { id: OPERATOR, firstName: 'Olga', lastName: 'Operator' },
-            { id: SERVICE_USER, firstName: 'CtPassStore', lastName: 'Service' },
-            { id: OLD_ADMIN, firstName: 'Alma', lastName: 'Altadmin' },
-            { id: MEMBER, firstName: 'Max', lastName: 'Mitglied', statusId: MEMBER_STATUS },
-            { id: 5, firstName: 'Ute', lastName: 'User' },
-            { id: 6, firstName: 'Adam', lastName: 'Admin' },
-            { id: 7, firstName: 'Gerd', lastName: 'Gruppe' },
-        ],
-        groups: [
-            { id: USERS_GROUP, name: 'CtPassStore Users', memberIds: [5] },
-            // Step 5 prefilled the old `adminUsers` (the old admin among them); the operator sees them as a member.
-            { id: ADMINS_GROUP, name: 'CtPassStore Admins', memberIds: [OPERATOR, 6, OLD_ADMIN] },
-            { id: OLD_GROUP, name: 'Passwort-Admins', memberIds: [7] },
-        ],
-        groupRoles: [
-            { id: 100, groupId: USERS_GROUP, isDefault: true },
-            { id: 110, groupId: ADMINS_GROUP, isDefault: true },
-            { id: 120, groupId: OLD_GROUP, isDefault: true, name: 'Teilnehmer' },
-            { id: 121, groupId: OLD_GROUP },
-        ],
-        categories: [
-            { id: CAT.settings, name: 'settings', shorty: 'settings' },
-            { id: CAT.access, name: 'access', shorty: 'access' },
-            { id: CAT.encryptionSettings, name: 'encryptionSettings', shorty: 'encryptionSettings' },
-            { id: CAT.passwordStore, name: 'passwordStore', shorty: 'passwordStore' },
-            { id: SETUP_COMPLETED, name: 'setupCompleted', shorty: 'setupCompleted' },
-        ],
-        values: [],
-        permissions: NONE,
-        masterdata: { statuses: [{ id: 0, name: 'Interessent' }, { id: MEMBER_STATUS, name: 'Mitglied' }], departments: [{ id: 1, name: 'Gemeinde' }], campuses: [{ id: 0, name: 'Haupt' }] },
-    });
+    const ct = withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: 7,
+            currentPersonId: OPERATOR,
+            superAdminIds: [OPERATOR],
+            persons: [
+                { id: OPERATOR, firstName: 'Olga', lastName: 'Operator' },
+                { id: SERVICE_USER, firstName: 'CtPassStore', lastName: 'Service' },
+                { id: OLD_ADMIN, firstName: 'Alma', lastName: 'Altadmin' },
+                { id: MEMBER, firstName: 'Max', lastName: 'Mitglied', statusId: MEMBER_STATUS },
+                { id: 5, firstName: 'Ute', lastName: 'User' },
+                { id: 6, firstName: 'Adam', lastName: 'Admin' },
+                { id: 7, firstName: 'Gerd', lastName: 'Gruppe' },
+            ],
+            groups: [
+                { id: USERS_GROUP, name: 'CtPassStore Users', memberIds: [5] },
+                // Step 5 prefilled the old `adminUsers` (the old admin among them); the operator sees them as a member.
+                { id: ADMINS_GROUP, name: 'CtPassStore Admins', memberIds: [OPERATOR, 6, OLD_ADMIN] },
+                { id: OLD_GROUP, name: 'Passwort-Admins', memberIds: [7] },
+            ],
+            groupRoles: [
+                { id: 100, groupId: USERS_GROUP, isDefault: true },
+                { id: 110, groupId: ADMINS_GROUP, isDefault: true },
+                { id: 120, groupId: OLD_GROUP, isDefault: true, name: 'Teilnehmer' },
+                { id: 121, groupId: OLD_GROUP },
+            ],
+            categories: [
+                { id: CAT.settings, name: 'settings', shorty: 'settings' },
+                { id: CAT.access, name: 'access', shorty: 'access' },
+                { id: CAT.encryptionSettings, name: 'encryptionSettings', shorty: 'encryptionSettings' },
+                { id: CAT.passwordStore, name: 'passwordStore', shorty: 'passwordStore' },
+                { id: SETUP_COMPLETED, name: 'setupCompleted', shorty: 'setupCompleted' },
+            ],
+            values: [],
+            permissions: NONE,
+            masterdata: { statuses: [{ id: 0, name: 'Interessent' }, { id: MEMBER_STATUS, name: 'Mitglied' }], departments: [{ id: 1, name: 'Gemeinde' }], campuses: [{ id: 0, name: 'Haupt' }] },
+        }),
+    );
     const ids: RightIds = { catalog: await ct.permissionDefinitions(), categories: { ...CAT }, oauthClientId: 9, usersGroupId: USERS_GROUP, departmentIds: [1] };
     await ct.applyPermissions([
         // The operator: O1, `view custom category` on -1 (spec 3.2) and the two rights they grant themselves (W3).

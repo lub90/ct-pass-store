@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { CtHttpError, CtPasswordNotSetError, CtValidationError, type CtApi, type CtPersonMasterdata, type Permissions } from 'ct-utils';
 import { createFakeChurchTools, type FakeCtSeed } from 'ct-utils/testing';
+import { withOwnDataLevel } from '@/dev/fake-own-data';
 import { checkRights, effectiveRightsOf } from '../check-rights';
 import type { RightIds } from '../rights';
 import {
@@ -32,18 +33,20 @@ const CHOICE = { statusId: 0, departmentId: 1, campusId: 0 };
 const PASSWORD = 'Generated0Service0Password0Abc12';
 
 function instance(over: Partial<FakeCtSeed> = {}) {
-    return createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: 7,
-        currentPersonId: OPERATOR,
-        persons: [{ id: OPERATOR, firstName: 'Olga', lastName: 'Operator' }],
-        groups: [],
-        categories: [11, 12, 13, 14].map((id) => ({ id, name: `c${id}`, shorty: `c${id}` })),
-        values: [],
-        permissions: NO_RIGHTS,
-        superAdminIds: [OPERATOR],
-        ...over,
-    });
+    return withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: 7,
+            currentPersonId: OPERATOR,
+            persons: [{ id: OPERATOR, firstName: 'Olga', lastName: 'Operator' }],
+            groups: [],
+            categories: [11, 12, 13, 14].map((id) => ({ id, name: `c${id}`, shorty: `c${id}` })),
+            values: [],
+            permissions: NO_RIGHTS,
+            superAdminIds: [OPERATOR],
+            ...over,
+        }),
+    );
 }
 
 async function rightIds(ct: CtApi, departmentIds = [1]): Promise<RightIds> {
@@ -248,6 +251,15 @@ describe('grantServiceUser', () => {
             membershipEditors: 'unknown',
         }).filter((f) => f.holder === 'serviceUser');
         expect(service).toEqual([{ level: 'ok', rule: 1, holder: 'serviceUser', right: '', detail: 'rightsCheck.ok' }]);
+    });
+
+    it('gives the level to see its own login name, which the status may not give', async () => {
+        const ct = instance({ privacyMandatory: false });
+        const { personId } = await ensureServiceUser(ct, CHOICE);
+        const own = async () => effectiveRightsOf(await ct.permissionOrigins(personId)).churchdb?.['security level view own data'];
+        expect(await own()).toBeUndefined();
+        await grantServiceUser(ct, personId, await rightIds(ct));
+        expect(await own()).toEqual([2]);
     });
 
     it('a repeated grant is harmless (bulk save is repeatable)', async () => {

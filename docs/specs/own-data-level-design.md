@@ -19,8 +19,8 @@ ct-utils.
 1. **Row S4** gets `churchdb` `security level view own data` with level 2. The rights check accepts any level from 1 up,
    because a level of 1 is measured as enough on the test instance. It fails closed for anything that is not a list
    with such a level.
-2. **The grant is a call of its own** after the other rights. `permissions/bulk` is atomic and a grant of this right is
-   not measured, so a `400` for it must not take S1–S4 down. Only a `400` is tolerated; the read-back decides.
+2. **Granted in the same bulk as the rest of S1–S4.** Measured on the test instance (2026-12-25): the save answers
+   `204`, the highest level of all origins is effective, and a status without the level reproduces the bug.
 3. **Backend:** `whoami` with a positive integer `id` whose `cmsUserId` is missing or `null` is
    `UsernameHiddenException`, reason `upstream-invalid` as before (`502`), with a public detail that names the right. The
    setup reports it as the failed check `Service user login` (`422`). Every other malformed answer stays as it is. No

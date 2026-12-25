@@ -11,7 +11,7 @@ import { ensureGroup } from '@/setup/provision/groups';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin } from '@/setup/provision/oauth-client';
 import { generateServicePassword } from '@/setup/provision/password';
 import { ensureServiceUser, grantServiceUser, serviceUserForm, setServicePassword } from '@/setup/provision/service-user';
-import { changesFor, CATEGORY_NAMES, rowsFor, authIdOf, type RightIds } from '@/setup/rights';
+import { changesFor, CATEGORY_NAMES, OWN_DATA_LEVEL, rowsFor, authIdOf, type RightIds } from '@/setup/rights';
 import { CtSession, ctApiFor, dataOf, listOf } from './ct-session';
 import { Cleanup } from './cleanup';
 import { adminSession, archivePerson, createTempGroup, createTempPerson, deleteGroup, deletePerson, eventually, removeStaleCategories, removeStaleGroups, removeStalePersons, statusCategoryIds, TEMP_ACCESS_CATEGORY, TEMP_NAME, TEMP_PERSON_FIRST_NAME } from './instance';
@@ -268,7 +268,11 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
             const serviceChanges = changesFor('serviceUser', { kind: 'person', personId: service.personId }, ids);
             undo.add(`temporary service user ${service.personId}: S1–S4 removed`, () => ct.applyPermissions(undoChanges(serviceChanges)));
             await grantServiceUser(ct, service.personId, ids);
-            expect(await setServicePassword(ct, service.personId, generateServicePassword())).toBe('set');
+            const servicePassword = generateServicePassword();
+            expect(await setServicePassword(ct, service.personId, servicePassword)).toBe('set');
+            // What the backend's setup reads: the service user sees its own login name (S4, own data).
+            const serviceSession = await new CtSession(env).login({ id: service.personId, username: service.cmsUserId, pwd: servicePassword });
+            await eventually(async () => expect(dataOf(await serviceSession.ok('GET', '/whoami')).cmsUserId).toBe(service.cmsUserId));
 
             // Step 7: the OAuth client and its login right on every role of both groups, read back.
             // The wizard's real create path: its own name (CtPassStore <date> <time>), found again only by the identifier.
@@ -291,6 +295,40 @@ describe('the setup wizard against the test instance (throwaway objects)', () =>
         for (const groupId of made.groups) await expect(ct.groupDetails(groupId)).rejects.toMatchObject({ status: 404 });
         await expect(ct.personCmsUserId(made.person!)).rejects.toMatchObject({ status: 404 });
         expect(await ct.oauthClientNumericId(made.client!)).toBeNull();
+    });
+});
+
+describe('the own-data level against the test instance', () => {
+    it('without „security level view own data“ whoami hides cmsUserId; the level S4 grants shows it', { timeout: 180_000 }, async () => {
+        const admin = await adminSession(env);
+        const ct = ctApiFor(env, { jar: admin.jar });
+        const undo = new Cleanup();
+        try {
+            const right = { module: 'churchdb', key: 'security level view own data' };
+            const authId = authIdOf(right, await ct.permissionDefinitions());
+            // The case of the bug: a status that gives no level.
+            let statusId: number | undefined;
+            for (const { id } of (await ct.personMasterdata()).statuses) {
+                if (!(await ct.domainPermissions('status', id)).some((r) => r.authId === authId)) statusId ??= id;
+            }
+            if (statusId === undefined) throw new Error('Every status gives „security level view own data“; this case needs one that does not');
+            const personId = await createTempPerson(ct, admin, undo, statusId);
+            const username = await ct.personCmsUserId(personId);
+            const pwd = generateServicePassword();
+            expect(await setServicePassword(ct, personId, pwd)).toBe('set');
+            const session = await new CtSession(env).login({ id: personId, username, pwd });
+            const whoami = async () => dataOf(await session.ok('GET', '/whoami'));
+
+            const hidden = await whoami();
+            expect(hidden.id).toBe(personId);
+            expect(hidden.cmsUserId ?? null).toBeNull();
+
+            await ct.applyPermissions([{ domainType: 'person', domainId: personId, operation: 'save', authId, dataId: [OWN_DATA_LEVEL] }]);
+            await eventually(async () => expect((await whoami()).cmsUserId).toBe(username));
+            expect((await ct.permissionOrigins(personId)).find((o) => o.authId === authId)?.effectiveValue).toEqual([OWN_DATA_LEVEL]);
+        } finally {
+            await undo.runAll();
+        }
     });
 });
 

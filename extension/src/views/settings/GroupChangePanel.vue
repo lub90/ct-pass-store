@@ -184,7 +184,8 @@ const targetText = (item: PlanItem): string => {
     if (item.on === null) return '';
     if (item.on === 'oauthClient') return t('access.change.oauthClient');
     if (item.on === 'usersGroup') return t('access.change.usersGroup');
-    if (item.on === 'allDepartments') return '';
+    // Rows of the service user only, never of a group.
+    if (item.on === 'allDepartments' || item.on === 'ownData') return '';
     return item.on.join(', ');
 };
 const itemText = (item: PlanItem): string => {

@@ -194,6 +194,7 @@ The setup grants exactly these ChurchTools rights and nothing else; „Zugriff�
 | S3 | service user | `ctpassstore:create custom data`, `ctpassstore:edit custom data`, `ctpassstore:delete custom data` | `passwordStore` | Only the backend writes passwords. |
 | S4 | service user | `churchdb:view`, `churchdb:view archive`, `churchdb:view hidden persons` | – | The backend checks that a person still exists and removes the passwords of persons who are gone. |
 | S4 | service user | `churchdb:view alldata` | every department | As above, for persons of every department. |
+| S4 | service user | `churchdb:security level view own data` | level 2 | The service user sees its own login name; without it the backend can’t be connected. |
 | O1 | operator | `ctpassstore:view custom category`, `ctpassstore:view custom data`, `ctpassstore:create custom data`, `ctpassstore:edit custom data`, `ctpassstore:delete custom data` | `settings`, `access`, `encryptionSettings`, `passwordStore` | The operator writes the settings and, later, backs them up and restores them. |
 
 Besides O1, the operator also gets `ctpassstore:view custom category` on **all** categories of the extension, also later

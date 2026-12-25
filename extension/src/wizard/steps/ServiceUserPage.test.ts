@@ -6,6 +6,7 @@
 import { flushPromises, mount, type VueWrapper } from '@vue/test-utils';
 import { ChurchToolsKv } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
+import { withOwnDataLevel } from '@/dev/fake-own-data';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SERVICES_KEY, type Services } from '@/app/services';
 import { createAppI18n } from '@/i18n';
@@ -31,35 +32,37 @@ afterEach(() => {
 async function mountWithStored(o: { ours: boolean; reuseOnlyOwn?: boolean }): Promise<VueWrapper> {
     const serviceUser = { personId: STORED_PERSON_ID, createdBySetup: true };
     const access = { schema: 2, revision: 1, groups: { users: { groupId: 40, createdBySetup: true }, admins: { groupId: 41, createdBySetup: true } }, machineClients: [], serviceUser };
-    const fake = createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: MODULE_ID,
-        currentPersonId: ME,
-        persons: [
-            { id: ME, firstName: 'Anna', lastName: 'Admin' },
-            { id: STORED_PERSON_ID, firstName: 'Vera', lastName: 'Victim', cmsUserId: o.ours ? 'ctpassstore-api' : 'vera', statusId: 1 },
-        ],
-        categories: [
-            { id: 11, name: 'settings', shorty: 'settings' },
-            { id: ACCESS_ID, name: 'access', shorty: 'access' },
-            { id: 13, name: 'encryptionSettings', shorty: 'eSett' },
-            { id: 14, name: 'passwordStore', shorty: 'pwdSt' },
-        ],
-        values: [{ id: 102, dataCategoryId: ACCESS_ID, value: JSON.stringify(access) }],
-        groups: [],
-        permissions: {
-            view: true,
-            'create custom category': true,
-            'view custom category': [11, ACCESS_ID, 13, 14],
-            'edit custom category': [],
-            'delete custom category': [],
-            'view custom data': [ACCESS_ID],
-            'create custom data': [ACCESS_ID],
-            'edit custom data': [ACCESS_ID],
-            'delete custom data': [ACCESS_ID],
-        },
-        superAdminIds: [ME],
-    });
+    const fake = withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: MODULE_ID,
+            currentPersonId: ME,
+            persons: [
+                { id: ME, firstName: 'Anna', lastName: 'Admin' },
+                { id: STORED_PERSON_ID, firstName: 'Vera', lastName: 'Victim', cmsUserId: o.ours ? 'ctpassstore-api' : 'vera', statusId: 1 },
+            ],
+            categories: [
+                { id: 11, name: 'settings', shorty: 'settings' },
+                { id: ACCESS_ID, name: 'access', shorty: 'access' },
+                { id: 13, name: 'encryptionSettings', shorty: 'eSett' },
+                { id: 14, name: 'passwordStore', shorty: 'pwdSt' },
+            ],
+            values: [{ id: 102, dataCategoryId: ACCESS_ID, value: JSON.stringify(access) }],
+            groups: [],
+            permissions: {
+                view: true,
+                'create custom category': true,
+                'view custom category': [11, ACCESS_ID, 13, 14],
+                'edit custom category': [],
+                'delete custom category': [],
+                'view custom data': [ACCESS_ID],
+                'create custom data': [ACCESS_ID],
+                'edit custom data': [ACCESS_ID],
+                'delete custom data': [ACCESS_ID],
+            },
+            superAdminIds: [ME],
+        }),
+    );
     const services = { ct: fake, store: new ExtensionStore(new ChurchToolsKv(fake, 'ctpassstore')), ctBaseUrl: 'https://ct.example' } as unknown as Services;
     const w = mount(ServiceUserPage, {
         props: {

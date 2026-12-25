@@ -1,5 +1,6 @@
 import type { Permissions } from 'ct-utils';
 import { createFakeChurchTools, defineCtContract, type CtContractSubject, type FakeCtSeed } from 'ct-utils/testing';
+import { withOwnDataLevel } from '@/dev/fake-own-data';
 import { EXTENSION_KEY } from '@/config';
 import { defineAppCtContract } from './ct-contract-cases';
 
@@ -41,16 +42,18 @@ const seed = (over: Partial<FakeCtSeed> = {}): FakeCtSeed => ({
 
 async function subject(): Promise<CtContractSubject> {
     // A second category, so the revoke case has an assignment with two selections.
-    const fake = createFakeChurchTools(
-        seed({
-            groupRoles: [{ id: 100, groupId: 10, isDefault: true }],
-            superAdminIds: [1],
-            categories: [
-                { id: 5, name: 'Settings', shorty: 'settings' },
-                { id: 6, name: 'Access', shorty: 'access' },
-            ],
-            permissions: { ...all([5, 6]), 'create custom category': true },
-        }),
+    const fake = withOwnDataLevel(
+        createFakeChurchTools(
+            seed({
+                groupRoles: [{ id: 100, groupId: 10, isDefault: true }],
+                superAdminIds: [1],
+                categories: [
+                    { id: 5, name: 'Settings', shorty: 'settings' },
+                    { id: 6, name: 'Access', shorty: 'access' },
+                ],
+                permissions: { ...all([5, 6]), 'create custom category': true },
+            }),
+        ),
     );
     return {
         ...fake,

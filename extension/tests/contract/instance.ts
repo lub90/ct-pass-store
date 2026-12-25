@@ -56,14 +56,14 @@ export async function removeStalePersons(admin: CtSession): Promise<void> {
     }
 }
 
-/** A new person named like every temporary person, removed by `cleanup`; the privacy fields only when the instance asks for them. */
-export async function createTempPerson(api: CtApi, admin: CtSession, cleanup: Cleanup): Promise<number> {
+/** A new person named like every temporary person (`statusId`: the first status by default), removed by `cleanup`; the privacy fields only when the instance asks for them. */
+export async function createTempPerson(api: CtApi, admin: CtSession, cleanup: Cleanup, statusId?: number): Promise<number> {
     const { statuses, departments, campuses } = await api.personMasterdata();
     const person = {
         firstName: TEMP_PERSON_FIRST_NAME,
         lastName: TEMP_NAME,
         cmsUserId: `ctpassstore-contract-${Date.now()}`,
-        statusId: statuses[0]!.id,
+        statusId: statusId ?? statuses[0]!.id,
         departmentIds: [departments[0]!.id],
         campusId: campuses[0]!.id,
     };

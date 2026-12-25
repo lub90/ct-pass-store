@@ -11,8 +11,18 @@ export const CATEGORY_NAMES: readonly CategoryName[] = ['settings', 'access', 'e
 
 export type RightHolder = 'users' | 'admins' | 'serviceUser' | 'operator';
 
-/** What a right applies to: categories, the backend's OAuth client, the users group, every department, or nothing (a flag). */
-export type RightTarget = CategoryName[] | 'oauthClient' | 'usersGroup' | 'allDepartments' | null;
+/**
+ * What a right applies to: categories, the backend's OAuth client, the users group, every department, the holder's own
+ * data up to `OWN_DATA_LEVEL`, or nothing (a flag).
+ */
+export type RightTarget = CategoryName[] | 'oauthClient' | 'usersGroup' | 'allDepartments' | 'ownData' | null;
+
+/**
+ * The security level the service user gets for its own record. Without one ChurchTools hides its own login name
+ * (`cmsUserId`) from it, and the backend's setup needs that (measured 2026-12-25). The field's level is set per
+ * instance: 1 is enough on the test instance, 2 leaves room for a stricter one.
+ */
+export const OWN_DATA_LEVEL = 2;
 
 /**
  * One right of one row. A row of the spec with several rights (U2, S2 …) is several entries with the same `id`.
@@ -58,6 +68,7 @@ export const RIGHTS: readonly RightRow[] = Object.freeze([
     { id: 'S4', holder: 'serviceUser', module: 'churchdb', key: 'view alldata', on: 'allDepartments' },
     { id: 'S4', holder: 'serviceUser', module: 'churchdb', key: 'view archive', on: null },
     { id: 'S4', holder: 'serviceUser', module: 'churchdb', key: 'view hidden persons', on: null },
+    { id: 'S4', holder: 'serviceUser', module: 'churchdb', key: 'security level view own data', on: 'ownData' },
     // O1: the operator, a person and not a role; listed so the check doesn't report it. Never `create custom
     // category` or module `view`: the operator grants those to themselves.
     ...['view custom category', 'view custom data', 'create custom data', 'edit custom data', 'delete custom data'].map(
@@ -86,6 +97,7 @@ export function dataIdsOf(row: RightRow, ids: RightIds): number[] | undefined {
     if (on === null) return undefined;
     if (on === 'oauthClient') return [required(ids.oauthClientId, 'oauthClient')];
     if (on === 'usersGroup') return [required(ids.usersGroupId, 'usersGroup')];
+    if (on === 'ownData') return [OWN_DATA_LEVEL];
     if (on === 'allDepartments') {
         if (ids.departmentIds.length === 0) throw new Error('No department known for churchdb view alldata');
         return [...ids.departmentIds];
