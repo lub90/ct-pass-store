@@ -15,7 +15,7 @@ works with backend `0.1.x`.
   longer hands your ChurchTools login token to the backend.
 - **Admins through a group.** Whoever is a member of the admin group in ChurchTools is an admin of the extension; the
   list of admin users in the settings is gone. Admins set or delete the passwords of other people („Passwörter
-  verwalten“) and change the settings.
+  verwalten“) and see the settings read-only, with the backend's self-test; the operator changes them.
 - **Both languages.** The extension speaks German and English, following the languages set in your browser (English if
   it lists neither). Title and explanation of the password card can be set per language („Einstellungen“ →
   „Texte“).

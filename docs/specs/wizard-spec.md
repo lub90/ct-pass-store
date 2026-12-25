@@ -46,13 +46,13 @@ save (extension spec 6.2). That is not a migration in the sense above.
 | Role | Determined by | Sees and does |
 | --- | --- | --- |
 | **User** | Backend login succeeds (`ctpassstore.view`) | „Mein Passwort“ |
-| **Admin** | Backend login answers `admin: true` (member of the admin group, E5) | „Passwörter verwalten“; „Zugriff“ and „Backend & Status“ read-only |
+| **Admin** | Backend login answers `admin: true` (member of the admin group, E5) | „Passwörter verwalten“; all settings pages read-only, „Backend & Status“ with the self-test |
 | **Settings editor** | ChurchTools rights: `edit custom data` on `settings` and/or `access` | The settings pages they may change. Normally only the operator; the wizard grants these rights to nobody else. |
 | **Operator** | W3 | Setup, migration, backup, restore, reconnect; as settings editor all settings pages |
 
 1. A person can hold several roles. The operator running a wizard is always also an admin (W11).
-2. „Einstellungen“ stays visible to admins and settings editors even when the backend login fails. Admins see
-   read-only pages there; a broken `backendUrl` is fixed by a settings editor (normally the operator).
+2. „Einstellungen“ stays visible to admins and settings editors even when the backend login fails. Without a
+   login answer, `view custom data` on `access` (A2) tells who is an admin. Admins see read-only pages there; a broken `backendUrl` is fixed by a settings editor (normally the operator).
 3. „Sicherung“ and „Einrichtung“ are shown to operators only, whether or not they are admins.
 4. E15: whoever has edit rights on `settings` is trusted with `backendUrl`; with W2 that is normally only the
    operator, a ChurchTools super admin.

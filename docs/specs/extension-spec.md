@@ -67,7 +67,7 @@
 
 **Defined in [`wizard-spec.md`](wizard-spec.md) section 3.1:** the roles are user, admin,
 settings editor and **operator** (a ChurchTools super admin with the module's `view` and `create custom category`,
-wizard spec W3). Admins see „Zugriff“ and „Backend & Status“ read-only
+wizard spec W3). Admins see every settings page read-only (4.4)
 and write no category (W2); „Sicherung“ and „Einrichtung“ are shown to operators only (3.1 rule 3 there). Which
 ChurchTools rights each group gets, and why, is section 16 with wizard spec 3.2.
 
@@ -81,16 +81,20 @@ The app computes one state at startup (`src/app/`), in this order. The first mat
 | 2 | `whoami` is anonymous, or the extension's `view` permission is missing | `no-access` | „Du hast keinen Zugriff auf diese Erweiterung. Wende dich an die Verantwortlichen in deiner Gemeinde.“ |
 | 3 | Data of an outdated installation (6.3) | `outdated-installation` | Operators: the migration wizard (wizard spec part B). Others: the waiting text (3.3). Without the migration's folder (wizard spec 7), everyone: „Diese Installation stammt von einer älteren CtPassStore-Version. Installiere zuerst die letzte Version mit Datenumstellung (0.x) und stelle die Daten damit um.“ |
 | 4 | Stored data has a newer `schema` than the code (a single value; a newer value among several is row 4a) | `update-needed` | „Bitte aktualisiere die Erweiterung.“ (admins: with the versions) |
-| 4a | `settings`, or `access` if the person can read it, holds more than one value (6.2), also when one of them has a newer `schema` (it can't be kept) | `backend-error` | Users: as row 7. Settings editors: „In ChurchTools sind mehrere Werte für „{Kategorien}“ gespeichert. Die Erweiterung verwendet keinen davon, bis unter „Einstellungen“ ausgewählt ist, welcher bleibt.“ with a link to „Einstellungen“. No login, nothing is sent to any backend address. |
+| 4a | `settings`, or `access` if the person can read it, holds more than one value (6.2), also when one of them has a newer `schema` (it can't be kept) | `backend-error` | Users: as row 7. Settings editors and admins (below): „In ChurchTools sind mehrere Werte für „{Kategorien}“ gespeichert. Die Erweiterung verwendet keinen davon, bis unter „Einstellungen“ ausgewählt ist, welcher bleibt.“ with a link to „Einstellungen“. No login, nothing is sent to any backend address. |
 | 5 | `settings` missing, invalid, or without `backendUrl` or `oauthClientId` | `setup-needed` | Operators: the setup wizard (wizard spec 5, on every path). Others: the waiting text. |
 | 6 | Backend login fails with `no-service-access` | `no-access` | As in row 2 |
-| 7 | Backend unreachable, or login fails otherwise | `backend-error` | Users: „Der Dienst ist gerade nicht erreichbar. Versuch es später noch einmal.“ Settings editors (3.1): the problem text plus a link to „Backend & Status“. |
+| 7 | Backend unreachable, or login fails otherwise | `backend-error` | Users: „Der Dienst ist gerade nicht erreichbar. Versuch es später noch einmal.“ Settings editors and admins (below): the problem text plus a link to „Backend & Status“. |
 | 8 | Backend `MAJOR.MINOR` differs from the extension's | `version-mismatch` | As in `versioning.md` section 3 |
 | 9 | Login answer `admin: false` | `user` | The password card |
 | 10 | Login answer `admin: true` | `admin` | The admin frame |
 
 In row 4 („admins: with the versions“) the versions go to settings editors and operators: the app doesn't
 log in to the backend in that state, so there is no `admin` answer to go by.
+
+In `backend-error` there is no `admin` answer either. There, whoever has `view custom data` on `access` counts as an
+admin for what is shown: the admin group has that right (16.2 A2), the users group doesn't. Once the login works, only
+its answer counts.
 
 ### 3.3 Waiting text
 
@@ -111,8 +115,8 @@ instead of the page for anyone else (display only, like everything role-derived)
 | `/` | Mein Passwort | everyone with access |
 | `/manage`, `/manage/:personId` | Passwörter verwalten; the person stays selected on reload | admins |
 | `/settings` | Settings overview | admins, settings editors |
-| `/settings/rules` | Passwortregeln | settings editors |
-| `/settings/texts` | Texte | settings editors |
+| `/settings/rules` | Passwortregeln | admins, settings editors |
+| `/settings/texts` | Texte | admins, settings editors |
 | `/settings/access` | Zugriff | admins, settings editors |
 | `/settings/access/clients/new`, `/settings/access/clients/:id` | Add or edit a machine client | settings editors of `access` |
 | `/settings/backend` | Backend & Status | admins, settings editors |
@@ -210,6 +214,11 @@ eins fest.“ and reads the status again, so nobody believes the old password st
 Cards the person can't use are shown disabled with the missing right, not hidden, except Sicherung and Einrichtung
 (wizard spec 3.1 rule 3): both are shown to operators only. Sub-pages have a „‹ Einstellungen“ back link.
 
+**Read-only:** admins without `edit custom data` on the category see the pages with the stored values, but every field is
+disabled, and there is no Save, Discard, repair or choice between several values (6.2). On „Passwortregeln“, „Texte“ and
+„Backend & Status“ a line says so and names the missing right. The client form, Sicherung and Einrichtung have no
+read-only view.
+
 **Saving on every settings page:** Save and Discard are disabled until something changes; success shows as inline
 „Gespeichert“ (`role="status"`). A save compares `revision` (6.1) and reports a conflict instead of overwriting:
 „{Name} hat die Einstellungen inzwischen geändert. Lade neu, um die Änderungen zu sehen.“ (or without a name if
@@ -303,7 +312,7 @@ refused at the field and by the store (stored texts with them are dropped on rea
   Changing it shows a warning that machine clients sign tokens for this address (backend spec 4.4a).
   Whoever can change this address can make users' browsers send their ChurchTools password (when
   `requirePasswordForPasswordChange` is on) and new secondary passwords to another server. That is everyone with
-  `edit custom data` on the `settings` category (normally the admin group, which the setup grants it, 16.2), everyone
+  `edit custom data` on the `settings` category (normally only the operator, 16.2), everyone
   who can grant that right, and everyone who can change the members of a group holding it; all of them must therefore
   be as trustworthy as ChurchTools administrators (E15). As soon as the field
   differs from the stored address, the page warns about this, and saving asks in a danger dialog naming the old and the
@@ -322,11 +331,14 @@ refused at the field and by the store (stored texts with them are dropped on rea
 - „Selbsttest“ (admins only, as the backend requires; settings editors who aren't admins see a note): the checks of
   `GET /v1/test` as a list with colored dots and messages (plain text); it runs once when the page opens, and a button
   runs it again. The write test (`?write=1`) is a separate button with a short explanation and never runs on its own.
+  The write test is offered only to people who may edit `settings`.
   Both go to the address the app runs with. A read-only run also updates the overview's pill.
 - Shows the backend version.
-- **Rights:** the page needs `edit custom data` on `settings` (the right that changes `backendUrl`, E15), for admins
-  too; without it the page names the missing right and reads nothing, and the overview shows its card disabled. The
-  self-test needs the admin role as well (the backend answers it only for admins).
+- After a failed backend login there is no token for a self-test and no version to show. The page then says so, says why
+  the login failed, and offers „Erneut anmelden“.
+- **Rights:** changing the address needs `edit custom data` on `settings` (E15), for admins too; without it admins see
+  the page read-only (4.4). For anyone else the page names the missing right and reads nothing, and the overview shows
+  its card disabled. The self-test needs the admin role (the backend answers it only for admins).
 
 ### 4.9 Über
 
@@ -424,7 +436,8 @@ The folders above are the app's own.
   stored text: the newest value is the one most likely planted, so it is never shown first, and it is labelled
   „zuletzt angelegt“.
   - Every settings page of that category (Passwortregeln, Texte, Backend & Status for `settings`; Zugriff and the client
-    form for `access`) shows the values instead of its form: value ID, revision, state (valid, invalid with the number
+    form for `access`) shows the values instead of its form (admins without the edit right are only told that there are
+    several): value ID, revision, state (valid, invalid with the number
     of problems, newer version), and the fields that decide where passwords go and who may read them, marked where
     they differ between the values (compared on the full stored values, not the cut text): for `settings` the backend
     address with, for every address, the host the browser connects to (4.8; marked as the real host when the browser

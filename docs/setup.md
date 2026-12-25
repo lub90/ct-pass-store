@@ -150,7 +150,7 @@ without the assistant.
 
 ## Check the installation
 
-The last page of the assistant shows the backend's self-test. You can run it again any time: open „Backend & Status“ in
+The last page of the assistant shows the backend's self-test. You or any admin can run it again any time: open „Backend & Status“ in
 the extension, or call `GET /v1/test` as an admin (see
 [`configuration.md`](../backend/docs/configuration.md#test-the-backend)).
 
