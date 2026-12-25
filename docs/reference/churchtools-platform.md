@@ -508,9 +508,11 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     A second person with the same first and last name is refused before validation (`400 Duplicate found`, `errors:
     []`, `args.duplicatePersonId`) unless `?force=true`; the wizard always sends `force`, the login name keeps it
     unique. `DELETE /persons/{id}` → `204`.
-  - **`setPersonPassword` (wizard spec 14.5):** since 3.140.2 (measured 2026-12-25) ChurchTools refuses a password that
-    contains a part of the person's name (`200` with `status: 'fail'`, the same answer as without "simulate persons"); a
-    random one is accepted. Before, no password was refused: an empty one and one containing
+  - **`setPersonPassword` (wizard spec 14.5):** measured 2026-12-25 on 3.140.2, ChurchTools applies password rules here
+    (`200` with `status: 'fail'`, the same answer as without "simulate persons"). Refused: the whole first name in any
+    case, 6 characters, only lower case, only digits, empty. Accepted: 8 and more random characters with upper case,
+    lower case and digits, also with half the first name or one word of the last name. The exact rules (minimum length,
+    required character types) weren't separated. On earlier versions no password was refused: an empty one and one containing
     `ctpassstore` both answered `200 {"status":"success","data":null}`. So there is no "refused" answer to tell from
     "switched off"; the wizard applies its own rules. An unknown person ID, also one deleted a moment before:
     `404` (JSON `Person [<id>] not found.`); without the `CSRF-Token` header `401 CSRF-Token is

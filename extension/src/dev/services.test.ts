@@ -148,8 +148,8 @@ describe('createDemoServices', () => {
 
     it('setup-needed: the backend accepts the service password the wizard set; the foreign address binds to another ChurchTools', async () => {
         const services = createDemoServices('de', env(withScenario('setup-needed')));
-        await services.ct.setPersonPassword(9006, 'DemoServicePassword1');
-        const body = { serviceLogin: 'ctpassstore-api', servicePassword: 'DemoServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' };
+        await services.ct.setPersonPassword(9006, 'SampleServicePassword1');
+        const body = { serviceLogin: 'ctpassstore-api', servicePassword: 'SampleServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' };
         await expect(services.backend(DEMO_FOREIGN_BACKEND_URL).postSetup(body)).resolves.toMatchObject({ instanceUrl: DEMO_FOREIGN_CT_ORIGIN });
         await expect(services.backend(DEMO_SETUP_BACKEND_URL).postSetup({ ...body, servicePassword: 'wrong' })).rejects.toMatchObject({ slug: 'setup-check-failed' });
         await expect(services.backend(DEMO_SETUP_BACKEND_URL).postSetup(body)).resolves.toMatchObject({ instanceUrl: DEMO_CT_ORIGIN });
@@ -157,8 +157,8 @@ describe('createDemoServices', () => {
 
     it('setup-needed: after the setup the login popup answers with a code the demo backend takes', async () => {
         const services = createDemoServices('de', env(withScenario('setup-needed')));
-        await services.ct.setPersonPassword(9006, 'DemoServicePassword1');
-        await services.backend(DEMO_SETUP_BACKEND_URL).postSetup({ serviceLogin: 'ctpassstore-api', servicePassword: 'DemoServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' });
+        await services.ct.setPersonPassword(9006, 'SampleServicePassword1');
+        await services.backend(DEMO_SETUP_BACKEND_URL).postSetup({ serviceLogin: 'ctpassstore-api', servicePassword: 'SampleServicePassword1', oauthClientId: 'c', oauthClientSecret: 's' });
         services.auth.configure({ backendUrl: DEMO_SETUP_BACKEND_URL, clientId: 'c' });
         services.auth.bindPerson(DEMO_ADMIN_ID);
         await services.auth.loginInPopup();
