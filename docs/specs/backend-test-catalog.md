@@ -158,6 +158,9 @@ normal case names it ("→ PV-05").
 - [x] **CF-07** (S · U, A) A leftover `CORS` key with any value (a valid list, `'*'`, a string, `[]`) is ignored: the
   configuration loads, and "Credentials file" stays `ok` with the note that `CORS` is no longer used and can be
   deleted — 3.1
+- [x] **CF-08** (! · U, A) Nothing `credentials.php` prints gets out, neither in a response nor from `bin/cleanup.php`:
+  without the opening PHP tag → `misconfigured` (CLI: exit 2) without any of the content; text before the tag is dropped
+  and the values load; also when the file calls `exit` or throws. `tuning.php` uses the same loader — 3.1
 - [x] **CF-04** (! · U) Wrong types and formats: `CT_API_URL` not a URL, with `http://`, with a query string or with
   credentials in it; keys with wrong types → `misconfigured`
   naming the key — 3.1

@@ -25,6 +25,7 @@ use CtPassStore\Application\SelfCheck\SelfCheck;
 use CtPassStore\Application\SetPassword;
 use CtPassStore\Cli\CleanupCommand;
 use CtPassStore\Config\BackendConfig;
+use CtPassStore\Config\PhpFile;
 use CtPassStore\Config\Tuning;
 use CtPassStore\Domain\PasswordPolicy;
 use CtPassStore\Http\Controller\AuthController;
@@ -294,10 +295,7 @@ final class Kernel
         $out = $seams->out ?? STDOUT;
         $err = $seams->err ?? STDERR;
         try {
-            if (!is_readable($credentialsPath)) {
-                throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
-            }
-            $config = BackendConfig::fromArray(require $credentialsPath, $credentialsPath, $cacheDir);
+            $config = BackendConfig::fromArray(self::credentials($credentialsPath), $credentialsPath, $cacheDir);
             $tuning = Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
             fwrite($err, 'Configuration error: ' . $e->getMessage() . "\n");
@@ -343,18 +341,7 @@ final class Kernel
             return self::setup($credentialsPath, $cacheDir, $logFile, self::installer($credentialsPath, $cacheDir, $logFile, $version), $version);
         }
         try {
-            if (!is_readable($credentialsPath)) {
-                throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
-            }
-            try {
-                $credentials = require $credentialsPath;
-            } catch (\Throwable $e) {
-                // A syntax or runtime error in the file. Only the class is logged and nothing of the parser's message is
-                // shown: it could quote a line of the file.
-                error_log('ctpassstore: credentials.php failed to load: ' . $e::class);
-                throw new ConfigurationException('config/credentials.php can\'t be loaded (a syntax or runtime error in the file). Fix it or restore it from a backup.');
-            }
-            $config = BackendConfig::fromArray($credentials, $credentialsPath, $cacheDir);
+            $config = BackendConfig::fromArray(self::credentials($credentialsPath), $credentialsPath, $cacheDir);
             // Only here, after the setup-mode return: a fresh installation never reads tuning.php.
             $tuning = Tuning::load($tuningPath);
         } catch (ConfigurationException $e) {
@@ -367,6 +354,26 @@ final class Kernel
         $churchTools = $seams->churchTools ?? self::churchToolsClient($config, $tuning, $seams);
 
         return self::create($config, $churchTools, self::logger($logFile, $config->logLevel, $version), null, null, $tuning);
+    }
+
+    /**
+     * What `credentials.php` returns; {@see PhpFile} drops anything it prints.
+     *
+     * @throws ConfigurationException if the file isn't readable or fails to load
+     */
+    private static function credentials(string $path): mixed
+    {
+        if (!is_readable($path)) {
+            throw new ConfigurationException('config/credentials.php is missing or not readable by PHP.');
+        }
+        try {
+            return PhpFile::load($path);
+        } catch (\Throwable $e) {
+            // A syntax or runtime error in the file. Only the class is logged and nothing of the parser's message is
+            // shown: it could quote a line of the file.
+            error_log('ctpassstore: credentials.php failed to load: ' . $e::class);
+            throw new ConfigurationException('config/credentials.php can\'t be loaded (a syntax or runtime error in the file). Fix it or restore it from a backup.');
+        }
     }
 
     /**

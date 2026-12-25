@@ -7,6 +7,7 @@ namespace CtPassStore\Tests\Contract;
 use CtPassStore\Application\Auth\UserTokens;
 use CtPassStore\Application\Exception\ConfigurationException;
 use CtPassStore\Config\BackendConfig;
+use CtPassStore\Config\PhpFile;
 use CtPassStore\Domain\PersonId;
 use CtPassStore\Domain\PersonPrincipal;
 use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
@@ -59,7 +60,7 @@ final class LiveEntriesTest extends TestCase
     {
         ContractPrerequisites::assertMet();
         try {
-            self::$config = BackendConfig::fromArray(require __DIR__ . '/../../config/credentials.php', 'credentials.php', sys_get_temp_dir());
+            self::$config = BackendConfig::fromArray(PhpFile::load(__DIR__ . '/../../config/credentials.php'), 'credentials.php', sys_get_temp_dir());
         } catch (ConfigurationException $e) {
             self::markTestSkipped('The local backend isn\'t configured completely: ' . $e->getMessage());
         }

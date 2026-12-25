@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace CtPassStore\Tests\Support\LiveInstance;
 
 use CtPassStore\Application\Auth\UserTokens;
+use CtPassStore\Config\PhpFile;
 use CtPassStore\Infrastructure\Auth\FirebaseTokenCodec;
 use CtPassStore\Infrastructure\Time\SystemClock;
 use CtPassStore\Tests\Contract\Helpers\ContractPrerequisites;
@@ -98,7 +99,7 @@ final class LiveRun
     {
         $apiUrl = getenv('CT_API_URL');
         /** @var array<string, mixed> $credentials */
-        $credentials = require self::CREDENTIALS;
+        $credentials = PhpFile::load(self::CREDENTIALS);
 
         // Making the client sends nothing; openWith() checks the instance before the first call.
         return self::openWith(new ChurchToolsCalls((string) $apiUrl), $credentials, $apiUrl, (string) getenv('CT_API_TOKEN'), $namePrefix);

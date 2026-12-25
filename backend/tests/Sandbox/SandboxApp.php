@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Sandbox;
 
+use CtPassStore\Config\PhpFile;
 use CtPassStore\Infrastructure\ChurchTools\ChurchToolsClient;
 use CtPassStore\Infrastructure\ChurchTools\Credential;
 use CtPassStore\Infrastructure\ChurchTools\GuzzleChurchToolsClient;
@@ -39,7 +40,7 @@ final class SandboxApp
         if ($inner === null) {
             // Loaded in a scope of its own: credentials.php sets variables (its `$env`) that would replace ours.
             /** @var array{CT_API_URL: string, CT_API_TOKEN: string} $credentials */
-            $credentials = (static fn(string $path): mixed => require $path)($credentialsPath);
+            $credentials = PhpFile::load($credentialsPath);
             $inner = new GuzzleChurchToolsClient($credentials['CT_API_URL'], Credential::loginToken($credentials['CT_API_TOKEN']));
         }
 
