@@ -307,11 +307,14 @@ describe('planRestore accessChange: what the restore changes in access', () => {
         const open = { role: 'users', oldGroupId: 50, deleteOld: true };
         const other = { role: 'admins', oldGroupId: 51, deleteOld: false };
         const changeOf = (fromFile: Record<string, unknown>, now: Record<string, unknown>) => planRestore(file({ access: [access(fromFile)] }), state({ access: [access(now)] })).accessChange!.pending;
-        expect(changeOf({}, { pendingGroupChange: open })).toEqual({ file: null, current: open, differs: true });
-        expect(changeOf({ pendingGroupChange: open }, {})).toEqual({ file: open, current: null, differs: true });
-        expect(changeOf({ pendingGroupChange: other }, { pendingGroupChange: open })).toEqual({ file: other, current: open, differs: true });
-        expect(changeOf({ pendingGroupChange: open }, { pendingGroupChange: open })).toEqual({ file: open, current: open, differs: false });
-        expect(changeOf({}, {})).toEqual({ file: null, current: null, differs: false });
+        expect(changeOf({}, { pendingGroupChange: open })).toEqual({ brought: null, dropped: [open] });
+        expect(changeOf({ pendingGroupChange: open }, {})).toEqual({ brought: open, dropped: [] });
+        expect(changeOf({ pendingGroupChange: other }, { pendingGroupChange: open })).toEqual({ brought: other, dropped: [open] });
+        expect(changeOf({ pendingGroupChange: open }, { pendingGroupChange: open })).toEqual({ brought: null, dropped: [] });
+        expect(changeOf({}, {})).toEqual({ brought: null, dropped: [] });
+        // Several different values now: each one's open change goes, although none counts as the current value.
+        const several = state({ access: [access({ pendingGroupChange: open }), access({ revision: 9 }), access({ revision: 10, pendingGroupChange: open }), access({ pendingGroupChange: other })] });
+        expect(planRestore(file({ access: [access()] }), several).accessChange!.pending).toEqual({ brought: null, dropped: [open, other] });
         const plan = planRestore(file({ access: [access({ pendingGroupChange: open })] }), state({ access: [access()] }));
         expect(plan.writes.find((w) => w.category === 'access')!.values[0]).toMatchObject({ pendingGroupChange: open });
     });

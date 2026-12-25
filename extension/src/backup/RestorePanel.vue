@@ -180,13 +180,13 @@ async function onPick(event: Event): Promise<void> {
 const hostOk = computed(() => !plan.value?.needsTypedHost || typedHost.value.trim().toLowerCase() === plan.value.currentInstance);
 const keyOk = computed(() => !plan.value?.keyChange || keyConfirmed.value);
 /**
- * When `access` changes (another group or service user, a machine client added or changed), the restore starts
+ * When `access` changes (another group or service user, an open group change, a machine client added or changed), the restore starts
  * only after the names of what changes are shown (each looked up, or „unbekannt“).
  */
 const accessOk = computed(() => {
     const change = plan.value?.accessChange;
     if (!change) return true;
-    const changes = change.groups.some((g) => g.differs) || change.serviceUser.differs || change.clients.added.length > 0 || change.clients.changed.length > 0;
+    const changes = change.groups.some((g) => g.differs) || change.serviceUser.differs || change.pending.brought !== null || change.pending.dropped.length > 0 || change.clients.added.length > 0 || change.clients.changed.length > 0;
     return !changes || accessSettled.value;
 });
 const ready = computed(() => phase.value === 'planned' && plan.value !== null && hostOk.value && keyOk.value && accessOk.value);

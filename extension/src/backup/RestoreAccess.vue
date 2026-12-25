@@ -16,7 +16,7 @@ import { cut } from '../admin/machine-clients';
 import { useServices } from '../app/services';
 import type { AccessChange, ShownClient } from './plan';
 import { throttle } from './throttle';
-import { Pill } from 'ct-extension-utils';
+import { Pill, isolate } from 'ct-extension-utils';
 
 const props = defineProps<{ change: AccessChange }>();
 /** Every lookup has answered (a name, or „unbekannt“ after any error); right away when there is none. */
@@ -41,7 +41,8 @@ const allClients = (): ShownClient[] => [...props.change.clients.added, ...props
 onMounted(() => {
     const { ct } = services;
     const queued = throttle(9);
-    const groupIds = distinct(props.change.groups.flatMap((g) => [g.file, g.current]));
+    const { brought, dropped } = props.change.pending;
+    const groupIds = distinct([...props.change.groups.flatMap((g) => [g.file, g.current]), brought?.oldGroupId, ...dropped.map((p) => p.oldGroupId)]);
     const personIds = distinct([props.change.serviceUser.file, props.change.serviceUser.current]);
     const creatorIds = distinct(allClients().map((c) => c.createdBy)).slice(0, MAX_CREATORS);
     groups.value = Object.fromEntries(groupIds.map((id) => [id, { state: 'loading' }]));
@@ -78,6 +79,10 @@ onMounted(() => {
 const okGroup = (id: number) => {
     const g = groups.value[id];
     return g?.state === 'ok' ? g : null;
+};
+const groupText = (id: number): string => {
+    const g = okGroup(id);
+    return g ? t('access.pending.group', { name: isolate(g.name), id }) : t('access.pending.groupById', { id });
 };
 const okPerson = (id: number) => {
     const p = persons.value[id];
@@ -195,23 +200,22 @@ const lists = [
                 </tr>
             </tbody>
         </table>
-        <template v-if="change.pending.differs">
-            <p
-                v-if="change.pending.current"
-                class="cps-restore__pending-dropped"
-            >
-                {{ t('backup.restore.access.pendingDropped', { role: t(`access.roles.${change.pending.current.role}`), id: change.pending.current.oldGroupId }) }}
-            </p>
-            <p
-                v-if="change.pending.file"
-                class="cps-restore__pending-file"
-            >
-                {{ t('backup.restore.access.pendingFile', { role: t(`access.roles.${change.pending.file.role}`), id: change.pending.file.oldGroupId }) }}
-                <template v-if="change.pending.file.deleteOld">
-                    {{ t('backup.restore.access.pendingFileDelete') }}
-                </template>
-            </p>
-        </template>
+        <p
+            v-for="(pending, i) in change.pending.dropped"
+            :key="i"
+            class="cps-restore__pending-dropped"
+        >
+            {{ t('backup.restore.access.pendingDropped', { role: t(`access.roles.${pending.role}`), group: groupText(pending.oldGroupId) }) }}
+        </p>
+        <p
+            v-if="change.pending.brought"
+            class="cps-restore__pending-file"
+        >
+            {{ t('backup.restore.access.pendingFile', { role: t(`access.roles.${change.pending.brought.role}`), group: groupText(change.pending.brought.oldGroupId) }) }}
+            <template v-if="change.pending.brought.deleteOld">
+                {{ t('backup.restore.access.pendingFileDelete') }}
+            </template>
+        </p>
         <template
             v-for="list in lists"
             :key="list.kind"

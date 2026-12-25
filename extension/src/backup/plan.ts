@@ -65,8 +65,8 @@ export interface AccessChange {
     noCurrent: boolean;
     groups: { role: 'users' | 'admins'; file: number | null; current: number | null; differs: boolean }[];
     serviceUser: { file: number | null; current: number | null; differs: boolean };
-    /** An open group change (spec 16.5): the restore drops the current one, or brings one from the file. */
-    pending: { file: PendingGroupChange | null; current: PendingGroupChange | null; differs: boolean };
+    /** Open group changes (spec 16.5): the one the file brings, and those stored now (in any value) that go. */
+    pending: { brought: PendingGroupChange | null; dropped: PendingGroupChange[] };
     /** By id: in the file only, now only, in both but not the same (the file's version shown); the rest counted. */
     clients: { added: ShownClient[]; removed: ShownClient[]; changed: ShownClient[]; unchanged: number };
 }
@@ -195,11 +195,14 @@ function accessChangeOf(written: unknown, current: unknown[]): AccessChange {
         else clients.unchanged++;
     }
     for (const [id, entry] of now.clients) if (!file.clients.has(id)) clients.removed.push(entry.shown);
+    const same = (a: PendingGroupChange | null, b: PendingGroupChange | null): boolean => JSON.stringify(a) === JSON.stringify(b);
+    const dropped: PendingGroupChange[] = [];
+    for (const { pending } of current.map(accessParts)) if (pending !== null && !same(pending, file.pending) && !dropped.some((d) => same(d, pending))) dropped.push(pending);
     return {
         noCurrent,
         groups: (['users', 'admins'] as const).map((role) => ({ role, ...pairOf(file.group(role), now.group(role)) })),
         serviceUser: pairOf(file.serviceUser, now.serviceUser),
-        pending: { file: file.pending, current: now.pending, differs: JSON.stringify(file.pending) !== JSON.stringify(now.pending) },
+        pending: { brought: same(file.pending, now.pending) ? null : file.pending, dropped },
         clients,
     };
 }

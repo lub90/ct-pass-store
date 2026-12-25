@@ -644,17 +644,38 @@ describe('„Sicherung“: restore shows what changes in access', () => {
         expect(changed[0]!.find('code').text()).toBe(keyFingerprint(Buffer.alloc(32, 9)));
     });
 
-    it('says that a restore drops the open group change, and which one the file brings', async () => {
-        const open = { role: 'users', oldGroupId: 50, deleteOld: false };
-        const dropped = await start({ ...START, access: { ...RESTORED_ACCESS, pendingGroupChange: open } });
-        await pickFile(dropped.wrapper, backupOf({ access: [RESTORED_ACCESS] }));
-        expect(dropped.wrapper.find('main .cps-restore__pending-dropped').text()).toContain('ID 50');
-        expect(dropped.wrapper.find('main .cps-restore__pending-file').exists()).toBe(false);
-        dropped.wrapper.unmount();
-        const brought = await start({ ...START, access: RESTORED_ACCESS });
-        await pickFile(brought.wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, pendingGroupChange: { ...open, deleteOld: true } }] }));
-        expect(brought.wrapper.find('main .cps-restore__pending-file').text()).toContain('ID 50');
-        expect(brought.wrapper.find('main .cps-restore__pending-dropped').exists()).toBe(false);
+    describe('an open group change', () => {
+        const open = { role: 'users', oldGroupId: 41, deleteOld: false };
+        const DELETE_TEXT = 'Dabei soll die alte Gruppe gelöscht werden.';
+        const notes = async (now: object, fromFile: object) => {
+            const { wrapper } = await start({ ...START, access: { ...RESTORED_ACCESS, ...now } });
+            await pickFile(wrapper, backupOf({ access: [{ ...RESTORED_ACCESS, ...fromFile }] }));
+            const text = (part: string) => wrapper.findAll(`main .cps-restore__pending-${part}`).map((p) => p.text().replace(/[\u2068\u2069]/g, ''));
+            return { dropped: text('dropped'), brought: text('file') };
+        };
+
+        it('says that a restore drops the open group change, naming the old group', async () => {
+            const { dropped, brought } = await notes({ pendingGroupChange: open }, {});
+            expect(dropped).toEqual([expect.stringContaining('„CtPassStore Admins“ (ID 41)')]);
+            expect(brought).toEqual([]);
+        });
+
+        it('names the one the file brings, and whether the group is to be deleted', async () => {
+            const kept = await notes({}, { pendingGroupChange: open });
+            expect(kept.dropped).toEqual([]);
+            expect(kept.brought).toEqual([expect.stringContaining('„CtPassStore Admins“ (ID 41)')]);
+            expect(kept.brought[0]).not.toContain(DELETE_TEXT);
+        });
+
+        it('a delete it brings is named, a group ChurchTools doesn’t show by its ID', async () => {
+            const { brought } = await notes({}, { pendingGroupChange: { ...open, oldGroupId: 5050, deleteOld: true } });
+            expect(brought).toEqual([expect.stringContaining('mit der ID 5050')]);
+            expect(brought[0]).toContain(DELETE_TEXT);
+        });
+
+        it('the same one now and in the file: no note', async () => {
+            expect(await notes({ pendingGroupChange: open }, { pendingGroupChange: open })).toEqual({ dropped: [], brought: [] });
+        });
     });
 
     it('a changed service user shows name and login of both', async () => {
