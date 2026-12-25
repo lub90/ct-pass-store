@@ -8,8 +8,11 @@
 /.gitleaksignore @lub90
 /scripts/check-gitleaks-exceptions.sh @lub90
 /backend/tests/keys/ @lub90
-/.claude/ @lub90
-/CLAUDE.md @lub90
+# Claude Code instructions, in any folder
+.claude/ @lub90
+CLAUDE.md @lub90
+/.mcp.json @lub90
+/SECURITY.md @lub90
 /docs/threat-model.md @lub90
 /backend/.htaccess @lub90
 /backend/public/ @lub90

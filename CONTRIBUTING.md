@@ -37,7 +37,7 @@ Rules for changing them:
 
 - New backend test cases go into the [backend test catalog](docs/specs/backend-test-catalog.md) first, then into the
   tests.
-- The numbers of spec sections, catalog cases and accepted risks are stable, because other documents cite them. A
+- The numbers of spec sections and catalog cases and the numbers or names of accepted risks are stable, because other documents cite them. A
   removed one stays in place as "(unused)".
 - Two files keep their paths and headings: [`backend/docs/problems.md`](backend/docs/problems.md) (the backend's
   error `type` values point to its anchors; `ProblemTypeTest` keeps both in sync) and
