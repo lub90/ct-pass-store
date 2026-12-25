@@ -207,6 +207,9 @@ for (const { part, checks, needed, advisory } of [
 
   test(`${part}.yml: only an advisory run may fail without failing its job`, () => {
     assert.deepEqual([...text.matchAll(/continue-on-error: (.*)/g)].map((m) => m[1]), advisory);
+    if (advisory.length === 0) return;
+    assert.match(text, /\n {8}advisory: \[false\]\n {8}include:\n/); // the supported PHP versions
+    assert.ok([...text.matchAll(/advisory: true/g)].length <= 1); // at most the next one
   });
 
   test(`${part}.yml: the closing job always reports, green only when the checks passed or weren't needed`, () => {

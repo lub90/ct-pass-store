@@ -485,7 +485,7 @@ file outside that list needs the list extended; it takes only literal paths and 
 when the checks passed or weren't needed, and red otherwise. Don't make the check jobs themselves required: a pull
 request that doesn't need them would never get them. Whoever renames one of the four jobs must rename it in the ruleset
 too, or every pull request waits for the old name. In the ruleset, each check has GitHub Actions as its source, so
-nothing else can report it. The weekly runs on `main` can still turn red without a change, when
+no other app and no status set by hand can report it; another workflow in this repository still could. The weekly runs on `main` can still turn red without a change, when
 a new advisory hits a dependency.
 
 The contract tests and the browser tests don't run in CI (see above). `.github/workflows/backend.yml` runs the
