@@ -43,6 +43,8 @@ works with backend `0.1.x`.
   on restore) and the token in the error object, and with that in logs and the console.
 - **Security update of the crypto library** (node-forge 1.4.4). A manipulated public key, in the key settings or in a backup file
   opened for restore, can no longer freeze the browser tab while it is read. Keys already stored keep working with the same fingerprint.
+- **Security updates of dependencies:** vue-i18n 11.4.29 and axios 1.22.0, and the development tools (typescript-eslint,
+  minimatch, glob, editorconfig). `npm audit` reports nothing.
 - **For developers:** node-forge is pinned to 1.4.4 (22 advisories in 1.4.0); the `package-lock.json` entry is edited by
   hand. `src/crypto/forge-upgrade.test.ts` checks stored keys, the PEM ReDoS and nested BIT STRINGs.
 - **For developers:** the ChurchTools layer, the KV store, the fake ChurchTools and the design system now come from the

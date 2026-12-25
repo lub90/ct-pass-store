@@ -139,6 +139,11 @@ hand: take `resolved` and `integrity` from `npm view <pkg>@<ver> dist.tarball di
 `grep git+ssh package-lock.json` prints nothing. For a direct dependency, change the root `packages[""]` line too: it
 mirrors `package.json`, and `npm ci` refuses a lockfile where the two disagree.
 
+`overrides` in `package.json` lift `glob` and `editorconfig` below `js-beautify` (a dependency of `@vue/test-utils`, which
+uses neither: only the command line of js-beautify does) to versions without known advisories. `npm ls` reports
+`minimatch` as `invalid` because of them, although its version fits; `npm ci` is not affected. Drop the overrides once
+`js-beautify` itself requires fixed versions.
+
 node-forge (key generation, private-key encryption, parsing stored public keys) is pinned exactly. A bump must keep
 `src/crypto/forge-upgrade.test.ts` green: it reads a public key written by an older forge (SPKI with CRLF, and the
 PKCS#1 form) through the schema check and the fingerprint, and pins the parser fixes (PEM ReDoS, nested BIT STRINGs).
