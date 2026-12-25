@@ -22,6 +22,11 @@ home or mobile internet connection, the same read took 1–2.5 s in tests.
 **Turn on OPcache if your host offers it.** Without it, PHP compiles the backend's files on every request, which adds
 roughly 30–40 ms. How to turn it on is described in [`configuration.md`](../backend/docs/configuration.md#opcache).
 
+**What every user needs in ChurchTools:** a login name (field „Benutzername“) they may see themselves. ChurchTools
+hides it from a person whose right „Sicherheitslevel eigene Daten sehen“ is missing or too low, and then they can't
+log in to the backend. See [Users must see their own login
+name](operator-guide.md#users-must-see-their-own-login-name).
+
 ## Get the packages
 
 **From a release:** the GitHub release `extension-vX.Y.Z` of

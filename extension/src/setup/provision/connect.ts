@@ -14,12 +14,12 @@ import { sameMajorMinor } from '../../app/version';
  * - `configured`: `409 already-configured` (→ reconnect, wizard spec 6).
  * - `misconfigured`: `500 misconfigured`; `detail` is the backend's technical text (for „Details“ only).
  * - `version`: another `MAJOR.MINOR`; `detail` is the backend's version.
- * - `tests`: at least one local check failed; `failed` names them in the backend's order.
+ * - `tests`: at least one local check failed; `failed` has their names and messages (the backend's plain text) in its order.
  */
 export type PrecheckOutcome =
     | { kind: 'ok' }
     | { kind: 'certificate' | 'not-ctpassstore' | 'configured' | 'misconfigured' | 'version'; detail?: string }
-    | { kind: 'tests'; failed: string[] };
+    | { kind: 'tests'; failed: { name: string; message: string }[] };
 
 const withoutToken = (baseUrl: string): Pick<BackendApi, 'getSetup'> => createBackendApi(baseUrl, () => null);
 
@@ -47,7 +47,7 @@ export async function precheck(
         throw error;
     }
     if (!sameMajorMinor(extensionVersion, answer.version)) return { kind: 'version', detail: answer.version };
-    const failed = answer.tests.filter((t) => t.status === 'fail').map((t) => t.name);
+    const failed = answer.tests.filter((t) => t.status === 'fail').map(({ name, message }) => ({ name, message }));
     return failed.length > 0 ? { kind: 'tests', failed } : { kind: 'ok' };
 }
 

@@ -4,7 +4,9 @@ declare(strict_types=1);
 
 namespace CtPassStore\Tests\Unit\Infrastructure\ChurchTools;
 
+use CtPassStore\Application\Failure\Reason;
 use CtPassStore\Infrastructure\ChurchTools\Exception\InvalidResponseException;
+use CtPassStore\Infrastructure\ChurchTools\Exception\UsernameHiddenException;
 use CtPassStore\Infrastructure\ChurchTools\Permissions;
 use CtPassStore\Infrastructure\ChurchTools\WhoAmI;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -30,9 +32,10 @@ final class AnswersTest extends TestCase
         yield 'no id' => [['cmsUserId' => 'jdoe']];
         yield 'id as string' => [['id' => '5', 'cmsUserId' => 'jdoe']];
         yield 'id as float' => [['id' => 5.0, 'cmsUserId' => 'jdoe']];
-        yield 'no username' => [['id' => 5]];
+        yield 'no username of the anonymous person' => [['id' => -1]];
+        yield 'username null and id 0' => [['id' => 0, 'cmsUserId' => null]];
+        yield 'username null and id as string' => [['id' => '5', 'cmsUserId' => null]];
         yield 'username as number' => [['id' => 5, 'cmsUserId' => 5]];
-        yield 'username null' => [['id' => 5, 'cmsUserId' => null]];
     }
 
     /**
@@ -43,6 +46,37 @@ final class AnswersTest extends TestCase
     {
         $this->expectException(InvalidResponseException::class);
         WhoAmI::fromData($data);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function peopleWithAHiddenUsername(): iterable
+    {
+        yield 'null (measured)' => [['id' => 5, 'cmsUserId' => null, 'firstName' => 'Jane']];
+        yield 'missing' => [['id' => 5, 'firstName' => 'Jane']];
+    }
+
+    /**
+     * @param array<string, mixed> $data
+     */
+    #[DataProvider('peopleWithAHiddenUsername')]
+    public function testAPersonWithoutCmsUserIdNamesTheMissingRight(array $data): void
+    {
+        try {
+            WhoAmI::fromData($data);
+            self::fail('UsernameHiddenException expected.');
+        } catch (UsernameHiddenException $e) {
+            self::assertSame(Reason::UpstreamInvalid, $e->reason());
+            foreach ([$e->getMessage(), (string) $e->publicDetail()] as $text) {
+                self::assertStringContainsString('cmsUserId', $text);
+                self::assertStringContainsString('security level view own data', $text);
+                self::assertStringNotContainsString('Jane', $text);
+                self::assertStringContainsString('no login name', $text);
+            }
+            self::assertStringContainsString('user 5 ', $e->getMessage(), 'The log says whose rights to check.');
+            self::assertDoesNotMatchRegularExpression('/\d/', (string) $e->publicDetail(), 'The client gets no ID.');
+        }
     }
 
     public function testViewIsGrantedOnlyByExactlyTrue(): void

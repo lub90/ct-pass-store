@@ -16,6 +16,7 @@ import { backendBase } from './backend/http';
 import { ChurchToolsKv, type CtApi, type Permissions } from 'ct-utils';
 import { createFakeBackend, type FakeBackendOptions } from './dev/fake-backend';
 import { createFakeChurchTools } from 'ct-utils/testing';
+import { withOwnDataLevel } from './dev/fake-own-data';
 import { createAppI18n } from './i18n';
 import { createAppRouter } from './router';
 import { ExtensionStore } from './store/repository';
@@ -120,17 +121,19 @@ export async function build(o: Options = {}) {
     if (o.setupCompletedCategory) categories.push({ id: 14, name: 'setupCompleted', shorty: 'setupcompleted' });
     const perms = userPerms(o.perms);
     if (o.setupCompletedCategory) perms['view custom category'] = [...perms['view custom category'], 14];
-    const fakeCt = createFakeChurchTools({
-        moduleKey: 'ctpassstore',
-        moduleId: 7,
-        currentPersonId: o.person === undefined ? ME : o.person,
-        persons: [{ id: ME, firstName: 'Anna', lastName: 'Admin' }],
-        groups: [],
-        categories,
-        values,
-        permissions: perms,
-        ...(o.superAdmin ? { superAdminIds: [ME] } : {}),
-    });
+    const fakeCt = withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: 'ctpassstore',
+            moduleId: 7,
+            currentPersonId: o.person === undefined ? ME : o.person,
+            persons: [{ id: ME, firstName: 'Anna', lastName: 'Admin' }],
+            groups: [],
+            categories,
+            values,
+            permissions: perms,
+            ...(o.superAdmin ? { superAdminIds: [ME] } : {}),
+        }),
+    );
     const router: Router = createAppRouter(createMemoryHistory());
     const ct = o.ct ? o.ct(fakeCt, router) : fakeCt;
 

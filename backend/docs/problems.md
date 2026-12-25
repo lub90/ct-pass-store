@@ -288,6 +288,11 @@ ChurchTools answered something the backend can't use, e.g. an incomplete list or
 
 **What to do:** Try again. If it persists, check the ChurchTools version and the extension's setup.
 
+If `detail` names the login name (`cmsUserId`), ChurchTools didn't show it to the person who logs in; the backend's log
+names their ID. First check that the person has a login name (field "Benutzername"). If so, their right
+"Sicherheitslevel eigene Daten sehen" is missing or lower than that field's level. Raise it for a group they are in or
+for their status, and only as far as needed: everyone there then sees all fields of their own record up to that level.
+
 ## upstream-rate-limited
 
 - **Status:** 503

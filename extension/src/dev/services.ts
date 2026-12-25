@@ -38,6 +38,7 @@ import {
 } from './demo-data';
 import { createFakeBackend } from './fake-backend';
 import { createFakeChurchTools } from 'ct-utils/fake';
+import { withOwnDataLevel } from './fake-own-data';
 import { tagDemo } from './marker';
 import { V000_DEMO } from '../migrations/v0.0.0/dev/demo'; // migration v0.0.0 hook
 
@@ -248,20 +249,22 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
     /** `reconnect` and `backup`: a running installation with all four categories, Ada holds the operator rights. */
     const installed = scenario === 'reconnect' || scenario === 'backup';
     const permissions = extra ? extra.permissions : installed ? DEMO_OPERATOR_PERMISSIONS : asAdmin ? DEMO_PERMISSIONS.admin : DEMO_PERMISSIONS.user;
-    const fakeCt = createFakeChurchTools({
-        moduleKey: EXTENSION_KEY,
-        moduleId: DEMO_MODULE_ID,
-        currentPersonId: me,
-        persons: extra ? [...DEMO_SEED.persons, ...extra.persons] : DEMO_SEED.persons,
-        groups: DEMO_SEED.groups,
-        categories: extra ? extra.categories : installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
-        values,
-        permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
-        viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
-        ...(setupScenario || scenario === 'backup' ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
-        ...(extra ? { grants: extra.grants, viewAllGroups: extra.viewAllGroups } : {}),
-        ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
-    });
+    const fakeCt = withOwnDataLevel(
+        createFakeChurchTools({
+            moduleKey: EXTENSION_KEY,
+            moduleId: DEMO_MODULE_ID,
+            currentPersonId: me,
+            persons: extra ? [...DEMO_SEED.persons, ...extra.persons] : DEMO_SEED.persons,
+            groups: DEMO_SEED.groups,
+            categories: extra ? extra.categories : installed ? [...DEMO_SEED.categories, ...DEMO_SEED.installedCategories] : DEMO_SEED.categories,
+            values,
+            permissions: scenario === 'no-access' ? { ...permissions, view: false } : permissions,
+            viewGroupIds: asAdmin ? DEMO_ADMIN_VIEW_GROUPS : [],
+            ...(setupScenario || scenario === 'backup' ? { superAdminIds: [DEMO_ADMIN_ID], groupRoles: DEMO_SEED.groupRoles } : {}),
+            ...(extra ? { grants: extra.grants, viewAllGroups: extra.viewAllGroups } : {}),
+            ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
+        }),
+    );
     /**
      * The service user's login the demo backends accept: whatever the wizard last set as the person's password (in
      * memory only, like the wizard's own copy). The fake backends keep this object and read it on every `postSetup`.

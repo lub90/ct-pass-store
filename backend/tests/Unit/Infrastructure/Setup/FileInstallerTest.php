@@ -301,6 +301,7 @@ final class FileInstallerTest extends TestCase
         yield 'pre-check' => ['pre-check', 'Local pre-check'];
         yield 'wrong password' => ['wrong password', 'Service user login'];
         yield 'token of another person' => ['another person', 'Service user login'];
+        yield 'login name hidden' => ['hidden login name', 'Service user login'];
         yield 'token not accepted by whoami' => ['token rejected', 'Service user login'];
         yield 'totp' => ['totp', 'Service user login'];
         yield 'missing module' => ['missing module', 'Extension module'];
@@ -328,6 +329,9 @@ final class FileInstallerTest extends TestCase
                 break;
             case 'another person':
                 $this->churchTools->addUser(Credential::loginToken(self::TOKEN), 4711, 'someone-else', []);
+                break;
+            case 'hidden login name':
+                $this->churchTools->hideUsername(Credential::loginToken(self::TOKEN));
                 break;
             case 'token rejected':
                 $this->churchTools->setLoginToken(self::SERVICE_USER, 'token-whoami-does-not-know');
@@ -387,6 +391,19 @@ final class FileInstallerTest extends TestCase
             self::fail('SetupCheckFailedException expected.');
         } catch (SetupCheckFailedException $e) {
             self::assertStringContainsString('another person', $e->report->tests[2]['message']);
+        }
+    }
+
+    public function testAHiddenLoginNameNamesTheMissingRight(): void
+    {
+        $this->churchTools->hideUsername(Credential::loginToken(self::TOKEN));
+
+        try {
+            $this->install();
+            self::fail('SetupCheckFailedException expected.');
+        } catch (SetupCheckFailedException $e) {
+            self::assertStringContainsString('security level view own data', $e->report->tests[2]['message']);
+            self::assertStringContainsString('no login name', $e->report->tests[2]['message']);
         }
     }
 

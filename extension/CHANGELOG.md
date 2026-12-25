@@ -30,6 +30,9 @@ works with backend `0.1.x`.
 - **Backup and restore** („Einstellungen“ → „Sicherung“): one JSON file with the settings, the access settings, the
   public key and the encrypted entries (no password, no private key), and a restore with a preview, also after a
   reinstall of the extension.
+- **The setup assistant gives the service user the level to see its own login name** („Sicherheitslevel eigene Daten
+  sehen“, 2). Without it connecting the backend failed on instances whose person status gives no such level. The
+  assistant also shows the backend's own messages when a check or connecting fails.
 - **Data migration assistant** („Datenumstellung“) for an installation of the old CtPassStore, run by an operator. It
   takes a mandatory backup first (download and a ticked confirmation), then moves the settings to the new layout in
   place, creates `access`, moves valid machine clients, optionally removes the old rights for CtPassStore and sets up

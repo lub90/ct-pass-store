@@ -9,6 +9,7 @@
  * - `201`: the web-cron address and the `CLEANUP_TOKEN` are shown once, here only (W12); the token is never stored,
  *   never put into the wizard session, and gone when the page is left.
  * - `422`: the failed checks (names and messages, the backend's plain text); the retry sends the same values.
+ * - Another problem: a general text, the backend's own under „Details“; retry.
  * - No answer: retry. `409`: the binding login of step 9 decides whether the setup was ours.
  *
  * `prepare` runs after the operator check and before `settings` are written (the migration's support converts an
@@ -43,6 +44,8 @@ const running = ref(false);
 const tried = ref(false);
 const failedTests = ref<{ name: string; message: string }[]>([]);
 const error = ref<string | null>(null);
+/** The backend's own text (English, technical) for a problem without failed checks; under „Details“ only. */
+const errorDetail = ref<string | null>(null);
 /** The `201` answer, with the cron token: only while this page is shown. */
 const answer = shallowRef<SetupDone | null>(null);
 const cronUrl = computed(() => (props.session.backendUrl ? `${backendBase(props.session.backendUrl)}/cleanup?apply=1` : ''));
@@ -82,6 +85,7 @@ async function connect(): Promise<void> {
     if (running.value || !backendUrl || !oauth || password === undefined || serviceLogin === undefined) return;
     running.value = true;
     error.value = null;
+    errorDetail.value = null;
     failedTests.value = [];
     try {
         if (!(await props.recheck())) return;
@@ -101,7 +105,10 @@ async function connect(): Promise<void> {
         } else if (e instanceof BackendProblem && e.status === 409) emit('done', { conflict: true });
         else if (e instanceof BackendUnreachable) error.value = t('setup.connect.unreachable');
         else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
+        else {
+            error.value = t('setup.failed');
+            if (e instanceof BackendProblem && e.detail) errorDetail.value = e.detail;
+        }
     } finally {
         if (alive) running.value = false;
     }
@@ -182,6 +189,10 @@ function next(): void {
             kind="error"
         >
             <p>{{ error }}</p>
+            <details v-if="errorDetail">
+                <summary>{{ t('state.details') }}</summary>
+                <p>{{ errorDetail }}</p>
+            </details>
         </Banner>
         <div class="ceu-form-actions">
             <button

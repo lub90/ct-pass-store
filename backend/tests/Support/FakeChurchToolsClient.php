@@ -102,6 +102,15 @@ final class FakeChurchToolsClient implements ChurchToolsClient, ServiceTokenFetc
     }
 
     /**
+     * The person may not see their own login name: `whoami` answers `cmsUserId: null` (measured, right `security level
+     * view own data` missing).
+     */
+    public function hideUsername(Credential $credential): void
+    {
+        $this->people[$credential->authorizationHeader()]['cmsUserId'] = null;
+    }
+
+    /**
      * The OAuth client the fake accepts in exchangeAuthorizationCode().
      */
     public function setOAuthClient(string $clientId, string $clientSecret): void

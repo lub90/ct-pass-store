@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { RIGHTS, rightKey, type RightHolder, type RightRow } from './rights';
+import { OWN_DATA_LEVEL, RIGHTS, rightKey, type RightHolder, type RightRow } from './rights';
 
 const GUIDE = resolve(__dirname, '../../docs/user-guide.md');
 const HEADING = '### Rights the setup grants';
@@ -18,6 +18,7 @@ function target(on: RightRow['on']): string {
     if (on === 'oauthClient') return 'the backend’s OAuth client';
     if (on === 'usersGroup') return 'the users group';
     if (on === 'allDepartments') return 'every department';
+    if (on === 'ownData') return `level ${OWN_DATA_LEVEL}`;
     return on.map((name) => `\`${name}\``).join(', ');
 }
 

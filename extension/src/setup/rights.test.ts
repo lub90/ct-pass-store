@@ -22,6 +22,7 @@ const CATALOG: PermissionCatalog = new Map([
     ['churchdb:view alldata', 107],
     ['churchdb:view archive', 108],
     ['churchdb:view hidden persons', 109],
+    ['churchdb:security level view own data', 110],
 ]);
 
 const IDS: RightIds = {
@@ -58,6 +59,7 @@ describe('the rights table', () => {
             ['S4', 'serviceUser', 'churchdb:view alldata', 'allDepartments'],
             ['S4', 'serviceUser', 'churchdb:view archive', null],
             ['S4', 'serviceUser', 'churchdb:view hidden persons', null],
+            ['S4', 'serviceUser', 'churchdb:security level view own data', 'ownData'],
             ...['view custom category', 'view custom data', 'create custom data', 'edit custom data', 'delete custom data'].map((key) => ['O1', 'operator', `ctpassstore:${key}`, ALL]),
         ]);
     });
@@ -94,6 +96,7 @@ describe('changesFor', () => {
             { domainType: 'person', domainId: 77, operation: 'save', authId: 107, dataId: [1, 2] },
             { domainType: 'person', domainId: 77, operation: 'save', authId: 108 },
             { domainType: 'person', domainId: 77, operation: 'save', authId: 109 },
+            { domainType: 'person', domainId: 77, operation: 'save', authId: 110, dataId: [2] },
         ]);
     });
 

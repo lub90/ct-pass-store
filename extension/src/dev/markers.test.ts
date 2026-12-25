@@ -22,6 +22,7 @@ const CORE_MAIN_EXPORT: Record<string, string> = {
     'dev/marker.ts': 'tagDemo',
     'dev/demo-data.ts': 'DEMO_SEED',
     'dev/fake-backend.ts': 'createFakeBackend',
+    'dev/fake-own-data.ts': 'withOwnDataLevel',
     'dev/services.ts': 'createDemoServices',
 };
 

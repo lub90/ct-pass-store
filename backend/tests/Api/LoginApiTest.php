@@ -359,7 +359,8 @@ final class LoginApiTest extends ApiTestCase
 
         $response = $this->login();
 
-        $this->assertProblem(ProblemType::UpstreamInvalid, $response);
+        $body = $this->assertProblem(ProblemType::UpstreamInvalid, $response);
+        self::assertStringNotContainsString('security level view own data', (string) json_encode($body));
         $this->assertNoTokenIssued($response);
     }
 
@@ -372,9 +373,37 @@ final class LoginApiTest extends ApiTestCase
         yield 'anonymous -1' => [['id' => -1, 'cmsUserId' => 'anonymous']];
         yield 'anonymous 0' => [['id' => 0, 'cmsUserId' => '']];
         yield 'id as string' => [['id' => '42', 'cmsUserId' => 'alice']];
-        yield 'no username' => [['id' => self::PERSON]];
         yield 'empty username' => [['id' => self::PERSON, 'cmsUserId' => '']];
         yield 'username not a string' => [['id' => self::PERSON, 'cmsUserId' => 42]];
+    }
+
+    /**
+     * @param array<string, mixed> $whoami
+     */
+    #[DataProvider('hiddenUsernames')]
+    public function testAHiddenUsernameIsUpstreamInvalidAndNamesTheRight(array $whoami): void
+    {
+        $this->grant(whoami: $whoami);
+
+        $response = $this->login();
+
+        $body = $this->assertProblem(ProblemType::UpstreamInvalid, $response);
+        self::assertIsString($body['detail']);
+        self::assertStringContainsString('security level view own data', $body['detail']);
+        // The person's ID is for the operator's log only.
+        self::assertStringNotContainsString((string) self::PERSON, $body['detail']);
+        $log = array_filter($this->log->getRecords(), static fn($record): bool => str_contains(print_r($record, true), 'user ' . self::PERSON . ' has no cmsUserId'));
+        self::assertCount(1, $log);
+        $this->assertNoTokenIssued($response);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>}>
+     */
+    public static function hiddenUsernames(): iterable
+    {
+        yield 'null' => [['id' => self::PERSON, 'cmsUserId' => null]];
+        yield 'missing' => [['id' => self::PERSON]];
     }
 
     // ---------------------------------------------------------------- AX-08, AX-15

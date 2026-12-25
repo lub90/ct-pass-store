@@ -265,19 +265,21 @@ describe('page 2: backend', () => {
         expect(h.wrapper.text()).toContain('Backend (Version 1.3.0) und Erweiterung (Version 0.1.0) passen nicht zusammen.');
     });
 
-    it('a failed pre-check: named', async () => {
+    it('a failed pre-check: named, with the backend’s message as plain text', async () => {
         const h = await outcome(() =>
             Promise.resolve({
                 state: 'unconfigured',
                 version: '0.1.4',
                 tests: [
                     { name: 'PHP version and extensions', status: 'ok', message: '' },
-                    { name: 'Config folder writable', status: 'fail', message: 'not writable' },
+                    { name: 'Config folder writable', status: 'fail', message: 'Make config/ <b>writable</b>.' },
+                    { name: 'Cache folder', status: 'fail', message: '' },
                 ],
             }),
         );
         expect(h.wrapper.text()).toContain('Diese Prüfungen des Backends sind fehlgeschlagen:');
-        expect(h.wrapper.findAll('.cps-setup__failed li').map((li) => li.text())).toEqual(['Config folder writable']);
+        expect(h.wrapper.findAll('.cps-setup__failed li').map((li) => li.text())).toEqual(['Config folder writable: Make config/ <b>writable</b>.', 'Cache folder']);
+        expect(h.wrapper.find('.cps-setup__failed b').exists()).toBe(false);
     });
 
     it('an address that breaks the rules is never contacted', async () => {
@@ -1079,6 +1081,29 @@ describe('page 8: connect', () => {
         expect(record.bodies).toHaveLength(2);
         expect(record.bodies[1]).toEqual(record.bodies[0]);
         expect(record.answers).toHaveLength(1);
+    });
+
+    it('another problem shows the backend’s own text under „Details“, gone with the retry', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        recordSetup(h);
+        const problem = Object.assign(new BackendProblem('upstream-invalid', 502), { detail: 'ChurchTools answered <i>something</i>.' });
+        vi.mocked(h.fakeBackend.postSetup).mockRejectedValueOnce(problem);
+        await click(h.wrapper, TEXT.connect);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt:');
+        expect(h.wrapper.find('details p').text()).toBe('ChurchTools answered <i>something</i>.');
+        vi.mocked(h.fakeBackend.postSetup).mockRejectedValueOnce(new BackendProblem('internal-error', 500));
+        await click(h.wrapper, TEXT.retry);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt:');
+        expect(h.wrapper.find('details').exists()).toBe(false);
+        // Only the backend's own problem is shown, not whatever else carries a `detail`.
+        vi.mocked(h.fakeBackend.postSetup).mockRejectedValueOnce(Object.assign(new Error('x'), { detail: 'not from the backend' }));
+        await click(h.wrapper, TEXT.retry);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt:');
+        expect(h.wrapper.find('details').exists()).toBe(false);
+        expect(h.wrapper.text()).not.toContain('not from the backend');
+        await click(h.wrapper, TEXT.retry);
+        expect(h.wrapper.text()).toContain(TEXT.cronOnce);
     });
 
     it('shows the web-cron address with the token once; it is gone after leaving the page', async () => {

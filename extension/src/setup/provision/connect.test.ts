@@ -73,7 +73,7 @@ describe('precheck (GET /v1/setup, wizard spec 5 step 2)', () => {
         expect(await precheck(BASE, extension)).toEqual({ kind: 'version', detail: backend });
     });
 
-    it('a failed check is tests, naming every failed check in order', async () => {
+    it('a failed check is tests, every failed check in order with its message', async () => {
         fetchMock.mockResolvedValue(
             answer('1.2.0', [
                 { name: 'PHP version', status: 'fail', message: 'PHP 8.1' },
@@ -81,7 +81,7 @@ describe('precheck (GET /v1/setup, wizard spec 5 step 2)', () => {
                 { name: 'Config folder writable', status: 'fail', message: 'no' },
             ]),
         );
-        expect(await precheck(BASE, '1.2.0')).toEqual({ kind: 'tests', failed: ['PHP version', 'Config folder writable'] });
+        expect(await precheck(BASE, '1.2.0')).toEqual({ kind: 'tests', failed: [{ name: 'PHP version', message: 'PHP 8.1' }, { name: 'Config folder writable', message: 'no' }] });
     });
 
     it('sends no token: the backend API it makes carries none', async () => {
@@ -103,7 +103,7 @@ describe('precheck (GET /v1/setup, wizard spec 5 step 2)', () => {
         expect(await precheck(BASE, '1.0.0', () => broken)).toEqual({ kind: 'misconfigured', detail: 'credentials.php is broken' });
         expect(await precheck(BASE, '1.0.0', () => createFakeBackend({ unconfigured: true, failingPrechecks: ['Log folder'] }))).toEqual({
             kind: 'tests',
-            failed: ['Log folder'],
+            failed: [{ name: 'Log folder', message: expect.any(String) }],
         });
         expect(await precheck(BASE, '1.1.0', () => createFakeBackend({ unconfigured: true }))).toEqual({ kind: 'version', detail: '1.0.0' });
     });

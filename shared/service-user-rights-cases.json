@@ -44,7 +44,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "ok"
@@ -143,7 +146,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         },
         "churchcore": {
           "administer persons": true
@@ -185,7 +191,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         },
         "churchcore": {
           "administer custom modules": true
@@ -218,7 +227,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"
@@ -256,7 +268,10 @@
             1
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"
@@ -294,7 +309,10 @@
             1,
             2
           ],
-          "view archive": true
+          "view archive": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"
@@ -334,7 +352,10 @@
           ],
           "view archive": true,
           "view hidden persons": true,
-          "write access": true
+          "write access": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"
@@ -376,6 +397,9 @@
           "view hidden persons": true,
           "edit group memberships of group": [
             13
+          ],
+          "security level view own data": [
+            2
           ]
         }
       },
@@ -419,6 +443,9 @@
           "security level person": [
             1,
             2
+          ],
+          "security level view own data": [
+            2
           ]
         }
       },
@@ -459,7 +486,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"
@@ -499,7 +529,10 @@
             2
           ],
           "view archive": true,
-          "view hidden persons": true
+          "view hidden persons": true,
+          "security level view own data": [
+            2
+          ]
         }
       },
       "expected": "fail"

@@ -103,10 +103,10 @@ async function check(): Promise<void> {
             <p>{{ t('setup.backend.tests') }}</p>
             <ul class="cps-setup__failed">
                 <li
-                    v-for="(name, i) in outcome.failed"
+                    v-for="(test, i) in outcome.failed"
                     :key="i"
                 >
-                    <bdi>{{ name }}</bdi>
+                    <bdi>{{ test.name }}</bdi>{{ test.message ? ': ' : '' }}<bdi>{{ test.message }}</bdi>
                 </li>
             </ul>
         </template>

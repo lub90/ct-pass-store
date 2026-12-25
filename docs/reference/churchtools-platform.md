@@ -497,6 +497,13 @@ DELETE /custommodules/{moduleId}/customdatacategories/{categoryId}/customdataval
     value: 1}]`). `security level view own data` (1) and `edit own data` (2) are plain numbers too. The extension's
     layer turns such a level into a list of one (`[1]`), the shape `GET /permissions/global` uses and the shared
     service-user cases expect; without that every correct service user failed the rights check.
+  - **`security level view own data` decides what a person sees of itself** (measured 2026-12-25 on 3.140.2, contract
+    case „without „security level view own data“ …“): with a status that gives no such level, `GET /whoami` answers
+    `200` with a reduced person whose `cmsUserId` is `null`; a level of 1 or 2 shows it (the level belongs to the
+    field and is set per instance). The levels differ per status. A `bulk` `save` with `dataId: [2]` on the person
+    answers `204`; the rows keep every saved level (`[1, 2]`), the effective value is the highest of all origins (`2`;
+    `[2]` in
+    `GET /permissions/global`). ChurchTools accepts any number there, also `99`.
   - **Master data:** `GET /person/masterdata` lists `statuses` (with `securityLevelId`), `departments` and
     `campuses`; IDs start at **0** (status 0 „status.potential“, campus 0), so 0 is a valid ID in a person body. Each
     status of the test instance gives security level 1.

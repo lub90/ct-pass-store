@@ -142,6 +142,22 @@ login to the backend ends at once. ([#1](threat-model.md#backend-authentication-
 [#2](threat-model.md#backend-authentication-admin-role-and-audit-log),
 [#15](threat-model.md#extension-login-token-and-session))
 
+## Users must see their own login name
+
+At every login the backend asks ChurchTools for the person's login name (field „Benutzername“). ChurchTools shows people
+only those fields of their own record that their right „Sicherheitslevel eigene Daten sehen“ covers. If the right is
+missing or lower than the field's level, that person can't log in to the backend („ChurchTools antwortet gerade
+nicht.“); the backend log then says `user <ID> has no cmsUserId`.
+
+- **Check before you invite people:** every status (person type) of the members of the users group and the admin group
+  needs the right with at least the level of the field „Benutzername“. A status may have no level at all.
+- **To fix it,** give the right to the status, or to the roles of the users group and the admin group, and only the
+  level you need: everyone there then sees all fields of their own record up to that level.
+- If the setup created the group, its rights check then warns that a role has the right „security level view own data“,
+  „das CtPassStore nicht braucht“. For this one right the warning is expected: leave the right in place.
+- The service user gets level 2 for its own record from the setup assistant. If your field „Benutzername“ has a higher
+  level, „Verbinden“ says so; raise the service user's level by hand and try again.
+
 ## Who may write `settings` and `access`
 
 **Normally only the operator.** Whoever can write the extension's `settings` or `access` data in ChurchTools controls
