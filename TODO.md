@@ -76,7 +76,8 @@ Open issues and planned improvements, roughly ordered by severity.
   - Compare texts through their translation keys, except where the spec fixes the exact wording.
   - Not urgent; do it before a larger UI restructuring.
 
-- [ ] **Branch protection for `main` (needs access to the GitHub settings)**
+- [ ] **Required CI checks for `main` and `develop` (needs access to the GitHub settings)**
+  The ruleset requires a pull request and refuses force pushes and deletion, but no check has to be green yet.
   A required check whose workflow doesn't start because of its `paths:` filter stays "pending" and blocks the pull request; a job skipped by `if:` counts as passed.
   - First step: require only the checks that always run, the two jobs of `.github/workflows/repository.yml` ("secret scan (gitleaks)" and "pre-commit privacy check").
   - If the backend and extension checks should be required too: replace the workflow-level `paths:` in `backend.yml` and `extension.yml` with a first job that finds the changed files, and run the real jobs with `if:` on its output.
