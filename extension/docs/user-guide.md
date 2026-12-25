@@ -77,7 +77,8 @@ Admins see every settings page; the operator (and anyone else with the ChurchToo
   as a ct-radius server, that may read passwords. Whoever can change things here has access to all passwords: keep
   this circle very small. The operator also sees a status dot per group (whether its rights in ChurchTools are as the
   setup granted them, and who else holds them) and can assign another group with **„Gruppe ändern“**: the new group
-  gets the rights, the old one loses them.
+  gets the rights, the old one loses them. If a change stops halfway, the page says which old group may still have
+  rights, and the operator finishes it there with „Wechsel abschließen“.
 - **Backend & Status:** the address of the backend, its version and a self-test.
 - **Einrichtung** (operator only): the setup assistant. On a running installation it **reconnects** the backend: after
   `config/credentials.php` was deleted on the server, it sets a new password for the service user and creates a new

@@ -185,8 +185,9 @@ describe('ExtensionStore writes', () => {
         if (r.state !== 'ok') throw new Error('not ok');
         await store.saveAccess({ ...r.value, machineClients: [] }, 1);
         expect(JSON.parse(kv.writes[0]!.value!)).toMatchObject({ pendingGroupChange });
-        const { pendingGroupChange: _finished, ...rest } = r.value;
-        await store.saveAccess(rest as typeof r.value, 2);
+        const finished = { ...r.value };
+        delete finished.pendingGroupChange;
+        await store.saveAccess(finished, 2);
         expect(JSON.parse(kv.writes[1]!.value!)).not.toHaveProperty('pendingGroupChange');
     });
 

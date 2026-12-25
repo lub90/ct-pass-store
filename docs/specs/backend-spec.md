@@ -49,7 +49,7 @@ Data lives in three KV categories of the `ctpassstore` module:
 | --- | --- | --- |
 | `passwordStore` | One value per person: `{"personId": <int>, "secondaryPwd": "<base64 ciphertext>"}` | Backend (service user) only |
 | `settings` | One value: `requirePasswordForPasswordChange`, `allowCustomPassword`, `passwordLength`, `backendUrl`. It may also hold `schema`, `revision`, `oauthClientId` and `texts`, which the backend ignores. There's no `adminUsers`, `machineClients` or `readAccessUsers` (D9, Q23). | Extension admins |
-| `access` | One value: `groups` (the backend reads only `groups.admins.groupId`) and `machineClients`. It may also hold `schema` and `revision`, which the backend ignores. | The admin group |
+| `access` | One value: `groups` (the backend reads only `groups.admins.groupId`) and `machineClients`. It may also hold `schema`, `revision`, `serviceUser` and `pendingGroupChange`, which the backend ignores. | The admin group |
 | `encryptionSettings` | One value: `publicKey` (PEM) | Extension setup |
 
 - `backendUrl` in `settings` is read by the extension and currently also by ct-radius. Renaming or removing it is a

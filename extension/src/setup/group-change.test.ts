@@ -18,6 +18,9 @@ import {
     revokeChanges,
     RightsNotEffectiveError,
     type GroupChangeRequest,
+    type GroupIds,
+    type GroupRole,
+    type GroupRoleIds,
 } from './group-change';
 import { changesFor, type RightIds } from './rights';
 
@@ -44,7 +47,7 @@ const role = (domainId: number, operation: PermissionChange['operation'], authId
     ...(dataId ? { dataId } : {}),
 });
 
-const groupChanges = (...args: Parameters<typeof groupGrants>) => ({ grant: groupGrants(...args), revoke: groupRevokes(...args) });
+const groupChanges = (role: GroupRole, ids: RightIds, groups: GroupIds, roles: GroupRoleIds) => ({ grant: groupGrants(role, ids, groups, roles), revoke: groupRevokes(role, ids, groups, roles) });
 
 describe('groupGrants and groupRevokes (extension spec 16.5)', () => {
     it('users: grants U1–U3 on every role of the new group and A5 on the new users group to the admins; revokes the same on the old', () => {
@@ -92,10 +95,11 @@ describe('groupGrants and groupRevokes (extension spec 16.5)', () => {
     it('needs the OAuth client’s ID: without it nothing is planned (a grant without U3 would be too few)', () => {
         const without: RightIds = { ...IDS };
         delete without.oauthClientId;
-        const args = [without, { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 }, { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] }] as const;
-        expect(() => groupGrants('users', ...args)).toThrow('oauthClient');
+        const groups = { oldGroupId: 40, newGroupId: 43, otherGroupId: 41 };
+        const roles = { oldRoleIds: [400], newRoleIds: [430], adminRoleIds: [410] };
+        expect(() => groupGrants('users', without, groups, roles)).toThrow('oauthClient');
         // Without it U3 would silently stay on the old group.
-        expect(() => groupRevokes('users', ...args)).toThrow('oauthClient');
+        expect(() => groupRevokes('users', without, groups, roles)).toThrow('oauthClient');
     });
 });
 

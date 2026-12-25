@@ -252,7 +252,8 @@ refused at the field and by the store (stored texts with them are dropped on rea
   status dot from the rights check (16.4; for operators only, since only they may read the rights it needs),
   „Mitglieder verwaltest du in ChurchTools“ and a link „In ChurchTools öffnen ↗“. „Gruppe ändern“ (operators only)
   starts the change flow of 16.5. A missing or deleted group is shown as an error with the fix. There is no service
-  group (wizard spec W5).
+  group (wizard spec W5). A group change that isn't finished (16.5) is shown above the groups to everyone who sees the
+  page; operators finish it there.
 - **Machine clients:** every stored entry the backend enables, with name (isolated, `<bdi>`), `id`, permissions
   („darf lesen“), number of keys, a fingerprint per key, `createdAt` (and who created it), and „Bearbeiten“ /
   „Entfernen“. A green „+ Client hinzufügen“ button.
@@ -391,7 +392,7 @@ The folders above are the app's own.
 | Category | Value (one per category, except `passwordStore`) | Read by | Written by |
 | --- | --- | --- | --- |
 | `settings` | `{ schema, revision, requirePasswordForPasswordChange, allowCustomPassword, passwordLength, backendUrl, oauthClientId, texts }` | users, admin group, service user, operator | operator (settings editors) |
-| `access` | `{ schema, revision, groups, serviceUser, machineClients }` | admin group, service user, operator | operator |
+| `access` | `{ schema, revision, groups, serviceUser, pendingGroupChange, machineClients }` | admin group, service user, operator | operator |
 | `encryptionSettings` | `{ publicKey }` (unchanged) | service user, operator | setup wizard (operator) |
 | `passwordStore` | `{ personId, secondaryPwd }` per person (unchanged, so ct-radius isn't affected) | service user | service user |
 
@@ -406,6 +407,9 @@ The folders above are the app's own.
   `createdBySetup` decides what may be deleted later (16.5): the extension never deletes a group it didn't create.
 - `serviceUser`: `{ "personId": <positive integer>, "createdBySetup": <boolean> }`, the person the backend logs in as
   (wizard spec 3.3, W5); written by the setup right after it creates the person. No `groups.service`.
+- `pendingGroupChange` (only while a group change isn't finished, 16.5): `{ "role": "users" | "admins", "oldGroupId":
+  <positive integer>, "deleteOld": <boolean> }`. Written together with the new group, removed when the old one has lost
+  its rights and, if chosen, is deleted. The backend ignores it.
 - None of our fields is named like the KV metadata (`id`, `dataCategoryId`; `churchtools-platform.md` section 5). Inside
   `machineClients` the `id` is nested, so it doesn't clash.
 
@@ -942,7 +946,16 @@ For operators on „Zugriff“ (users, admins; there is no service group, W5).
    - **users:** if the new group has fewer members than the old: the number of people who lose access.
    - The operator running it can't be removed from the admin group (wizard spec W11).
 
-Order of writes: grant on the new group → update `access.groups` → revoke on the old group → delete the old group
-(if chosen). The revoke uses `replace` with each role's current selection minus the table's IDs, so a selection the
-church added itself on the same right stays (wizard spec 3.2). An interruption leaves too many rights, never too few; the check (16.4) shows what's left (on „Zugriff“; a repair
-isn't offered yet: the repair buttons of 16.4 aren't built). The setup uses the same plan and order for the first assignment, with "no old group".
+Order of writes: grant on the new group → `access` (the new group and `pendingGroupChange`, 6.1) → revoke on the old
+group → delete the old group (if chosen) → `access` without `pendingGroupChange`. The revoke uses `replace` with each role's current selection minus the table's IDs, so a selection the
+church added itself on the same right stays (wizard spec 3.2). The setup uses the same plan and order for the first assignment, with "no old group".
+
+An interruption leaves too many rights, never too few:
+
+- **After the `access` write** the open change stays in `access`. „Zugriff“ names the old group in every session, and an
+  operator finishes from there. Finishing reads everything fresh and can be repeated. It asks before a delete (group,
+  ID, member count) and can also keep the group. A group that has its role again loses nothing, and a group either role
+  uses is never deleted. Until it is finished, „Gruppe ändern“ is disabled for both roles.
+- **Before the `access` write** the old group is still the assigned one, and the new group may already have rights. Only
+  the open panel says so; repeating the change with the same group completes it. The check (16.4) looks at the assigned
+  groups, so it doesn't show a new group that was given up.
