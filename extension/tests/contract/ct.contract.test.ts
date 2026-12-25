@@ -323,8 +323,13 @@ describe('the own-data level against the test instance', () => {
             expect(hidden.id).toBe(personId);
             expect(hidden.cmsUserId ?? null).toBeNull();
 
-            await ct.applyPermissions([{ domainType: 'person', domainId: personId, operation: 'save', authId, dataId: [OWN_DATA_LEVEL] }]);
+            const save = (level: number) => ct.applyPermissions([{ domainType: 'person', domainId: personId, operation: 'save', authId, dataId: [level] }]);
+            await save(OWN_DATA_LEVEL);
             await eventually(async () => expect((await whoami()).cmsUserId).toBe(username));
+            // What `withOwnDataLevel` copies: saves add up, the highest level is effective.
+            await save(1);
+            const row = (await ct.domainPermissions('person', personId)).find((r) => r.authId === authId);
+            expect([...(row?.dataId ?? [])].sort()).toEqual([1, OWN_DATA_LEVEL]);
             expect((await ct.permissionOrigins(personId)).find((o) => o.authId === authId)?.effectiveValue).toEqual([OWN_DATA_LEVEL]);
         } finally {
             await undo.runAll();

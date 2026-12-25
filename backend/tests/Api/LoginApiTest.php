@@ -359,7 +359,8 @@ final class LoginApiTest extends ApiTestCase
 
         $response = $this->login();
 
-        $this->assertProblem(ProblemType::UpstreamInvalid, $response);
+        $body = $this->assertProblem(ProblemType::UpstreamInvalid, $response);
+        self::assertStringNotContainsString('security level view own data', (string) json_encode($body));
         $this->assertNoTokenIssued($response);
     }
 
@@ -389,6 +390,10 @@ final class LoginApiTest extends ApiTestCase
         $body = $this->assertProblem(ProblemType::UpstreamInvalid, $response);
         self::assertIsString($body['detail']);
         self::assertStringContainsString('security level view own data', $body['detail']);
+        // The person's ID is for the operator's log only.
+        self::assertStringNotContainsString((string) self::PERSON, $body['detail']);
+        $log = array_filter($this->log->getRecords(), static fn ($record): bool => str_contains(print_r($record, true), 'user ' . self::PERSON . ' has no cmsUserId'));
+        self::assertCount(1, $log);
         $this->assertNoTokenIssued($response);
     }
 

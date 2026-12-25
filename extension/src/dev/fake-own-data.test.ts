@@ -34,6 +34,28 @@ describe('withOwnDataLevel', () => {
         expect(await ct.domainPermissions('person', 2)).toEqual([]);
     });
 
+    it('replace clears the row first', async () => {
+        const ct = fake();
+        const authId = (await ct.permissionDefinitions()).get(`churchdb:${OWN}`)!;
+        await ct.applyPermissions([save(authId, [1, 3])]);
+        await ct.applyPermissions([{ ...save(authId, [2]), operation: 'replace' }]);
+        expect(await ct.domainPermissions('person', 2)).toEqual([{ authId, dataId: [2] }]);
+    });
+
+    it('keeps a person apart from a status with the same ID, in grants and in reads', async () => {
+        const ct = fake();
+        const authId = (await ct.permissionDefinitions()).get(`churchdb:${OWN}`)!;
+        await ct.applyPermissions([{ ...save(authId, [2]), domainType: 'status' }]);
+        expect(await ct.domainPermissions('person', 2)).toEqual([]);
+        await ct.applyPermissions([save(authId, [2])]);
+        expect((await ct.domainPermissions('status', 2)).filter((r) => r.authId === authId)).toEqual([]);
+    });
+
+    it('its as() views have the right too', async () => {
+        const ct = fake([1, 2]);
+        expect((await ct.as(2).permissionDefinitions()).has(`churchdb:${OWN}`)).toBe(true);
+    });
+
     it('stays atomic and keeps the fake’s own rules: a refused bulk grants nothing', async () => {
         const ct = fake();
         const authId = (await ct.permissionDefinitions()).get(`churchdb:${OWN}`)!;

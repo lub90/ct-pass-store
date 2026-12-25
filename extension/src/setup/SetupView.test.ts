@@ -1096,6 +1096,12 @@ describe('page 8: connect', () => {
         await click(h.wrapper, TEXT.retry);
         expect(h.wrapper.text()).toContain('Das hat nicht geklappt:');
         expect(h.wrapper.find('details').exists()).toBe(false);
+        // Only the backend's own problem is shown, not whatever else carries a `detail`.
+        vi.mocked(h.fakeBackend.postSetup).mockRejectedValueOnce(Object.assign(new Error('x'), { detail: 'not from the backend' }));
+        await click(h.wrapper, TEXT.retry);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt:');
+        expect(h.wrapper.find('details').exists()).toBe(false);
+        expect(h.wrapper.text()).not.toContain('not from the backend');
         await click(h.wrapper, TEXT.retry);
         expect(h.wrapper.text()).toContain(TEXT.cronOnce);
     });

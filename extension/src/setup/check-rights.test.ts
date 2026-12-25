@@ -295,7 +295,7 @@ describe('the service user’s level for its own data (S4)', () => {
         return problems(checkRights(good({ serviceUser: { personId: SERVICE, createdBySetup: true, rights } })));
     };
 
-    it.each([[[1]], [[2]], [[1, 2]], [[3]]])('level %j is enough: any level from 1 up', (level) => {
+    it.each([[[1]], [[2]], [[1, 2]], [[3]], [[0, 2]], [['2', 1]]])('level %j is enough: any level from 1 up', (level) => {
         expect(verdict(level)).toEqual([]);
     });
 
