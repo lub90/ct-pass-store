@@ -630,6 +630,7 @@ const en: Messages = {
             copied: 'Copied',
             separate: 'Keep the password apart from the key file, for example in a password manager. If your Downloads folder is synced to a cloud, the private key ends up there too.',
             confirm: 'I have stored the private key and the password safely and separately.',
+            keptBoth: 'Several keys are stored now: the one from here and at least one other (for example from a second tab). Keep the downloaded files and the password until it’s settled which key stays.',
             keptOther: 'Another key was stored meanwhile (for example in a second tab). It stays; the files downloaded here don’t belong to it. Delete them.',
         },
         groups: {
