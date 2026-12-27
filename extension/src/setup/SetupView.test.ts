@@ -463,6 +463,23 @@ describe('page 4: key', () => {
         expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: PUBLIC_PEM }]);
     });
 
+    it('the key was stored with a lost answer and another tab stored one too: the files are to be kept, not deleted', async () => {
+        const h = await start(FRESH);
+        await passKeyUntilConfirmed(h.wrapper);
+        const create = h.ct.createValue;
+        vi.spyOn(h.ct, 'createValue').mockImplementationOnce(async (...args) => {
+            await create(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.next);
+        await h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, ENCRYPTION_ID, JSON.stringify({ publicKey: 'OTHER' }));
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.text()).toContain('Behalte die heruntergeladenen Dateien und das Passwort');
+        expect(h.wrapper.text()).not.toContain('Lösch sie');
+        const stored = await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID);
+        expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: PUBLIC_PEM }, { publicKey: 'OTHER' }]);
+    });
+
     it('a key written meanwhile (another tab) is kept, not replaced', async () => {
         const h = await start(FRESH);
         await passCategories(h.wrapper);
