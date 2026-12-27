@@ -21,7 +21,7 @@ vi.mock('@/setup/provision/categories', async (original) => ({
 }));
 
 const IDS: Record<CategoryName, number> = { settings: 1, access: 2, encryptionSettings: 3, passwordStore: 4 };
-const context = { moduleId: 7, me: { id: 42 } } as unknown as SetupContext;
+const context = { moduleId: 7, me: { id: 42, name: 'Anna Admin' } } as unknown as SetupContext;
 
 interface Options {
     recheck?: () => Promise<boolean>;
@@ -65,7 +65,7 @@ describe('CategoriesPage', () => {
         await clickAction(w);
         expect(provision.ensureCategories).toHaveBeenCalledExactlyOnceWith(expect.anything(), 7);
         expect(provision.grantOperator).toHaveBeenCalledExactlyOnceWith(expect.anything(), 42, { catalog: [], categories: IDS, departmentIds: [] });
-        expect(w.emitted('created')).toEqual([[{ type: 'category', name: 'access', id: 2 }], [{ type: 'rights', name: 'O1', id: 42 }]]);
+        expect(w.emitted('created')).toEqual([[{ type: 'category', name: 'access', id: 2 }], [{ type: 'rights', name: context.me.name, id: 42 }]]);
         expect(w.emitted('done')).toHaveLength(1);
     });
 

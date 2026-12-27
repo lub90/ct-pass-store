@@ -574,12 +574,13 @@ const en: Messages = {
         created: {
             title: 'Created in ChurchTools',
             intro: 'If you abandon the setup, you can remove these objects in ChurchTools by hand.',
+            inUse: 'CtPassStore needs these objects. Don’t delete them.',
             item: '{type} “{name}” (ID {id})',
             category: 'Category',
             group: 'Group',
             person: 'Person',
             oauthClient: 'OAuth client',
-            rights: 'Rights',
+            rights: 'Rights for {name} (person ID {id}): read, create, change and delete data in all categories of CtPassStore',
         },
         requirements: {
             intro: 'Only an operator may run the setup: a super admin who has granted themselves two rights for CtPassStore.',

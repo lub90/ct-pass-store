@@ -16,13 +16,13 @@
  *
  * The session itself stays the caller's; it lives only in memory and is never serialised.
  */
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, readonly, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
 import { useAppState } from '@/app/useAppState';
 import type { SetupSession } from '@/setup/session';
 
-const TYPES = { category: 'setup.created.category', group: 'setup.created.group', person: 'setup.created.person', oauthClient: 'setup.created.oauthClient', rights: 'setup.created.rights' } as const;
+const TYPES = { category: 'setup.created.category', group: 'setup.created.group', person: 'setup.created.person', oauthClient: 'setup.created.oauthClient' } as const;
 
 export function useWizardAuth(session: SetupSession) {
     const { t } = useI18n();
@@ -31,9 +31,15 @@ export function useWizardAuth(session: SetupSession) {
     /** The binding login configured the app-wide `Auth` with the wizard's backend and client, and `settings` don't name them yet. */
     let authTouched = false;
     let alive = true;
+    /** Step 10 wrote `settings`: the created objects belong to a running installation now. */
+    const inUse = ref(false);
 
     /** Spec 5 rule 3: what the wizard created, one line each. */
-    const created = computed(() => session.created.map((object) => t('setup.created.item', { type: t(TYPES[object.type]), name: object.name, id: String(object.id) })));
+    const created = computed(() =>
+        session.created.map(({ type, name, id }) =>
+            type === 'rights' ? t('setup.created.rights', { name, id: String(id) }) : t('setup.created.item', { type: t(TYPES[type]), name, id: String(id) }),
+        ),
+    );
 
     /** Spec 5 rule 5: the secrets are dropped when the wizard ends or is left. */
     function dropSecrets(): void {
@@ -66,6 +72,7 @@ export function useWizardAuth(session: SetupSession) {
      */
     function written(values: { backendUrl: string; oauthClientId: string }): void {
         authTouched = false;
+        inUse.value = true;
         if (!alive) services.auth.configure({ backendUrl: values.backendUrl, clientId: values.oauthClientId });
         void app.releaseLogin(values);
     }
@@ -89,5 +96,5 @@ export function useWizardAuth(session: SetupSession) {
         dropSecrets();
     });
 
-    return { created, dropSecrets, authConfigured, written, restart };
+    return { created, inUse: readonly(inUse), dropSecrets, authConfigured, written, restart };
 }

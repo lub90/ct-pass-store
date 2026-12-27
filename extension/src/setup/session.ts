@@ -7,6 +7,7 @@ import type { SetupDone } from '../backend/api';
 
 export interface CreatedObject {
     type: 'category' | 'group' | 'person' | 'oauthClient' | 'rights';
+    /** The object's name; for `rights` the person who got O1 (extension spec 16.2). */
     name: string;
     id: number | string;
 }

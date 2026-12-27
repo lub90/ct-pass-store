@@ -157,7 +157,9 @@ starts; the OAuth secret and the service-user password exist only in memory.
    client `settings` already names is deleted by its `identifier` (before the new one is created; with a `backendUrl`,
    only after the binding check).
 3. **Created-objects list:** every page notes what it created (type, name, ID). The list is shown at the end and after
-   any abort, so a half-finished setup can be removed by hand. There is no automatic full rollback.
+   any abort, so a half-finished setup can be removed by hand. Once step 10 has written `settings`, its note says
+   instead that CtPassStore needs these objects and they must stay (setup, reconnect and migration). The entry for O1
+   says in words who got which rights. There is no automatic full rollback.
 4. **Login before `backendUrl` exists (step 9):** the callback route accepts a login for the backend address and
    client the wizard passes in (`auth.configure({backendUrl, clientId})` with the values of steps 2 and 8), not only
    one from `settings`. The login record (`sessionStorage`) is bound to that address as for every login.

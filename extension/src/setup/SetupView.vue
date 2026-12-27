@@ -25,6 +25,7 @@ import SetupHint from '@/migrations/v0.0.0/SetupHint.vue'; // migration v0.0.0 h
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
+import CreatedObjects from '@/wizard/CreatedObjects.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { nextStep, type SetupFacts, type SetupMode, type StepId } from './plan';
 import { newSession, type CreatedObject, type SetupSession } from './session';
@@ -40,7 +41,7 @@ const STEPS: Record<SetupMode, readonly StepId[]> = {
 
 const session: SetupSession = reactive(newSession());
 // Created objects, secrets and the binding login's `Auth` configuration (wizard spec 6 item 2), shared with the migration.
-const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
+const { created, inUse, written, authConfigured, ...wizard } = useWizardAuth(session);
 const mode = computed<SetupMode>(() => (app.state.value === 'setup-needed' ? 'setup' : 'reconnect'));
 const context = shallowRef<SetupContext | null>(null);
 const facts = shallowRef<SetupFacts | null>(null);
@@ -262,21 +263,10 @@ onBeforeUnmount(() => (alive = false));
                 @finished="finish"
             />
         </template>
-        <footer
-            v-if="created.length > 0"
-            class="cps-setup__created"
-        >
-            <h3>{{ t('setup.created.title') }}</h3>
-            <p>{{ t('setup.created.intro') }}</p>
-            <ul>
-                <li
-                    v-for="(line, i) in created"
-                    :key="i"
-                >
-                    <bdi>{{ line }}</bdi>
-                </li>
-            </ul>
-        </footer>
+        <CreatedObjects
+            :created="created"
+            :in-use="inUse"
+        />
     </section>
 </template>
 
@@ -295,20 +285,5 @@ onBeforeUnmount(() => (alive = false));
     margin: 0;
     padding: var(--ceu-space-2) var(--ceu-space-3);
     border-left: 3px solid var(--ceu-divider);
-}
-.cps-setup__created {
-    margin-top: var(--ceu-space-4);
-    padding-top: var(--ceu-space-3);
-    border-top: 1px solid var(--ceu-divider);
-    font-size: var(--ceu-size-sm);
-}
-.cps-setup__created h3 {
-    margin: 0 0 var(--ceu-space-2);
-    font-size: var(--ceu-size-sm);
-    font-weight: var(--ceu-weight-strong);
-}
-.cps-setup__created p,
-.cps-setup__created ul {
-    margin: 0 0 var(--ceu-space-2);
 }
 </style>

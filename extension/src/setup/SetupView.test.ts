@@ -317,8 +317,10 @@ describe('page 3: categories', () => {
         for (const authId of [2055, 2056, 2057, 2058]) expect([...(rights.get(authId) ?? [])].sort()).toEqual([11, 12, ENCRYPTION_ID, STORE_ID]);
         expect(heading(h.wrapper)).toBe('Schritt 4 von 10: Schlüssel');
         const created = h.wrapper.findAll('.cps-setup__created li').map((li) => li.text());
-        expect(created).toEqual([expect.stringContaining('encryptionSettings'), expect.stringContaining('passwordStore'), expect.stringContaining('Rechte')]);
+        expect(created).toEqual([expect.stringContaining('encryptionSettings'), expect.stringContaining('passwordStore'), 'Rechte für Anna Admin (Person-ID 1): Daten in allen Kategorien von CtPassStore lesen, anlegen, ändern und löschen']);
         expect(created[0]).toContain(`ID ${ENCRYPTION_ID}`);
+        // Not finished yet: whoever stops here may remove them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('Wenn du die Einrichtung abbrichst, kannst du diese Objekte in ChurchTools von Hand entfernen.');
     });
 
     it('reuses existing categories and still grants O1', async () => {
@@ -1362,6 +1364,9 @@ describe('page 10: done', () => {
         expect(h.selfTests).toEqual([undefined]);
         expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
         expect(h.wrapper.findAll('.cps-setup__created li').length).toBeGreaterThan(0);
+        // Now a running installation needs them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
+        expect(h.wrapper.find('.cps-setup__created').text()).not.toContain('von Hand entfernen');
         for (const secret of [PASSWORD_1, record.bodies[0]!.oauthClientSecret, record.answers[0]!.cleanupToken]) expect(h.wrapper.html()).not.toContain(secret);
         await click(h.wrapper, 'Zur Erweiterung');
         expect(reloadPage).toHaveBeenCalledOnce();

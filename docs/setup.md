@@ -137,6 +137,7 @@ ChurchTools, generates `JWT_SECRET` and the `CLEANUP_TOKEN` and writes `config/c
 | 10 | Fertig | Saves the backend address (the last write), shows the backend's self-test and the list of everything it created. |
 
 If you abandon the setup, the list „In ChurchTools angelegt“ names what was created, so you can remove it by hand.
+Once the setup is finished, CtPassStore needs everything on the list: don't delete any of it.
 The page „Einstellungen“ → „Sicherung“ downloads a backup and restores it (see the
 [user guide](../extension/docs/user-guide.md#backup-and-restore)).
 
