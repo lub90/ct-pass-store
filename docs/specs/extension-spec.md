@@ -339,7 +339,8 @@ refused at the field and by the store (stored texts with them are dropped on rea
   waits until one is chosen.
 - After a failed login or self-test (a failed check or a run that fails) the operator also gets „Backend neu verbinden“,
   a link to the reconnect (wizard spec 6), with a line that says when it helps: the service user or the OAuth client is
-  gone, or their credentials are no longer valid. Nobody else can reconnect, so nobody else sees it.
+  gone, or their credentials are no longer valid; for an unexplained failure it says to rule out a takeover of the
+  server first. Nobody else can reconnect, so nobody else sees it.
 - **Rights:** changing the address needs `edit custom data` on `settings` (E15), for admins too; without it admins see
   the page read-only (4.4). For anyone else the page names the missing right and reads nothing, and the overview shows
   its card disabled. The self-test needs the admin role (the backend answers it only for admins).

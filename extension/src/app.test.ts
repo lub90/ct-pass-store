@@ -889,6 +889,15 @@ describe('app states as shown (spec 3.2)', () => {
         }
     });
 
+    it('row 4a: „Backend & Status“ tells the operator to choose a value, not to reconnect', async () => {
+        const { wrapper, router } = await start({ extra: [{ category: 'settings', value: SETTINGS }], perms: { ...EDITOR, ...OPERATOR }, superAdmin: true });
+        await router.push('/settings/backend');
+        await settle();
+        const selfTest = wrapper.find('.cps-backend__selftest');
+        expect(selfTest.text()).toContain('Der Selbsttest läuft erst wieder, wenn für „settings“ nur noch ein Wert gespeichert');
+        expect(selfTest.find('a').exists()).toBe(false);
+    });
+
     it('row 4a: settings editors are told which category holds several values, with a link to „Einstellungen“', async () => {
         const { wrapper, calls, backendCalls } = await start({ extra: [{ category: 'settings', value: planted }, { category: 'access', value: ACCESS }], perms: EDITOR, token: { admin: true } });
         expect(wrapper.find('main .ceu-banner').text()).toBe(TEXT.duplicates);

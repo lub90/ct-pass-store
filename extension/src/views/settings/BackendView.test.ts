@@ -396,6 +396,8 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
             const { wrapper } = await start({ path: '/settings/backend', operator: true, selfTest: result(failing) });
             expect(link(wrapper).text()).toBe('Backend neu verbinden');
             expect(wrapper.find('.cps-backend__reconnect').text()).toContain('Wenn es den Dienstnutzer oder den OAuth-Client nicht mehr gibt');
+            // An outage nobody can explain may be a takeover: new secrets must not go there (operator guide).
+            expect(wrapper.find('.cps-backend__reconnect').text()).toContain('prüf zuerst, ob jemand Fremdes Zugriff auf den Server hat');
         });
 
         it('a run that fails altogether offers it too', async () => {
@@ -409,6 +411,13 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
             expect(link(wrapper).exists()).toBe(true);
             await click(wrapper, TEXT.runAgain);
             expect(link(wrapper).exists()).toBe(false);
+        });
+
+        it('a failed write test offers it although the read-only run passed', async () => {
+            const { wrapper } = await start({ path: '/settings/backend', operator: true, selfTest: (write) => result(write ? failing : passing)() });
+            expect(link(wrapper).exists()).toBe(false);
+            await click(wrapper, TEXT.runWrite);
+            expect(link(wrapper).exists()).toBe(true);
         });
 
         it('an admin who is no operator can’t reconnect and gets no link', async () => {
