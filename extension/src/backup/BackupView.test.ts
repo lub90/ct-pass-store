@@ -3,6 +3,7 @@
  */
 import type { VueWrapper } from '@vue/test-utils';
 import forge from 'node-forge';
+import { CtHttpError, CtRateLimitedError } from 'ct-utils';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ACCESS, ACCESS_ID, ENCRYPTION_ID, ORIGIN, SETTINGS, SETTINGS_ID, SETUP_COMPLETED_ID, STORE_ID, answer, button, cleanup, click, dialog, settle, start } from '../views/settings/settings-harness';
 import { keyFingerprint } from '../admin/machine-clients';
@@ -535,6 +536,24 @@ describe('„Sicherung“: restore', () => {
         expect(error).toContain('Es wurde noch kein Wert geschrieben.');
         expect(error).not.toContain('encryptionSettings');
         expect(error).toContain(RESTORE.again);
+    });
+
+    it('a stopped restore names the cause: a rate limit in words, anything else by class and status, never a message', async () => {
+        const h = await start(RESTORE_START);
+        const error = () => h.wrapper.find('main .ceu-banner--error').text();
+        restoreSpy.mockRejectedValueOnce(new RestoreError(0, 'settings', 2, 'write', new CtHttpError(500, 'SECRET')));
+        await restore(h.wrapper, v2File());
+        expect(error()).toContain('2 Werte');
+        expect(error()).toContain('(CtHttpError, HTTP 500)');
+        expect(error()).not.toContain('SECRET');
+        restoreSpy.mockRejectedValueOnce(new RestoreError(0, 'settings', 2, 'write', new CtRateLimitedError(60_000)));
+        await restore(h.wrapper, v2File());
+        expect(error()).toContain('ChurchTools bremst gerade.');
+        // The operator check itself failed to load: that isn't "you are no operator".
+        restoreSpy.mockRejectedValueOnce(new RestoreError(0, 'settings', 0, 'recheck', new CtHttpError(503)));
+        await restore(h.wrapper, v2File());
+        expect(error()).toContain('(CtHttpError, HTTP 503)');
+        expect(error()).not.toContain('nur für Betreiber');
     });
 });
 

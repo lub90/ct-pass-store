@@ -9,13 +9,13 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from 'ct-utils';
 import { Banner, Pill, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '@/setup/facts';
 import type { SetupFacts } from '@/setup/plan';
 import { ensureCategories, grantOperator, OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
 import { CATEGORY_NAMES } from '@/setup/rights';
 import type { CreatedObject } from '@/setup/session';
+import { failureText } from '@/wizard/failure';
 
 /** The wizard's texts: the intro above the list, the status while it runs, the button. */
 export interface CategoriesTexts {
@@ -58,8 +58,7 @@ async function run(): Promise<void> {
         emit('done');
     } catch (e) {
         if (e instanceof OperatorRightsNotEffectiveError) error.value = t('setup.categories.notEffective', { rights: e.missing.join(', ') });
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
     } finally {
         running.value = false;
     }

@@ -11,12 +11,13 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError, CtHttpError, instanceBaseUrl } from 'ct-utils';
+import { CtHttpError, instanceBaseUrl } from 'ct-utils';
 import { Banner, StatusLine } from 'ct-extension-utils';
 import { staleOAuthClient, type SetupFacts } from '@/setup/plan';
 import { createBackendOAuthClient, deleteBackendOAuthClient, grantLogin, httpsOrigin, InstanceNotHttpsError, LoginRightNotEffectiveError, OAuthClientNameTakenError, type BackendOAuthClient } from '@/setup/provision/oauth-client';
 import type { CreatedObject, SetupSession } from '@/setup/session';
 import type { WizardMode } from '../mode';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{ facts: SetupFacts; session: SetupSession; mode: WizardMode; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ created: [object: CreatedObject]; done: [result: { identifier: string; secret: string; stale?: string }] }>();
@@ -72,8 +73,7 @@ async function run(): Promise<void> {
         if (e instanceof InstanceNotHttpsError) error.value = t('setup.oauth.notHttps');
         else if (e instanceof LoginRightNotEffectiveError) error.value = t('setup.oauth.notEffective');
         else if (e instanceof OAuthClientNameTakenError) error.value = t('setup.oauth.nameTaken');
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
     } finally {
         if (alive) running.value = false;
     }

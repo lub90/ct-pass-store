@@ -13,12 +13,13 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import type { SelfTestResult } from '../../backend/api';
-import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { CtHttpError } from 'ct-utils';
 import { Banner, Pill, StatusLine } from 'ct-extension-utils';
 import CronMissed from '@/wizard/CronMissed.vue';
 import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
 import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
+import { failureText, StoredValueError, unusable } from '@/wizard/failure';
 
 const props = defineProps<{
     session: SetupSession;
@@ -59,7 +60,8 @@ async function finish(): Promise<void> {
         const read = await store.readSettings();
         // Another tab changed the client meanwhile: this address isn't bound to it.
         const expected = props.mode === 'reconnect' ? props.session.staleOAuthIdentifier : oauth.identifier;
-        if (read.state !== 'ok' || expected === undefined || read.value.oauthClientId !== expected) throw new Error('settings no longer hold the client of this setup');
+        if (read.state !== 'ok') throw unusable('settings', read.state);
+        if (expected === undefined || read.value.oauthClientId !== expected) throw new StoredValueError('settings', 'changed');
         await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
         // Read before `finished`: the wizard drops the session's step-8 result with its secrets.
         const missed = props.session.done?.conflict === true;
@@ -69,7 +71,7 @@ async function finish(): Promise<void> {
         cronMissed.value = missed;
         emit('finished');
     } catch (e) {
-        if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        if (alive) error.value = failureText(t, e);
         return;
     } finally {
         if (alive) running.value = false;

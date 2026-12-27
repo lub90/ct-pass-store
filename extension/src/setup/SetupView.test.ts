@@ -6,9 +6,9 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
-import type { Permissions } from 'ct-utils';
+import { CtHttpError, CtRateLimitedError, type Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
-import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+import { ACCESS, button, SETTINGS, SETTINGS_ID, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
@@ -1344,7 +1344,7 @@ describe('page 10: done', () => {
         const [value] = await h.fakeCt.values(7, 11);
         await h.fakeCt.updateValue(7, 11, value!.id, JSON.stringify({ ...(JSON.parse(value!.value) as object), oauthClientId: 'other-tab', revision: 2 }));
         await click(h.wrapper, TEXT.finish);
-        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        expect(h.wrapper.text()).toContain('Der gespeicherte Wert „settings“ wurde inzwischen geändert');
         expect((await storedSettings(h))!.backendUrl).toBeUndefined();
     });
 
@@ -1701,5 +1701,73 @@ describe('reconnect', () => {
         expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: SETTINGS.backendUrl, clientId: SETTINGS.oauthClientId }]);
         // The wizard's token (of the new backend) is gone.
         expect(h.auth.token()).toBeNull();
+    });
+});
+
+describe('a failed step says what went wrong (wizard/failure.ts)', () => {
+    const add = (h: Harness, category: number, value: unknown) => h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, category, JSON.stringify(value));
+    const banner = (w: VueWrapper) => w.findAll('[role="alert"]').map((e) => e.text()).join(' ');
+
+    it('connect: several `settings` values stop before the backend is asked, without “try again”', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await add(h, SETTINGS_ID, SETTINGS);
+        await add(h, SETTINGS_ID, { ...SETTINGS, passwordLength: 20 });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Für „settings“ sind in ChurchTools mehrere Werte gespeichert.');
+        expect(banner(h.wrapper)).not.toMatch(/Versuch es/);
+        expect(record.bodies).toEqual([]);
+    });
+
+    it('connect: `settings` of a newer version stop it', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await add(h, SETTINGS_ID, { ...SETTINGS, schema: 3 });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „settings“ stammt von einer neueren Version der Erweiterung.');
+        expect(record.bodies).toEqual([]);
+    });
+
+    it('connect: `access` that names no service user, or can’t be read, stops it', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        const { store } = h;
+        const real = await store.readAccess();
+        if (real.state !== 'ok') throw new Error('no access');
+        const without = { ...real.value };
+        delete without.serviceUser;
+        const read = vi.spyOn(store, 'readAccess').mockResolvedValueOnce({ ...real, value: without });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('In „access“ steht kein Dienstnutzer.');
+        read.mockResolvedValueOnce({ state: 'invalid', issues: ['SECRET issue'] });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+        expect(h.wrapper.text()).not.toContain('SECRET');
+        expect(record.bodies).toEqual([]);
+    });
+
+    it('service user: `access` that can’t be read stops it', async () => {
+        const h = await start(FULL);
+        await passGroups(h.wrapper);
+        await chooseStatus(h.wrapper);
+        vi.spyOn(h.store, 'readAccess').mockResolvedValueOnce({ state: 'invalid', issues: [] });
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+    });
+
+    it('a rate limit and any other error look different, and the server’s message stays out', async () => {
+        const h = await start(FULL);
+        await passBackend(h.wrapper);
+        const categories = vi.spyOn(h.ct, 'permissionDefinitions');
+        categories.mockRejectedValueOnce(new CtRateLimitedError(60_000));
+        await click(h.wrapper, TEXT.createCategories);
+        expect(banner(h.wrapper)).toBe('ChurchTools bremst gerade. Versuch es in einer Minute noch einmal.');
+        categories.mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        await click(h.wrapper, TEXT.createCategories);
+        expect(banner(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+        expect(h.wrapper.text()).not.toContain('SECRET');
     });
 });

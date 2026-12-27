@@ -29,6 +29,7 @@ import CreatedObjects from '@/wizard/CreatedObjects.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { nextStep, type SetupFacts, type SetupMode, type StepId } from './plan';
 import { newSession, type CreatedObject, type SetupSession } from './session';
+import { failureText } from '@/wizard/failure';
 
 const { t } = useI18n();
 const services = useServices();
@@ -46,7 +47,8 @@ const mode = computed<SetupMode>(() => (app.state.value === 'setup-needed' ? 'se
 const context = shallowRef<SetupContext | null>(null);
 const facts = shallowRef<SetupFacts | null>(null);
 const loading = ref(false);
-const failed = ref(false);
+/** The text of a failed read of what exists; `null` when it worked. */
+const failed = ref<string | null>(null);
 /** `backendUrl` is written: the wizard has ended and stays on its last page. */
 const finished = ref(false);
 let alive = true;
@@ -70,13 +72,13 @@ const targetHost = computed(() => {
 
 async function refresh(): Promise<void> {
     loading.value = true;
-    failed.value = false;
+    failed.value = null;
     try {
         context.value ??= await loadContext(services.ct);
         const next = await loadFacts(services.ct, services.store, context.value);
         if (alive) facts.value = next;
-    } catch {
-        if (alive) failed.value = true;
+    } catch (e) {
+        if (alive) failed.value = failureText(t, e, 'setup.loadFailed');
     } finally {
         if (alive) loading.value = false;
     }
@@ -139,7 +141,7 @@ onBeforeUnmount(() => (alive = false));
             v-else-if="failed && !facts"
             kind="error"
         >
-            <p>{{ t('setup.loadFailed') }}</p>
+            <p>{{ failed }}</p>
             <div class="ceu-form-actions">
                 <button
                     type="button"
@@ -183,7 +185,7 @@ onBeforeUnmount(() => (alive = false));
                 v-if="failed"
                 kind="error"
             >
-                <p>{{ t('setup.loadFailed') }}</p>
+                <p>{{ failed }}</p>
             </Banner>
             <RequirementsPage
                 v-if="step === 'requirements'"

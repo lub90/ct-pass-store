@@ -1,4 +1,5 @@
 import { OperatorRightsNotEffectiveError } from '@/setup/provision/categories';
+import { failureText } from '@/wizard/failure';
 import { BackupUnreadableError, BackupValueError, OutdatedInstallationError } from './collect';
 
 type Translate = (key: string, params?: Record<string, unknown>) => string;
@@ -18,5 +19,5 @@ export function backupFailureText(t: Translate, error: unknown): string {
         return t(error.duplicates ? 'backup.unreadableDuplicates' : 'backup.unreadable', { category: error.category });
     }
     if (error instanceof OperatorRightsNotEffectiveError) return t('backup.rightsNotEffective');
-    return t('backup.failed');
+    return failureText(t, error, 'backup.failed');
 }

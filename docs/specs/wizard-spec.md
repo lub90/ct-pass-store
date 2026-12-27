@@ -184,6 +184,12 @@ starts; the OAuth secret and the service-user password exist only in memory.
     anything there (setup and reconnect; on the reconnect's last page when the address changes). The binding check
     proves only that the backend at that address is set up for this instance and client, not that the address is the
     one the operator meant; that choice is E15 trust held by the operator.
+12. **A failed step says why** (`wizard/failure.ts`, shared by setup, reconnect, migration, backup and restore). An
+    error without a text of its own shows the general text with the error's class and, if known, the HTTP status,
+    e.g. „(CtHttpError, HTTP 500)“; never a message, a response body or a secret. A rate limit (`429`) and a missing
+    right (`403`) have their own texts. A stored `settings` or `access` value that stops a step (missing, unreadable,
+    of a newer version, stored several times, without a service user, changed meanwhile) says what is wrong and what
+    to do, without „Versuch es noch einmal“, since a retry can't succeed.
 
 ## 6. Reconnect (part A)
 

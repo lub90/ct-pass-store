@@ -10,10 +10,10 @@
 import { onBeforeUnmount, ref, shallowRef, useId } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError } from 'ct-utils';
 import { generateKeyPair, KeyGenerationUnavailableError, PublicKeyExistsError, writePublicKey, type GeneratedKeyPair } from '../../crypto/keypair';
 import { Banner, SecretField, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '@/setup/facts';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{ context: SetupContext; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [] }>();
@@ -50,7 +50,7 @@ async function generate(): Promise<void> {
         const generated = await generateKeyPair();
         if (alive) pair.value = generated;
     } catch (e) {
-        if (alive) error.value = e instanceof KeyGenerationUnavailableError ? t('setup.key.unavailable') : t('setup.failed');
+        if (alive) error.value = e instanceof KeyGenerationUnavailableError ? t('setup.key.unavailable') : failureText(t, e);
     } finally {
         if (alive) generating.value = false;
     }
@@ -98,7 +98,7 @@ async function write(): Promise<void> {
         pair.value = null;
         emit('done');
     } catch (e) {
-        if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        if (alive) error.value = failureText(t, e);
     } finally {
         if (alive) writing.value = false;
     }

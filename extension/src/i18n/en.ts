@@ -569,6 +569,16 @@ const en: Messages = {
         next: 'Next',
         failed: 'That didn’t work: ChurchTools or the backend didn’t answer as expected. Please try again.',
         forbidden: 'ChurchTools refused the step: you lack a right for it.',
+        unknownError: 'unknown error',
+        // A stored value that stops a step; a retry never helps (`wizard/failure.ts`).
+        storedValue: {
+            missing: 'The stored value “{category}” is missing in ChurchTools. Reload the page: the assistant then starts at the right step.',
+            unreadable: 'The stored value “{category}” can’t be read. Have it repaired in ChurchTools or restore a backup, then reload the page.',
+            newer: 'The stored value “{category}” comes from a newer version of the extension. Update the extension, then reload the page.',
+            duplicates: 'ChurchTools holds several values for “{category}”. There may be only one: reload the page and choose under “Settings” which one stays, or have the wrong ones deleted in ChurchTools.',
+            noServiceUser: '“{category}” names no service user. Reload the page and set up the service user again.',
+            changed: 'The stored value “{category}” was changed meanwhile, for example in a second tab, and no longer belongs to this run. Reload the page and start again.',
+        },
         target: 'The setup connects to the backend at',
         someoneElse: 'Someone else has set up this backend. Delete config/credentials.php on the server and start again with step 2.',
         created: {

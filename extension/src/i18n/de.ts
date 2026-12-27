@@ -584,6 +584,16 @@ const de = {
         next: 'Weiter',
         failed: 'Das hat nicht geklappt: ChurchTools oder das Backend hat nicht wie erwartet geantwortet. Versuch es noch einmal.',
         forbidden: 'ChurchTools hat den Schritt abgelehnt: Dir fehlt dafür ein Recht.',
+        unknownError: 'unbekannter Fehler',
+        // A stored value that stops a step; a retry never helps (`wizard/failure.ts`).
+        storedValue: {
+            missing: 'Der gespeicherte Wert „{category}“ fehlt in ChurchTools. Lade die Seite neu: Der Assistent beginnt dann beim passenden Schritt.',
+            unreadable: 'Der gespeicherte Wert „{category}“ ist nicht lesbar. Lass ihn in ChurchTools reparieren oder spiel eine Sicherung zurück, und lade die Seite dann neu.',
+            newer: 'Der gespeicherte Wert „{category}“ stammt von einer neueren Version der Erweiterung. Aktualisiere die Erweiterung und lade die Seite dann neu.',
+            duplicates: 'Für „{category}“ sind in ChurchTools mehrere Werte gespeichert. Es darf nur einen geben: Lade die Seite neu und wähl unter „Einstellungen“ aus, welcher bleibt, oder lass die falschen in ChurchTools löschen.',
+            noServiceUser: 'In „{category}“ steht kein Dienstnutzer. Lade die Seite neu und richte den Dienstnutzer noch einmal ein.',
+            changed: 'Der gespeicherte Wert „{category}“ wurde inzwischen geändert, z. B. in einem zweiten Tab, und gehört nicht mehr zu diesem Durchlauf. Lade die Seite neu und beginne von vorn.',
+        },
         target: 'Die Einrichtung verbindet sich mit dem Backend auf',
         someoneElse: 'Jemand anderes hat dieses Backend eingerichtet. Lösche config/credentials.php auf dem Server und beginne mit Schritt 2.',
         created: {

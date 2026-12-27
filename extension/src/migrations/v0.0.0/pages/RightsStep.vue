@@ -13,12 +13,12 @@
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from 'ct-utils';
 import { categoryIds, type SetupContext } from '@/setup/facts';
 import { NotOperatorError } from '@/setup/group-change';
 import { useConfirm, Banner, StatusLine } from 'ct-extension-utils';
 import type { MigrationFacts } from '../plan';
 import { applyCleanup, cleanupCandidates, CleanupNotEffectiveError, HoldersForbiddenError, type CleanupCandidates, type CleanupItem } from '../rights-cleanup';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{ facts: MigrationFacts; context: SetupContext; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [result: 'cleaned' | 'skipped'] }>();
@@ -56,7 +56,7 @@ async function load(): Promise<void> {
         listing.value = { ...found, items };
     } catch (e) {
         if (e instanceof HoldersForbiddenError) forbidden.value = true;
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
     } finally {
         loading.value = false;
     }
@@ -98,8 +98,7 @@ async function remove(): Promise<void> {
         if (e instanceof NotOperatorError) return;
         let message: string;
         if (e instanceof CleanupNotEffectiveError) message = t('migration.rights.notEffective', { domains: e.domains.map((d) => d.label).join(', ') });
-        else if (e instanceof CtForbiddenError) message = t('setup.forbidden');
-        else message = t('setup.failed');
+        else message = failureText(t, e);
         // What was removed is gone now: the listing is read again. `load` clears the error, so it is set after.
         await load();
         error.value = message;
