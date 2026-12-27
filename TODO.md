@@ -5,7 +5,7 @@ Open issues and planned improvements, roughly ordered by severity.
 ## Release
 
 - [ ] **Release 0.1.0 of backend and extension**
-  Both CHANGELOGs mark `0.1.0` as `Unreleased`, and the README says the release waits for ct-radius. The release workflows run on the tags `backend-v*` and `extension-v*`; `bin/release-check.php` and `extension/scripts/release-check.js` accept only a real date. Once ct-radius is adapted to the new backend (see "ct-radius" below): run the contract tests by hand, set the date in both CHANGELOGs, tag.
+  Both CHANGELOGs mark `0.1.0` as `Unreleased`, and the README says it isn't released yet. The open steps are in [#3](https://github.com/lub90/ct-pass-store/issues/3). The release workflows run on the tags `backend-v*` and `extension-v*`; `bin/release-check.php` and `extension/scripts/release-check.js` accept only a real date. ct-radius supports the new backend since its version 1.1.0; a live run against the version to be released is still due. Then set the date in both CHANGELOGs, remove the README's status line and tag.
 
 ## Bugs & Robustness
 
