@@ -59,8 +59,13 @@ async function finish(): Promise<void> {
         const read = await store.readSettings();
         // Another tab changed the client meanwhile: this address isn't bound to it.
         const expected = props.mode === 'reconnect' ? props.session.staleOAuthIdentifier : oauth.identifier;
-        if (read.state !== 'ok' || expected === undefined || read.value.oauthClientId !== expected) throw new Error('settings no longer hold the client of this setup');
-        await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
+        if (read.state !== 'ok') throw new Error("settings can't be read");
+        // An earlier try stored both, but its answer got lost: nothing left to write.
+        const saved = read.value.backendUrl === backendUrl && read.value.oauthClientId === oauth.identifier;
+        if (!saved) {
+            if (expected === undefined || read.value.oauthClientId !== expected) throw new Error('settings no longer hold the client of this setup');
+            await store.saveSettings({ ...read.value, oauthClientId: oauth.identifier, backendUrl }, read.value.revision);
+        }
         // Read before `finished`: the wizard drops the session's step-8 result with its secrets.
         const missed = props.session.done?.conflict === true;
         props.written({ backendUrl, oauthClientId: oauth.identifier });

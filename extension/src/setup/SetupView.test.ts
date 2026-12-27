@@ -1364,6 +1364,8 @@ describe('page 10: done', () => {
         await click(h.wrapper, TEXT.finish);
         expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
         expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        // Not in use: whoever gives up here may remove them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('von Hand entfernen');
     });
 
     it('writes backendUrl last, shows the self-test and drops the secrets', async () => {
@@ -1514,6 +1516,30 @@ describe('reconnect', () => {
     /** The stored settings value as stored (text), to tell „untouched“ from „rewritten with the same content“. */
     const settingsText = async (h: Harness): Promise<string> => (await h.fakeCt.values(7, 11)).map((v) => v.value).join('|');
 
+    it('the last write was stored but its answer got lost: the retry finishes and deletes the replaced client', async () => {
+        const h = await start(RECONNECT);
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient').mockResolvedValue(undefined);
+        await passBackend(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await confirmCron(h.wrapper);
+        await click(h.wrapper, TEXT.bindingLogin);
+        const update = h.ct.updateValue;
+        vi.spyOn(h.ct, 'updateValue').mockImplementationOnce(async (...args) => {
+            await update(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        const writes = h.writes.length;
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
+        expect(h.writes).toHaveLength(writes);
+        expect(remove).toHaveBeenCalledWith('oauth-client-1');
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
+    });
+
     it('runs steps 2 and 6–10 with its own counter; settings stay untouched until step 10 writes client and address together', async () => {
         const h = await start(RECONNECT);
         const record = recordSetup(h);
@@ -1548,6 +1574,7 @@ describe('reconnect', () => {
         expect(await storedSettings(h)).toEqual({ ...SETTINGS, revision: SETTINGS.revision + 1, backendUrl: BACKEND_URL, oauthClientId: record.bodies[0]!.oauthClientId });
         expect(remove).toHaveBeenCalledWith('oauth-client-1');
         expect(writesAtDelete).toEqual([writes + 1]);
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
         expect(await serviceUsers(h)).toEqual([SERVICE]);
     });
 
