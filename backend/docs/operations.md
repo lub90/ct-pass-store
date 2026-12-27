@@ -114,17 +114,12 @@ delete those mails accordingly, or redirect stdout to `/dev/null` to get mail on
 ### Web cron (no server cron)
 
 If your hosting has no cron, a web-cron service such as [cron-job.org](https://cron-job.org) can call the backend. The
-endpoint is **off** until you set `CLEANUP_TOKEN` in `credentials.php`.
+call needs the `CLEANUP_TOKEN` from `credentials.php`; without that key the endpoint is **off**.
 
-1. Generate the token. Do not choose one yourself: the security rests on its randomness.
-
-   ```bash
-   php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
-   ```
-
-2. Put it into `credentials.php` as `'CLEANUP_TOKEN' => '...'` (at least 43 characters; a shorter one keeps the endpoint
-   off and fails `/v1/test`).
-3. Create a job at the service:
+1. Take the token the setup assistant showed. It creates one with every setup, migration and [reconnect](#reconnect) and
+   shows it **once**, in the step „Verbinden“. Lost it, or it wasn't shown? See
+   [Set a new token by hand](#set-a-new-cleanup_token-by-hand).
+2. Create a job at the service:
 
    | Setting | Value |
    | --- | --- |
@@ -153,6 +148,25 @@ The answer is `200` with counts only (no person IDs; those are in `logs/`):
 Problems the service may report: `401 invalid-token` (wrong or missing token), `429 cleanup-too-soon` (a run starts at
 most every 600 seconds by default; a call that hits a running cleanup or fails also starts the period), `409 cleanup-running`, and
 `500`/`502`/`503` if ChurchTools or the rights are the problem (see [problems.md](problems.md)).
+
+#### Set a new `CLEANUP_TOKEN` by hand
+
+For a token that is lost, was never shown or may have leaked, and for a backend configured without the assistant. A
+reconnect would replace it too, but with it every other secret.
+
+1. Generate the token. Do not choose one yourself: the security rests on its randomness. No shell is needed: open the
+   developer tools of your browser (F12) on an empty tab (`about:blank`), enter this in the console and copy the result:
+
+   ```js
+   Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, '0')).join('')
+   ```
+
+   With a shell, `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` does the same.
+2. Download `config/credentials.php` by SFTP (or FTPS), set `'CLEANUP_TOKEN' => '...'` in it (at least 43 characters; a
+   shorter one keeps the endpoint off and fails `/v1/test`), upload it again and delete the copy on your computer.
+3. Follow the steps after a change of `credentials.php` in
+   [Rotating secrets](configuration.md#rotating-secrets), so the old token really stops working.
+4. Change the token at the web-cron service.
 
 **Security notes.**
 
