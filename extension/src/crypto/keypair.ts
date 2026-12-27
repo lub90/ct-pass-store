@@ -12,9 +12,13 @@ export interface GeneratedKeyPair {
 
 /** `writePublicKey` found a value in `encryptionSettings`: an existing key is never replaced (wizard spec W7). */
 export class PublicKeyExistsError extends Error {
-    constructor() {
+    /** `ownStored`: the key to write is among the stored values, so its private key may still be needed. */
+    readonly ownStored: boolean;
+
+    constructor(ownStored: boolean) {
         super('encryptionSettings already holds a value; an existing key is never replaced');
         this.name = 'PublicKeyExistsError';
+        this.ownStored = ownStored;
     }
 }
 
@@ -72,7 +76,8 @@ function storedKey(value: string): unknown {
  */
 export async function writePublicKey(ct: CtApi, moduleId: number, categoryId: number, pem: string): Promise<void> {
     const existing = await ct.values(moduleId, categoryId);
-    if (existing.length === 1 && storedKey(existing[0]!.value) === pem) return;
-    if (existing.length > 0) throw new PublicKeyExistsError();
+    const ownStored = existing.some((v) => storedKey(v.value) === pem);
+    if (existing.length === 1 && ownStored) return;
+    if (existing.length > 0) throw new PublicKeyExistsError(ownStored);
     await ct.createValue(moduleId, categoryId, JSON.stringify({ publicKey: pem }));
 }

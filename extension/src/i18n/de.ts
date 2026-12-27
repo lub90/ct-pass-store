@@ -644,6 +644,7 @@ const de = {
             copied: 'Kopiert',
             separate: 'Bewahr das Passwort getrennt von der Schlüsseldatei auf, z. B. in einem Passwortmanager. Wenn dein Download-Ordner mit einer Cloud synchronisiert wird, landet der private Schlüssel auch dort.',
             confirm: 'Ich habe den privaten Schlüssel und das Passwort sicher und getrennt gespeichert.',
+            keptBoth: 'Es sind jetzt mehrere Schlüssel gespeichert: der von hier und mindestens ein anderer (z. B. aus einem zweiten Tab). Behalte die heruntergeladenen Dateien und das Passwort, bis feststeht, welcher Schlüssel bleibt.',
             keptOther: 'Inzwischen wurde ein anderer Schlüssel gespeichert (z. B. in einem zweiten Tab). Er bleibt erhalten; die hier heruntergeladenen Dateien gehören nicht zu ihm. Lösch sie.',
         },
         groups: {
