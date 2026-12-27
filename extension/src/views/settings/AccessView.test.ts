@@ -783,16 +783,17 @@ describe('Zugriff: rights status dots (16.4)', () => {
         expect(users.find('.cps-access__findings').text()).toContain('Es fehlt das Recht „ctpassstore:view“.');
     });
 
-    it('statuses that hide the own login name are a warning for both groups, naming them', async () => {
-        const { wrapper } = await operatorPage({}, async (h) => {
-            const { statuses } = await h.fakeCt.personMasterdata();
+    it('statuses that hide the own login name are a warning for both groups, naming them isolated', async () => {
+        const masterdata = { statuses: ['Gast', 'Freund', 'Mitglied'].map((name, id) => ({ id, name })), departments: [{ id: 1, name: 'B' }], campuses: [{ id: 0, name: 'C' }] };
+        const { wrapper } = await operatorPage({ masterdata }, async (h) => {
             const authId = (await h.fakeCt.permissionDefinitions()).get('churchdb:security level view own data')!;
-            await h.fakeCt.applyPermissions([{ domainType: 'status', domainId: statuses[0]!.id, operation: 'delete', authId, dataId: [1] }]);
+            await h.fakeCt.applyPermissions([0, 1].map((domainId) => ({ domainType: 'status' as const, domainId, operation: 'delete' as const, authId, dataId: [1] })));
         });
+        const isolated = (name: string) => `\u2068${name}\u2069`;
         const users = status(wrapper, 'users');
         expect(users.find('.ceu-pill').classes()).toContain('ceu-pill--warning');
-        expect(users.find('.cps-access__findings').text().replace(/[\u2066-\u2069]/g, '')).toContain(
-            'Diese Status geben das Recht „churchdb:security level view own data“ nicht: Interessent. Ob Mitglieder dieser Gruppe betroffen sind, konnte nicht geprüft werden.',
+        expect(users.find('.cps-access__findings').text()).toContain(
+            `Diese Status geben das Recht „churchdb:security level view own data“ nicht: ${isolated('Gast')}, ${isolated('Freund')}. Ob Mitglieder dieser Gruppe betroffen sind, konnte nicht geprüft werden.`,
         );
         expect(status(wrapper, 'admins').find('.ceu-pill').text()).toBe('2 Hinweise');
     });
