@@ -50,6 +50,10 @@ the backend writes a new `config/credentials.php` with a new `JWT_SECRET` and a 
 the categories, the groups and all stored passwords stay. The service user's new password also invalidates its old
 login token.
 
+If the assistant creates a **new** service user instead of reusing the stored one (it does so by default for a person it
+didn't create itself), the old one keeps its password and its login token stays valid. Change that person's password or
+delete the person in ChurchTools.
+
 Reconnect when:
 
 - `config/credentials.php` is lost or broken and you have no copy;
@@ -67,8 +71,8 @@ How:
    setup: the backend's address, the service user's new password, a new OAuth client, connecting, the binding check
    and the end. The extension keeps using the old configuration until the last step saves the new one; the old OAuth
    client is deleted right after that.
-3. The web-cron address for the cleanup is shown once with the **new** `CLEANUP_TOKEN`. Change it at your web-cron
-   service; the old token no longer works.
+3. The **new** `CLEANUP_TOKEN` for the web cron is shown once, together with the web-cron address. Change it at your
+   web-cron service; the old token no longer works.
 
 Everyone's login to the backend ends with the new `JWT_SECRET`; users have to log in again (usually automatic on the
 next page load). If the reconnect is interrupted after the backend was connected but before the last step, delete
@@ -163,7 +167,10 @@ reconnect would replace it too, but with it every other secret.
 
    With a shell, `php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'` does the same.
 2. Download `config/credentials.php` by SFTP (or FTPS), set `'CLEANUP_TOKEN' => '...'` in it (at least 43 characters; a
-   shorter one keeps the endpoint off and fails `/v1/test`), upload it again and delete the copy on your computer.
+   shorter one keeps the endpoint off and fails `/v1/test`), upload it again and delete the copy on your computer. Give
+   yourself write permission first and set the file's mode again afterwards, see
+   [Upload and set permissions](configuration.md#upload-and-set-permissions). If you can't read the file because the
+   web server user owns it (`mod_php`), [reconnect](#reconnect) instead.
 3. Follow the steps after a change of `credentials.php` in
    [Rotating secrets](configuration.md#rotating-secrets), so the old token really stops working.
 4. Change the token at the web-cron service.
@@ -173,8 +180,8 @@ reconnect would replace it too, but with it every other secret.
 - The limit per address only throttles noise from wrong tokens. It does not slow down guessing of the right token, and a
   call with the right token passes even from a blocked address (so a shared service address can't be locked out). That
   is why the token must be random and long.
-- **Rotate `CLEANUP_TOKEN` if it may have leaked:** generate a new one and change it in `credentials.php` and at the
-  service. A holder of the token can start only the same harmless cleanup, but could keep your `?apply=1` runs from
+- **Rotate `CLEANUP_TOKEN` if it may have leaked:** see
+  [Set a new `CLEANUP_TOKEN` by hand](#set-a-new-cleanup_token-by-hand). A holder of the token can start only the same harmless cleanup, but could keep your `?apply=1` runs from
   running by sending dry runs inside the 10-minute cooldown.
 
 ## Backup of the server
