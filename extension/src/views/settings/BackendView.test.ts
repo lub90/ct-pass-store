@@ -387,6 +387,37 @@ describe('Backend & Status: self-test (spec 4.8)', () => {
         expect(button(wrapper, TEXT.runAgain)).toBeDefined();
     });
 
+    describe('reconnect after a failed self-test', () => {
+        const link = (w: VueWrapper) => w.find('.cps-backend__selftest a[href="/settings/setup"]');
+        const failing: SelfTestTests = [{ name: 'Service user', status: 'fail', message: 'gone' }];
+        const passing: SelfTestTests = [{ name: 'Service user', status: 'ok', message: 'fine' }];
+
+        it('a failed check offers the operator to reconnect, and says when it helps', async () => {
+            const { wrapper } = await start({ path: '/settings/backend', operator: true, selfTest: result(failing) });
+            expect(link(wrapper).text()).toBe('Backend neu verbinden');
+            expect(wrapper.find('.cps-backend__reconnect').text()).toContain('Wenn es den Dienstnutzer oder den OAuth-Client nicht mehr gibt');
+        });
+
+        it('a run that fails altogether offers it too', async () => {
+            const { wrapper } = await start({ path: '/settings/backend', operator: true, selfTest: () => Promise.reject(new BackendProblem('misconfigured', 500)) });
+            expect(link(wrapper).exists()).toBe(true);
+        });
+
+        it('not when every check passes, and it goes once a new run passes', async () => {
+            let calls = 0;
+            const { wrapper } = await start({ path: '/settings/backend', operator: true, selfTest: () => result(calls++ === 0 ? failing : passing)() });
+            expect(link(wrapper).exists()).toBe(true);
+            await click(wrapper, TEXT.runAgain);
+            expect(link(wrapper).exists()).toBe(false);
+        });
+
+        it('an admin who is no operator can’t reconnect and gets no link', async () => {
+            const { wrapper } = await start({ path: '/settings/backend', selfTest: result(failing) });
+            expect(checks(wrapper)).toHaveLength(1);
+            expect(link(wrapper).exists()).toBe(false);
+        });
+    });
+
     it('updates the overview’s pill: coming back to „Einstellungen“ shows this result without asking again', async () => {
         const { wrapper, router, selfTests } = await start({ path: '/settings/backend', selfTest: result(TESTS) });
         await router.push('/settings');

@@ -16,7 +16,7 @@ CtPassStore provides an extension to ChurchTools that allows every user to have 
 
 ## 🚀 Features of CtPassStore
 
-- 🖥️ **Integrated GUI** within ChurchTools: users set, replace or delete their own secondary password, on a computer or a phone, in German or English.
+- 🖥️ **Integrated GUI** within ChurchTools: users set or replace their own secondary password, on a computer or a phone, in German or English.
 - 🔐 **Security by design:** secondary passwords are encrypted with RSA (key of at least 4096 bits, OAEP padding, SHA‑256) before they are stored. The private key is never stored in ChurchTools or in the PHP backend, so neither of them can read a stored password.
 - 🔗 **Integration of external IT systems** into ChurchTools' user and rights management through a [REST API](./backend/docs/api.md) that hands out the encrypted passwords. Systems such as [ct‑radius](https://github.com/lub90/ct-radius) authenticate with their own key and decrypt the passwords locally.
 - 🧑‍💼 **Administration in ChurchTools:** the extension's admins (members of a ChurchTools group) set or delete other people's passwords and see the settings read-only. The operator, a ChurchTools super admin, changes the password rules (minimum length is 12 characters; whether users may choose their own password or get a generated one; whether the primary ChurchTools password is required to change it), the texts, the admin group and the machine clients that may fetch passwords.

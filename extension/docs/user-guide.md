@@ -82,6 +82,7 @@ to change them. The operator can change them (and so can anyone else with the Ch
   rights, and the operator finishes it there with „Wechsel abschließen“.
 - **Backend & Status:** the address of the backend, its version and a self-test, which admins can run too. (The write
   test is only for the operator.) If the login to the backend fails, the page says why and offers „Erneut anmelden“.
+  After a failed login or self-test the operator also gets a link to reconnect the backend.
 - **Einrichtung** (operator only): the setup assistant. On a running installation it **reconnects** the backend: after
   `config/credentials.php` was deleted on the server, it sets a new password for the service user and creates a new
   OAuth client; key, categories, groups and data stay. When and how: see
@@ -112,8 +113,10 @@ assistant's first page links to it).
   the restore is throttled to stay under ChurchTools' request limit.
 - Restore outside the web-cron window of the backend; the backend can't report that a cleanup is running.
 - After a **reinstall** of the extension the module has new IDs and no rights: the restore grants the rights of the
-  groups and the service user again from the backup and runs the backend's self-test. Only if that fails (e.g. the
-  service user or the OAuth client is gone) it offers to reconnect the backend.
+  groups and the service user again from the backup. The backend's self-test runs right away only if this browser tab is
+  still logged in to that backend; otherwise it runs after you reload the page and open „Backend & Status“. If the login
+  or the self-test fails there (e.g. the service user or the OAuth client is gone), that page offers to reconnect the
+  backend.
 - A backup of the **old CtPassStore** restores as is; the extension then asks for the data migration, and offers „Datenumstellung jetzt starten“ right after the restore (the restored file counts as the backup).
 - A restore is not atomic. If it is interrupted, run it again with the same file.
 - A backup from a **newer** version is refused: update the extension first.
@@ -232,4 +235,5 @@ the backend, and links to this guide and the release notes of your version.
 - **„Der Dienst ist gerade nicht erreichbar“:** the backend can't be reached; try again later. Admins find details on
   „Backend & Status“.
 - **The versions don't match:** backend and extension need the same first two version numbers (see above); the
-  admins update the one that is behind.
+  operator updates the extension in ChurchTools, whoever runs the server updates the backend
+  ([operations guide](../../backend/docs/operations.md#update)). Whichever is behind needs the update.
