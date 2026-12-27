@@ -554,6 +554,24 @@ describe('„Sicherung“: restore', () => {
         await restore(h.wrapper, v2File());
         expect(error()).toContain('(CtHttpError, HTTP 503)');
         expect(error()).not.toContain('nur für Betreiber');
+        restoreSpy.mockRejectedValueOnce(new RestoreError(0, 'settings', 0, 'prepare', new CtHttpError(500, 'SECRET')));
+        await restore(h.wrapper, v2File());
+        expect(error()).toContain('Das Zurückspielen konnte nicht vorbereitet werden');
+        expect(error()).toContain('(CtHttpError, HTTP 500)');
+        restoreSpy.mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        await restore(h.wrapper, v2File());
+        expect(error()).toContain('Das Zurückspielen ist fehlgeschlagen. (CtHttpError, HTTP 500)');
+        expect(h.wrapper.text()).not.toContain('SECRET');
+    });
+
+    it('a failed reading of ChurchTools before the plan names class and status', async () => {
+        const h = await start(RESTORE_START);
+        vi.spyOn(h.ct, 'whoami').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        await pickFile(h.wrapper, v2File());
+        const text = h.wrapper.find('main .ceu-banner--error').text();
+        expect(text).toContain('Es wurde nichts geschrieben.');
+        expect(text).toContain('(CtHttpError, HTTP 500)');
+        expect(text).not.toContain('SECRET');
     });
 });
 

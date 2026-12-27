@@ -25,8 +25,8 @@ const withoutToken = (baseUrl: string): Pick<BackendApi, 'getSetup'> => createBa
 
 /**
  * `GET /v1/setup` at `baseUrl`, judged in the order of wizard spec 5 step 2: an answer at all, a CtPassStore answer,
- * the version, the checks. Rejects only for an address that isn't https (`BackendConfigError`, before any request);
- * the page checks the address first (`newBackendUrlProblem`). `backend` makes the API (tests and the demo pass a fake).
+ * the version, the checks. Rejects for an address that isn't https (`BackendConfigError`, before any request) and
+ * for a `429`; the page checks the address first (`newBackendUrlProblem`). `backend` makes the API (tests and the demo pass a fake).
  */
 export async function precheck(
     baseUrl: string,
@@ -43,7 +43,8 @@ export async function precheck(
         if (error instanceof BackendProblem && error.status === 500 && error.slug === 'misconfigured') {
             return error.detail === undefined ? { kind: 'misconfigured' } : { kind: 'misconfigured', detail: error.detail };
         }
-        if (error instanceof BackendProblem || error instanceof UnexpectedResponse) return { kind: 'not-ctpassstore' };
+        // A rate limit (the host's or a proxy's) says nothing about what answers there: the page names it.
+        if ((error instanceof BackendProblem || error instanceof UnexpectedResponse) && error.status !== 429) return { kind: 'not-ctpassstore' };
         throw error;
     }
     if (!sameMajorMinor(extensionVersion, answer.version)) return { kind: 'version', detail: answer.version };

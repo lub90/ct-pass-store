@@ -801,6 +801,47 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
     });
 
+    it('another tab changed the client before the last step: says so, writes no backendUrl and keeps the marker', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
+        const [value] = await h.fakeCt.values(7, SETTINGS_ID);
+        await h.fakeCt.updateValue(7, SETTINGS_ID, value!.id, JSON.stringify({ ...(JSON.parse(value!.value) as object), oauthClientId: 'other-tab', revision: 2 }));
+        await click(h.wrapper, TEXT.finish);
+        expect(main(h.wrapper)).toContain('Der gespeicherte Wert „settings“ wurde inzwischen geändert');
+        expect((await settingsValues(h))[0]!.value.backendUrl).toBeUndefined();
+        expect(await categoryNames(h)).toContain('setupCompleted');
+    });
+
+    it('a failed step names class and status, never the message: the last page, the reading of what exists, the search for the old user', async () => {
+        const h = await start(OLD);
+        const failure = () => new CtHttpError(500, 'SECRET');
+        const expectCause = () => {
+            expect(main(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+            expect(main(h.wrapper)).not.toContain('SECRET');
+        };
+        await passBinding(h.wrapper);
+        vi.spyOn(h.ct, 'deleteCategory').mockRejectedValueOnce(failure());
+        await click(h.wrapper, TEXT.finish);
+        expectCause();
+        await click(h.wrapper, TEXT.finish);
+        await click(h.wrapper, TEXT.toOldUser);
+        expect(main(h.wrapper)).not.toContain('CtHttpError');
+        vi.spyOn(h.ct, 'searchPersons').mockRejectedValueOnce(failure());
+        await h.wrapper.find('.cps-migration__old-user input[role="combobox"]').setValue('Alter');
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        await settle();
+        expectCause();
+    });
+
+    it('a failed reading of what exists names class and status', async () => {
+        const h = await start(OLD);
+        await passBackend(h.wrapper);
+        vi.spyOn(h.store, 'readAccess').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        await click(h.wrapper, TEXT.prepareCategories);
+        expect(main(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+        expect(main(h.wrapper)).not.toContain('SECRET');
+    });
+
     it('a failed binding check never writes backendUrl nor deletes setupCompleted', async () => {
         const h = await start({ ...OLD, popupLogin: false });
         await passConnect(h.wrapper);

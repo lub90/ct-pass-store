@@ -577,7 +577,7 @@ const en: Messages = {
             newer: 'The stored value “{category}” comes from a newer version of the extension. Update the extension, then reload the page.',
             duplicates: 'ChurchTools holds several values for “{category}”. There may be only one: reload the page and choose under “Settings” which one stays, or have the wrong ones deleted in ChurchTools.',
             noServiceUser: '“{category}” names no service user. Reload the page and set up the service user again.',
-            changed: 'The stored value “{category}” was changed meanwhile, for example in a second tab, and no longer belongs to this run. Reload the page and start again.',
+            changed: 'The stored value “{category}” was changed meanwhile, for example in a second tab, and no longer belongs to this run. Reload the page and start again. If that wasn’t you, first check in ChurchTools who may change this value.',
         },
         target: 'The setup connects to the backend at',
         someoneElse: 'Someone else has set up this backend. Delete config/credentials.php on the server and start again with step 2.',

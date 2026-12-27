@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
 import { CtHttpError, CtRateLimitedError, type Permissions } from 'ct-utils';
+import { generateKeyPair } from '../crypto/keypair';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, SETTINGS_ID, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
@@ -1753,16 +1754,114 @@ describe('a failed step says what went wrong (wizard/failure.ts)', () => {
     const add = (h: Harness, category: number, value: unknown) => h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, category, JSON.stringify(value));
     const banner = (w: VueWrapper) => w.findAll('[role="alert"]').map((e) => e.text()).join(' ');
 
+    const CAUSE = '(CtHttpError, HTTP 500)';
+    const failure = () => new CtHttpError(500, 'SECRET');
+    const expectCause = (w: VueWrapper) => {
+        expect(w.text()).toContain(CAUSE);
+        expect(w.text()).not.toContain('SECRET');
+    };
+    const chooseExisting = async (w: VueWrapper, id: string): Promise<void> => {
+        const users = w.find('.cps-setup__group--users');
+        await users.find<HTMLInputElement>('input[type="radio"][value="existing"]').setValue(true);
+        await settle();
+        await users.find<HTMLInputElement>('input[inputmode="numeric"]').setValue(id); // triggers `change` too
+        await settle();
+    };
+
+    // One row per place that shows a failure: how to get there, and what fails there.
+    it.each<[string, (h: Harness) => Promise<void>]>([
+        ['reading what is set up', async (h) => {
+            await passBackend(h.wrapper);
+            vi.spyOn(h.store, 'readAccess').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.createCategories);
+        }],
+        ['generating the key', async (h) => {
+            await passCategories(h.wrapper);
+            vi.mocked(generateKeyPair).mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.generate);
+        }],
+        ['writing the key', async (h) => {
+            await passKeyUntilConfirmed(h.wrapper);
+            vi.spyOn(h.ct, 'createValue').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.next);
+        }],
+        ['the person search', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'searchPersons').mockRejectedValueOnce(failure());
+            await h.wrapper.find('.cps-setup__group--users input[role="combobox"]').setValue('Mul');
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            await settle();
+        }],
+        ['looking up an existing group', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'groupDetails').mockRejectedValueOnce(failure());
+            await chooseExisting(h.wrapper, '60');
+        }],
+        ['setting up the groups', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'createGroup').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.groupsSubmit);
+        }],
+        ['the service user', async (h) => {
+            await passGroups(h.wrapper);
+            await chooseStatus(h.wrapper);
+            vi.spyOn(h.ct, 'createPerson').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.serviceSubmit);
+        }],
+        ['the OAuth client', async (h) => {
+            await passServiceUser(h.wrapper);
+            vi.spyOn(h.ct, 'createOAuthClient').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.oauthCreate);
+        }],
+        ['starting over after a failed binding check', async (h) => {
+            await passConnect(h.wrapper);
+            h.fakeBackend.failNext('oauth-code-invalid', 400);
+            await click(h.wrapper, TEXT.bindingLogin);
+            vi.spyOn(h.ct, 'deleteOAuthClient').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.restart);
+        }],
+        ['the last write', async (h) => {
+            await passBinding(h.wrapper);
+            vi.spyOn(h.ct, 'updateValue').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.finish);
+        }],
+    ])('%s: class and status, never the message', async (_, fail) => {
+        const h = await start(FULL);
+        await fail(h);
+        expectCause(h.wrapper);
+    });
+
+    it('binding: a rate limit of the backend is no refused login', async () => {
+        const h = await start(FULL);
+        await passConnect(h.wrapper);
+        h.fakeBackend.failNext('too-many-attempts', 429, { retryAfter: 120 });
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(banner(h.wrapper)).toBe('Zu viele Versuche. Versuch es in 2 Minuten noch einmal.');
+        expect(h.wrapper.text()).not.toContain(TEXT.someoneElse);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+    });
+
+    it('backend: a rate limit in front of the backend isn’t called a wrong address', async () => {
+        const h = await start({ ...FRESH, getSetup: () => Promise.reject(new UnexpectedResponse(429)) });
+        await passBackend(h.wrapper);
+        expect(banner(h.wrapper)).toContain('Zu viele Versuche.');
+        expect(h.wrapper.text()).not.toContain('antwortet kein CtPassStore-Backend');
+    });
+
     it('connect: several `settings` values stop before the backend is asked, without “try again”', async () => {
         const h = await start(FULL);
         await passOAuth(h.wrapper);
         const record = recordSetup(h);
         await add(h, SETTINGS_ID, SETTINGS);
         await add(h, SETTINGS_ID, { ...SETTINGS, passwordLength: 20 });
+        const before = await h.fakeCt.values(7, SETTINGS_ID);
         await click(h.wrapper, TEXT.connect);
         expect(banner(h.wrapper)).toContain('Für „settings“ sind in ChurchTools mehrere Werte gespeichert.');
         expect(banner(h.wrapper)).not.toMatch(/Versuch es/);
         expect(record.bodies).toEqual([]);
+        expect(await h.fakeCt.values(7, SETTINGS_ID)).toEqual(before);
     });
 
     it('connect: `settings` of a newer version stop it', async () => {
@@ -1770,9 +1869,11 @@ describe('a failed step says what went wrong (wizard/failure.ts)', () => {
         await passOAuth(h.wrapper);
         const record = recordSetup(h);
         await add(h, SETTINGS_ID, { ...SETTINGS, schema: 3 });
+        const before = await h.fakeCt.values(7, SETTINGS_ID);
         await click(h.wrapper, TEXT.connect);
         expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „settings“ stammt von einer neueren Version der Erweiterung.');
         expect(record.bodies).toEqual([]);
+        expect(await h.fakeCt.values(7, SETTINGS_ID)).toEqual(before);
     });
 
     it('connect: `access` that names no service user, or can’t be read, stops it', async () => {

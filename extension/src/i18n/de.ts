@@ -592,7 +592,7 @@ const de = {
             newer: 'Der gespeicherte Wert „{category}“ stammt von einer neueren Version der Erweiterung. Aktualisiere die Erweiterung und lade die Seite dann neu.',
             duplicates: 'Für „{category}“ sind in ChurchTools mehrere Werte gespeichert. Es darf nur einen geben: Lade die Seite neu und wähl unter „Einstellungen“ aus, welcher bleibt, oder lass die falschen in ChurchTools löschen.',
             noServiceUser: 'In „{category}“ steht kein Dienstnutzer. Lade die Seite neu und richte den Dienstnutzer noch einmal ein.',
-            changed: 'Der gespeicherte Wert „{category}“ wurde inzwischen geändert, z. B. in einem zweiten Tab, und gehört nicht mehr zu diesem Durchlauf. Lade die Seite neu und beginne von vorn.',
+            changed: 'Der gespeicherte Wert „{category}“ wurde inzwischen geändert, z. B. in einem zweiten Tab, und gehört nicht mehr zu diesem Durchlauf. Lade die Seite neu und beginne von vorn. Wenn du das nicht warst, prüf zuerst in ChurchTools, wer diesen Wert ändern darf.',
         },
         target: 'Die Einrichtung verbindet sich mit dem Backend auf',
         someoneElse: 'Jemand anderes hat dieses Backend eingerichtet. Lösche config/credentials.php auf dem Server und beginne mit Schritt 2.',
