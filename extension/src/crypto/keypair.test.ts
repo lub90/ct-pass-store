@@ -146,6 +146,21 @@ describe('writePublicKey', () => {
         expect((await ct.values(7, 3)).map((v) => JSON.parse(v.value))).toEqual([{ publicKey: 'PEM' }]);
     });
 
+    it('the same key stored by an earlier try whose answer got lost counts as written, once', async () => {
+        const ct = fake([]);
+        await writePublicKey(ct, 7, 3, 'PEM');
+        await writePublicKey(ct, 7, 3, 'PEM');
+        expect((await ct.values(7, 3)).map((v) => JSON.parse(v.value))).toEqual([{ publicKey: 'PEM' }]);
+    });
+
+    it.each([
+        ['next to another value', ['{"publicKey":"PEM"}', '{"publicKey":"OTHER"}']],
+        ['in a value that isn’t JSON', ['PEM']],
+        ['in a value without publicKey', ['null']],
+    ])('the same key %s is still refused', async (_, values) => {
+        await expect(writePublicKey(fake(values), 7, 3, 'PEM')).rejects.toBeInstanceOf(PublicKeyExistsError);
+    });
+
     it('writePublicKey refuses an existing key', async () => {
         const ct = fake(['{"publicKey":"OLD"}']);
         await expect(writePublicKey(ct, 7, 3, 'NEW')).rejects.toBeInstanceOf(PublicKeyExistsError);

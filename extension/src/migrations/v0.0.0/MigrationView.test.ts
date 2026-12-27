@@ -772,6 +772,19 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(note()).not.toContain('von Hand entfernen');
     });
 
+    it('the 201 with the cron token got lost: the last page says so and links to the guide', async () => {
+        const h = await start(OLD);
+        await passRights(h.wrapper);
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        h.fakeBackend.breakNext('unreachable', { afterWrite: true });
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, 'Erneut versuchen');
+        await click(h.wrapper, TEXT.bindingLogin);
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.find('.cps-cron-missed a').attributes('href')).toMatch(/\/backend\/docs\/operations\.md#web-cron-no-server-cron$/);
+    });
+
     it('a failed binding check never writes backendUrl nor deletes setupCompleted', async () => {
         const h = await start({ ...OLD, popupLogin: false });
         await passConnect(h.wrapper);
