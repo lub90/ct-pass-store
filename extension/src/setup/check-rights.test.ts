@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import type { CtGroupDetails, DomainRight, Permissions } from 'ct-utils';
+import { CtHttpError, type CtGroupDetails, type DomainRight, type Permissions } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { withOwnDataLevel } from '@/dev/fake-own-data';
 import de from '@/i18n/de';
@@ -53,6 +53,7 @@ function instance() {
             ],
             superAdminIds: [OPERATOR],
         }),
+        1,
     );
 }
 
@@ -112,6 +113,10 @@ const good = (over: Partial<RightsInput> = {}): RightsInput => ({
     operatorIds: [OPERATOR],
     categoryHolders: categoryHolders(),
     membershipEditors: [{ right: 'churchcore:administer persons', holders: [{ personId: OPERATOR, originTypes: ['superAdmin'] }] }],
+    ownDataStatuses: [
+        { name: 'Mitglied', given: true },
+        { name: 'Freund', given: true },
+    ],
     ...over,
 });
 const problems = (findings: RightsFinding[]) => findings.filter((f) => f.level !== 'ok' && f.detail !== 'rightsCheck.leaderRolesUnverified');
@@ -264,6 +269,8 @@ describe('checkRights', () => {
 
     it('every finding text exists in both languages', () => {
         const inputs = [good({ categoryHolders: 'unknown', membershipEditors: 'unknown', serviceUser: null }), good({ groups: { users: group('users', { details: 'missing' }), admins: group('admins', { details: details({ isOpenForMembers: true, autoAccept: undefined }) }) } })];
+        const statuses = (...given: boolean[]) => given.map((g, i) => ({ name: `S${i}`, given: g }));
+        inputs.push(good({ ownDataStatuses: 'unknown' }), good({ ownDataStatuses: statuses(false) }), good({ ownDataStatuses: statuses(true, false) }));
         for (const finding of inputs.flatMap(checkRights)) {
             const [section, key] = finding.detail.split('.') as ['rightsCheck', string];
             expect(section).toBe('rightsCheck');
@@ -304,6 +311,71 @@ describe('the service user’s level for its own data (S4)', () => {
     });
 });
 
+describe('members see their own login name', () => {
+    const OWN = 'churchdb:security level view own data';
+    const level = (dataId: number[]): DomainRight => ({ authId: auth(OWN), dataId });
+    const STATUSES = (member: boolean, friend: boolean) => [
+        { name: 'Mitglied', given: member },
+        { name: 'Freund', given: friend },
+    ];
+    /** The users group with the level on some of its two roles; the admins' roles have none. */
+    const input = (roleLevels: (number[] | null)[], ownDataStatuses: RightsInput['ownDataStatuses']) =>
+        good({
+            ownDataStatuses,
+            groups: {
+                ...good().groups,
+                users: group('users', { roles: roleLevels.map((l, i) => ({ roleId: 200 + i, rights: [...granted('users'), ...(l ? [level(l)] : [])] })) }),
+            },
+        });
+    const own = (i: RightsInput, holder = 'users') => problems(checkRights(i)).filter((f) => f.holder === holder);
+    const finding = (detail: string, more = {}) => [{ level: 'warn', rule: 1, holder: 'users', right: OWN, detail: `rightsCheck.${detail}`, ...more }];
+
+    it('no status and no role of the group gives the right: a warn for both groups', () => {
+        expect(own(input([null, null], STATUSES(false, false)))).toEqual(finding('ownDataMissing'));
+        expect(own(input([null, null], STATUSES(false, false)), 'admins')).toEqual([{ ...finding('ownDataMissing')[0], holder: 'admins' }]);
+    });
+
+    it('every role gives it: ok whatever the statuses give, also when they can’t be read', () => {
+        expect(own(input([[1], [3]], STATUSES(false, false)))).toEqual([]);
+        expect(own(input([[1], [3]], 'unknown'))).toEqual([]);
+    });
+
+    it('every status gives it: ok without a grant on the roles', () => {
+        expect(own(input([null, null], STATUSES(true, true)))).toEqual([]);
+    });
+
+    it('some statuses or only some roles give it: names the statuses without it instead of ok', () => {
+        expect(own(input([null, null], STATUSES(true, false)))).toEqual(finding('ownDataPartly', { statuses: ['Freund'] }));
+        expect(own(input([[2], null], STATUSES(false, false)))).toEqual(finding('ownDataPartly', { statuses: ['Mitglied', 'Freund'] }));
+    });
+
+    it('a level of 0 on a role is no level', () => {
+        expect(own(input([[0], [0]], STATUSES(false, false)))).toEqual(finding('ownDataMissing'));
+    });
+
+    it('unreadable statuses, no statuses or an unknown right: says it couldn’t verify', () => {
+        expect(own(input([null, null], 'unknown'))).toEqual(finding('unverifiedOwnData'));
+        expect(own(input([null, null], []))).toEqual(finding('unverifiedOwnData'));
+        const catalog = new Map([...CATALOG].filter(([key]) => key !== OWN));
+        expect(own({ ...good(), ids: { ...IDS, catalog } })).toEqual(finding('unverifiedOwnData'));
+    });
+
+    it('unreadable roles are reported once, a missing group only as missing', () => {
+        const roles = good({ ownDataStatuses: STATUSES(false, false), groups: { ...good().groups, users: group('users', { roles: 'unknown' }) } });
+        expect(own(roles).map((f) => f.detail)).toEqual(['rightsCheck.unverifiedRoles']);
+        const missing = good({ ownDataStatuses: STATUSES(false, false), groups: { ...good().groups, users: group('users', { details: 'missing' }) } });
+        expect(own(missing).map((f) => f.detail)).toEqual(['rightsCheck.groupMissing']);
+    });
+
+    it('the right on a role of a setup-created group isn’t called unneeded; another level right still is', () => {
+        for (const holder of ['users', 'admins'] as const) {
+            expect(problems(checkRights(withRoleRights(holder, (r) => [...r, level([2])])))).toEqual([]);
+        }
+        const person = { authId: auth('churchdb:security level person'), dataId: [2] };
+        expect(problems(checkRights(withRoleRights('users', (r) => [...r, level([2]), person]))).map((f) => [f.rule, f.right])).toEqual([[3, 'churchdb:security level person']]);
+    });
+});
+
 describe('effectiveRightsOf', () => {
     it('gives the shape of /permissions/global: module, right, effective value', () => {
         expect(
@@ -341,6 +413,26 @@ describe('loadRightsInput', () => {
         expect(input.groups.admins.memberIds).toEqual([OPERATOR, 2]);
         expect(input.serviceUser?.rights).toMatchObject({ churchdb: { 'view alldata': [1, 2] }, ctpassstore: { 'create custom data': [CATEGORIES.passwordStore] } });
         expect(problems(checkRights(input))).toEqual([]);
+    });
+
+    it('reads which statuses give the level for own data', async () => {
+        const ct = await provisioned();
+        const { statuses } = await ct.personMasterdata();
+        const last = statuses.at(-1)!;
+        await ct.applyPermissions([{ domainType: 'status', domainId: last.id, operation: 'delete', authId: auth('churchdb:security level view own data'), dataId: [1] }]);
+        const input = await loadRightsInput(ct, IDS, access());
+        expect(input.ownDataStatuses).toEqual(statuses.map((x) => ({ name: x.name, given: x.id !== last.id })));
+        expect(problems(checkRights(input)).map((f) => [f.holder, f.detail, f.statuses])).toEqual([
+            ['users', 'rightsCheck.ownDataPartly', [last.name]],
+            ['admins', 'rightsCheck.ownDataPartly', [last.name]],
+        ]);
+    });
+
+    it('a failed read of the statuses is unknown, the other parts stay', async () => {
+        const ct = await provisioned();
+        const input = await loadRightsInput({ ...ct, personMasterdata: () => Promise.reject(new CtHttpError(500, 'boom')) }, IDS, access());
+        expect(input.ownDataStatuses).toBe('unknown');
+        expect(problems(checkRights(input)).map((f) => f.detail)).toEqual(['rightsCheck.unverifiedOwnData', 'rightsCheck.unverifiedOwnData']);
     });
 
     it('a grant ChurchTools dropped silently (unknown ID) shows as missing when read back', async () => {

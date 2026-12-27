@@ -912,9 +912,16 @@ yet: the full list and the repair buttons on „Einrichtung“ (that page is the
 per group and role, with the traffic-light levels ok / warn / fail:
 
 1. **Missing:** a right of the table is missing → **fail**, naming the right and what stops working.
+   **Own login name:** members of both groups also need `churchdb` `security level view own data`, from any origin, or
+   ChurchTools hides their login name and the backend refuses their login. The check reads the group's roles and every
+   person status (`GET /permissions/status/{id}`), not each member. Ok: every role or every status gives a level. No
+   role and no status gives one → **warn**. Otherwise → **warn**, naming the statuses without a level, because the
+   members' statuses aren't read. Unreadable statuses → it says it couldn't verify. Any level from 1 up passes: which
+   one is enough depends on the instance.
 2. **Too many extension rights:** a group has a `ctpassstore` right the table doesn't give its role → **warn**.
-3. **Too many other rights:** a group **created by the setup** has rights outside the table → **warn**. Existing groups
-   the church assigned keep their other rights; the check ignores them.
+3. **Too many other rights:** a group **created by the setup** has rights outside the table → **warn**, except
+   `security level view own data` (rule 1). Existing groups the church assigned keep their other rights; the check
+   ignores them.
    **The service user** (a person, wizard spec 3.4): its **effective** rights (all origins) are checked with the
    backend's rules (backend spec 4.8): a missing S1–S4 right, a `ctpassstore` right beyond S1–S3, administrative
    rights, the backend's `churchdb` deny-list and `security level person` above 1 are **fail**. For `security level view

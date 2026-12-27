@@ -636,7 +636,10 @@ describe('page 7: rights cleanup', () => {
         expect(heading(h.wrapper)).toBe('Schritt 8 von 11: Dienstnutzer');
         const left = await h.fakeCt.domainPermissions('person', OLD_API);
         expect(left).toEqual([{ authId: await authId(h, 'ctpassstore:view custom data'), dataId: [SETTINGS_ID] }]);
-        expect(await h.fakeCt.domainPermissions('status', 1)).toEqual([{ authId: await authId(h, 'ctpassstore:view'), dataId: null }]);
+        expect(await h.fakeCt.domainPermissions('status', 1)).toEqual([
+            { authId: await authId(h, 'ctpassstore:view'), dataId: null },
+            { authId: await authId(h, 'churchdb:security level view own data'), dataId: [1] },
+        ]);
     });
 
     it('removed rights that don’t go away keep their error visible after the listing is read again', async () => {

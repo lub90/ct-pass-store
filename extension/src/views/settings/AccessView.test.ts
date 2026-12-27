@@ -783,6 +783,20 @@ describe('Zugriff: rights status dots (16.4)', () => {
         expect(users.find('.cps-access__findings').text()).toContain('Es fehlt das Recht „ctpassstore:view“.');
     });
 
+    it('statuses that hide the own login name are a warning for both groups, naming them', async () => {
+        const { wrapper } = await operatorPage({}, async (h) => {
+            const { statuses } = await h.fakeCt.personMasterdata();
+            const authId = (await h.fakeCt.permissionDefinitions()).get('churchdb:security level view own data')!;
+            await h.fakeCt.applyPermissions([{ domainType: 'status', domainId: statuses[0]!.id, operation: 'delete', authId, dataId: [1] }]);
+        });
+        const users = status(wrapper, 'users');
+        expect(users.find('.ceu-pill').classes()).toContain('ceu-pill--warning');
+        expect(users.find('.cps-access__findings').text().replace(/[\u2066-\u2069]/g, '')).toContain(
+            'Diese Status geben das Recht „churchdb:security level view own data“ nicht: Interessent. Ob Mitglieder dieser Gruppe betroffen sind, konnte nicht geprüft werden.',
+        );
+        expect(status(wrapper, 'admins').find('.ceu-pill').text()).toBe('2 Hinweise');
+    });
+
     it('rights that can’t be read: says it couldn’t check them instead of ok', async () => {
         const { wrapper } = await operatorPage({}, async (h) => {
             vi.spyOn(h.ct, 'permissionDefinitions').mockRejectedValue(new CtHttpError(500));

@@ -249,6 +249,7 @@ describe('grantServiceUser', () => {
             operatorIds: [],
             categoryHolders: 'unknown',
             membershipEditors: 'unknown',
+            ownDataStatuses: 'unknown',
         }).filter((f) => f.holder === 'serviceUser');
         expect(service).toEqual([{ level: 'ok', rule: 1, holder: 'serviceUser', right: '', detail: 'rightsCheck.ok' }]);
     });
