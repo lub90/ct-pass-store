@@ -812,25 +812,27 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(await categoryNames(h)).toContain('setupCompleted');
     });
 
-    it('a failed step names class and status, never the message: the last page, the reading of what exists, the search for the old user', async () => {
+    it('a failed last page names class and status, never the message', async () => {
         const h = await start(OLD);
-        const failure = () => new CtHttpError(500, 'SECRET');
-        const expectCause = () => {
-            expect(main(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
-            expect(main(h.wrapper)).not.toContain('SECRET');
-        };
         await passBinding(h.wrapper);
-        vi.spyOn(h.ct, 'deleteCategory').mockRejectedValueOnce(failure());
+        vi.spyOn(h.ct, 'deleteCategory').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
         await click(h.wrapper, TEXT.finish);
-        expectCause();
+        expect(main(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+        expect(main(h.wrapper)).not.toContain('SECRET');
+    });
+
+    it('a failed search for the old user names class and status, never the message', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
         await click(h.wrapper, TEXT.finish);
         await click(h.wrapper, TEXT.toOldUser);
         expect(main(h.wrapper)).not.toContain('CtHttpError');
-        vi.spyOn(h.ct, 'searchPersons').mockRejectedValueOnce(failure());
+        vi.spyOn(h.ct, 'searchPersons').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
         await h.wrapper.find('.cps-migration__old-user input[role="combobox"]').setValue('Alter');
         await new Promise((resolve) => setTimeout(resolve, 300));
         await settle();
-        expectCause();
+        expect(main(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+        expect(main(h.wrapper)).not.toContain('SECRET');
     });
 
     it('a failed reading of what exists names class and status', async () => {

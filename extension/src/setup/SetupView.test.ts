@@ -932,6 +932,18 @@ describe('page 6: a stored service user the wizard didn’t create (wizard spec 
         expect(h.fakeCt.passwordsSet()).toEqual([personId]);
     });
 
+    it('a stored person that can’t be read: class and status, never the message', async () => {
+        const h = await start({ ...FULL, persons: [VERA] });
+        await passGroups(h.wrapper);
+        await plantServiceUser(h, VICTIM);
+        vi.spyOn(h.ct, 'personLogin').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        const w = await h.remount();
+        await passBackend(w);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        expect(w.text()).toContain('(CtHttpError, HTTP 500)');
+        expect(w.text()).not.toContain('SECRET');
+    });
+
     it('only an explicit „use this person“ reuses it', async () => {
         const { h, w } = await resumeWithPlanted();
         await w.find<HTMLInputElement>(USE).setValue(true);
@@ -1819,6 +1831,12 @@ describe('a failed step says what went wrong (wizard/failure.ts)', () => {
             vi.spyOn(h.ct, 'createGroup').mockRejectedValueOnce(failure());
             await click(h.wrapper, TEXT.groupsSubmit);
         }],
+        ['reading the statuses for the service user', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'personMasterdata').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.groupsSubmit);
+            expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
+        }],
         ['the service user', async (h) => {
             await passGroups(h.wrapper);
             await chooseStatus(h.wrapper);
@@ -1910,6 +1928,15 @@ describe('a failed step says what went wrong (wizard/failure.ts)', () => {
         expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
         expect(h.wrapper.text()).not.toContain('SECRET');
         expect(record.bodies).toEqual([]);
+    });
+
+    it('groups: `access` that can’t be read stops it', async () => {
+        const h = await start(FULL);
+        await passKey(h.wrapper);
+        vi.spyOn(h.store, 'readAccess').mockResolvedValue({ state: 'invalid', issues: ['SECRET issue'] });
+        await click(h.wrapper, TEXT.groupsSubmit);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+        expect(h.wrapper.text()).not.toContain('SECRET');
     });
 
     it('service user: `access` that can’t be read stops it', async () => {
