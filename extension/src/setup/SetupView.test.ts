@@ -6,7 +6,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
-import type { Permissions } from 'ct-utils';
+import { CtHttpError, type Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
@@ -63,7 +63,7 @@ const FRESH: HarnessOptions = { path: '/', operator: true, settings: null, acces
 afterEach(cleanup);
 beforeEach(() => void (generated.count = 0));
 
-let objectUrls: string[];
+let objectUrls: Blob[];
 let revoked: string[];
 let clicked: { download: string; href: string }[];
 beforeEach(() => {
@@ -71,7 +71,7 @@ beforeEach(() => {
     revoked = [];
     clicked = [];
     let n = 0;
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((blob: Blob) => (objectUrls.push(blob.type), `blob:${ORIGIN_BLOB}/${++n}`)) });
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((blob: Blob) => (objectUrls.push(blob), `blob:${ORIGIN_BLOB}/${++n}`)) });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn((url: string) => void revoked.push(url)) });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push({ download: this.download, href: this.href });
@@ -340,7 +340,8 @@ describe('page 4: key', () => {
         await click(h.wrapper, TEXT.downloadPublic);
         await click(h.wrapper, TEXT.downloadPrivate);
         expect(clicked.map((c) => c.download)).toEqual(['ctpassstore-public-key.pem', 'ctpassstore-private-key.pem']);
-        expect(objectUrls).toHaveLength(2);
+        // Each file holds what its name says: a mixed-up private key would be lost for good.
+        expect(await Promise.all(objectUrls.map((blob) => blob.text()))).toEqual([PUBLIC_PEM, PRIVATE_PEM]);
         // Every object URL is revoked after its download.
         expect(revoked.sort()).toEqual(clicked.map((c) => c.href).sort());
 
@@ -450,6 +451,23 @@ describe('page 4: key', () => {
         expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
         const stored = await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID);
         expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: 'EXISTING' }]);
+    });
+
+    it('the key was stored but the answer got lost: the retry goes on and never says to delete the files', async () => {
+        const h = await start(FRESH);
+        await passKeyUntilConfirmed(h.wrapper);
+        const create = h.ct.createValue;
+        vi.spyOn(h.ct, 'createValue').mockImplementationOnce(async (...args) => {
+            await create(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 4 von 10: Schlüssel');
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.text()).not.toContain('Inzwischen wurde ein anderer Schlüssel gespeichert');
+        expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
+        const stored = await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID);
+        expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: PUBLIC_PEM }]);
     });
 
     it('a key written meanwhile (another tab) is kept, not replaced', async () => {

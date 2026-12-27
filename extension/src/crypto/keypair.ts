@@ -56,8 +56,23 @@ export async function generateKeyPair(): Promise<GeneratedKeyPair> {
     };
 }
 
-/** Writes `{publicKey}` into `encryptionSettings`; refuses when the category already holds any value. */
+/** The stored value's `publicKey`, or `undefined` for anything else. */
+function storedKey(value: string): unknown {
+    try {
+        return (JSON.parse(value) as { publicKey?: unknown } | null)?.publicKey;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Writes `{publicKey}` into `encryptionSettings`; refuses when the category already holds another value. This very key
+ * as the only value is an earlier try whose answer got lost: it counts as written, or the caller would take its own
+ * key for somebody else's and drop the private key.
+ */
 export async function writePublicKey(ct: CtApi, moduleId: number, categoryId: number, pem: string): Promise<void> {
-    if ((await ct.values(moduleId, categoryId)).length > 0) throw new PublicKeyExistsError();
+    const existing = await ct.values(moduleId, categoryId);
+    if (existing.length === 1 && storedKey(existing[0]!.value) === pem) return;
+    if (existing.length > 0) throw new PublicKeyExistsError();
     await ct.createValue(moduleId, categoryId, JSON.stringify({ publicKey: pem }));
 }
