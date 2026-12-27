@@ -718,7 +718,8 @@ const en: Messages = {
             copyUrl: 'Copy address',
             copyToken: 'Copy token',
             copied: 'Copied',
-            cronOnce: 'This address is shown only now.',
+            cronOnce: 'The token is shown only now.',
+            cronConfirm: 'I have saved the token or don’t need a web cron.',
             cronToken: 'The token exists nowhere else. Enter it at the web-cron service right away.',
         },
         binding: {
@@ -742,7 +743,8 @@ const en: Messages = {
             backup: 'Download a backup under “Settings” → “Backup” now.',
             leftOver: 'The old OAuth client {id} couldn’t be deleted. Delete it in ChurchTools under Administration → OAuth clients.',
             reload: 'To the extension',
-            cronMissed: 'The web-cron address with the token wasn’t shown here: the backend had already saved the connection, and its first answer got lost. If you need the clean-up by web cron, set CLEANUP_TOKEN by hand in config/credentials.php (backend/docs/operations.md, “Clean up entries of gone persons”).',
+            cronMissed: 'The token for the web cron wasn’t shown here: the backend had already saved the connection, and its first answer got lost. If you need the clean-up by web cron, set CLEANUP_TOKEN by hand in config/credentials.php.',
+            cronGuide: 'Guide: set up the web cron',
         },
         reconnect: {
             intro: 'The assistant connects the backend again: the service user gets a new password, and there is a new OAuth client. Key, categories, groups and data stay.',

@@ -7,7 +7,8 @@
  * and the OAuth client.
  *
  * - `201`: the web-cron address and the `CLEANUP_TOKEN` are shown once, here only (W12); the token is never stored,
- *   never put into the wizard session, and gone when the page is left.
+ *   never put into the wizard session, and gone when the page is left. So „Weiter“ needs the operator's confirmation
+ *   that they saved it or need no web cron.
  * - `422`: the failed checks (names and messages, the backend's plain text); the retry sends the same values.
  * - Another problem: a general text, the backend's own under „Details“; retry.
  * - No answer: retry. `409`: the binding login of step 9 decides whether the setup was ours.
@@ -48,6 +49,8 @@ const error = ref<string | null>(null);
 const errorDetail = ref<string | null>(null);
 /** The `201` answer, with the cron token: only while this page is shown. */
 const answer = shallowRef<SetupDone | null>(null);
+/** The operator saved the token or needs no web cron. */
+const cronConfirmed = ref(false);
 const cronUrl = computed(() => (props.session.backendUrl ? `${backendBase(props.session.backendUrl)}/cleanup?apply=1` : ''));
 let alive = true;
 onBeforeUnmount(() => {
@@ -116,7 +119,7 @@ async function connect(): Promise<void> {
 
 function next(): void {
     const done = answer.value;
-    if (!done) return;
+    if (!done || !cronConfirmed.value) return;
     answer.value = null;
     emit('done', { instanceUrl: done.instanceUrl, oauthClientId: done.oauthClientId, version: done.version, tests: done.tests });
 }
@@ -154,10 +157,18 @@ function next(): void {
                 <p>{{ t('setup.connect.cronOnce') }}</p>
             </Banner>
         </section>
+        <label class="cps-setup__cron-confirm">
+            <input
+                v-model="cronConfirmed"
+                type="checkbox"
+            >
+            <span>{{ t('setup.connect.cronConfirm') }}</span>
+        </label>
         <div class="ceu-form-actions">
             <button
                 type="button"
                 class="ceu-btn ceu-btn--primary"
+                :disabled="!cronConfirmed"
                 @click="next"
             >
                 {{ t('setup.next') }}
@@ -220,6 +231,11 @@ function next(): void {
 .cps-setup__cron h3 {
     font-size: var(--ceu-size);
     font-weight: var(--ceu-weight-strong);
+}
+.cps-setup__cron-confirm {
+    display: flex;
+    align-items: flex-start;
+    gap: var(--ceu-space-2);
 }
 .cps-setup__failed {
     margin: 0;

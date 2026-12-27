@@ -22,6 +22,7 @@ import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import { deleteSetupCompleted } from '../marker';
 import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
+import CronMissed from '@/wizard/CronMissed.vue';
 import { boundHere, storedHostToConfirm } from '../bound';
 import type { MigrationSession } from '../session';
 
@@ -141,12 +142,7 @@ async function finish(): Promise<void> {
         >
             <p>{{ t('setup.done.selfTestFailed') }}</p>
         </Banner>
-        <Banner
-            v-if="cronMissed"
-            kind="warning"
-        >
-            <p>{{ t('setup.done.cronMissed') }}</p>
-        </Banner>
+        <CronMissed v-if="cronMissed" />
         <p>{{ t('migration.done.oldUserByHand') }}</p>
         <div class="ceu-form-actions">
             <button

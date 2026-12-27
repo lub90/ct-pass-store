@@ -733,7 +733,8 @@ const de = {
             copyUrl: 'Adresse kopieren',
             copyToken: 'Token kopieren',
             copied: 'Kopiert',
-            cronOnce: 'Diese Adresse wird nur jetzt angezeigt.',
+            cronOnce: 'Der Token wird nur jetzt angezeigt.',
+            cronConfirm: 'Ich habe den Token gespeichert oder brauche keinen Web-Cron.',
             cronToken: 'Den Token gibt es nirgends sonst. Trag ihn gleich beim Web-Cron-Dienst ein.',
         },
         binding: {
@@ -757,7 +758,8 @@ const de = {
             backup: 'Lade unter „Einstellungen“ → „Sicherung“ jetzt eine Sicherung herunter.',
             leftOver: 'Der alte OAuth-Client {id} konnte nicht gelöscht werden. Lösch ihn in ChurchTools unter Administration → OAuth-Clients.',
             reload: 'Zur Erweiterung',
-            cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/operations.md, „Clean up entries of gone persons“).',
+            cronMissed: 'Hier wurde der Token für den Web-Cron nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php.',
+            cronGuide: 'Anleitung: Web-Cron einrichten (Englisch)',
         },
         reconnect: {
             intro: 'Der Assistent verbindet das Backend neu: Der Dienstnutzer bekommt ein neues Passwort, und es gibt einen neuen OAuth-Client. Schlüssel, Kategorien, Gruppen und Daten bleiben.',

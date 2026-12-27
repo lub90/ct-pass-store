@@ -148,6 +148,7 @@ for (const [language, locale] of [
             await press(page, t.oauth);
             await press(page, t.connect);
             await expect(page.getByText(t.raised)).toBeVisible();
+            await page.locator('.cps-setup__cron-confirm input').check();
             await press(page, t.next);
             await expect(heading(page)).toHaveText(t.step(9, t.names.binding));
             await press(page, t.login);

@@ -141,6 +141,13 @@ type Harness = Awaited<ReturnType<typeof start>>;
 const heading = (w: VueWrapper) => w.find('.cps-setup__step').text();
 const main = (w: VueWrapper) => w.find('main').text();
 
+/** The connect step after the `201`: confirms that the web-cron token is saved (or not needed) and goes on. */
+async function confirmCron(w: VueWrapper): Promise<void> {
+    await w.find<HTMLInputElement>('.cps-setup__cron-confirm input[type="checkbox"]').setValue(true);
+    await settle();
+    await click(w, TEXT.next);
+}
+
 async function authId(h: Harness, right: string): Promise<number> {
     const id = (await h.fakeCt.permissionDefinitions()).get(right);
     if (id === undefined) throw new Error(`No right ${right}`);
@@ -207,7 +214,7 @@ async function passConnect(w: VueWrapper): Promise<void> {
     await passServiceUser(w);
     await click(w, TEXT.oauthCreate);
     await click(w, TEXT.connect);
-    await click(w, TEXT.next);
+    await confirmCron(w);
 }
 
 async function passBinding(w: VueWrapper): Promise<void> {
@@ -709,7 +716,7 @@ describe('page 7: rights cleanup', () => {
         await passServiceUser(h.wrapper);
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         await click(h.wrapper, TEXT.bindingLogin);
         await click(h.wrapper, TEXT.finish);
         await click(h.wrapper, TEXT.toOldUser);
@@ -739,7 +746,7 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(values[0]!.value).toEqual({ schema: 2, revision: 1, requirePasswordForPasswordChange: false, allowCustomPassword: true, passwordLength: 12, oauthClientId: record.bodies[0]!.oauthClientId });
         expect(settingsWrites() - before).toBe(1);
         expect(record.bodies[0]!.serviceLogin).toBe('ctpassstore-api');
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 11: Bindungsprüfung');
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 10 von 11: Fertig');
