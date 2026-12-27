@@ -58,7 +58,7 @@ const storedHost = computed(() => storedHostToConfirm(props.session, props.store
 class Declined extends Error {}
 
 /**
- * Writes `backendUrl` unless `settings` hold it already; returns the address written now, or null. A stored address
+ * Writes `backendUrl` unless `settings` hold it already; returns the address this session wrote, or null. A stored address
  * this session didn't check is accepted only after the operator confirmed it in the backend-address dialog.
  */
 async function writeBackendUrl(): Promise<string | null> {
@@ -67,7 +67,13 @@ async function writeBackendUrl(): Promise<string | null> {
     if (read.state !== 'ok') throw unusable('settings', read.state);
     const stored = read.value.backendUrl;
     if (stored !== undefined) {
-        if (!boundHere(props.session, stored, read.value.oauthClientId) && !(await confirmBackendUrlChange(confirm, t, stored, null))) throw new Declined();
+        const client = read.value.oauthClientId;
+        if (client !== undefined && boundHere(props.session, stored, client)) {
+            // An earlier try of this session wrote it (its answer got lost, or the marker's delete failed).
+            props.written({ backendUrl: stored, oauthClientId: client });
+            return stored;
+        }
+        if (!(await confirmBackendUrlChange(confirm, t, stored, null))) throw new Declined();
         return null;
     }
     const { backendUrl, oauth, binding } = props.session;

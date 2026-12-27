@@ -6,7 +6,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '@/backend/api';
-import { CtForbiddenError, type Permissions } from 'ct-utils';
+import { CtHttpError, CtForbiddenError, type Permissions } from 'ct-utils';
 import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
 import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
 import {
@@ -770,6 +770,35 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
         expect(note()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
         expect(note()).not.toContain('von Hand entfernen');
+    });
+
+    it('the 201 with the cron token got lost: the last page says so and links to the guide', async () => {
+        const h = await start(OLD);
+        await passRights(h.wrapper);
+        await passServiceUser(h.wrapper);
+        await click(h.wrapper, TEXT.oauthCreate);
+        h.fakeBackend.breakNext('unreachable', { afterWrite: true });
+        await click(h.wrapper, TEXT.connect);
+        await click(h.wrapper, 'Erneut versuchen');
+        await click(h.wrapper, TEXT.bindingLogin);
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.find('.cps-cron-missed a').attributes('href')).toMatch(/\/backend\/docs\/operations\.md#web-cron-no-server-cron$/);
+    });
+
+    it('backendUrl was stored but the answer got lost: the retry finishes, with the self-test, and the objects count as in use', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
+        const update = h.ct.updateValue;
+        vi.spyOn(h.ct, 'updateValue').mockImplementationOnce(async (...args) => {
+            await update(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.finish);
+        expect(await categoryNames(h)).toContain('setupCompleted');
+        await click(h.wrapper, TEXT.finish);
+        expect(await categoryNames(h)).not.toContain('setupCompleted');
+        expect(h.selfTests).toHaveLength(1);
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
     });
 
     it('a failed binding check never writes backendUrl nor deletes setupCompleted', async () => {
