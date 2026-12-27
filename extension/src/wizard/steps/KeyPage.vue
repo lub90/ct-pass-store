@@ -32,6 +32,8 @@ const stored = ref(false);
 const reasonId = useId();
 /** Another tab wrote a key meanwhile: it stays, and the files downloaded here belong to no stored key. */
 const keptOther = ref(false);
+/** This page's key is stored too, next to the other one: nobody has chosen yet, so its files must stay. */
+const ownStored = ref(false);
 const error = ref<string | null>(null);
 let alive = true;
 onBeforeUnmount(() => {
@@ -92,6 +94,7 @@ async function write(): Promise<void> {
             // Another tab wrote a key meanwhile: it stays (W7); this pair is never used.
             if (!(e instanceof PublicKeyExistsError)) throw e;
             pair.value = null;
+            ownStored.value = e.ownStored;
             keptOther.value = true;
             return;
         }
@@ -167,9 +170,9 @@ async function write(): Promise<void> {
     </Banner>
     <Banner
         v-if="keptOther"
-        kind="info"
+        :kind="ownStored ? 'warning' : 'info'"
     >
-        <p>{{ t('setup.key.keptOther') }}</p>
+        <p>{{ t(ownStored ? 'setup.key.keptBoth' : 'setup.key.keptOther') }}</p>
     </Banner>
     <div class="ceu-form-actions">
         <button

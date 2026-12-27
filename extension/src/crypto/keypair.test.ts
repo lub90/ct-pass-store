@@ -154,11 +154,14 @@ describe('writePublicKey', () => {
     });
 
     it.each([
-        ['next to another value', ['{"publicKey":"PEM"}', '{"publicKey":"OTHER"}']],
-        ['in a value that isn’t JSON', ['PEM']],
-        ['in a value without publicKey', ['null']],
-    ])('the same key %s is still refused', async (_, values) => {
-        await expect(writePublicKey(fake(values), 7, 3, 'PEM')).rejects.toBeInstanceOf(PublicKeyExistsError);
+        ['next to another value', ['{"publicKey":"PEM"}', '{"publicKey":"OTHER"}'], true],
+        ['behind another value', ['{"publicKey":"OTHER"}', '{"publicKey":"PEM"}'], true],
+        ['in a value that isn’t JSON', ['PEM'], false],
+        ['in a value without publicKey', ['null'], false],
+    ])('the same key %s is still refused, and the error says whether it is stored', async (_, values, ownStored) => {
+        const error: unknown = await writePublicKey(fake(values), 7, 3, 'PEM').catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(PublicKeyExistsError);
+        expect(error).toHaveProperty('ownStored', ownStored);
     });
 
     it('writePublicKey refuses an existing key', async () => {
