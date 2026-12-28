@@ -25,7 +25,9 @@ afterEach(async () => {
 async function realApi(failure: Failure): Promise<{ api: CtApi; server: TestCt }> {
     const server = await startTestCt(failure);
     open.push(server);
-    return { api: createCtApi(createClient({ baseUrl: server.baseUrl, timeoutMs: 300 }), EXTENSION_KEY), server };
+    // Only `hang` waits for the timeout; the others must not run into it on a busy machine before the write is sent.
+    const timeoutMs = failure === 'hang' ? 1_500 : 4_000;
+    return { api: createCtApi(createClient({ baseUrl: server.baseUrl, timeoutMs }), EXTENSION_KEY), server };
 }
 
 const NONE: Permissions = {

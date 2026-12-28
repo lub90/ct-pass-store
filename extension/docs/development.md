@@ -525,7 +525,9 @@ matches, whatever its `condition` says (gitleaks 8.30), so never add one. A seco
 allowlist block, a copy of that file with one added, freshly generated key-like value must give exactly that one
 finding. So every block needs exactly one `targetRules` and one `paths` line, every `paths` entry must be an anchored
 literal path (`'''^dir/file\.ext$'''`) of a file that exists, and `commits` or `stopwords` exceptions are refused (the
-probes can't test them). If the scan reports a finding:
+probes can't test them). To run the scan locally, use the version pinned in `.github/workflows/repository.yml`: an older
+one doesn't know the `[[allowlists]]` blocks and reports the reviewed test values as findings. If the scan reports a
+finding:
 
 1. Look at the finding (file, commit, rule; the value is redacted in the log). If it may be a real secret, don't
    suppress it: treat it as leaked (change it where it is used) and tell the maintainer.
