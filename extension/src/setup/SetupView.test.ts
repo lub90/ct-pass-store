@@ -317,8 +317,10 @@ describe('page 3: categories', () => {
         for (const authId of [2055, 2056, 2057, 2058]) expect([...(rights.get(authId) ?? [])].sort()).toEqual([11, 12, ENCRYPTION_ID, STORE_ID]);
         expect(heading(h.wrapper)).toBe('Schritt 4 von 10: Schlüssel');
         const created = h.wrapper.findAll('.cps-setup__created li').map((li) => li.text());
-        expect(created).toEqual([expect.stringContaining('encryptionSettings'), expect.stringContaining('passwordStore'), expect.stringContaining('Rechte')]);
+        expect(created).toEqual([expect.stringContaining('encryptionSettings'), expect.stringContaining('passwordStore'), 'Rechte für Anna Admin (Person-ID 1): Daten in allen Kategorien von CtPassStore lesen, anlegen, ändern und löschen']);
         expect(created[0]).toContain(`ID ${ENCRYPTION_ID}`);
+        // Not finished yet: whoever stops here may remove them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('Wenn du die Einrichtung abbrichst, kannst du diese Objekte in ChurchTools von Hand entfernen.');
     });
 
     it('reuses existing categories and still grants O1', async () => {
@@ -1379,6 +1381,8 @@ describe('page 10: done', () => {
         await click(h.wrapper, TEXT.finish);
         expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
         expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        // Not in use: whoever gives up here may remove them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('von Hand entfernen');
     });
 
     it('writes backendUrl last, shows the self-test and drops the secrets', async () => {
@@ -1397,6 +1401,9 @@ describe('page 10: done', () => {
         expect(h.selfTests).toEqual([undefined]);
         expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
         expect(h.wrapper.findAll('.cps-setup__created li').length).toBeGreaterThan(0);
+        // Now a running installation needs them.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
+        expect(h.wrapper.find('.cps-setup__created').text()).not.toContain('von Hand entfernen');
         for (const secret of [PASSWORD_1, record.bodies[0]!.oauthClientSecret, record.answers[0]!.cleanupToken]) expect(h.wrapper.html()).not.toContain(secret);
         await click(h.wrapper, 'Zur Erweiterung');
         expect(reloadPage).toHaveBeenCalledOnce();
@@ -1526,6 +1533,30 @@ describe('reconnect', () => {
     /** The stored settings value as stored (text), to tell „untouched“ from „rewritten with the same content“. */
     const settingsText = async (h: Harness): Promise<string> => (await h.fakeCt.values(7, 11)).map((v) => v.value).join('|');
 
+    it('the last write was stored but its answer got lost: the retry finishes and deletes the replaced client', async () => {
+        const h = await start(RECONNECT);
+        const remove = vi.spyOn(h.ct, 'deleteOAuthClient').mockResolvedValue(undefined);
+        await passBackend(h.wrapper);
+        await click(h.wrapper, TEXT.serviceSubmit);
+        await click(h.wrapper, TEXT.oauthCreate);
+        await click(h.wrapper, TEXT.connect);
+        await confirmCron(h.wrapper);
+        await click(h.wrapper, TEXT.bindingLogin);
+        const update = h.ct.updateValue;
+        vi.spyOn(h.ct, 'updateValue').mockImplementationOnce(async (...args) => {
+            await update(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        const writes = h.writes.length;
+        await click(h.wrapper, TEXT.finish);
+        expect(h.wrapper.text()).toContain('CtPassStore ist eingerichtet.');
+        expect(h.writes).toHaveLength(writes);
+        expect(remove).toHaveBeenCalledWith('oauth-client-1');
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
+    });
+
     it('runs steps 2 and 6–10 with its own counter; settings stay untouched until step 10 writes client and address together', async () => {
         const h = await start(RECONNECT);
         const record = recordSetup(h);
@@ -1560,6 +1591,7 @@ describe('reconnect', () => {
         expect(await storedSettings(h)).toEqual({ ...SETTINGS, revision: SETTINGS.revision + 1, backendUrl: BACKEND_URL, oauthClientId: record.bodies[0]!.oauthClientId });
         expect(remove).toHaveBeenCalledWith('oauth-client-1');
         expect(writesAtDelete).toEqual([writes + 1]);
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
         expect(await serviceUsers(h)).toEqual([SERVICE]);
     });
 

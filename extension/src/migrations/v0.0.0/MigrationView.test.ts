@@ -6,7 +6,7 @@
 import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '@/backend/api';
-import { CtForbiddenError, type Permissions } from 'ct-utils';
+import { CtHttpError, CtForbiddenError, type Permissions } from 'ct-utils';
 import { keyFingerprint, parsePublicKey } from '@/admin/machine-clients';
 import { DEMO_OLD_PUBLIC_KEY } from './dev/demo';
 import {
@@ -754,6 +754,8 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 10 von 11: Fertig');
 
+        const note = () => h.wrapper.find('.cps-setup__created').text();
+        expect(note()).toContain('Wenn du die Einrichtung abbrichst, kannst du diese Objekte in ChurchTools von Hand entfernen.');
         const order: string[] = [];
         const update = h.ct.updateValue;
         vi.spyOn(h.ct, 'updateValue').mockImplementation((m, c, id, value) => (order.push(`update ${c}`), update(m, c, id, value)));
@@ -766,8 +768,11 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         expect(main(h.wrapper)).toContain('Die Datenumstellung ist abgeschlossen.');
         // A reload doesn't come back to step 11 (the state is no longer outdated-installation).
         expect(main(h.wrapper)).toContain('Lädst du die Seite vorher neu, kommt dieser Schritt nicht wieder: Lösch den alten API-Nutzer dann von Hand in der Personenverwaltung von ChurchTools.');
+        expect(note()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
         await click(h.wrapper, TEXT.toOldUser);
         expect(heading(h.wrapper)).toBe('Schritt 11 von 11: Alter API-Nutzer');
+        expect(note()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
+        expect(note()).not.toContain('von Hand entfernen');
     });
 
     it('the 201 with the cron token got lost: the last page says so and links to the guide', async () => {
@@ -781,6 +786,22 @@ describe('pages 8–10: service user, OAuth, connect, binding, done', () => {
         await click(h.wrapper, TEXT.bindingLogin);
         await click(h.wrapper, TEXT.finish);
         expect(h.wrapper.find('.cps-cron-missed a').attributes('href')).toMatch(/\/backend\/docs\/operations\.md#web-cron-no-server-cron$/);
+    });
+
+    it('backendUrl was stored but the answer got lost: the retry finishes, with the self-test, and the objects count as in use', async () => {
+        const h = await start(OLD);
+        await passBinding(h.wrapper);
+        const update = h.ct.updateValue;
+        vi.spyOn(h.ct, 'updateValue').mockImplementationOnce(async (...args) => {
+            await update(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.finish);
+        expect(await categoryNames(h)).toContain('setupCompleted');
+        await click(h.wrapper, TEXT.finish);
+        expect(await categoryNames(h)).not.toContain('setupCompleted');
+        expect(h.selfTests).toHaveLength(1);
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
     });
 
     it('a failed binding check never writes backendUrl nor deletes setupCompleted', async () => {
@@ -856,6 +877,8 @@ describe('the wizard’s login (wizard spec 6 item 2, 7)', () => {
         await click(h.wrapper, TEXT.finish);
         expect((await settingsValues(h))[0]!.value.backendUrl).toBe(BACKEND_URL);
         expect(h.auth.info()).not.toBeNull();
+        // `settings` name the new backend already, so the objects are in use although the step failed.
+        expect(h.wrapper.find('.cps-setup__created').text()).toContain('CtPassStore braucht diese Objekte. Lösch sie nicht.');
         await h.router.push('/settings/backup');
         await settle();
         expect(h.wrapper.find('.cps-migration').exists()).toBe(false);

@@ -34,6 +34,7 @@ import KeyPage from '@/wizard/steps/KeyPage.vue';
 import OAuthPage from '@/wizard/steps/OAuthPage.vue';
 import RequirementsPage from '@/wizard/steps/RequirementsPage.vue';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
+import CreatedObjects from '@/wizard/CreatedObjects.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { collapseIdentical } from '@/backup/format';
 import { ChurchToolsKv, CtForbiddenError, CtHttpError } from 'ct-utils';
@@ -83,7 +84,7 @@ const TOTAL = 11;
 
 const session: MigrationSession = reactive(newMigrationSession());
 // Created objects, secrets and the binding login's `Auth` configuration (wizard spec 6 item 2), shared with the setup.
-const { created, written, authConfigured, ...wizard } = useWizardAuth(session);
+const { created, inUse, written, authConfigured, ...wizard } = useWizardAuth(session);
 // Spec 8.3: opened from an old-layout restore in this tab, the restored file is the backup.
 if (takeBackupRestored()) {
     session.backupDownloaded = true;
@@ -597,21 +598,10 @@ onBeforeUnmount(() => (alive = false));
                 @done="(result) => (session.oldUserHandled = result)"
             />
         </template>
-        <footer
-            v-if="created.length > 0"
-            class="cps-setup__created"
-        >
-            <h3>{{ t('setup.created.title') }}</h3>
-            <p>{{ t('setup.created.intro') }}</p>
-            <ul>
-                <li
-                    v-for="(line, i) in created"
-                    :key="i"
-                >
-                    <bdi>{{ line }}</bdi>
-                </li>
-            </ul>
-        </footer>
+        <CreatedObjects
+            :created="created"
+            :in-use="inUse"
+        />
     </section>
 </template>
 
@@ -631,23 +621,8 @@ onBeforeUnmount(() => (alive = false));
     padding: var(--ceu-space-2) var(--ceu-space-3);
     border-left: 3px solid var(--ceu-divider);
 }
-.cps-setup__created {
-    margin-top: var(--ceu-space-4);
-    padding-top: var(--ceu-space-3);
-    border-top: 1px solid var(--ceu-divider);
-    font-size: var(--ceu-size-sm);
-}
-.cps-setup__created h3 {
-    margin: 0 0 var(--ceu-space-2);
-    font-size: var(--ceu-size-sm);
-    font-weight: var(--ceu-weight-strong);
-}
 .cps-migration__grant-error {
     color: var(--ceu-danger);
     font-weight: var(--ceu-weight-strong);
-}
-.cps-setup__created p,
-.cps-setup__created ul {
-    margin: 0 0 var(--ceu-space-2);
 }
 </style>

@@ -591,12 +591,13 @@ const de = {
         created: {
             title: 'In ChurchTools angelegt',
             intro: 'Wenn du die Einrichtung abbrichst, kannst du diese Objekte in ChurchTools von Hand entfernen.',
+            inUse: 'CtPassStore braucht diese Objekte. Lösch sie nicht.',
             item: '{type} „{name}“ (ID {id})',
             category: 'Kategorie',
             group: 'Gruppe',
             person: 'Person',
             oauthClient: 'OAuth-Client',
-            rights: 'Rechte',
+            rights: 'Rechte für {name} (Person-ID {id}): Daten in allen Kategorien von CtPassStore lesen, anlegen, ändern und löschen',
         },
         requirements: {
             intro: 'Die Einrichtung darf nur ein Betreiber ausführen: ein Super-Admin, der sich selbst zwei Rechte für CtPassStore gegeben hat.',

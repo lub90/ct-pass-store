@@ -53,7 +53,7 @@ async function run(): Promise<void> {
         const { ids, created } = await ensureCategories(ct, props.context.moduleId);
         for (const name of created) emit('created', { type: 'category', name, id: ids[name] });
         await grantOperator(ct, props.context.me.id, { catalog: await ct.permissionDefinitions(), categories: ids, departmentIds: [] });
-        emit('created', { type: 'rights', name: 'O1', id: props.context.me.id });
+        emit('created', { type: 'rights', name: props.context.me.name, id: props.context.me.id });
         await props.finish?.();
         emit('done');
     } catch (e) {
