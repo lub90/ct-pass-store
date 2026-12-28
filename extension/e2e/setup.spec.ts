@@ -106,6 +106,7 @@ async function runToBinding(page: Page, t: Texts, backendUrl: string): Promise<v
     await press(page, t.service);
     await press(page, t.oauth);
     await press(page, t.connect);
+    await page.locator('.cps-setup__cron-confirm input').check();
     await press(page, t.next);
     await expect(heading(page)).toHaveText(t.step(9, 10, t.binding));
 }
@@ -153,6 +154,7 @@ test('reconnect: steps 2 and 6–10 with a new service password and OAuth client
     await press(page, t.service);
     await press(page, t.oauth);
     await press(page, t.connect);
+    await page.locator('.cps-setup__cron-confirm input').check();
     await press(page, t.next);
     await press(page, t.login);
     await expect(heading(page)).toHaveText(t.step(7, 7, t.done));
@@ -170,6 +172,7 @@ test('reconnect to a moved backend (a new address) reaches step 10 and finishes'
     await press(page, t.service);
     await press(page, t.oauth);
     await press(page, t.connect);
+    await page.locator('.cps-setup__cron-confirm input').check();
     await press(page, t.next);
     await press(page, t.login);
     await expect(heading(page)).toHaveText(t.step(7, 7, t.done));

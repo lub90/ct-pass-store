@@ -53,8 +53,8 @@ const TEXT = {
     bindingLogin: 'Anmelden und prüfen',
     restart: 'Mit Schritt 2 neu beginnen',
     finish: 'Einrichtung abschließen',
-    cronOnce: 'Diese Adresse wird nur jetzt angezeigt.',
-    cronMissed: 'Hier wurde die Web-Cron-Adresse mit dem Token nicht angezeigt: Das Backend hatte die Verbindung schon gespeichert, seine erste Antwort ging verloren. Wenn du das Aufräumen per Web-Cron brauchst, setz CLEANUP_TOKEN von Hand in config/credentials.php (backend/docs/operations.md, „Clean up entries of gone persons“).',
+    cronOnce: 'Der Token wird nur jetzt angezeigt.',
+    cronMissed: 'Hier wurde der Token für den Web-Cron nicht angezeigt:',
 };
 
 /** A fresh instance: the operator, no settings value, the backend waiting for the setup. */
@@ -94,6 +94,13 @@ async function passBackend(w: VueWrapper): Promise<void> {
 async function passCategories(w: VueWrapper): Promise<void> {
     await passBackend(w);
     await click(w, TEXT.createCategories);
+}
+
+/** Step 8 after the `201`: confirms that the token is saved (or not needed) and goes on. */
+async function confirmCron(w: VueWrapper): Promise<void> {
+    await w.find<HTMLInputElement>('.cps-setup__cron-confirm input[type="checkbox"]').setValue(true);
+    await settle();
+    await click(w, TEXT.next);
 }
 
 async function passKeyUntilConfirmed(w: VueWrapper): Promise<void> {
@@ -716,7 +723,7 @@ async function passOAuth(w: VueWrapper): Promise<void> {
 async function passConnect(w: VueWrapper): Promise<void> {
     await passOAuth(w);
     await click(w, TEXT.connect);
-    await click(w, TEXT.next);
+    await confirmCron(w);
 }
 
 async function passBinding(w: VueWrapper): Promise<void> {
@@ -1115,7 +1122,7 @@ describe('page 8: connect', () => {
         expect(target().text()).toBe('Die Einrichtung verbindet sich mit dem Backend auf pw.example');
         expect(target().find('strong').text()).toBe('pw.example');
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
         expect(target().find('strong').text()).toBe('pw.example');
         await click(h.wrapper, TEXT.bindingLogin);
@@ -1210,11 +1217,25 @@ describe('page 8: connect', () => {
         const fields = h.wrapper.findAll<HTMLInputElement>('.cps-setup__cron input').map((i) => i.element.value);
         expect(fields).toEqual(['https://pw.example/v1/cleanup?apply=1', `Bearer ${token}`]);
         expect(h.wrapper.find('.cps-setup__cron button[aria-label="Token kopieren"]').exists()).toBe(true);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
         expect(h.wrapper.html()).not.toContain(token);
         await click(h.wrapper, TEXT.bindingLogin);
         expect(h.wrapper.html()).not.toContain(token);
+    });
+
+    it('„Weiter“ needs the confirmation that the token is saved or not needed', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await click(h.wrapper, TEXT.connect);
+        expect(h.wrapper.find('.cps-setup__cron-confirm').text()).toBe('Ich habe den Token gespeichert oder brauche keinen Web-Cron.');
+        expect(button(h.wrapper, TEXT.next)!.element.disabled).toBe(true);
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.html()).toContain('Schritt 8 von 10');
+        expect(h.wrapper.findAll<HTMLInputElement>('.cps-setup__cron input').some((i) => i.element.value.includes(record.answers[0]!.cleanupToken))).toBe(true);
+        await confirmCron(h.wrapper);
+        expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
     });
 
     it('a network error is retried; 409 on the retry: the binding login decides, and it was ours', async () => {
@@ -1229,8 +1250,14 @@ describe('page 8: connect', () => {
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
         await click(h.wrapper, TEXT.finish);
-        // The 201 with the cron token never arrived: the operator sets CLEANUP_TOKEN by hand.
+        // The 201 with the cron token never arrived: the operator sets CLEANUP_TOKEN by hand, the guide says how.
         expect(h.wrapper.text()).toContain(TEXT.cronMissed);
+        const guide = h.wrapper.find('.cps-cron-missed a');
+        expect(guide.attributes()).toMatchObject({
+            href: 'https://github.com/lub90/ct-pass-store/blob/extension-v0.1.0/backend/docs/operations.md#web-cron-no-server-cron',
+            target: '_blank',
+            rel: 'noopener noreferrer',
+        });
     });
 
     it('after a 201 the done page says nothing about a missed web-cron address', async () => {
@@ -1249,7 +1276,7 @@ describe('page 9: binding check', () => {
         const real = h.fakeBackend.postSetup;
         vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => ({ ...(await real(body)), instanceUrl: 'https://other.example' }));
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 9 von 10: Bindungsprüfung');
         expect(h.wrapper.text()).toContain(TEXT.someoneElse);
         expect(button(h.wrapper, TEXT.bindingLogin)).toBeUndefined();
@@ -1305,7 +1332,7 @@ describe('page 9: binding check, more', () => {
         const real = h.fakeBackend.postSetup;
         vi.spyOn(h.fakeBackend, 'postSetup').mockImplementation(async (body) => ({ ...(await real(body)), oauthClientId: 'another-client' }));
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(h.wrapper.text()).toContain(TEXT.someoneElse);
         expect(h.popups).toEqual([]);
     });
@@ -1520,7 +1547,7 @@ describe('reconnect', () => {
         expect(record.bodies[0]).toMatchObject({ serviceLogin: 'ctpassstore-api', servicePassword: PASSWORD_1 });
         // Wizard spec 6 item 2: the running installation's settings stay as they are until step 10 (same text, same revision).
         expect(await settingsText(h)).toBe(before);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         expect(heading(h.wrapper)).toBe('Schritt 6 von 7: Bindungsprüfung');
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');
@@ -1544,7 +1571,7 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.serviceSubmit);
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         await click(h.wrapper, TEXT.bindingLogin);
         expect(h.wrapper.text()).toContain(TEXT.someoneElse);
         expect(remove).not.toHaveBeenCalledWith('oauth-client-1');
@@ -1563,7 +1590,7 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.serviceSubmit);
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
     }
 
     it('the old client still exists (kept until after the binding check): the new one is created under another name and the run finishes', async () => {
@@ -1695,7 +1722,7 @@ describe('reconnect', () => {
         await click(h.wrapper, TEXT.serviceSubmit);
         await click(h.wrapper, TEXT.oauthCreate);
         await click(h.wrapper, TEXT.connect);
-        await click(h.wrapper, TEXT.next);
+        await confirmCron(h.wrapper);
         const configure = vi.spyOn(h.auth, 'configure');
         await click(h.wrapper, TEXT.bindingLogin);
         expect(heading(h.wrapper)).toBe('Schritt 7 von 7: Fertig');

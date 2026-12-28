@@ -132,7 +132,7 @@ ChurchTools, generates `JWT_SECRET` and the `CLEANUP_TOKEN` and writes `config/c
 | 5 | Gruppen | Creates the users group and the admin group („CtPassStore Nutzer“, „CtPassStore Admins“) or uses existing ones, adds the members you pick and grants the groups their rights. You stay a member of the admin group. |
 | 6 | Dienstnutzer | Creates the person the backend logs in as („CtPassStore API“, login `ctpassstore-api`), grants it only the rights it needs and sets a random password. If ChurchTools doesn't take the password, the assistant shows it once and you set it on the person yourself. |
 | 7 | OAuth-Client | Creates the OAuth client „CtPassStore <date> <time>“ (e.g. „CtPassStore 2026-11-15 10:42“; ChurchTools allows each name only once, so a taken name gets „ (2)“ … „ (9)“) that users log in to the backend with, and lets both groups use it. |
-| 8 | Verbinden | Sends the service user's login and the OAuth client to the backend, which checks everything with ChurchTools and writes its configuration itself. The web-cron address for the cleanup is shown **once**: save it right away (see [Clean up entries of gone persons](../backend/docs/operations.md#clean-up-entries-of-gone-persons-optional)). If the backend's first answer got lost and the retry finds it set up already, the address isn't shown; the last page says so, and you set `CLEANUP_TOKEN` by hand. |
+| 8 | Verbinden | Sends the service user's login and the OAuth client to the backend, which checks everything with ChurchTools and writes its configuration itself. The token of the web cron for the cleanup is shown **once**, with the address: save it right away; you go on only after confirming that you did or need no web cron (see [Clean up entries of gone persons](../backend/docs/operations.md#clean-up-entries-of-gone-persons-optional)). If the backend's first answer got lost and the retry finds it set up already, the token isn't shown; the last page says so, and you set `CLEANUP_TOKEN` by hand. |
 | 9 | Bindungsprüfung | You log in once in a popup: the assistant checks that the backend really belongs to this ChurchTools. If it doesn't, it stops and says so; nothing points to that backend. |
 | 10 | Fertig | Saves the backend address (the last write), shows the backend's self-test and the list of everything it created. |
 
@@ -212,6 +212,6 @@ settings have no access configuration.
    assistant refuses yourself, the new service user, group members, and anyone while the members can't be read. You
    can skip it and remove its rights by hand.
 
-Afterwards update ct-radius to the new version and register it under „Einstellungen“ → „Zugriff“. The new web-cron
-address with the **new** `CLEANUP_TOKEN` is shown once; change it at your web-cron service. Everyone logs in again after
+Afterwards update ct-radius to the new version and register it under „Einstellungen“ → „Zugriff“. The **new**
+`CLEANUP_TOKEN` of the web cron is shown once; change it at your web-cron service. Everyone logs in again after
 the migration (new `JWT_SECRET`).

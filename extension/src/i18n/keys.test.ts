@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { webCronUrl } from '../app/links';
 import de from './de';
 import en from './en';
 
@@ -39,17 +40,15 @@ describe('message files', () => {
         for (const key of keys(de)) expect(String(at(de, key)), key).not.toMatch(/sobald es ihn gibt|Einrichtungsassistent[^.]*es gibt ihn noch nicht/);
         for (const key of keys(en)) expect(String(at(en, key)), key).not.toMatch(/setup assistant[^.]*(once it’s available|isn’t available yet)/);
     });
-    it('point the operator to the real operations heading when the web-cron address was missed (de and en)', () => {
-        expect(en.setup.done.cronMissed).toBe(
-            'The web-cron address with the token wasn’t shown here: the backend had already saved the connection, and its first answer got lost. If you need the clean-up by web cron, set CLEANUP_TOKEN by hand in config/credentials.php (backend/docs/operations.md, “Clean up entries of gone persons”).',
-        );
+    it('say how a missed web-cron token is set, without a path into the repository (the release zip lacks the guide)', () => {
         for (const text of [de.setup.done.cronMissed, en.setup.done.cronMissed]) {
             expect(text).toContain('CLEANUP_TOKEN');
-            expect(text).toContain('backend/docs/operations.md');
+            expect(text).not.toContain('operations.md');
         }
+    });
+    it('the link to the web-cron guide hits a real heading of the operations guide', () => {
         const operations = readFileSync(resolve(process.cwd(), '../backend/docs/operations.md'), 'utf8');
-        const heading = /“([^”]+)”\)\.$/.exec(en.setup.done.cronMissed)?.[1];
-        expect(heading).toBeTruthy();
-        expect(operations).toMatch(new RegExp(`^## ${heading}(?: \\(.*\\))?$`, 'm'));
+        const slugs = [...operations.matchAll(/^#{2,3} (.+)$/gm)].map(([, title]) => title!.toLowerCase().replace(/[^\w\s-]/g, '').replace(/\s/g, '-'));
+        expect(slugs).toContain(webCronUrl('0.1.0').split('#')[1]);
     });
 });

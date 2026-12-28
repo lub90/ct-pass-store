@@ -15,6 +15,7 @@ import { useServices } from '../../app/services';
 import type { SelfTestResult } from '../../backend/api';
 import { CtForbiddenError, CtHttpError } from 'ct-utils';
 import { Banner, Pill, StatusLine } from 'ct-extension-utils';
+import CronMissed from '@/wizard/CronMissed.vue';
 import { staleOAuthClient, type SetupFacts, type SetupMode } from '../plan';
 import { deleteBackendOAuthClient } from '../provision/oauth-client';
 import type { SetupSession } from '../session';
@@ -128,12 +129,7 @@ function reload(): void {
         >
             <p>{{ t('setup.done.selfTestFailed') }}</p>
         </Banner>
-        <Banner
-            v-if="cronMissed"
-            kind="warning"
-        >
-            <p>{{ t('setup.done.cronMissed') }}</p>
-        </Banner>
+        <CronMissed v-if="cronMissed" />
         <p>{{ t('setup.done.backup') }}</p>
         <div class="ceu-form-actions">
             <button
