@@ -515,6 +515,23 @@ describe('/auth/callback (spec 7.1, 8.2)', () => {
         expect(wrapper.find('main [data-role="admins"] .cps-access__group-link').attributes('href')).toContain('4711');
     });
 
+    it('in backend-error, „Backend & Status“ offers the operator to reconnect, and the link opens the reconnect', async () => {
+        const { wrapper, router } = await editorInBackendError({ perms: { ...EDITOR, ...OPERATOR }, superAdmin: true });
+        await router.push('/settings/backend');
+        await settle();
+        await wrapper.find('.cps-backend__selftest a[href="/settings/setup"]').trigger('click');
+        await settle();
+        expect(router.currentRoute.value.path).toBe('/settings/setup');
+        expect(wrapper.find('h1').text()).toBe('Einrichtung');
+    });
+
+    it('in backend-error, a settings editor who is no operator gets no link to reconnect', async () => {
+        const { wrapper, router } = await editorInBackendError();
+        await router.push('/settings/backend');
+        await settle();
+        expect(wrapper.find('.cps-backend__selftest a').exists()).toBe(false);
+    });
+
     /** The login failed, for a member of the admin group (A2): nothing says `admin: true`, only the ChurchTools rights. */
     async function adminInBackendError(o: Options = {}) {
         const started = await startWithStorage(seedLogin('/'), { path: '/auth/callback?code=good-code&state=state-1', perms: ADMIN, login: unreachable, ...o });
@@ -870,6 +887,15 @@ describe('app states as shown (spec 3.2)', () => {
             expect(wrapper.find('main button').exists()).toBe(false);
             expect(showsPasswordPage(wrapper)).toBe(false);
         }
+    });
+
+    it('row 4a: „Backend & Status“ tells the operator to choose a value, not to reconnect', async () => {
+        const { wrapper, router } = await start({ extra: [{ category: 'settings', value: SETTINGS }], perms: { ...EDITOR, ...OPERATOR }, superAdmin: true });
+        await router.push('/settings/backend');
+        await settle();
+        const selfTest = wrapper.find('.cps-backend__selftest');
+        expect(selfTest.text()).toContain('Der Selbsttest läuft erst wieder, wenn für „settings“ nur noch ein Wert gespeichert');
+        expect(selfTest.find('a').exists()).toBe(false);
     });
 
     it('row 4a: settings editors are told which category holds several values, with a link to „Einstellungen“', async () => {

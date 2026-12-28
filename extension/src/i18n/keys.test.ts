@@ -26,6 +26,10 @@ describe('message files', () => {
         expect(en.setup.reconnect.guide).toContain('First delete config/credentials.php on the server (by SFTP or FTPS)');
         expect(de.setup.reconnect.guide).toContain('Lösche zuerst config/credentials.php auf dem Server (per SFTP oder FTPS)');
     });
+    it('offer to reconnect the backend only with the advice to rule out a stranger on the server first (de and en)', () => {
+        expect(en.backend.reconnectHelp).toContain('first check whether a stranger has access to the server');
+        expect(de.backend.reconnectHelp).toContain('prüf zuerst, ob jemand Fremdes Zugriff auf den Server hat');
+    });
     it('have no empty messages', () => {
         for (const messages of [de, en]) {
             for (const key of keys(messages)) expect(at(messages, key), key).not.toBe('');

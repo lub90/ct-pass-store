@@ -175,6 +175,15 @@ const loginFailure = computed(() => (app.failure.value?.kind === 'login' ? failu
 /** Several stored values (row 4a): no login either, whoever asks. */
 const duplicates = computed(() => (app.failure.value?.kind === 'duplicates' ? app.failure.value.categories.join(', ') : null));
 
+/**
+ * Lost credentials (e.g. after a reinstall) show as a failed login or a failed self-test. Only the operator can
+ * reconnect; the text names the case it helps in, because an unreachable backend looks the same here.
+ */
+const reconnectable = computed(() => {
+    const failedChecks = outcome.value?.result.tests.some((test) => test.status !== 'ok') === true;
+    return app.operator.value && (loginFailure.value !== null || runError.value !== null || failedChecks);
+});
+
 let ranOnOpen = false;
 watch(
     [allowed, admin, runningUrl],
@@ -381,6 +390,20 @@ watch(
                 </button>
             </div>
         </template>
+        <div
+            v-if="reconnectable"
+            class="cps-backend__reconnect"
+        >
+            <p>{{ t('backend.reconnectHelp') }}</p>
+            <p>
+                <RouterLink
+                    to="/settings/setup"
+                    class="ceu-link"
+                >
+                    {{ t('backend.reconnect') }}
+                </RouterLink>
+            </p>
+        </div>
     </section>
 </template>
 
@@ -408,6 +431,11 @@ watch(
 }
 .cps-backend__selftest p {
     margin: 0;
+}
+.cps-backend__reconnect {
+    display: flex;
+    flex-direction: column;
+    gap: var(--ceu-space-2);
 }
 .cps-backend__muted {
     color: var(--ceu-text-muted);

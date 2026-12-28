@@ -401,6 +401,8 @@ const en: Messages = {
         versionUnknown: 'Backend version: unknown until the login works',
         notWithDuplicates: 'The self-test runs again once only one value is stored for “{categories}” and the page has been reloaded.',
         notLoggedIn: 'The self-test needs a login to the backend, and that failed.',
+        reconnectHelp: 'If the service user or the OAuth client no longer exists (e.g. after a reinstall of the extension) or their credentials are no longer valid, reconnect the backend. If you can’t explain the failure, first check whether a stranger has access to the server (operator guide).',
+        reconnect: 'Reconnect backend',
     },
     about: {
         intro:
