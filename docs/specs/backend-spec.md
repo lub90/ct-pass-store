@@ -1300,7 +1300,7 @@ The security stores (`jti` replay cache, rate-limit counters;
   | Secret | Where | Rotation |
   | --- | --- | --- |
   | Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once; measured), fetch the new token (`GET /persons/{id}/logintoken` returns a new one), update `credentials.php` |
-  | OAuth client secret | `credentials.php` | ChurchTools can't rotate it: delete and recreate the OAuth application, update `credentials.php` and the users' login right |
+  | OAuth client secret | `credentials.php` | ChurchTools can't rotate it: delete and recreate the OAuth application, update `credentials.php`, `oauthClientId` in the category `settings` and the users' login right |
   | `JWT_SECRET` | `credentials.php` | Replace it; all backend tokens become invalid and users log in again silently |
   | Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one |
   | `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one, put it in both places. Rotate it if it may have leaked (4.12). |

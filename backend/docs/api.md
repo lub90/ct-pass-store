@@ -30,8 +30,8 @@ the persons right for this. See [Clean up entries of gone persons](operations.md
   verifier and the redirect URI to `POST /v1/auth/token` and receives a backend token valid for 15 minutes. It sends it
   as `Authorization: Bearer <token>`. The backend never sees the user's permanent ChurchTools login token (spec 4.4).
 - **Machine clients** (ct-radius) don't log in. They sign a short-lived EdDSA (Ed25519) JWT for every request, with a
-  unique `jti`, and send it as `Authorization: Bearer <jwt>`. They are registered with their public key in the
-  extension's settings (spec 4.4a).
+  unique `jti`, and send it as `Authorization: Bearer <jwt>`. The operator registers them with their public key on
+  „Zugriff“ in the extension; they are stored in the category `access` (spec 4.4a).
 
 ## Errors
 

@@ -442,7 +442,8 @@ on „Zugriff“ (16.4) are available.
 
 1. **`POST /v1/setup` generates `CLEANUP_TOKEN`** (43+ characters, base64url of 32 random bytes) and returns it once in
    the 201 answer as `cleanupToken`. This is the one exception to backend spec 4.10 rule 8 ("neither the token nor the
-   password"). It is never logged. Whoever loses it reconnects.
+   password"). It is never logged. Whoever loses it sets a new one by hand (`backend/docs/operations.md`, „Set a new
+   `CLEANUP_TOKEN` by hand“) or reconnects.
 2. **Pre-check PHP extensions:** `curl`, `json`, `mbstring`, `openssl`, `sodium` (mbstring is required by
    `composer.json` and used by `JsonBody` and `EscapeControlCharacters`).
 3. The rights check of 4.8 checks the service user's effective rights (including the persons right of S4);

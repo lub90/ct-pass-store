@@ -227,10 +227,10 @@ failed. The `Retry-After` header and the member `retryAfter` say how many second
 `GET` or `POST /v1/setup` was called, but the backend already has a `config/credentials.php`. The setup only runs on a
 backend without one, and the answer says nothing else about the instance.
 
-**What to do:** If you want to run the setup assistant again, delete `config/credentials.php` over SFTP (or FTPS) and
-start the assistant again. If you took write permission on `config/` away after the setup, give yourself write
-permission first (see [Upload and set permissions](configuration.md#upload-and-set-permissions)). Otherwise there's
-nothing to do: the backend is set up.
+**What to do:** If you want to run the setup assistant again, follow
+[The assistant answers `409 already-configured`](configuration.md#the-assistant-answers-409-already-configured). Read it
+to the end before you delete anything: without `config/credentials.php` the backend is in setup mode, so you have to go
+on with the assistant at once. Otherwise there's nothing to do: the backend is set up.
 
 ## setup-check-failed
 

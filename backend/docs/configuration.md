@@ -230,8 +230,8 @@ Save the URL of the backend: you need it in the settings of the CtPassStore exte
 
 ## Choose the admin group
 
-Whoever controls the membership of the admin group **is an admin**: they can read, set and delete every entry. They
-become admin at their next login. Use a group whose membership only the intended people can change:
+Whoever controls the membership of the admin group **is an admin**: they can set and delete everyone's password and read
+every entry, but only in encrypted form (reading a password needs the private key). They become admin at their next login. Use a group whose membership only the intended people can change:
 
 - The group is closed: no sign-up, no requests, and not dynamic or filled automatically.
 - No group role of the group may edit its members (no leader rights to add or remove people).
@@ -296,13 +296,18 @@ format characters (such as bidi overrides) in logged values appear escaped as `\
 
 ## Rotating secrets
 
+**[Reconnect](operations.md#reconnect) rotates all four secrets the setup assistant wrote** (the service user's login
+token, the OAuth client secret, `JWT_SECRET` and `CLEANUP_TOKEN`) in one go. Use it when `credentials.php` or a copy of
+it may have leaked. If it creates a new service user, end the old one's login token too (see there). The table is for a
+single secret, and for a backend configured by hand.
+
 | Secret | Where | How to rotate |
 | --- | --- | --- |
-| Service user's login token | `credentials.php` | Change the service user's password in ChurchTools (this invalidates the token at once), fetch the new login token, update `credentials.php`. `CT_API_TOKEN` can read the basic data of **every person** (the persons rights, see [Create the service user](#create-the-service-user)), so rotate it at once if it may have leaked. |
-| OAuth client secret | `credentials.php` | ChurchTools cannot rotate it: delete and recreate the OAuth application, update `credentials.php` and the users' login right. |
-| `JWT_SECRET` | `credentials.php` | Replace it. All backend tokens become invalid and users log in again silently. |
-| Machine client private key | Only on the machine client | Register a second public key, switch the client to the new key, remove the old one. |
-| `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | Generate a new one (see [Clean up entries of gone persons](operations.md#clean-up-entries-of-gone-persons-optional)) and change it in both places. Do it if it may have leaked. |
+| Service user's login token | `credentials.php` | [Reconnect](operations.md#reconnect): nobody knows the password of a service user the assistant created. Only for a service user you set up by hand: change its password in ChurchTools (this invalidates the token at once), fetch the new login token (see [Create the service user](#create-the-service-user)), update `credentials.php`. `CT_API_TOKEN` can read the basic data of **every person** (the persons rights, see [Create the service user](#create-the-service-user)), so rotate it at once if it may have leaked. |
+| OAuth client secret | `credentials.php` | ChurchTools cannot rotate it. [Reconnect](operations.md#reconnect): it creates a new client and gives both groups the login right. Without the assistant: delete and recreate the OAuth application, update `credentials.php`, `oauthClientId` in the extension's category `settings`, and the users' login right. |
+| `JWT_SECRET` | `credentials.php` | Replace it with a generated value, never one you choose: whoever guesses it can make themselves an admin. The command for the [`CLEANUP_TOKEN`](operations.md#set-a-new-cleanup_token-by-hand) works here too. All backend tokens become invalid and users log in again silently. |
+| Machine client private key | Only on the machine client | Register a second public key on „Zugriff“, switch the client to the new key, remove the old one. |
+| `CLEANUP_TOKEN` | `credentials.php` and the web-cron service | See [Set a new `CLEANUP_TOKEN` by hand](operations.md#set-a-new-cleanup_token-by-hand). Do it if it may have leaked. |
 
 **Keep `<?php` as the very first characters of `credentials.php`.** Without it PHP doesn't run the file, and every
 request answers `500 misconfigured` („credentials.php must return an array“). The backend never shows the file's content. If an
@@ -339,9 +344,12 @@ from a public authority such as Let's Encrypt.
 
 ### The assistant answers `409 already-configured`
 
-The backend already has a `config/credentials.php`. If you ran the assistant before and it timed out, log in again: the
-assistant tries the login first and carries on if it works. If someone else configured the backend, or you want to start
-over (new secrets), delete `config/credentials.php` over SFTP (or FTPS) and run the assistant again. If you took write
+The backend already has a `config/credentials.php`. If „Verbinden“ timed out and you try again **without reloading the
+page**, the assistant carries on by itself with the binding check. In every other case (you reloaded the page or came
+back later, someone else configured the backend, or you want to start over with new secrets), delete
+`config/credentials.php` over SFTP (or FTPS) and run the assistant again **at once**: until then the backend accepts
+the first valid setup from anyone. If nobody ran the assistant, first treat it as a
+[suspected takeover](../../docs/operator-guide.md#if-you-suspect-that-someone-took-over-the-host). If you took write
 permission on `config/` away after the setup, give yourself write permission first (see
 [Upload and set permissions](#upload-and-set-permissions)).
 
