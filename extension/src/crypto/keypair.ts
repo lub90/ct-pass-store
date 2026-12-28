@@ -12,9 +12,13 @@ export interface GeneratedKeyPair {
 
 /** `writePublicKey` found a value in `encryptionSettings`: an existing key is never replaced (wizard spec W7). */
 export class PublicKeyExistsError extends Error {
-    constructor() {
+    /** `ownStored`: the key to write is among the stored values, so its private key may still be needed. */
+    readonly ownStored: boolean;
+
+    constructor(ownStored: boolean) {
         super('encryptionSettings already holds a value; an existing key is never replaced');
         this.name = 'PublicKeyExistsError';
+        this.ownStored = ownStored;
     }
 }
 
@@ -56,8 +60,24 @@ export async function generateKeyPair(): Promise<GeneratedKeyPair> {
     };
 }
 
-/** Writes `{publicKey}` into `encryptionSettings`; refuses when the category already holds any value. */
+/** The stored value's `publicKey`, or `undefined` for anything else. */
+function storedKey(value: string): unknown {
+    try {
+        return (JSON.parse(value) as { publicKey?: unknown } | null)?.publicKey;
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * Writes `{publicKey}` into `encryptionSettings`; refuses when the category already holds another value. This very key
+ * as the only value is an earlier try whose answer got lost: it counts as written, or the caller would take its own
+ * key for somebody else's and drop the private key.
+ */
 export async function writePublicKey(ct: CtApi, moduleId: number, categoryId: number, pem: string): Promise<void> {
-    if ((await ct.values(moduleId, categoryId)).length > 0) throw new PublicKeyExistsError();
+    const existing = await ct.values(moduleId, categoryId);
+    const ownStored = existing.some((v) => storedKey(v.value) === pem);
+    if (existing.length === 1 && ownStored) return;
+    if (existing.length > 0) throw new PublicKeyExistsError(ownStored);
     await ct.createValue(moduleId, categoryId, JSON.stringify({ publicKey: pem }));
 }

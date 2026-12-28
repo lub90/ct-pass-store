@@ -6,7 +6,7 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
-import type { Permissions } from 'ct-utils';
+import { CtHttpError, type Permissions } from 'ct-utils';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
@@ -39,6 +39,7 @@ const TEXT = {
     generate: 'Schlüsselpaar erzeugen',
     downloadPublic: 'Öffentlichen Schlüssel herunterladen',
     downloadPrivate: 'Privaten Schlüssel herunterladen',
+    downloadFirst: 'Lade zuerst den privaten Schlüssel herunter. Erst dann kannst du das hier bestätigen.',
     confirmKey: 'Ich habe den privaten Schlüssel und das Passwort sicher und getrennt gespeichert.',
     next: 'Weiter',
     groupsSubmit: 'Gruppen einrichten',
@@ -62,7 +63,7 @@ const FRESH: HarnessOptions = { path: '/', operator: true, settings: null, acces
 afterEach(cleanup);
 beforeEach(() => void (generated.count = 0));
 
-let objectUrls: string[];
+let objectUrls: Blob[];
 let revoked: string[];
 let clicked: { download: string; href: string }[];
 beforeEach(() => {
@@ -70,7 +71,7 @@ beforeEach(() => {
     revoked = [];
     clicked = [];
     let n = 0;
-    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((blob: Blob) => (objectUrls.push(blob.type), `blob:${ORIGIN_BLOB}/${++n}`)) });
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn((blob: Blob) => (objectUrls.push(blob), `blob:${ORIGIN_BLOB}/${++n}`)) });
     Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn((url: string) => void revoked.push(url)) });
     vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
         clicked.push({ download: this.download, href: this.href });
@@ -95,11 +96,16 @@ async function passCategories(w: VueWrapper): Promise<void> {
     await click(w, TEXT.createCategories);
 }
 
-async function passKey(w: VueWrapper): Promise<void> {
+async function passKeyUntilConfirmed(w: VueWrapper): Promise<void> {
     await passCategories(w);
     await click(w, TEXT.generate);
+    await click(w, TEXT.downloadPrivate);
     await w.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]').setValue(true);
     await settle();
+}
+
+async function passKey(w: VueWrapper): Promise<void> {
+    await passKeyUntilConfirmed(w);
     await click(w, TEXT.next);
 }
 
@@ -327,7 +333,8 @@ describe('page 4: key', () => {
         await click(h.wrapper, TEXT.downloadPublic);
         await click(h.wrapper, TEXT.downloadPrivate);
         expect(clicked.map((c) => c.download)).toEqual(['ctpassstore-public-key.pem', 'ctpassstore-private-key.pem']);
-        expect(objectUrls).toHaveLength(2);
+        // Each file holds what its name says: a mixed-up private key would be lost for good.
+        expect(await Promise.all(objectUrls.map((blob) => blob.text()))).toEqual([PUBLIC_PEM, PRIVATE_PEM]);
         // Every object URL is revoked after its download.
         expect(revoked.sort()).toEqual(clicked.map((c) => c.href).sort());
 
@@ -352,10 +359,62 @@ describe('page 4: key', () => {
         }
     });
 
+    it('the checkbox can only be ticked after the private key was downloaded, and the page says why', async () => {
+        const h = await start(FRESH);
+        await passCategories(h.wrapper);
+        await click(h.wrapper, TEXT.generate);
+        const box = () => h.wrapper.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]');
+        const reason = () => {
+            const id = box().attributes('aria-describedby');
+            return id ? h.wrapper.find(`#${id}`).text() : null;
+        };
+        expect(box().element.disabled).toBe(true);
+        expect(reason()).toBe(TEXT.downloadFirst);
+        // The public key alone doesn't count: ChurchTools stores it anyway.
+        await click(h.wrapper, TEXT.downloadPublic);
+        expect(box().element.disabled).toBe(true);
+        expect(button(h.wrapper, TEXT.next)!.element.disabled).toBe(true);
+
+        await click(h.wrapper, TEXT.downloadPrivate);
+        expect(box().element.disabled).toBe(false);
+        expect(reason()).toBeNull();
+        expect(h.wrapper.text()).not.toContain(TEXT.downloadFirst);
+        // Downloaded, not yet confirmed.
+        expect(button(h.wrapper, TEXT.next)!.element.disabled).toBe(true);
+    });
+
+    it('a new key pair needs its own download and confirmation', async () => {
+        const h = await start(FRESH);
+        await passKeyUntilConfirmed(h.wrapper);
+        // The operator check fails, so the page is left without writing; coming back makes a new pair.
+        h.fakeCt.setPermissions(withoutRights('view'));
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 1 von 10: Voraussetzungen');
+        h.fakeCt.setPermissions(permissions({ operator: true }));
+        await click(h.wrapper, TEXT.recheck);
+        expect(heading(h.wrapper)).toBe('Schritt 4 von 10: Schlüssel');
+        await click(h.wrapper, TEXT.generate);
+        const box = h.wrapper.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]').element;
+        expect([box.checked, box.disabled]).toEqual([false, true]);
+        expect(button(h.wrapper, TEXT.next)!.element.disabled).toBe(true);
+    });
+
+    it('says who needs the private key and that a lost one can’t be recovered; the downloads look like buttons', async () => {
+        const h = await start(FRESH);
+        await passCategories(h.wrapper);
+        expect(h.wrapper.text()).toContain('ct-radius');
+        expect(h.wrapper.text()).toContain('lässt sich nicht wiederherstellen');
+        await click(h.wrapper, TEXT.generate);
+        // Ghost buttons read as plain text next to the password field.
+        for (const name of [TEXT.downloadPublic, TEXT.downloadPrivate]) expect(button(h.wrapper, name)!.classes()).not.toContain('ceu-btn--ghost');
+        expect(button(h.wrapper, TEXT.downloadPrivate)!.classes()).toContain('ceu-btn--primary');
+    });
+
     it('a failing operator check right before the key write writes nothing', async () => {
         const h = await start(FRESH);
         await passCategories(h.wrapper);
         await click(h.wrapper, TEXT.generate);
+        await click(h.wrapper, TEXT.downloadPrivate);
         await h.wrapper.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]').setValue(true);
         await settle();
         h.fakeCt.setPermissions(withoutRights('view'));
@@ -387,11 +446,46 @@ describe('page 4: key', () => {
         expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: 'EXISTING' }]);
     });
 
+    it('the key was stored but the answer got lost: the retry goes on and never says to delete the files', async () => {
+        const h = await start(FRESH);
+        await passKeyUntilConfirmed(h.wrapper);
+        const create = h.ct.createValue;
+        vi.spyOn(h.ct, 'createValue').mockImplementationOnce(async (...args) => {
+            await create(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.next);
+        expect(heading(h.wrapper)).toBe('Schritt 4 von 10: Schlüssel');
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.text()).not.toContain('Inzwischen wurde ein anderer Schlüssel gespeichert');
+        expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
+        const stored = await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID);
+        expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: PUBLIC_PEM }]);
+    });
+
+    it('the key was stored with a lost answer and another tab stored one too: the files are to be kept, not deleted', async () => {
+        const h = await start(FRESH);
+        await passKeyUntilConfirmed(h.wrapper);
+        const create = h.ct.createValue;
+        vi.spyOn(h.ct, 'createValue').mockImplementationOnce(async (...args) => {
+            await create(...args);
+            throw new CtHttpError(504, 'timeout');
+        });
+        await click(h.wrapper, TEXT.next);
+        await h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, ENCRYPTION_ID, JSON.stringify({ publicKey: 'OTHER' }));
+        await click(h.wrapper, TEXT.next);
+        expect(h.wrapper.text()).toContain('Behalte die heruntergeladenen Dateien und das Passwort');
+        expect(h.wrapper.text()).not.toContain('Lösch sie');
+        const stored = await h.fakeCt.as(ME, permissions({ operator: true })).values(7, ENCRYPTION_ID);
+        expect(stored.map((v) => JSON.parse(v.value) as unknown)).toEqual([{ publicKey: PUBLIC_PEM }, { publicKey: 'OTHER' }]);
+    });
+
     it('a key written meanwhile (another tab) is kept, not replaced', async () => {
         const h = await start(FRESH);
         await passCategories(h.wrapper);
         await click(h.wrapper, TEXT.generate);
         await h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, ENCRYPTION_ID, JSON.stringify({ publicKey: 'OTHER' }));
+        await click(h.wrapper, TEXT.downloadPrivate);
         await h.wrapper.find<HTMLInputElement>('.cps-setup__confirm input[type="checkbox"]').setValue(true);
         await settle();
         await click(h.wrapper, TEXT.next);
