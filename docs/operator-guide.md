@@ -153,8 +153,10 @@ nicht.“); the backend log then says `user <ID> has no cmsUserId`.
   needs the right with at least the level of the field „Benutzername“. A status may have no level at all.
 - **To fix it,** give the right to the status, or to the roles of the users group and the admin group, and only the
   level you need: everyone there then sees all fields of their own record up to that level.
-- If the setup created the group, its rights check then warns that a role has the right „security level view own data“,
-  „das CtPassStore nicht braucht“. For this one right the warning is expected: leave the right in place.
+- **„Zugriff“ helps to find gaps:** it warns when no status and no role of the group gives the right. When only some
+  statuses give it, the warning names those without it, because it can't tell which members have them. It doesn't know
+  which level your instance needs, so check a level that is too low yourself, and ignore a named status if no member of
+  the groups has it.
 - The service user gets level 2 for its own record from the setup assistant. If your field „Benutzername“ has a higher
   level, „Verbinden“ says so; raise the service user's level by hand and try again.
 

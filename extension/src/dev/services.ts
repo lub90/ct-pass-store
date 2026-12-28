@@ -264,6 +264,7 @@ export function createDemoServices(language: Language, env: DemoEnv): Services &
             ...(extra ? { grants: extra.grants, viewAllGroups: extra.viewAllGroups } : {}),
             ...(scenario === 'reconnect' ? { oauthClients: [{ id: 1, identifier: DEMO_OAUTH_CLIENT }] } : {}),
         }),
+        1, // every status shows its persons their own login name
     );
     /**
      * The service user's login the demo backends accept: whatever the wizard last set as the person's password (in

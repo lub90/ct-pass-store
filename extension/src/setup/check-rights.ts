@@ -38,6 +38,12 @@ export interface HolderList {
     holders: Holder[];
 }
 
+/** A person status and whether it gives a level for a person's own data. */
+export interface OwnDataStatus {
+    name: string;
+    given: boolean;
+}
+
 export interface RightsInput {
     ids: RightIds;
     groups: { users: GroupInput; admins: GroupInput };
@@ -49,6 +55,8 @@ export interface RightsInput {
     categoryHolders: HolderList[] | Unknown;
     /** Rule 6 (c): holders of the rights that edit the admin group's memberships. */
     membershipEditors: HolderList[] | Unknown;
+    /** Every person status: whether members see their own login name can depend on it. */
+    ownDataStatuses: OwnDataStatus[] | Unknown;
 }
 
 export interface RightsFinding {
@@ -58,13 +66,17 @@ export interface RightsFinding {
     holder: string;
     /** `"module:key"`, with the category in brackets for rule 4; a setting name for rule 6 (b); `''` for none. */
     right: string;
-    /** An i18n key under `rightsCheck`; `right` fills `{right}`. */
+    /** An i18n key under `rightsCheck`; `right` fills `{right}`, `statuses` fills `{statuses}`. */
     detail: string;
+    /** The names of the statuses a finding is about. */
+    statuses?: string[];
     roleId?: number;
     personId?: number;
 }
 
 const MODULE = 'ctpassstore';
+/** Without it ChurchTools hides a person's own login name, and they can't log in to the backend. */
+const OWN_DATA = 'churchdb:security level view own data';
 const WRITE_KEYS = ['create custom data', 'edit custom data', 'delete custom data'] as const;
 /** Rule 4 looks at writing any category (`encryptionSettings` too: its public key decides who can read new entries) and at reading `access`. */
 export const RULE4_RIGHTS: readonly { key: string; category: CategoryName }[] = [
@@ -162,7 +174,8 @@ function groupFindings(holder: 'users' | 'admins', group: GroupInput, ids: Right
         for (const right of role.rights) {
             const name = names.get(right.authId) ?? `authId ${right.authId}`;
             const own = name.startsWith(`${MODULE}:`);
-            if (!own && !group.createdBySetup) continue;
+            // The operator guide tells the church to give this right to the roles where the statuses don't.
+            if (!own && (!group.createdBySetup || name === OWN_DATA)) continue;
             const allowed = rows.filter((r) => r.authId === right.authId);
             const allowedIds = allowed.flatMap((r) => r.data ?? []);
             const flagOnly = allowed.length > 0 && allowed.every((r) => r.data === undefined);
@@ -171,6 +184,27 @@ function groupFindings(holder: 'users' | 'admins', group: GroupInput, ids: Right
         }
     }
     return out;
+}
+
+/**
+ * Whether the group's members see their own login name (operator guide). Which status and role a member has isn't
+ * read, so only „every role“ or „every status gives it“ is ok. Which level is enough depends on the instance: any
+ * level passes.
+ */
+function ownDataFindings(holder: 'users' | 'admins', group: GroupInput, input: RightsInput): RightsFinding[] {
+    if (group.details === 'missing' || group.roles === 'unknown') return []; // reported by `groupFindings`
+    const f = (detail: string, statuses?: string[]): RightsFinding[] => [
+        { level: 'warn', rule: 1, holder, right: OWN_DATA, detail: `rightsCheck.${detail}`, ...(statuses ? { statuses } : {}) },
+    ];
+    const authId = input.ids.catalog.get(OWN_DATA);
+    if (authId === undefined) return f('unverifiedOwnData');
+    const roles = group.roles.map((role) => role.rights.some((r) => r.authId === authId && hasLevel(r.dataId)));
+    if (roles.length > 0 && roles.every(Boolean)) return [];
+    const statuses = input.ownDataStatuses;
+    if (statuses === 'unknown' || statuses.length === 0) return f('unverifiedOwnData');
+    const without = statuses.filter((s) => !s.given).map((s) => s.name);
+    if (without.length === 0) return [];
+    return without.length === statuses.length && !roles.some(Boolean) ? f('ownDataMissing') : f('ownDataPartly', without);
 }
 
 /**
@@ -293,8 +327,8 @@ function membershipFindings(input: RightsInput): RightsFinding[] {
 }
 
 export function checkRights(input: RightsInput): RightsFinding[] {
-    const users = groupFindings('users', input.groups.users, input.ids);
-    const admins = groupFindings('admins', input.groups.admins, input.ids);
+    const users = [...groupFindings('users', input.groups.users, input.ids), ...ownDataFindings('users', input.groups.users, input)];
+    const admins = [...groupFindings('admins', input.groups.admins, input.ids), ...ownDataFindings('admins', input.groups.admins, input)];
     const service = serviceUserFindings(input.serviceUser, input.ids);
     const ok = (holder: string, own: RightsFinding[]): RightsFinding[] => (own.length === 0 ? [{ level: 'ok', rule: 1, holder, right: '', detail: 'rightsCheck.ok' }] : []);
     return [...users, ...admins, ...service, ...othersFindings(input), ...membershipFindings(input), ...ok('users', users), ...ok('admins', admins), ...ok('serviceUser', service)];
@@ -329,6 +363,15 @@ async function loadGroup(ct: CtApi, ref: { groupId: number; createdBySetup: bool
     );
     const memberIds = await orElse(async () => (await ct.groupMembers(ref.groupId)).map((m) => m.id), (): Unknown => 'unknown');
     return { groupId: ref.groupId, createdBySetup: ref.createdBySetup, details, roles, memberIds };
+}
+
+/** Which statuses give a level for own data; one request per status instead of one per member. */
+async function loadOwnDataStatuses(ct: CtApi, ids: RightIds): Promise<OwnDataStatus[]> {
+    const authId = ids.catalog.get(OWN_DATA);
+    const { statuses } = await ct.personMasterdata();
+    return Promise.all(
+        statuses.map(async ({ id, name }) => ({ name, given: (await ct.domainPermissions('status', id)).some((r) => r.authId === authId && hasLevel(r.dataId)) })),
+    );
 }
 
 /** Operators (W3): the `superAdmin` origin plus `view` and `create custom category` from an own grant. */
@@ -382,5 +425,6 @@ export async function loadRightsInput(ct: CtApi, ids: RightIds, access: AccessV2
             ),
         (): Unknown => 'unknown',
     );
-    return { ids, groups: { users, admins }, serviceUser, operatorIds, categoryHolders, membershipEditors };
+    const ownDataStatuses = await orElse(() => loadOwnDataStatuses(ct, ids), (): Unknown => 'unknown');
+    return { ids, groups: { users, admins }, serviceUser, operatorIds, categoryHolders, membershipEditors, ownDataStatuses };
 }

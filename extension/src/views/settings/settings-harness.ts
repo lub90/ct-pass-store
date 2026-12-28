@@ -209,6 +209,7 @@ export async function start(o: HarnessOptions) {
             ...(o.ajaxDisabled ? { ajaxDisabled: true } : {}),
             ...(o.oauthClients ? { oauthClients: o.oauthClients } : {}),
         }),
+        1, // every status shows its persons their own login name
     );
     const reads = { settings: 0, access: 0 };
     const writes: { categoryId: number; value: string }[] = [];

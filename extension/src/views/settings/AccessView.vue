@@ -186,7 +186,7 @@ const pillOf = (status: Status): { kind: 'ok' | 'warning' | 'error' | 'neutral';
     const n = status.findings.filter((f) => f.level === status.level).length;
     return status.level === 'fail' ? { kind: 'error', text: t('access.status.fail', { n }, n) } : { kind: 'warning', text: t('access.status.warn', { n }, n) };
 };
-const findingText = (f: RightsFinding): string => t(f.detail, { right: f.right });
+const findingText = (f: RightsFinding): string => t(f.detail, { right: f.right, statuses: (f.statuses ?? []).map(isolate).join(', ') });
 
 function startChange(role: Role): void {
     changed.value = false;
