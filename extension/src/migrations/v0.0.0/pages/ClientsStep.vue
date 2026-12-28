@@ -12,11 +12,11 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from 'ct-utils';
 import { Banner, StatusLine } from 'ct-extension-utils';
 import { describeEntry } from '@/admin/machine-clients';
 import { machineClientsOf } from '../convert';
 import type { MigrationFacts } from '../plan';
+import { failureText, unusable } from '@/wizard/failure';
 
 const props = defineProps<{ facts: MigrationFacts; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [] }>();
@@ -43,14 +43,14 @@ async function run(): Promise<void> {
         if (valid.length > 0) {
             const { store } = services;
             const read = await store.readAccess();
-            if (read.state !== 'ok') throw new Error(`access can't be written: ${read.state}`);
+            if (read.state !== 'ok') throw unusable('access', read.state);
             const present = new Set(read.value.machineClients.map((client) => client.id));
             const added = valid.filter((client) => !present.has(client.id));
             if (added.length > 0) await store.saveAccess({ ...read.value, machineClients: [...read.value.machineClients, ...added] }, read.value.revision);
         }
         emit('done');
     } catch (e) {
-        error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        error.value = failureText(t, e);
     } finally {
         running.value = false;
     }

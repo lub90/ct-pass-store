@@ -15,13 +15,14 @@ import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../app/services';
 import type { SelfTestResult } from '../backend/api';
-import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { CtHttpError } from 'ct-utils';
 import type { AccessV2 } from '../model/schemas';
 import type { SetupContext } from '../setup/facts';
 import { GroupWithoutRolesError } from '../setup/provision/groups';
 import { describeServiceUser, grantServiceUser, ServiceUserRightsNotEffectiveError, type StoredServiceUser } from '../setup/provision/service-user';
 import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import { grantGroup, GroupRightsNotEffectiveError, groupsMissingRights, readBackGroupRights, restoreRightIds, serviceUserMissingRights } from './reinstall';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{
     /** The restored `access` (the file's first value); `null` when the file had none. */
@@ -123,8 +124,7 @@ function failure(e: unknown): string {
     if (e instanceof ServiceUserRightsNotEffectiveError) {
         return e.excess.length > 0 ? t('setup.serviceUser.excess', { rights: e.excess.join(', ') }) : t('setup.serviceUser.notEffective', { rights: e.failed.join(', ') });
     }
-    if (e instanceof CtForbiddenError) return t('setup.forbidden');
-    return t('backup.rights.failed');
+    return failureText(t, e, 'backup.rights.failed');
 }
 
 async function run(): Promise<void> {

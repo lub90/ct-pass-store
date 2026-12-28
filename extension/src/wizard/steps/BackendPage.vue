@@ -15,6 +15,7 @@ import { normalizeBackendUrl } from '../../admin/backend-url';
 import { useServices } from '../../app/services';
 import { Banner, Field, StatusLine } from 'ct-extension-utils';
 import { precheck, type PrecheckOutcome } from '@/setup/provision/connect';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{ appVersion: string; initialUrl?: string }>();
 const emit = defineEmits<{ done: [url: string] }>();
@@ -28,20 +29,20 @@ const checked = computed(() => normalizeBackendUrl(input.value));
 const urlError = computed(() => (input.value === '' || checked.value.ok ? undefined : t(`backend.urlErrors.${URL_ERRORS[checked.value.reason]}`)));
 const running = ref(false);
 const outcome = shallowRef<Exclude<PrecheckOutcome, { kind: 'ok' }> | null>(null);
-const failed = ref(false);
+const failed = ref<string | null>(null);
 
 async function check(): Promise<void> {
     const typed = checked.value;
     if (!typed.ok || running.value) return;
     running.value = true;
     outcome.value = null;
-    failed.value = false;
+    failed.value = null;
     try {
         const result = await precheck(typed.url, props.appVersion, (url) => services.backend(url));
         if (result.kind === 'ok') emit('done', typed.url);
         else outcome.value = result;
-    } catch {
-        failed.value = true;
+    } catch (e) {
+        failed.value = failureText(t, e);
     } finally {
         running.value = false;
     }
@@ -115,7 +116,7 @@ async function check(): Promise<void> {
         v-if="failed"
         kind="error"
     >
-        <p>{{ t('setup.failed') }}</p>
+        <p>{{ failed }}</p>
     </Banner>
     <div class="ceu-form-actions">
         <button

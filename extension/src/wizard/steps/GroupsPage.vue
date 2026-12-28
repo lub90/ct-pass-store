@@ -32,6 +32,7 @@ import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '@/setup/pr
 import { withRightsRetry } from '@/setup/provision/retry';
 import { CATEGORY_NAMES, changesFor, type CategoryName, type RightIds } from '@/setup/rights';
 import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
+import { failureText, unusable } from '@/wizard/failure';
 
 type Role = 'users' | 'admins';
 const ROLES: readonly Role[] = ['users', 'admins'];
@@ -81,7 +82,17 @@ for (const role of ROLES) {
 const removeMember = (role: Role, id: number): void => {
     choices[role].members = choices[role].members.filter((m) => m.id !== id);
 };
-const searchPersons = (query: string): Promise<PersonOption[]> => services.ct.searchPersons(query);
+/** Texts of the last failed lookup per role and of the last failed person search. */
+const lookupFailed = reactive<Partial<Record<Role, string>>>({});
+const searchFailed = ref('');
+async function searchPersons(query: string): Promise<PersonOption[]> {
+    try {
+        return await services.ct.searchPersons(query);
+    } catch (e) {
+        searchFailed.value = failureText(t, e);
+        throw e;
+    }
+}
 
 /** The groups stored in `access` that ChurchTools still has: kept as they are. */
 const kept = computed<Partial<Record<Role, { groupId: number; createdBySetup: boolean }>>>(() => {
@@ -119,6 +130,7 @@ async function lookup(role: Role): Promise<void> {
     } catch (e) {
         if (choice.idText.trim() !== text) return;
         const unseen = e instanceof CtForbiddenError || (e instanceof CtHttpError && e.status === 404);
+        if (!unseen) lookupFailed[role] = failureText(t, e);
         choice.found = unseen ? 'missing' : 'failed';
     }
 }
@@ -221,7 +233,7 @@ async function saveAccess(groups: AccessV2['groups']): Promise<void> {
     else if (read.state === 'ok') {
         const same = ROLES.every((role) => read.value.groups[role].groupId === groups[role].groupId && read.value.groups[role].createdBySetup === groups[role].createdBySetup);
         if (!same) await store.saveAccess({ ...read.value, groups }, read.value.revision);
-    } else throw new Error(`access can't be written: ${read.state}`);
+    } else throw unusable('access', read.state);
 }
 
 async function run(): Promise<void> {
@@ -259,8 +271,7 @@ async function run(): Promise<void> {
         if (e instanceof RightsNotEffectiveError) error.value = t('setup.groups.notEffective', { group: e.group, rights: e.rights.join(', ') });
         else if (e instanceof GroupWithoutRolesError) error.value = t('setup.groups.withoutRoles');
         else if (e instanceof CtHttpError && e.status === 404) error.value = t('setup.groups.gone');
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
     } finally {
         running.value = false;
     }
@@ -339,7 +350,7 @@ async function run(): Promise<void> {
                     v-else-if="choices[role].found === 'failed'"
                     role="alert"
                 >
-                    {{ t('setup.failed') }}
+                    {{ lookupFailed[role] }}
                 </p>
             </template>
         </template>
@@ -382,7 +393,7 @@ async function run(): Promise<void> {
             :search="searchPersons"
             :label="t('setup.groups.addMember')"
             :empty-text="t('setup.groups.noHits')"
-            :error-text="t('setup.failed')"
+            :error-text="searchFailed"
         />
     </section>
     <Banner

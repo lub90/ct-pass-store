@@ -21,7 +21,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import { useI18n } from 'vue-i18n';
 import { personPageUrl } from '../../admin/machine-clients';
 import { useServices } from '../../app/services';
-import { CtForbiddenError, instanceBaseUrl } from 'ct-utils';
+import { instanceBaseUrl } from 'ct-utils';
 import { Banner, Field, SecretField, StatusLine } from 'ct-extension-utils';
 import { categoryIds, type SetupContext } from '@/setup/facts';
 import type { SetupFacts } from '@/setup/plan';
@@ -41,6 +41,7 @@ import {
 } from '@/setup/provision/service-user';
 import type { RightIds } from '@/setup/rights';
 import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
+import { failureText, unusable } from '@/wizard/failure';
 
 /** The name `ensureServiceUser` gives the person, for the created-objects list. */
 const NAME = 'CtPassStore API';
@@ -53,7 +54,8 @@ const ctBase = services.ctBaseUrl ?? instanceBaseUrl();
 
 const form = shallowRef<ServiceUserForm | null>(null);
 const loading = ref(false);
-const loadFailed = ref(false);
+/** The text of a failed read; `null` when it worked. */
+const loadFailed = ref<string | null>(null);
 /** The selects' values as text; `''` is „Bitte wählen“. */
 const choice = reactive({ statusId: '', departmentId: '', campusId: '' });
 
@@ -67,20 +69,20 @@ const existing = computed<{ personId: number; createdBySetup: boolean } | null>(
 
 /** The person to reuse as ChurchTools names it; `null` while it is read. `SetupView.test.ts` sets it (and `storedChoice`) during a run to reach the choice-changed guard. */
 const stored = shallowRef<StoredServiceUser | null>(null);
-const storedFailed = ref(false);
+const storedFailed = ref<string | null>(null);
 /** For a person whose login isn't ours: the operator's choice, „create a new service user“ by default. */
 const storedChoice = ref<'new' | 'reuse'>('new');
 
 async function loadStored(personId: number | undefined): Promise<void> {
     stored.value = null;
-    storedFailed.value = false;
+    storedFailed.value = null;
     storedChoice.value = 'new';
     if (personId === undefined) return;
     try {
         const next = await describeServiceUser(services.ct, personId);
         if (alive && existing.value?.personId === personId) stored.value = next;
-    } catch {
-        if (alive) storedFailed.value = true;
+    } catch (e) {
+        if (alive) storedFailed.value = failureText(t, e);
     }
 }
 
@@ -124,12 +126,12 @@ onBeforeUnmount(() => {
 
 async function load(): Promise<void> {
     loading.value = true;
-    loadFailed.value = false;
+    loadFailed.value = null;
     try {
         const next = serviceUserForm(await services.ct.personMasterdata());
         if (alive) form.value = next;
-    } catch {
-        if (alive) loadFailed.value = true;
+    } catch (e) {
+        if (alive) loadFailed.value = failureText(t, e);
     } finally {
         if (alive) loading.value = false;
     }
@@ -141,7 +143,7 @@ watch(() => existing.value?.personId, loadStored, { immediate: true });
 async function saveServiceUser(serviceUser: { personId: number; createdBySetup: boolean }): Promise<void> {
     const { store } = services;
     const read = await store.readAccess();
-    if (read.state !== 'ok') throw new Error(`access can't be written: ${read.state}`);
+    if (read.state !== 'ok') throw unusable('access', read.state);
     const stored = read.value.serviceUser;
     if (stored?.personId === serviceUser.personId && stored.createdBySetup === serviceUser.createdBySetup) return;
     await store.saveAccess({ ...read.value, serviceUser }, read.value.revision);
@@ -198,8 +200,7 @@ async function run(): Promise<void> {
         } else if (e instanceof ServiceUserLoginTakenError) error.value = t('setup.serviceUser.loginTaken');
         else if (e instanceof ServiceUserWithoutLoginError) error.value = t('setup.serviceUser.withoutLogin');
         else if (e instanceof ServiceUserNotOursError) error.value = t('setup.serviceUser.notConfirmed');
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
     } finally {
         if (alive) running.value = false;
     }
@@ -224,7 +225,7 @@ function confirmManual(): void {
         v-if="loadFailed"
         kind="error"
     >
-        <p>{{ t('setup.failed') }}</p>
+        <p>{{ loadFailed }}</p>
         <div class="ceu-form-actions">
             <button
                 type="button"
@@ -239,7 +240,7 @@ function confirmManual(): void {
         v-if="storedFailed"
         kind="error"
     >
-        <p>{{ t('setup.failed') }}</p>
+        <p>{{ storedFailed }}</p>
         <div class="ceu-form-actions">
             <button
                 type="button"

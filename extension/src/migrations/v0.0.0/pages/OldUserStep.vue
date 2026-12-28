@@ -10,11 +10,11 @@
 import { ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '@/app/services';
-import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import { Banner, PersonPicker, type PersonOption, StatusLine, useConfirm } from 'ct-extension-utils';
 import { oldUserRefusal, type OldUserRefusal } from '../old-user';
 import type { MigrationFacts } from '../plan';
+import { failureText } from '@/wizard/failure';
 
 const props = defineProps<{ facts: MigrationFacts; context: SetupContext; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: [result: 'deleted' | 'skipped'] }>();
@@ -35,7 +35,16 @@ const candidate = shallowRef<Candidate | null>(null);
 const checking = ref(false);
 const running = ref(false);
 const error = ref<string | null>(null);
-const searchPersons = (query: string): Promise<PersonOption[]> => services.ct.searchPersons(query);
+/** Text of the last failed person search. */
+const searchFailed = ref('');
+async function searchPersons(query: string): Promise<PersonOption[]> {
+    try {
+        return await services.ct.searchPersons(query);
+    } catch (e) {
+        searchFailed.value = failureText(t, e);
+        throw e;
+    }
+}
 
 /** Why the person may not be deleted, read fresh: the group members, the stored service user, the operator. */
 async function refusalOf(personId: number): Promise<OldUserRefusal | 'unknown' | null> {
@@ -64,8 +73,8 @@ watch(picked, async (person) => {
     try {
         const [login, refusal] = await Promise.all([services.ct.personLogin(person.id), refusalOf(person.id)]);
         if (mine === asked) candidate.value = { personId: person.id, firstName: login.firstName, lastName: login.lastName, login: login.cmsUserId, refusal };
-    } catch {
-        if (mine === asked) error.value = t('setup.failed');
+    } catch (e) {
+        if (mine === asked) error.value = failureText(t, e);
     } finally {
         if (mine === asked) checking.value = false;
     }
@@ -99,7 +108,7 @@ async function remove(): Promise<void> {
         await services.ct.deletePerson(person.personId);
         emit('done', 'deleted');
     } catch (e) {
-        error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        error.value = failureText(t, e);
     } finally {
         running.value = false;
     }
@@ -114,7 +123,7 @@ async function remove(): Promise<void> {
             :search="searchPersons"
             :label="t('migration.oldUser.search')"
             :empty-text="t('migration.oldUser.noHits')"
-            :error-text="t('setup.failed')"
+            :error-text="searchFailed"
         />
         <StatusLine
             v-if="checking"

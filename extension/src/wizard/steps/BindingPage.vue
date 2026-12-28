@@ -19,12 +19,13 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { PopupBlocked, PopupClosed } from '../../backend/auth';
 import { BackendProblem, BackendUnreachable } from '../../backend/problems';
-import { CtForbiddenError, CtHttpError, instanceBaseUrl } from 'ct-utils';
+import { CtHttpError, instanceBaseUrl } from 'ct-utils';
 import { Banner, StatusLine } from 'ct-extension-utils';
 import type { SetupContext } from '@/setup/facts';
 import { bindingCheck } from '@/setup/provision/connect';
 import { deleteBackendOAuthClient, httpsOrigin } from '@/setup/provision/oauth-client';
 import type { SetupSession } from '@/setup/session';
+import { failureText, rateLimitText } from '@/wizard/failure';
 
 const props = defineProps<{ context: SetupContext; session: SetupSession; recheck: () => Promise<boolean> }>();
 const emit = defineEmits<{ done: []; restart: []; 'auth-configured': [] }>();
@@ -69,9 +70,10 @@ async function check(pending: Promise<void>): Promise<void> {
         if (e instanceof PopupBlocked) error.value = t('setup.binding.popupBlocked');
         else if (e instanceof PopupClosed) error.value = t('setup.binding.popupClosed');
         else if (e instanceof BackendUnreachable || (e instanceof BackendProblem && e.status >= 500)) error.value = t('setup.binding.unreachable');
+        else if (rateLimitText(t, e) !== null) error.value = rateLimitText(t, e);
         // The backend refused the login with our client: it isn't set up with it.
         else if (e instanceof BackendProblem) refused.value = true;
-        else error.value = t('setup.failed');
+        else error.value = failureText(t, e);
         return;
     }
     if (!alive) return;
@@ -101,7 +103,7 @@ async function restart(): Promise<void> {
         if (oauth) await deleteIfThere(oauth.identifier);
         emit('restart');
     } catch (e) {
-        if (alive) error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        if (alive) error.value = failureText(t, e);
     } finally {
         if (alive) running.value = false;
     }

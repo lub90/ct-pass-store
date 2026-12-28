@@ -21,11 +21,11 @@ import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
 import { backendBase, type SetupDone } from '../../backend/api';
 import { BackendProblem, BackendUnreachable } from '../../backend/problems';
-import { CtForbiddenError } from 'ct-utils';
 import { SCHEMA_VERSION, type SettingsV2 } from '../../model/schemas';
 import { Banner, SecretField, StatusLine } from 'ct-extension-utils';
 import type { SetupSession } from '@/setup/session';
 import type { WizardMode } from '../mode';
+import { failureText, StoredValueError, unusable } from '@/wizard/failure';
 
 /** Wizard spec 5 rule 7: the policy of a new `settings` value. */
 const DEFAULTS = { requirePasswordForPasswordChange: true, allowCustomPassword: false, passwordLength: 12 } as const;
@@ -71,7 +71,7 @@ async function writeSettings(oauthClientId: string): Promise<void> {
     } else if (read.state === 'missing' || read.state === 'invalid') {
         base = { schema: SCHEMA_VERSION, revision: 0, ...DEFAULTS };
         revision = read.state === 'invalid' ? (read.revision ?? 0) : 0;
-    } else throw new Error(`settings can't be written: ${read.state}`);
+    } else throw unusable('settings', read.state);
     const next: SettingsV2 = { ...base, oauthClientId };
     delete next.backendUrl;
     await store.saveSettings(next, revision);
@@ -80,7 +80,8 @@ async function writeSettings(oauthClientId: string): Promise<void> {
 /** `access` already holds the groups and the service user (wizard spec 5 steps 5, 6); nothing to write, only to check. */
 async function checkAccess(): Promise<void> {
     const read = await services.store.readAccess();
-    if (read.state !== 'ok' || !read.value.serviceUser) throw new Error('access holds no service user');
+    if (read.state !== 'ok') throw unusable('access', read.state);
+    if (!read.value.serviceUser) throw new StoredValueError('access', 'noServiceUser');
 }
 
 async function connect(): Promise<void> {
@@ -104,12 +105,11 @@ async function connect(): Promise<void> {
         if (!alive) return;
         if (e instanceof BackendProblem && e.status === 422) {
             failedTests.value = (e.tests ?? []).filter((test) => test.status === 'fail').map(({ name, message }) => ({ name, message }));
-            if (failedTests.value.length === 0) error.value = t('setup.failed');
+            if (failedTests.value.length === 0) error.value = failureText(t, e);
         } else if (e instanceof BackendProblem && e.status === 409) emit('done', { conflict: true });
         else if (e instanceof BackendUnreachable) error.value = t('setup.connect.unreachable');
-        else if (e instanceof CtForbiddenError) error.value = t('setup.forbidden');
         else {
-            error.value = t('setup.failed');
+            error.value = failureText(t, e);
             if (e instanceof BackendProblem && e.detail) errorDetail.value = e.detail;
         }
     } finally {

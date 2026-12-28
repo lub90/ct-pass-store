@@ -18,13 +18,13 @@ import { useI18n } from 'vue-i18n';
 import { confirmBackendUrlChange } from '@/admin/backend-url-confirm';
 import { useServices } from '@/app/services';
 import type { SelfTestResult } from '@/backend/api';
-import { CtForbiddenError } from 'ct-utils';
 import type { SetupContext } from '@/setup/facts';
 import { deleteSetupCompleted } from '../marker';
 import { Banner, Pill, StatusLine, useConfirm } from 'ct-extension-utils';
 import CronMissed from '@/wizard/CronMissed.vue';
 import { boundHere, storedHostToConfirm } from '../bound';
 import type { MigrationSession } from '../session';
+import { failureText, StoredValueError, unusable } from '@/wizard/failure';
 
 const props = defineProps<{
     session: MigrationSession;
@@ -64,7 +64,7 @@ class Declined extends Error {}
 async function writeBackendUrl(): Promise<string | null> {
     const { store } = services;
     const read = await store.readSettings();
-    if (read.state !== 'ok') throw new Error(`settings can't be read: ${read.state}`);
+    if (read.state !== 'ok') throw unusable('settings', read.state);
     const stored = read.value.backendUrl;
     if (stored !== undefined) {
         const client = read.value.oauthClientId;
@@ -79,7 +79,7 @@ async function writeBackendUrl(): Promise<string | null> {
     const { backendUrl, oauth, binding } = props.session;
     if (!backendUrl || !oauth || binding !== 'ok') throw new Error('the binding check has not passed');
     // Another tab changed the client meanwhile: this address isn't bound to it.
-    if (read.value.oauthClientId !== oauth.identifier) throw new Error('settings no longer hold the client of this migration');
+    if (read.value.oauthClientId !== oauth.identifier) throw new StoredValueError('settings', 'changed');
     await store.saveSettings({ ...read.value, backendUrl }, read.value.revision);
     props.written({ backendUrl, oauthClientId: oauth.identifier });
     return backendUrl;
@@ -105,7 +105,7 @@ async function finish(): Promise<void> {
     } catch (e) {
         if (!alive) return;
         if (e instanceof Declined) declined.value = true;
-        else error.value = e instanceof CtForbiddenError ? t('setup.forbidden') : t('setup.failed');
+        else error.value = failureText(t, e);
         return;
     } finally {
         if (alive) running.value = false;

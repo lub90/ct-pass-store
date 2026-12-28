@@ -6,9 +6,10 @@ import type { VueWrapper } from '@vue/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupBody, SetupDone } from '../backend/api';
 import { BackendProblem, BackendUnreachable, UnexpectedResponse } from '../backend/problems';
-import { CtHttpError, type Permissions } from 'ct-utils';
+import { CtHttpError, CtRateLimitedError, type Permissions } from 'ct-utils';
+import { generateKeyPair } from '../crypto/keypair';
 import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
-import { ACCESS, button, SETTINGS, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
+import { ACCESS, button, SETTINGS, SETTINGS_ID, cleanup, click, ENCRYPTION_ID, ME, permissions, settle, start, STORE_ID, type HarnessOptions } from '../views/settings/settings-harness';
 import { expectNoSecretLeak, spyStorage } from '../views/settings/storage-spy';
 
 const generated = vi.hoisted(() => ({ count: 0 }));
@@ -931,6 +932,18 @@ describe('page 6: a stored service user the wizard didn’t create (wizard spec 
         expect(h.fakeCt.passwordsSet()).toEqual([personId]);
     });
 
+    it('a stored person that can’t be read: class and status, never the message', async () => {
+        const h = await start({ ...FULL, persons: [VERA] });
+        await passGroups(h.wrapper);
+        await plantServiceUser(h, VICTIM);
+        vi.spyOn(h.ct, 'personLogin').mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        const w = await h.remount();
+        await passBackend(w);
+        expect(heading(w)).toBe('Schritt 6 von 10: Dienstnutzer');
+        expect(w.text()).toContain('(CtHttpError, HTTP 500)');
+        expect(w.text()).not.toContain('SECRET');
+    });
+
     it('only an explicit „use this person“ reuses it', async () => {
         const { h, w } = await resumeWithPlanted();
         await w.find<HTMLInputElement>(USE).setValue(true);
@@ -1379,7 +1392,7 @@ describe('page 10: done', () => {
         const [value] = await h.fakeCt.values(7, 11);
         await h.fakeCt.updateValue(7, 11, value!.id, JSON.stringify({ ...(JSON.parse(value!.value) as object), oauthClientId: 'other-tab', revision: 2 }));
         await click(h.wrapper, TEXT.finish);
-        expect(h.wrapper.text()).toContain('Das hat nicht geklappt');
+        expect(h.wrapper.text()).toContain('Der gespeicherte Wert „settings“ wurde inzwischen geändert');
         expect((await storedSettings(h))!.backendUrl).toBeUndefined();
         // Not in use: whoever gives up here may remove them.
         expect(h.wrapper.find('.cps-setup__created').text()).toContain('von Hand entfernen');
@@ -1763,5 +1776,188 @@ describe('reconnect', () => {
         expect(configure.mock.calls.at(-1)).toEqual([{ backendUrl: SETTINGS.backendUrl, clientId: SETTINGS.oauthClientId }]);
         // The wizard's token (of the new backend) is gone.
         expect(h.auth.token()).toBeNull();
+    });
+});
+
+describe('a failed step says what went wrong (wizard/failure.ts)', () => {
+    const add = (h: Harness, category: number, value: unknown) => h.fakeCt.as(ME, permissions({ operator: true })).createValue(7, category, JSON.stringify(value));
+    const banner = (w: VueWrapper) => w.findAll('[role="alert"]').map((e) => e.text()).join(' ');
+
+    const CAUSE = '(CtHttpError, HTTP 500)';
+    const failure = () => new CtHttpError(500, 'SECRET');
+    const expectCause = (w: VueWrapper) => {
+        expect(w.text()).toContain(CAUSE);
+        expect(w.text()).not.toContain('SECRET');
+    };
+    const chooseExisting = async (w: VueWrapper, id: string): Promise<void> => {
+        const users = w.find('.cps-setup__group--users');
+        await users.find<HTMLInputElement>('input[type="radio"][value="existing"]').setValue(true);
+        await settle();
+        await users.find<HTMLInputElement>('input[inputmode="numeric"]').setValue(id); // triggers `change` too
+        await settle();
+    };
+
+    // One row per place that shows a failure: how to get there, and what fails there.
+    it.each<[string, (h: Harness) => Promise<void>]>([
+        ['reading what is set up', async (h) => {
+            await passBackend(h.wrapper);
+            vi.spyOn(h.store, 'readAccess').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.createCategories);
+        }],
+        ['generating the key', async (h) => {
+            await passCategories(h.wrapper);
+            vi.mocked(generateKeyPair).mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.generate);
+        }],
+        ['writing the key', async (h) => {
+            await passKeyUntilConfirmed(h.wrapper);
+            vi.spyOn(h.ct, 'createValue').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.next);
+        }],
+        ['the person search', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'searchPersons').mockRejectedValueOnce(failure());
+            await h.wrapper.find('.cps-setup__group--users input[role="combobox"]').setValue('Mul');
+            await new Promise((resolve) => setTimeout(resolve, 300));
+            await settle();
+        }],
+        ['looking up an existing group', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'groupDetails').mockRejectedValueOnce(failure());
+            await chooseExisting(h.wrapper, '60');
+        }],
+        ['setting up the groups', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'createGroup').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.groupsSubmit);
+        }],
+        ['reading the statuses for the service user', async (h) => {
+            await passKey(h.wrapper);
+            vi.spyOn(h.ct, 'personMasterdata').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.groupsSubmit);
+            expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
+        }],
+        ['the service user', async (h) => {
+            await passGroups(h.wrapper);
+            await chooseStatus(h.wrapper);
+            vi.spyOn(h.ct, 'createPerson').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.serviceSubmit);
+        }],
+        ['the OAuth client', async (h) => {
+            await passServiceUser(h.wrapper);
+            vi.spyOn(h.ct, 'createOAuthClient').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.oauthCreate);
+        }],
+        ['starting over after a failed binding check', async (h) => {
+            await passConnect(h.wrapper);
+            h.fakeBackend.failNext('oauth-code-invalid', 400);
+            await click(h.wrapper, TEXT.bindingLogin);
+            vi.spyOn(h.ct, 'deleteOAuthClient').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.restart);
+        }],
+        ['the last write', async (h) => {
+            await passBinding(h.wrapper);
+            vi.spyOn(h.ct, 'updateValue').mockRejectedValueOnce(failure());
+            await click(h.wrapper, TEXT.finish);
+        }],
+    ])('%s: class and status, never the message', async (_, fail) => {
+        const h = await start(FULL);
+        await fail(h);
+        expectCause(h.wrapper);
+    });
+
+    it('binding: a rate limit of the backend is no refused login', async () => {
+        const h = await start(FULL);
+        await passConnect(h.wrapper);
+        h.fakeBackend.failNext('too-many-attempts', 429, { retryAfter: 120 });
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(banner(h.wrapper)).toBe('Zu viele Versuche. Versuch es in 2 Minuten noch einmal.');
+        expect(h.wrapper.text()).not.toContain(TEXT.someoneElse);
+        expect((await storedSettings(h))!.backendUrl).toBeUndefined();
+        await click(h.wrapper, TEXT.bindingLogin);
+        expect(heading(h.wrapper)).toBe('Schritt 10 von 10: Fertig');
+    });
+
+    it('backend: a rate limit in front of the backend isn’t called a wrong address', async () => {
+        const h = await start({ ...FRESH, getSetup: () => Promise.reject(new UnexpectedResponse(429)) });
+        await passBackend(h.wrapper);
+        expect(banner(h.wrapper)).toContain('Zu viele Versuche.');
+        expect(h.wrapper.text()).not.toContain('antwortet kein CtPassStore-Backend');
+    });
+
+    it('connect: several `settings` values stop before the backend is asked, without “try again”', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await add(h, SETTINGS_ID, SETTINGS);
+        await add(h, SETTINGS_ID, { ...SETTINGS, passwordLength: 20 });
+        const before = await h.fakeCt.values(7, SETTINGS_ID);
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Für „settings“ sind in ChurchTools mehrere Werte gespeichert.');
+        expect(banner(h.wrapper)).not.toMatch(/Versuch es/);
+        expect(record.bodies).toEqual([]);
+        expect(await h.fakeCt.values(7, SETTINGS_ID)).toEqual(before);
+    });
+
+    it('connect: `settings` of a newer version stop it', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        await add(h, SETTINGS_ID, { ...SETTINGS, schema: 3 });
+        const before = await h.fakeCt.values(7, SETTINGS_ID);
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „settings“ stammt von einer neueren Version der Erweiterung.');
+        expect(record.bodies).toEqual([]);
+        expect(await h.fakeCt.values(7, SETTINGS_ID)).toEqual(before);
+    });
+
+    it('connect: `access` that names no service user, or can’t be read, stops it', async () => {
+        const h = await start(FULL);
+        await passOAuth(h.wrapper);
+        const record = recordSetup(h);
+        const { store } = h;
+        const real = await store.readAccess();
+        if (real.state !== 'ok') throw new Error('no access');
+        const without = { ...real.value };
+        delete without.serviceUser;
+        const read = vi.spyOn(store, 'readAccess').mockResolvedValueOnce({ ...real, value: without });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('In „access“ steht kein Dienstnutzer.');
+        read.mockResolvedValueOnce({ state: 'invalid', issues: ['SECRET issue'] });
+        await click(h.wrapper, TEXT.connect);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+        expect(h.wrapper.text()).not.toContain('SECRET');
+        expect(record.bodies).toEqual([]);
+    });
+
+    it('groups: `access` that can’t be read stops it', async () => {
+        const h = await start(FULL);
+        await passKey(h.wrapper);
+        vi.spyOn(h.store, 'readAccess').mockResolvedValue({ state: 'invalid', issues: ['SECRET issue'] });
+        await click(h.wrapper, TEXT.groupsSubmit);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+        expect(h.wrapper.text()).not.toContain('SECRET');
+    });
+
+    it('service user: `access` that can’t be read stops it', async () => {
+        const h = await start(FULL);
+        await passGroups(h.wrapper);
+        await chooseStatus(h.wrapper);
+        vi.spyOn(h.store, 'readAccess').mockResolvedValueOnce({ state: 'invalid', issues: [] });
+        await click(h.wrapper, TEXT.serviceSubmit);
+        expect(banner(h.wrapper)).toContain('Der gespeicherte Wert „access“ ist nicht lesbar.');
+    });
+
+    it('a rate limit and any other error look different, and the server’s message stays out', async () => {
+        const h = await start(FULL);
+        await passBackend(h.wrapper);
+        const categories = vi.spyOn(h.ct, 'permissionDefinitions');
+        categories.mockRejectedValueOnce(new CtRateLimitedError(60_000));
+        await click(h.wrapper, TEXT.createCategories);
+        expect(banner(h.wrapper)).toBe('ChurchTools bremst gerade. Versuch es in einer Minute noch einmal.');
+        categories.mockRejectedValueOnce(new CtHttpError(500, 'SECRET'));
+        await click(h.wrapper, TEXT.createCategories);
+        expect(banner(h.wrapper)).toContain('(CtHttpError, HTTP 500)');
+        expect(h.wrapper.text()).not.toContain('SECRET');
     });
 });

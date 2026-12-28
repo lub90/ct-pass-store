@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SetupDone } from '@/backend/api';
-import { BackendConfigError } from '@/backend/problems';
+import { BackendConfigError, BackendProblem, UnexpectedResponse } from '@/backend/problems';
 import { createFakeBackend } from '@/dev/fake-backend';
 import { bindingCheck, precheck } from './connect';
 
@@ -71,6 +71,13 @@ describe('precheck (GET /v1/setup, wizard spec 5 step 2)', () => {
         fetchMock.mockResolvedValue(answer(backend, [{ name: 'PHP version', status: 'fail', message: 'old' }]));
         // The version comes before the checks: another version's checks mean nothing here.
         expect(await precheck(BASE, extension)).toEqual({ kind: 'version', detail: backend });
+    });
+
+    it('a 429 (the host or a proxy) is no verdict about the backend: it rejects', async () => {
+        const answering = (error: Error) => () => ({ getSetup: () => Promise.reject(error) });
+        await expect(precheck('https://pw.example', '0.1.0', answering(new UnexpectedResponse(429)))).rejects.toMatchObject({ status: 429 });
+        await expect(precheck('https://pw.example', '0.1.0', answering(new BackendProblem('too-many-attempts', 429)))).rejects.toMatchObject({ status: 429 });
+        expect(await precheck('https://pw.example', '0.1.0', answering(new UnexpectedResponse(502)))).toEqual({ kind: 'not-ctpassstore' });
     });
 
     it('a failed check is tests, every failed check in order with its message', async () => {

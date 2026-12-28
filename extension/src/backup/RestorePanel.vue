@@ -38,6 +38,7 @@ import { planRestore, type CurrentState, type KeyShown, type RestorePlan, type R
 import RestoreAccess from './RestoreAccess.vue';
 import { executeRestore, RestoreError } from './restore';
 import RestoreRights from './RestoreRights.vue';
+import { failureText, reasonText } from '@/wizard/failure';
 
 /** Wizard spec 8.2 step 1: at most 20 MB, checked on the file's size before it is read. */
 const MAX_FILE_BYTES = 20 * 1024 * 1024;
@@ -170,8 +171,8 @@ async function onPick(event: Event): Promise<void> {
         current.value = state;
         file.value = read.file;
         plan.value = planned;
-    } catch {
-        if (alive) error.value = t('backup.restore.readFailed');
+    } catch (e) {
+        if (alive) error.value = failureText(t, e, 'backup.restore.readFailed');
     } finally {
         if (alive && phase.value === 'reading') phase.value = plan.value ? 'planned' : 'pick';
     }
@@ -195,14 +196,16 @@ const keyText = (key: KeyShown): string => (key.state === 'ok' ? key.fingerprint
 
 const convertedFrom = (category: BackupCategory): number | null => plan.value?.converted.find((c) => c.category === category)?.fromSchema ?? null;
 
-function failureText(e: unknown): string {
+function stoppedText(e: unknown): string {
     if (e instanceof RestoreError) {
-        if (e.reason === 'prepare') return `${t('backup.restore.prepareFailed')} ${t('backup.restore.again')}`;
+        // A failed operator check has no cause; anything else names it.
+        const why = e.cause === undefined ? '' : ` ${reasonText(t, e.cause)}`;
+        if (e.reason === 'prepare') return `${t('backup.restore.prepareFailed')}${why} ${t('backup.restore.again')}`;
         const stopped = t('backup.restore.stopped', { category: e.category, n: e.written });
-        const operator = e.reason === 'recheck' ? ` ${t('state.needsOperator')}` : '';
-        return `${stopped}${operator} ${t('backup.restore.again')}`;
+        const operator = e.reason === 'recheck' && e.cause === undefined ? ` ${t('state.needsOperator')}` : '';
+        return `${stopped}${operator}${why} ${t('backup.restore.again')}`;
     }
-    return `${t('backup.restore.failed')} ${t('backup.restore.again')}`;
+    return `${t('backup.restore.failed')} ${reasonText(t, e)} ${t('backup.restore.again')}`;
 }
 
 async function run(): Promise<void> {
@@ -243,7 +246,7 @@ async function run(): Promise<void> {
         if (alive) phase.value = 'done';
     } catch (e) {
         if (!alive) return;
-        error.value = failureText(e);
+        error.value = stoppedText(e);
         phase.value = 'planned';
     }
 }

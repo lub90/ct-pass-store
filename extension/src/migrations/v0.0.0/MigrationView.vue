@@ -37,7 +37,7 @@ import ServiceUserPage from '@/wizard/steps/ServiceUserPage.vue';
 import CreatedObjects from '@/wizard/CreatedObjects.vue';
 import { useWizardAuth } from '@/wizard/useWizardAuth';
 import { collapseIdentical } from '@/backup/format';
-import { ChurchToolsKv, CtForbiddenError, CtHttpError } from 'ct-utils';
+import { ChurchToolsKv, CtHttpError } from 'ct-utils';
 import { EXTENSION_KEY } from '@/config';
 import { grantOperator, OperatorRightsNotEffectiveError, seeAllCategories } from '@/setup/provision/categories';
 import { CATEGORY_NAMES, type CategoryName } from '@/setup/rights';
@@ -55,6 +55,7 @@ import OldUserStep from './pages/OldUserStep.vue';
 import RightsStep from './pages/RightsStep.vue';
 import { nextMigrationStep, type MigrationFacts, type MigrationStep } from './plan';
 import { newMigrationSession, type MigrationSession } from './session';
+import { failureText, StoredValueError } from '@/wizard/failure';
 
 const { t } = useI18n();
 const services = useServices();
@@ -95,7 +96,8 @@ const facts = shallowRef<MigrationFacts | null>(null);
 /** Step 5: the old admins who still exist (with names) and those who don't; read when the groups page is next. */
 const admins = shallowRef<{ present: PersonOption[]; missing: number[] } | null>(null);
 const loading = ref(false);
-const failed = ref(false);
+/** The text of a failed read of what exists; `null` when it worked. */
+const failed = ref<string | null>(null);
 /** Step 10 is done: its page stays until the operator goes on to step 11 (the session's secrets are gone by then). */
 const holdDone = ref(false);
 let alive = true;
@@ -159,7 +161,7 @@ async function loadAdmins(old: unknown): Promise<{ present: PersonOption[]; miss
 
 async function refresh(): Promise<void> {
     loading.value = true;
-    failed.value = false;
+    failed.value = null;
     try {
         context.value ??= await loadContext(services.ct);
         const next = await loadMigrationFacts(services.ct, services.store, context.value);
@@ -168,8 +170,8 @@ async function refresh(): Promise<void> {
             if (alive) admins.value = loaded;
         }
         if (alive) facts.value = next;
-    } catch {
-        if (alive) failed.value = true;
+    } catch (e) {
+        if (alive) failed.value = failureText(t, e, 'setup.loadFailed');
     } finally {
         if (alive) loading.value = false;
     }
@@ -207,9 +209,10 @@ async function convertInPlace(): Promise<void> {
     const old = parsedValue(newest.value);
     const olderValues = older.map((value) => parsedValue(value.value));
     if (!isCurrentLayoutSettings(old)) {
-        if (collapseIdentical([old, ...olderValues]).length > 1) throw new Error('The old settings are stored several times with differing content');
+        // The planner stopped both before step 3, so the value was changed since then.
+        if (collapseIdentical([old, ...olderValues]).length > 1) throw new StoredValueError('settings', 'changed');
         const result = convertSettings(old);
-        if (!result.ok) throw new Error(`The old settings can't be converted: ${result.problem}`);
+        if (!result.ok) throw new StoredValueError('settings', 'changed');
         await replaceV000Settings(new ChurchToolsKv(ct, EXTENSION_KEY), newest.id, { ...result.settings, oauthClientId });
     }
     // Only the old-layout copies of the converted value; anything else is never deleted here.
@@ -247,8 +250,7 @@ async function grantOwnRights(): Promise<void> {
     } catch (e) {
         if (!alive) return;
         if (e instanceof OperatorRightsNotEffectiveError) grantError.value = t('setup.categories.notEffective', { rights: e.missing.join(', ') });
-        else if (e instanceof CtForbiddenError) grantError.value = t('setup.forbidden');
-        else grantError.value = t('setup.failed');
+        else grantError.value = failureText(t, e);
     } finally {
         if (alive) granting.value = false;
     }
@@ -324,7 +326,7 @@ onBeforeUnmount(() => (alive = false));
             v-else-if="failed && !facts"
             kind="error"
         >
-            <p>{{ t('setup.loadFailed') }}</p>
+            <p>{{ failed }}</p>
             <div class="ceu-form-actions">
                 <button
                     type="button"
@@ -422,7 +424,7 @@ onBeforeUnmount(() => (alive = false));
                 v-if="failed"
                 kind="error"
             >
-                <p>{{ t('setup.loadFailed') }}</p>
+                <p>{{ failed }}</p>
             </Banner>
             <RequirementsPage
                 v-if="step === 'requirements'"
