@@ -40,10 +40,10 @@ describe('node-forge upgrade: stored keys', () => {
 });
 
 describe('node-forge upgrade: fixed advisories', () => {
-    it('the installed node-forge is at least 1.4.4', () => {
+    it('the installed node-forge is at least 1.6.0', () => {
         const { version } = createRequire(import.meta.url)('node-forge/package.json') as { version: string };
         const have = version.split('.').map(Number);
-        const need = [1, 4, 4];
+        const need = [1, 6, 0];
         const cmp = need.map((n, i) => have[i]! - n).find((d) => d !== 0) ?? 0;
         expect(cmp, `node-forge ${version}`).toBeGreaterThanOrEqual(0);
     });
@@ -106,5 +106,40 @@ describe('node-forge upgrade: fixed advisories', () => {
         const elapsed = performance.now() - start;
         expect(result).toBeNull();
         expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
+    });
+
+    // node-forge < 1.4.5 read past the end of a BIT STRING: contents that claim the length of all following siblings
+    // made each BIT STRING parse them all, quadratic in their number.
+    function siblingBitStringsPem(count: number): string {
+        const siblings: Buffer[] = [];
+        for (let following = 0; siblings.length < count; following += 7) {
+            siblings.unshift(der(0x03, Buffer.from([0x00, 0x30, 0x82, following >> 8, following & 0xff])));
+        }
+        return `-----BEGIN PUBLIC KEY-----\n${der(0x30, Buffer.concat(siblings)).toString('base64')}\n-----END PUBLIC KEY-----`;
+    }
+
+    const siblings = siblingBitStringsPem(9_000);
+
+    it('a publicKey of many sibling BIT STRINGs is rejected quickly', { timeout: 60_000 }, () => {
+        const start = performance.now();
+        const result = v.safeParse(EncryptionSettingsSchema, { publicKey: siblings });
+        const elapsed = performance.now() - start;
+        expect(result.success).toBe(false);
+        expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
+    });
+
+    it('a publicKey of many sibling BIT STRINGs gives no fingerprint, quickly', { timeout: 60_000 }, () => {
+        const start = performance.now();
+        const result = rsaKeyFingerprint(siblings);
+        const elapsed = performance.now() - start;
+        expect(result).toBeNull();
+        expect(elapsed, `${Math.round(elapsed)} ms`).toBeLessThan(500);
+    });
+
+    // node-forge < 1.5.0 skipped a block without END and read the next one; other parsers read the first.
+    it('a truncated key followed by a valid one is refused, not read as the second key', () => {
+        const truncated = pem.slice(0, pem.indexOf('-----END'));
+        expect(v.safeParse(EncryptionSettingsSchema, { publicKey: truncated + pem }).success).toBe(false);
+        expect(rsaKeyFingerprint(truncated + pem)).toBeNull();
     });
 });
