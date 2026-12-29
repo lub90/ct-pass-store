@@ -1,8 +1,7 @@
 import { APP_VERSION } from '@/config';
-import { instanceBaseUrl, type CtApi } from 'ct-utils';
+import { instanceBaseUrl, withRightsRetry, type CtApi } from 'ct-utils';
 import { isOutdatedLayout } from '@/model/layout';
 import { grantCategoryRights, seeAllCategories } from '@/setup/provision/categories';
-import { withRightsRetry } from '@/setup/provision/retry';
 import { CATEGORY_NAMES } from '@/setup/rights';
 import type { SetupContext } from '@/setup/facts';
 import { backupFileName, buildBackup, readBackup, type BackupCategory, type BackupFile, type BackupLayout } from './format';

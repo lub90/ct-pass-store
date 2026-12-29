@@ -23,13 +23,12 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useServices } from '../../app/services';
-import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { CtForbiddenError, CtHttpError, GroupWithoutRolesError, withRightsRetry } from 'ct-utils';
 import type { AccessV2 } from '../../model/schemas';
 import { Banner, ChoiceCard, Field, PersonPicker, type PersonOption, Pill, StatusLine } from 'ct-extension-utils';
 import { readBackGroups, type SetupContext } from '@/setup/facts';
 import type { SetupFacts } from '@/setup/plan';
-import { ensureGroup, GroupWithoutRolesError, TEAM_GROUP_TYPE } from '@/setup/provision/groups';
-import { withRightsRetry } from '@/setup/provision/retry';
+import { ensureGroup, TEAM_GROUP_TYPE } from '@/setup/provision/groups';
 import { CATEGORY_NAMES, changesFor, type CategoryName, type RightIds } from '@/setup/rights';
 import { findCreated, type CreatedObject, type SetupSession } from '@/setup/session';
 import { failureText, unusable } from '@/wizard/failure';

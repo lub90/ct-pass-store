@@ -1,7 +1,6 @@
 import { EXTENSION_KEY } from '@/config';
-import type { CtApi, OriginEntry, Permissions } from 'ct-utils';
+import { withRightsRetry, type CtApi, type OriginEntry, type Permissions } from 'ct-utils';
 import { authIdOf, CATEGORY_NAMES, changesFor, dataIdsOf, rowsFor, type CategoryName, type RightIds } from '../rights';
-import { withRightsRetry } from './retry';
 
 /** A category the four of the current layout don't include (an outdated installation's marker): its name and shorty. */
 export interface ExtraCategory {

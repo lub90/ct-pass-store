@@ -12,9 +12,8 @@
  * removed IDs, read fresh right before; only a flag is deleted. A `delete` of a whole assignment is never sent for a
  * selection.
  */
-import { CtForbiddenError, NotAuthenticatedError, type CtApi, type DomainRight, type Holder, type PermissionChange } from 'ct-utils';
-import { chunked, NotOperatorError, revokeChanges } from '@/setup/group-change';
-import { withRightsRetry } from '@/setup/provision/retry';
+import { applyAllPermissions, CtForbiddenError, NotAuthenticatedError, withRightsRetry, type CtApi, type DomainRight, type Holder, type PermissionChange } from 'ct-utils';
+import { NotOperatorError, revokeChanges } from '@/setup/group-change';
 import { authIdOf, CATEGORY_NAMES, dataIdsOf, rowsFor, type CategoryName, type RightHolder, type RightIds } from '@/setup/rights';
 
 const MODULE = 'ctpassstore';
@@ -300,7 +299,7 @@ export async function applyCleanup(ct: CtApi, items: CleanupItem[], recheck: () 
         }
         const changes = revokeChanges([...table.values()], new Map([[id, current]]));
         if (changes.length === 0) continue;
-        for (const part of chunked(changes)) await withRightsRetry(() => ct.applyPermissions(part));
+        await applyAllPermissions(ct, changes);
         const expected = normalised(expectedAfter(current, selected));
         try {
             await withRightsRetry(

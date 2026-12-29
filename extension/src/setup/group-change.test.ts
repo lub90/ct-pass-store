@@ -6,7 +6,6 @@ import type { PendingGroupChange } from '@/model/schemas';
 import { ExtensionStore } from '@/store/repository';
 import {
     changeGroup,
-    chunked,
     finishGroupChange,
     GroupChangedElsewhereError,
     GroupChangeError,
@@ -146,14 +145,6 @@ describe('planItems', () => {
             { holder: 'admins', right: 'churchcore:login to external system', on: 'oauthClient' },
             { holder: 'admins', right: 'churchgroup:view group', on: 'usersGroup' },
         ]);
-    });
-});
-
-describe('chunked', () => {
-    it('splits into bulks of at most 100', () => {
-        const list = Array.from({ length: 205 }, (_, i) => i);
-        expect(chunked(list).map((c) => c.length)).toEqual([100, 100, 5]);
-        expect(chunked([])).toEqual([]);
     });
 });
 
@@ -326,6 +317,35 @@ describe('changeGroup (16.5 write order)', () => {
         expect(error.cause).toBeInstanceOf(RightsNotEffectiveError);
         expect(w.events).toEqual(['ignored']);
         expect((await w.storedAccess()).groups.users.groupId).toBe(40);
+    });
+
+    it.each(['grant', 'revoke'])('tries the %s again that ChurchTools refuses because of its rights cache (403)', async (refused) => {
+        vi.useFakeTimers();
+        const w = await world();
+        const attempts: string[] = [];
+        const ct: CtApi = {
+            ...w.ct,
+            applyPermissions: (changes) => {
+                const kind = changes[0]?.operation === 'save' ? 'grant' : 'revoke';
+                attempts.push(kind);
+                return kind === refused && attempts.filter((x) => x === kind).length === 1 ? Promise.reject(new CtForbiddenError()) : w.ct.applyPermissions(changes);
+            },
+        };
+        const run = changeGroup(ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes).catch((e: unknown) => e);
+        await vi.runAllTimersAsync();
+        expect(await run).toEqual({ groupId: 43, createdBySetup: false });
+        expect(attempts).toEqual(refused === 'grant' ? ['grant', 'grant', 'revoke'] : ['grant', 'revoke', 'revoke']);
+        expect(w.events).toEqual(['grant', 'access', 'revoke', 'clear']);
+        expect(await w.rights(400)).toEqual({ 'churchdb:view': null });
+    });
+
+    it('away from a group that is already deleted: the change goes through, the admins’ view right follows', async () => {
+        const w = await world();
+        await w.fake.deleteGroup(40);
+        expect(await changeGroup(w.ct, w.store, usersTo({ kind: 'existing', groupId: 43 }), yes)).toEqual({ groupId: 43, createdBySetup: false });
+        expect((await w.rights(430))['ctpassstore:view']).toBeNull();
+        expect((await w.rights(410))['churchgroup:view group']).toEqual([43]);
+        expect(await w.storedAccess()).not.toHaveProperty('pendingGroupChange');
     });
 
     it('a conflict on the access write stops before the revoke', async () => {

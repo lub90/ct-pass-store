@@ -4,13 +4,11 @@
  * writes the restored `access` is checked: a group whose rights don't read back, or a service user without S1–S4, gets
  * the rights of the table (3.2) again. Only the table's rows are granted (`changesFor`, `save`: adds, never removes).
  */
-import type { CtApi } from 'ct-utils';
+import { applyAllPermissions, withRightsRetry, type CtApi } from 'ct-utils';
 import type { AccessV2 } from '@/model/schemas';
 import { effectiveRightsOf, serviceUserFindings } from '@/setup/check-rights';
 import { categoryIds, readBackGroups } from '@/setup/facts';
-import { chunked } from '@/setup/group-change';
 import { ensureGroup } from '@/setup/provision/groups';
-import { withRightsRetry } from '@/setup/provision/retry';
 import { changesFor, type RightIds } from '@/setup/rights';
 
 export type GroupRole = 'users' | 'admins';
@@ -53,7 +51,7 @@ export async function grantGroup(ct: CtApi, role: GroupRole, access: AccessV2, i
     const { roleIds } = await ensureGroup(ct, { kind: 'existing', groupId: access.groups[role].groupId }, []);
     const target = { kind: 'group' as const, roleIds };
     const changes = role === 'users' ? changesFor('users', target, ids, { without: 'oauthClient' }) : changesFor('admins', target, ids, { without: 'oauthClient' });
-    for (const chunk of chunked(changes)) await withRightsRetry(() => ct.applyPermissions(chunk));
+    await applyAllPermissions(ct, changes);
 }
 
 /** Reads the groups' rights back, repeated with the waits of ChurchTools' rights cache before it fails. */

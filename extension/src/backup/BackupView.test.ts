@@ -466,6 +466,14 @@ describe('„Sicherung“: restore', () => {
         expect(button(h.wrapper, 'Seite neu laden')).toBeUndefined();
     });
 
+    it('a group of the backup without roles: says so, grants no group right and offers the reconnect', async () => {
+        const h = await start({ ...RESTORE_START, groupRoles: [] });
+        await restore(h.wrapper, v2File());
+        expect(h.wrapper.find('main .cps-restore-rights .ceu-banner--error').text()).toContain('Eine Gruppe aus der Sicherung gibt es in ChurchTools nicht mehr oder sie hat keine Rollen.');
+        expect(await h.fakeCt.domainPermissions('group_role', USERS_ROLE)).toEqual([]);
+        expect(h.wrapper.find('main a[href$="/settings/setup"]').text()).toBe(RESTORE.reconnect);
+    });
+
     it('grants nothing when the rights are still there (no reinstall)', async () => {
         const h = await start(RESTORE_START);
         await restore(h.wrapper, v2File());

@@ -1,6 +1,5 @@
-import type { CtApi } from 'ct-utils';
+import { withRightsRetry, type CtApi } from 'ct-utils';
 import { ensureCategories, grantOperator } from '@/setup/provision/categories';
-import { withRightsRetry } from '@/setup/provision/retry';
 import type { SetupContext } from '@/setup/facts';
 import { CATEGORY_NAMES } from '@/setup/rights';
 import type { BackupCategory } from './format';

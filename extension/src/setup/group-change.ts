@@ -9,26 +9,17 @@
  * can finish it (`finishGroupChange`). The rights check doesn't look at groups that are no longer assigned.
  * The operator check runs again before each write step (wizard spec 3.1 rule 5).
  */
-import { CtForbiddenError, CtHttpError, type CtApi, type DomainRight, type PermissionChange } from 'ct-utils';
+import { applyAllPermissions, CtForbiddenError, CtHttpError, groupRoleIds, withRightsRetry, type CtApi, type DomainRight, type PermissionChange } from 'ct-utils';
 import type { AccessV2, PendingGroupChange } from '@/model/schemas';
 import type { ExtensionStore } from '@/store/repository';
 import { checkRights, loadRightsInput, type RightsFinding } from './check-rights';
 import { categoryIds } from './facts';
 import { ensureGroup } from './provision/groups';
-import { withRightsRetry } from './provision/retry';
 import { authIdOf, changesFor, rightKey, rowsFor, type RightIds, type RightTarget } from './rights';
 
 export type GroupRole = 'users' | 'admins';
 
-/** ChurchTools' limit for one `POST /permissions/bulk`. */
-const MAX_BULK = 100;
 const VIEW_GROUP = { module: 'churchgroup', key: 'view group' } as const;
-
-export function chunked<T>(list: readonly T[], size = MAX_BULK): T[][] {
-    const out: T[][] = [];
-    for (let i = 0; i < list.length; i += size) out.push(list.slice(i, i + size));
-    return out;
-}
 
 const asDelete = (changes: PermissionChange[]): PermissionChange[] => changes.map((c) => ({ ...c, operation: 'delete' }));
 
@@ -210,16 +201,6 @@ export class OAuthClientUnknownError extends Error {
 
 const gone = (e: unknown) => e instanceof CtHttpError && e.status === 404;
 
-/** The roles of a group; `[]` for one that is gone. */
-async function rolesOf(ct: CtApi, groupId: number): Promise<number[]> {
-    try {
-        return (await ct.groupRoles(groupId)).map((r) => r.id);
-    } catch (e) {
-        if (gone(e)) return [];
-        throw e;
-    }
-}
-
 /** The findings that say the new group (and, for users, the admins' A5 on it) doesn't hold its rights. */
 function notEffective(role: GroupRole, findings: RightsFinding[]): string[] {
     const bad = findings.filter(
@@ -278,11 +259,11 @@ async function revokeOld(ct: CtApi, store: ExtensionStore, moduleId: number, { r
     if (access.groups[role].groupId === oldGroupId) return;
     const otherGroupId = access.groups[role === 'users' ? 'admins' : 'users'].groupId;
     const ids = await tableIds(ct, store, moduleId);
-    const oldRoleIds = await rolesOf(ct, oldGroupId);
-    const adminRoleIds = role === 'users' ? await rolesOf(ct, access.groups.admins.groupId) : [];
+    const oldRoleIds = await groupRoleIds(ct, oldGroupId);
+    const adminRoleIds = role === 'users' ? await groupRoleIds(ct, access.groups.admins.groupId) : [];
     const table = groupRevokes(role, ids, { oldGroupId, newGroupId: access.groups[role].groupId, otherGroupId }, { oldRoleIds, adminRoleIds });
     const changes = revokeChanges(table, await currentRights(ct, table.map((c) => c.domainId)));
-    for (const part of chunked(changes)) await withRightsRetry(() => ct.applyPermissions(part));
+    await applyAllPermissions(ct, changes);
 }
 
 /**
@@ -364,9 +345,9 @@ export async function changeGroup(ct: CtApi, store: ExtensionStore, request: Gro
         const access: AccessV2 = read.value;
         const ids = await tableIds(ct, store, request.moduleId);
         const otherGroupId = access.groups[other].groupId;
-        const adminRoleIds = role === 'users' ? await rolesOf(ct, access.groups.admins.groupId) : [];
+        const adminRoleIds = role === 'users' ? await groupRoleIds(ct, access.groups.admins.groupId) : [];
         // Only needed after the `access` write, but an old group that can't be read must stop the change here.
-        await rolesOf(ct, request.oldGroup.groupId);
+        await groupRoleIds(ct, request.oldGroup.groupId);
         const { target } = request;
         if (target.kind === 'existing' && (target.groupId === request.oldGroup.groupId || target.groupId === otherGroupId)) throw new Error('Not a group to change to');
 
@@ -382,7 +363,7 @@ export async function changeGroup(ct: CtApi, store: ExtensionStore, request: Gro
         const grant = groupGrants(role, ids, { oldGroupId: request.oldGroup.groupId, newGroupId: created.groupId, otherGroupId }, { newRoleIds: created.roleIds, adminRoleIds });
 
         await write('grant', async () => {
-            for (const part of chunked(grant)) await withRightsRetry(() => ct.applyPermissions(part));
+            await applyAllPermissions(ct, grant);
         });
         step = 'readBack';
         await withRightsRetry(
