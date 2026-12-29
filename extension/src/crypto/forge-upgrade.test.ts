@@ -40,10 +40,10 @@ describe('node-forge upgrade: stored keys', () => {
 });
 
 describe('node-forge upgrade: fixed advisories', () => {
-    it('the installed node-forge is at least 1.4.4', () => {
+    it('the installed node-forge is at least 1.6.0', () => {
         const { version } = createRequire(import.meta.url)('node-forge/package.json') as { version: string };
         const have = version.split('.').map(Number);
-        const need = [1, 4, 4];
+        const need = [1, 6, 0];
         const cmp = need.map((n, i) => have[i]! - n).find((d) => d !== 0) ?? 0;
         expect(cmp, `node-forge ${version}`).toBeGreaterThanOrEqual(0);
     });
