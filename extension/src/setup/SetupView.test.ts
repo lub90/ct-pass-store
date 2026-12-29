@@ -1833,7 +1833,8 @@ describe('a failed step says what went wrong (wizard/failure.ts)', () => {
         }],
         ['reading the statuses for the service user', async (h) => {
             await passKey(h.wrapper);
-            vi.spyOn(h.ct, 'personMasterdata').mockRejectedValueOnce(failure());
+            // Every read fails: the groups page's rights check reads the statuses first, and goes on without them.
+            vi.spyOn(h.ct, 'personMasterdata').mockRejectedValue(failure());
             await click(h.wrapper, TEXT.groupsSubmit);
             expect(heading(h.wrapper)).toBe('Schritt 6 von 10: Dienstnutzer');
         }],
