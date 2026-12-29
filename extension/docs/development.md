@@ -146,7 +146,7 @@ uses neither: only the command line of js-beautify does) to versions without kno
 
 node-forge (key generation, private-key encryption, parsing stored public keys) is pinned exactly. A bump must keep
 `src/crypto/forge-upgrade.test.ts` green: it reads a public key written by an older forge (SPKI with CRLF, and the
-PKCS#1 form) through the schema check and the fingerprint, and pins the parser fixes (PEM ReDoS, nested BIT STRINGs).
+PKCS#1 form) through the schema check and the fingerprint, and pins the parser fixes (PEM ReDoS, nested and sibling BIT STRINGs, truncated keys).
 Raise its version floor with each security bump.
 
 ### Working on a library locally
