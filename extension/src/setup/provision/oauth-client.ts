@@ -1,6 +1,5 @@
-import { CtHttpError, type CtApi, type PermissionCatalog, type PermissionChange } from 'ct-utils';
+import { CtHttpError, withRightsRetry, type CtApi, type PermissionCatalog, type PermissionChange } from 'ct-utils';
 import { authIdOf, RIGHTS } from '../rights';
-import { withRightsRetry } from './retry';
 
 /** The start of every client's name in ChurchTools (wizard spec 5 step 7); the creation time follows. */
 export const OAUTH_CLIENT_NAME = 'CtPassStore';

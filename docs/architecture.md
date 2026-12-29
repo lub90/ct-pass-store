@@ -244,8 +244,11 @@ consumer never gets a change it didn't pin. Release tags are never moved.
 
 - The libraries know no consumer: no `cps`, no extension key, no ct-pass-store schemas. `ct-utils` and
   `ct-extension-utils` don't import each other. Views that belong to ct-pass-store keep the `cps-` prefix.
-- `store/repository.ts` (revisions, size limit, conflicts) stays in ct-pass-store; a shared base follows only when a
-  second user needs it.
+- The setup helpers that know no consumer are in `ct-utils` too: waiting out the rights cache (`withRightsRetry`),
+  bulk grants (`applyAllPermissions`), creating or checking a group (`ensureGroup`). The rights table, the rights
+  check and the group change stay here: they differ from ct-radius'.
+- `store/repository.ts` (revisions, size limit, conflicts) stays in ct-pass-store. `ct-utils` has a smaller
+  `RevisionedValue`, which ct-radius uses.
 - The fake carries a marker, and `scripts/check-dist.js` refuses a build that contains it.
 
 **Rejected:** Git subtrees (no version, copies drift); an npm registry (registry tokens in every CI and a publish

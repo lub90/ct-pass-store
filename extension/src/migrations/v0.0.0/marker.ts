@@ -1,8 +1,7 @@
-import type { CtApi } from 'ct-utils';
+import { withRightsRetry, type CtApi } from 'ct-utils';
 import { EXTENSION_KEY } from '@/config';
 import type { SetupContext } from '@/setup/facts';
 import { ensureCategories, grantCategoryRights, seeAllCategories, type ExtraCategory } from '@/setup/provision/categories';
-import { withRightsRetry } from '@/setup/provision/retry';
 import { rightKey } from '@/setup/rights';
 
 /** The old installation's (v0.0.0) marker category: while it exists, the layout is old. */

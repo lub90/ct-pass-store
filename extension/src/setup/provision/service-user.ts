@@ -1,7 +1,6 @@
-import { cmsUserIdTaken, CtValidationError, type CtApi, type CtMasterdataEntry, type CtPersonMasterdata, type NewPerson } from 'ct-utils';
+import { cmsUserIdTaken, CtValidationError, withRightsRetry, type CtApi, type CtMasterdataEntry, type CtPersonMasterdata, type NewPerson } from 'ct-utils';
 import { effectiveRightsOf, serviceUserFindings } from '../check-rights';
 import { changesFor, type RightIds } from '../rights';
-import { withRightsRetry } from './retry';
 
 /**
  * The service user (wizard spec 5 step 6, W5, W8): the ChurchTools person the backend logs in as. Created once with a

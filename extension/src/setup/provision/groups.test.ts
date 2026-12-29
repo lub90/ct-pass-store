@@ -1,5 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CtForbiddenError, CtHttpError } from 'ct-utils';
+import { describe, expect, it, vi } from 'vitest';
+import { CtHttpError } from 'ct-utils';
 import { createFakeChurchTools } from 'ct-utils/testing';
 import { ensureGroup } from './groups';
 
@@ -39,9 +39,7 @@ function instance() {
     });
 }
 
-beforeEach(() => vi.useFakeTimers());
-afterEach(() => vi.useRealTimers());
-
+// What ct-utils' `ensureGroup` does itself (names, waits, groups without roles) is tested there.
 describe('ensureGroup', () => {
     it('a new group gets the default role for every member', async () => {
         const ct = instance();
@@ -58,13 +56,6 @@ describe('ensureGroup', () => {
         expect(result.roleIds).toHaveLength(2);
     });
 
-    it('adds a person listed twice once', async () => {
-        const ct = instance();
-        const add = vi.spyOn(ct, 'addMember');
-        await ensureGroup(ct, { kind: 'new', name: 'G' }, [2, 2, 1]);
-        expect(add).toHaveBeenCalledTimes(2);
-    });
-
     it('an existing group is used as is', async () => {
         const ct = instance();
         const create = vi.spyOn(ct, 'createGroup');
@@ -75,18 +66,6 @@ describe('ensureGroup', () => {
         expect(add).not.toHaveBeenCalled();
     });
 
-    it('an existing group that is not there is an error, not a new group', async () => {
-        const ct = instance();
-        await expect(ensureGroup(ct, { kind: 'existing', groupId: 999 }, [])).rejects.toBeInstanceOf(CtHttpError);
-    });
-
-    it('a blank name creates nothing', async () => {
-        const ct = instance();
-        const create = vi.spyOn(ct, 'createGroup');
-        await expect(ensureGroup(ct, { kind: 'new', name: '   ' }, [1])).rejects.toThrow('name');
-        expect(create).not.toHaveBeenCalled();
-    });
-
     it('reports the new group before the members are added, so a failed run can name it', async () => {
         const ct = instance();
         vi.spyOn(ct, 'addMember').mockRejectedValue(new CtHttpError(500));
@@ -94,21 +73,5 @@ describe('ensureGroup', () => {
         await expect(ensureGroup(ct, { kind: 'new', name: 'G' }, [1], onCreated)).rejects.toBeInstanceOf(CtHttpError);
         expect(onCreated).toHaveBeenCalledTimes(1);
         expect(typeof onCreated.mock.calls[0]![0]).toBe('number');
-    });
-
-    it('waits for the roles of a new group to become readable (403 right after creating it)', async () => {
-        const ct = instance();
-        const roles = vi.spyOn(ct, 'groupRoles').mockRejectedValueOnce(new CtForbiddenError()).mockRejectedValueOnce(new CtForbiddenError());
-        const done = ensureGroup(ct, { kind: 'new', name: 'G' }, [1]);
-        await vi.advanceTimersByTimeAsync(1000 + 2000);
-        const result = await done;
-        expect(roles).toHaveBeenCalledTimes(3);
-        expect(result.roleIds).toHaveLength(2);
-    });
-
-    it('a group without any role cannot get rights: named error', async () => {
-        const ct = instance();
-        vi.spyOn(ct, 'groupRoles').mockResolvedValue([]);
-        await expect(ensureGroup(ct, { kind: 'existing', groupId: EXISTING }, [])).rejects.toThrow('no role');
     });
 });

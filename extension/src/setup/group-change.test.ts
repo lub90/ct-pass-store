@@ -6,7 +6,6 @@ import type { PendingGroupChange } from '@/model/schemas';
 import { ExtensionStore } from '@/store/repository';
 import {
     changeGroup,
-    chunked,
     finishGroupChange,
     GroupChangedElsewhereError,
     GroupChangeError,
@@ -146,14 +145,6 @@ describe('planItems', () => {
             { holder: 'admins', right: 'churchcore:login to external system', on: 'oauthClient' },
             { holder: 'admins', right: 'churchgroup:view group', on: 'usersGroup' },
         ]);
-    });
-});
-
-describe('chunked', () => {
-    it('splits into bulks of at most 100', () => {
-        const list = Array.from({ length: 205 }, (_, i) => i);
-        expect(chunked(list).map((c) => c.length)).toEqual([100, 100, 5]);
-        expect(chunked([])).toEqual([]);
     });
 });
 
