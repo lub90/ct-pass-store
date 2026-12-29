@@ -396,6 +396,18 @@ describe('applyCleanup', () => {
         expect((await read('status', MEMBER_STATUS)).find((r) => r.authId === A.view)).toBeDefined();
     });
 
+    it('tries a write again that ChurchTools refuses because of its rights cache (403)', async () => {
+        const { ct, ids } = await installation();
+        const { items } = await cleanupCandidates(ct, ids, KEEP, [SETUP_COMPLETED]);
+        vi.useFakeTimers();
+        const apply = vi.spyOn(ct, 'applyPermissions').mockRejectedValueOnce(new CtForbiddenError());
+        const result = applyCleanup(ct, pick(items, 'group_role:120 edit custom data 4'), async () => true).then(() => 'done', (x: unknown) => x);
+        await vi.runAllTimersAsync();
+        expect(await result).toBe('done');
+        expect(apply).toHaveBeenCalledTimes(2);
+        expect((await ct.domainPermissions('group_role', 120)).find((r) => r.authId === A.editData)?.dataId).toEqual([CAT.settings]);
+    });
+
     it('reads back until the removed rights are gone and the others unchanged; one that stays is CleanupNotEffectiveError', async () => {
         vi.useFakeTimers();
         const { ct, ids } = await installation();

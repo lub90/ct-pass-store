@@ -69,9 +69,9 @@ describe('ensureGroup', () => {
     it('reports the new group before the members are added, so a failed run can name it', async () => {
         const ct = instance();
         vi.spyOn(ct, 'addMember').mockRejectedValue(new CtHttpError(500));
+        const create = vi.spyOn(ct, 'createGroup');
         const onCreated = vi.fn();
         await expect(ensureGroup(ct, { kind: 'new', name: 'G' }, [1], onCreated)).rejects.toBeInstanceOf(CtHttpError);
-        expect(onCreated).toHaveBeenCalledTimes(1);
-        expect(typeof onCreated.mock.calls[0]![0]).toBe('number');
+        expect(onCreated.mock.calls).toEqual([[await create.mock.results[0]!.value]]);
     });
 });

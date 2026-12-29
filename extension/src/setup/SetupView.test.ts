@@ -552,6 +552,15 @@ describe('page 5: groups', () => {
         expect(created).toContainEqual(expect.stringContaining('„CtPassStore Admins“'));
     });
 
+    it('a group without roles: the page says so and stays', async () => {
+        const h = await start(FRESH);
+        await passKey(h.wrapper);
+        vi.spyOn(h.ct, 'groupRoles').mockResolvedValue([]);
+        await click(h.wrapper, TEXT.groupsSubmit);
+        await vi.waitFor(() => expect(h.wrapper.text()).toContain('Die Gruppe hat keine Rolle, der Rechte gegeben werden können.'));
+        expect(heading(h.wrapper)).toBe('Schritt 5 von 10: Gruppen');
+    });
+
     it('a grant ChurchTools silently ignores: failure shown; after a reload the stored groups are granted again, none created twice', async () => {
         const h = await start(FRESH);
         await passKey(h.wrapper);
