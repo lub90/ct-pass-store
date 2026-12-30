@@ -16,9 +16,9 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync, existsSync, lstatSync } from 'node:fs';
 import { join, dirname, resolve } from 'node:path';
 
-// Harmless words that coincide with credential values or terms (e.g. the extension key). A match that lies entirely
-// inside one of these words is not a hit.
-const ALLOWLIST = ['ctpassstore', 'churchtools'];
+// Harmless words that coincide with credential values or terms (the extension key, the organization this repository
+// belongs to). A match that lies entirely inside one of these words is not a hit.
+const ALLOWLIST = ['ctpassstore', 'churchtools', 'wirsindcgks'];
 const MIN_CREDENTIAL_LENGTH = 6;
 const CREDENTIAL_FIELD = /pwd|passw|token|secret|user_?name|login/i;
 const SEPARATORS = '[\\s._-]';
