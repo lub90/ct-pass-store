@@ -118,9 +118,10 @@ Notes:
 
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
-The ChurchTools layer, the KV store and the fake come from [`lub90/ct-utils`](https://github.com/lub90/ct-utils), the
-design system (prefix `ceu`) from [`lub90/ct-extension-utils`](https://github.com/lub90/ct-extension-utils). Both are
-pinned by tag in `package.json` (`ct-utils` `github:lub90/ct-utils#v0.1.3`, `ct-extension-utils` `github:lub90/ct-extension-utils#v0.1.0`); the lockfile records the commit. Entries:
+The ChurchTools layer, the KV store and the fake come from `ct-utils`, the
+design system (prefix `ceu`) from `ct-extension-utils`. Both are
+pinned by tag in [`package.json`](../package.json), which names their repositories (`ct-utils` `#v0.1.3`,
+`ct-extension-utils` `#v0.1.0`); the lockfile records the commit. Entries:
 
 - `ct-utils`: `.` (production code), `./fake` (the fake, for dev and demo code; needs no vitest), `./testing` (contract
   helpers, only for tests).

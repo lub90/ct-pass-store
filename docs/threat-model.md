@@ -815,7 +815,8 @@ Extension spec 13.5/13.6: demo mode (`src/dev/` and a migration folder's demo sc
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
 Reasons: [architecture, „Shared libraries by Git tag“](architecture.md#shared-libraries-by-git-tag). The extension's
-ChurchTools layer, KV store, fake and design system live in `lub90/ct-utils` and `lub90/ct-extension-utils`,
+ChurchTools layer, KV store, fake and design system live in `ct-utils` and `ct-extension-utils` (addresses in
+[`extension/package.json`](../extension/package.json)),
 consumed by Git tag; ct-radius uses them too. The scenarios of "ChurchTools layer and KV store" apply to that code;
 this section covers what the split adds.
 

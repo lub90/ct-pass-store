@@ -84,7 +84,7 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Dependencies & Shared Code
 
-The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`ct-utils` `#v0.1.3`, `ct-extension-utils` `#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
+The extension uses `ct-utils` and `ct-extension-utils` by Git tag (addresses in [`extension/package.json`](extension/package.json); `ct-utils` `#v0.1.3`, `ct-extension-utils` `#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
 
 - [ ] **Clean up the subtree leftovers in ct-radius**
   Replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their git remotes.
@@ -102,7 +102,7 @@ The extension uses `lub90/ct-utils` and `lub90/ct-extension-utils` by Git tag (`
   - **Option 2 (only if the composer step in ct-radius becomes a burden): a sandbox artifact per release.** CI builds a second zip next to the release zip, with `backend/`, `tests/Sandbox/` and a ready `--no-dev` vendor. Optionally it also includes the classes of ct-radius's parity run. ct-radius then only downloads it and needs neither composer nor a ct-pass-store checkout. The release zip itself stays without `tests/`.
 
 - [ ] **Consider publishing the shared libraries to a package registry**
-  The libraries are consumed as Git-tag dependencies (`github:lub90/<lib>#vX.Y.Z`), which is enough for our own projects. A registry is only worth it if other people's extensions use them.
+  The libraries are consumed as Git-tag dependencies (`github:<owner>/<lib>#vX.Y.Z`), which is enough for our own projects. A registry is only worth it if other people's extensions use them.
 
 ## Code Cleanup
 
