@@ -815,7 +815,8 @@ Extension spec 13.5/13.6: demo mode (`src/dev/` and a migration folder's demo sc
 ## Shared libraries (`ct-utils`, `ct-extension-utils`)
 
 Reasons: [architecture, „Shared libraries by Git tag“](architecture.md#shared-libraries-by-git-tag). The extension's
-ChurchTools layer, KV store, fake and design system live in `lub90/ct-utils` and `lub90/ct-extension-utils`,
+ChurchTools layer, KV store, fake and design system live in `ct-utils` and `ct-extension-utils` (addresses in
+[`extension/package.json`](../extension/package.json)),
 consumed by Git tag; ct-radius uses them too. The scenarios of "ChurchTools layer and KV store" apply to that code;
 this section covers what the split adds.
 
@@ -831,7 +832,7 @@ this section covers what the split adds.
 
 | Attacker | Can do |
 | --- | --- |
-| Someone with push access to a library repository (stolen GitHub credentials, a compromised maintainer machine) | Move or re-create a tag, push code that the next update or a fresh install pulls into both projects |
+| Someone with push access to a library repository (stolen GitHub credentials, a compromised maintainer machine, an owner or a member with write access of the organization that holds the libraries) | Move or re-create a tag, push code that the next update or a fresh install pulls into both projects |
 | Malicious or compromised npm dependency of a library | Runs at install (`prepare` builds `ct-utils`) and in both consumers |
 | A careless change made for ct-radius | Changes behaviour ct-pass-store's security checks rely on (drops `assertId`, `X-OnlyAuthenticated`, CSRF) |
 
@@ -852,7 +853,7 @@ this section covers what the split adds.
 
 | # | Risk | Reason | Status |
 | --- | --- | --- | --- |
-| 65 | Whoever can push to a library repository can get code into both projects at their next update | Mitigated by commit pinning and reviewing lockfile diffs; the same holds for ct-pass-store's own repository | approved |
+| 65 | Whoever can push to a library repository can get code into both projects at their next update. The libraries belong to a GitHub organization, so this includes its owners and every member with write access, not only the maintainer | Mitigated by commit pinning and reviewing lockfile diffs; the organization's owners and members with write access are trusted | approved |
 | 66 | The wizard's privileged calls are shared with ct-radius; a change made for ct-radius can reach the setup wizard's OAuth-client and password calls | Covered by the tests living with the code and the non-breaking rule, not by a separate review in the library repository | approved |
 
 ## Repository, CI, release pipeline and review gates
@@ -915,7 +916,7 @@ the two release workflows), `.github/CODEOWNERS`, `.gitleaks.toml`/`.gitleaksign
 | 43 | Dependencies in the release build are trusted: npm and Composer packages run in the read-only `build` job that produces the ZIP; a compromised one can change it, and the attestation then vouches for it | Lock files, audits and few dependencies are the mitigation | approved |
 | 44 | Runner image, Node 24 and Composer v2 float; only actions (by SHA) and gitleaks (by sha256) are pinned | Fetched over TLS from their vendors | approved |
 | 48 | Moderate advisories in dev-only npm dependencies (such as `glob`, `minimatch` through the lint toolchain) are tolerated | CI gates on `high`; they act on the developer's own file patterns and aren't in the bundle | approved |
-| `repository/plugin-trust` | Whoever can push to the coding-rules plugin's repository can weaken the review gates and run code on the maintainer's machine at the next plugin update | The maintainer's own repository, as with the shared libraries (#65); the plugin isn't part of the build or the release | approved |
+| `repository/plugin-trust` | Whoever can push to the coding-rules plugin's repository can weaken the review gates and run code on the maintainer's machine at the next plugin update | The maintainer's own repository; the plugin isn't part of the build or the release | approved |
 
 ## Test harnesses and the shared test instance
 
@@ -1053,7 +1054,7 @@ Every accepted risk; the sections above give the reason. #74 is the extension sp
 | 62 | Setup, migration, backup | An OAuth client created in step 7 is orphaned by a reload or closed tab | approved |
 | 63 | Setup, migration, backup | A tab closed on the „someone else“ page leaves the new client and a password the stranger received | approved |
 | 64 | Setup, migration, backup | A hostile server at the address the operator types passes the binding check | approved |
-| 65 | Shared libraries | Whoever can push to a library repository reaches both projects at their next update | approved |
+| 65 | Shared libraries | Whoever can push to a library repository, including the owning organization's owners and members with write access, reaches both projects at their next update | approved |
 | 66 | Shared libraries | The wizard's privileged calls are shared with ct-radius | approved |
 | 67 | Setup, migration, backup | A planted complete layout-2 `settings` value pre-empts the migration (no `setupCompleted`) | approved |
 | 68 | Setup, migration, backup | Backup and restore grant the operator `view custom data` on every category for good | approved |
