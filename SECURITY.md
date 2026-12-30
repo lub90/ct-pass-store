@@ -9,7 +9,7 @@
 ## Reporting a vulnerability
 
 Please do not open a public issue. Report it privately with
-["Report a vulnerability"](https://github.com/lub90/ct-pass-store/security/advisories/new) on the repository's
+["Report a vulnerability"](https://github.com/wirsindcgks/ct-pass-store/security/advisories/new) on the repository's
 Security tab.
 
 Include the affected version, the steps to reproduce it and what an attacker could do.

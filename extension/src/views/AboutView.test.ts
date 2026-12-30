@@ -9,7 +9,7 @@ import { cleanup, start } from './settings/settings-harness';
 
 afterEach(cleanup);
 
-const REPO = 'https://github.com/lub90/ct-pass-store';
+const REPO = 'https://github.com/wirsindcgks/ct-pass-store';
 const link = (w: VueWrapper, text: string) => {
     const found = w.findAll('main a').find((a) => a.text() === text);
     if (!found) throw new Error(`No link „${text}“ in: ${w.text()}`);

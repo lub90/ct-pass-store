@@ -1,7 +1,7 @@
 # 🗄️ CtPassStore PHP Backend
 
 ## 📖 About this Part
-The PHP backend of [CtPassStore](../README.md). It encrypts secondary passwords with a public key, stores only the encrypted passwords in ChurchTools' key‑value store and hands them to the person, to admins and to registered machine clients such as [ct‑radius](https://github.com/lub90/ct-radius). It never holds the private key and cannot decrypt a stored password. It runs on ordinary PHP web hosting (Slim); no separate server is needed.
+The PHP backend of [CtPassStore](../README.md). It encrypts secondary passwords with a public key, stores only the encrypted passwords in ChurchTools' key‑value store and hands them to the person, to admins and to registered machine clients such as [ct‑radius](https://github.com/wirsindcgks/ct-radius). It never holds the private key and cannot decrypt a stored password. It runs on ordinary PHP web hosting (Slim); no separate server is needed.
 
 ## 🚀 Features
 

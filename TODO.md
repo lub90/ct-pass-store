@@ -5,7 +5,7 @@ Open issues and planned improvements, roughly ordered by severity.
 ## Release
 
 - [ ] **Release 0.1.0 of backend and extension**
-  Both CHANGELOGs mark `0.1.0` as `Unreleased`, and the README says it isn't released yet. The open steps are in [#3](https://github.com/lub90/ct-pass-store/issues/3). The release workflows run on the tags `backend-v*` and `extension-v*`; `bin/release-check.php` and `extension/scripts/release-check.js` accept only a real date. ct-radius supports the new backend since its version 1.1.0; a live run against the version to be released is still due. Then set the date in both CHANGELOGs, remove the README's status line and tag.
+  Both CHANGELOGs mark `0.1.0` as `Unreleased`, and the README says it isn't released yet. The open steps are in [#3](https://github.com/wirsindcgks/ct-pass-store/issues/3). The release workflows run on the tags `backend-v*` and `extension-v*`; `bin/release-check.php` and `extension/scripts/release-check.js` accept only a real date. ct-radius supports the new backend since its version 1.1.0; a live run against the version to be released is still due. Then set the date in both CHANGELOGs, remove the README's status line and tag.
 
 ## Bugs & Robustness
 
@@ -142,7 +142,7 @@ Comments and test titles should cite the spec rule they mean, never a process ID
 
 ## ct-radius (after the backend changes)
 
-These items belong to the separate repository [lub90/ct-radius](https://github.com/lub90/ct-radius). Most of them have to be done once the backend's API changes (new error format, status codes, authentication) are in place. Paths are relative to that repository.
+These items belong to the separate repository [wirsindcgks/ct-radius](https://github.com/wirsindcgks/ct-radius). Most of them have to be done once the backend's API changes (new error format, status codes, authentication) are in place. Paths are relative to that repository.
 
 - [ ] **Adapt to the new backend API**
   The only backend call is in `typescript/src/core/modules/ct-groups/CtPasswordService.ts` (`getEncryptedPwd`).
