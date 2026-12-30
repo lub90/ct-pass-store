@@ -586,8 +586,8 @@ reaches npm code; `release` gets `contents: write` to create the release and run
 # Both files from the release page in one folder:
 sha256sum --check ctpassstore-extension-X.Y.Z.zip.sha256
 # Proves the ZIP was built by this repository's release workflow from the tag (GitHub CLI, logged in):
-gh attestation verify ctpassstore-extension-X.Y.Z.zip --repo lub90/ct-pass-store \
-  --signer-workflow lub90/ct-pass-store/.github/workflows/extension-release.yml \
+gh attestation verify ctpassstore-extension-X.Y.Z.zip --repo wirsindcgks/ct-pass-store \
+  --signer-workflow wirsindcgks/ct-pass-store/.github/workflows/extension-release.yml \
   --source-ref refs/tags/extension-vX.Y.Z
 ```
 

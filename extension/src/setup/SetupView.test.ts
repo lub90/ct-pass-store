@@ -1278,7 +1278,7 @@ describe('page 8: connect', () => {
         expect(h.wrapper.text()).toContain(TEXT.cronMissed);
         const guide = h.wrapper.find('.cps-cron-missed a');
         expect(guide.attributes()).toMatchObject({
-            href: 'https://github.com/lub90/ct-pass-store/blob/extension-v0.1.0/backend/docs/operations.md#web-cron-no-server-cron',
+            href: 'https://github.com/wirsindcgks/ct-pass-store/blob/extension-v0.1.0/backend/docs/operations.md#web-cron-no-server-cron',
             target: '_blank',
             rel: 'noopener noreferrer',
         });

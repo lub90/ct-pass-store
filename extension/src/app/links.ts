@@ -3,7 +3,7 @@
  * (`x.y.z`, versioning.md section 2) links to its tag `extension-vx.y.z`; anything else (a development build with
  * `+sha`, or a version that doesn't look like one) links to `main`, so no unchecked text ever ends up in a URL.
  */
-export const REPOSITORY = 'https://github.com/lub90/ct-pass-store';
+export const REPOSITORY = 'https://github.com/wirsindcgks/ct-pass-store';
 
 const RELEASE = /^(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})\.(?:0|[1-9]\d{0,8})$/;
 

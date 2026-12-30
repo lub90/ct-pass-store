@@ -11,6 +11,10 @@ namespace CtPassStore\Http\Problem;
  */
 enum ProblemType: string
 {
+    /**
+     * An identifier, not only a link: clients such as ct-radius compare it as text, so it keeps the repository's former
+     * address (GitHub redirects it).
+     */
     public const TYPE_BASE_URI = 'https://github.com/lub90/ct-pass-store/blob/main/backend/docs/problems.md#';
 
     case HttpsRequired = 'https-required';

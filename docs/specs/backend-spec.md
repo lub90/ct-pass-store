@@ -645,7 +645,7 @@ Deletes the entry of person `{id}`.
 
 | Member | Meaning |
 | --- | --- |
-| `type` | Stable URI per kind of problem. **Clients decide based on this member.** The fragment is the slug from the table below; the page `backend/docs/problems.md` explains each type with cause and fix. |
+| `type` | Stable URI per kind of problem. **Clients decide based on this member.** The fragment is the slug from the table below; the page `backend/docs/problems.md` explains each type with cause and fix. The base address is an identifier: clients such as ct-radius compare it as text, so it keeps the repository's former address `lub90/ct-pass-store`, which GitHub redirects. |
 | `title` | Short, fixed summary of the type |
 | `status` | The HTTP status, repeated |
 | `detail` | Explanation of this specific occurrence. For configuration problems it names exactly what's wrong and how to fix it. |

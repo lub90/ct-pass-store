@@ -30,33 +30,33 @@ name](operator-guide.md#users-must-see-their-own-login-name).
 ## Get the packages
 
 **From a release:** the GitHub release `extension-vX.Y.Z` of
-[lub90/ct-pass-store](https://github.com/lub90/ct-pass-store/releases) has `ctpassstore-extension-X.Y.Z.zip` and its
+[wirsindcgks/ct-pass-store](https://github.com/wirsindcgks/ct-pass-store/releases) has `ctpassstore-extension-X.Y.Z.zip` and its
 checksum `ctpassstore-extension-X.Y.Z.zip.sha256`. Check the download before uploading it:
 
 ```sh
 sha256sum --check ctpassstore-extension-X.Y.Z.zip.sha256
 # Stronger: proves the ZIP was built by the release workflow from that tag (GitHub CLI, logged in).
-gh attestation verify ctpassstore-extension-X.Y.Z.zip --repo lub90/ct-pass-store \
-  --signer-workflow lub90/ct-pass-store/.github/workflows/extension-release.yml \
+gh attestation verify ctpassstore-extension-X.Y.Z.zip --repo wirsindcgks/ct-pass-store \
+  --signer-workflow wirsindcgks/ct-pass-store/.github/workflows/extension-release.yml \
   --source-ref refs/tags/extension-vX.Y.Z
 ```
 
 The backend is the release `backend-vX.Y.Z` on the same
-[releases page](https://github.com/lub90/ct-pass-store/releases), with `ctpassstore-backend-X.Y.Z.zip` and its
+[releases page](https://github.com/wirsindcgks/ct-pass-store/releases), with `ctpassstore-backend-X.Y.Z.zip` and its
 checksum `ctpassstore-backend-X.Y.Z.zip.sha256`. It contains everything the backend needs, including its libraries,
 and no `credentials.php`. Check it the same way, then unpack it:
 
 ```sh
 sha256sum --check ctpassstore-backend-X.Y.Z.zip.sha256
-gh attestation verify ctpassstore-backend-X.Y.Z.zip --repo lub90/ct-pass-store \
-  --signer-workflow lub90/ct-pass-store/.github/workflows/backend-release.yml \
+gh attestation verify ctpassstore-backend-X.Y.Z.zip --repo wirsindcgks/ct-pass-store \
+  --signer-workflow wirsindcgks/ct-pass-store/.github/workflows/backend-release.yml \
   --source-ref refs/tags/backend-vX.Y.Z
 ```
 
 **Built yourself** (development and test instances): with Node.js 24 and npm,
 
 ```sh
-git clone https://github.com/lub90/ct-pass-store
+git clone https://github.com/wirsindcgks/ct-pass-store
 cd ct-pass-store/extension/
 npm ci
 npm run deploy

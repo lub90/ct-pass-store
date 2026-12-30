@@ -610,6 +610,26 @@ test('a term inside an allowlisted word does not block, the same term elsewhere 
   assert.equal(r.out, 'b.txt:1: matches block list entry #1\n');
 });
 
+test("a term inside the name of the repository's organization does not block, the same term elsewhere does", (t) => {
+  const repo = makeRepo(t);
+  blockList(repo, ['sind cg']);
+  stage(repo, 'a.txt', 'https://github.com/wirsindcgks/ct-pass-store\n');
+  assert.equal(check(repo).code, 0);
+  stage(repo, 'b.txt', 'sind-cg\nsindcg\n');
+  const r = check(repo);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, 'b.txt:1: matches block list entry #1\nb.txt:2: matches block list entry #1\n');
+});
+
+test('a term that starts inside an allowlisted word and runs past its end blocks', (t) => {
+  const repo = makeRepo(t);
+  blockList(repo, ['tools demo']);
+  stage(repo, 'a.txt', 'churchtools-demo\n');
+  const r = check(repo);
+  assert.equal(r.code, 1);
+  assert.equal(r.out, 'a.txt:1: matches block list entry #1\n');
+});
+
 test('a term next to an allowlisted word still blocks', (t) => {
   const repo = makeRepo(t);
   blockList(repo, [V.term2]);
