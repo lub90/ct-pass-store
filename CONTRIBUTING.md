@@ -85,7 +85,7 @@ so (`backend/tests/Unit/Guards/ProcessIdsTest.php`, `extension/src/guards/proces
 Every change starts with a GitHub issue, gets its own branch off `develop` and comes back as a pull request to
 `develop`. The maintainer approves every merge.
 
-The maintainer works with Claude Code and the [coding-rules](https://github.com/lub90/coding-rules) plugin, which
+The maintainer works with Claude Code and the coding-rules plugin (in a private repository), which
 carries the detailed workflow (issues, branches, review gates, releases); [`CLAUDE.md`](CLAUDE.md) holds this
 project's settings for it. You don't need the plugin to contribute.
 
