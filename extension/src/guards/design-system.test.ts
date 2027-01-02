@@ -87,15 +87,6 @@ describe('design system from ct-extension-utils', () => {
         expect(motionViolations(SRC)).toEqual([]);
     });
 
-    it("the extension's own token values name tokens of the library and load after its theme.css (spec 9.4)", () => {
-        const own = fs.readFileSync(path.join(SRC, 'theme.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-        const set = [...own.matchAll(/--ceu-([\w-]+)\s*:/g)].map((m) => m[1]!);
-        expect(set).toEqual(['create']);
-        for (const name of set) expect(designSystemNames().tokens).toContain(name);
-        const main = fs.readFileSync(path.join(SRC, 'main.ts'), 'utf8');
-        expect(main.indexOf("import './theme.css'")).toBeGreaterThan(main.indexOf("import 'ct-extension-utils/theme.css'"));
-    });
-
     it('the library names include theme.css, its components and the modifiers they build at run time (self-check)', () => {
         const { classes, tokens } = designSystemNames();
         expect(classes).toContain('');

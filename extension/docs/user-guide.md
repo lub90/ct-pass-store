@@ -213,7 +213,7 @@ The extension works in a phone's browser:
 
 - Everything is one column, buttons take the full width, and fields use a large enough font that the phone doesn't
   zoom in.
-- Admins find the pages in a menu at the top instead of the sidebar.
+- Admins open the pages with the menu button at the top instead of the sidebar.
 - The copy icon in the password field copies the generated password, ready to paste into your password manager.
 
 ![Mein Passwort on a phone](images/password-overview-phone.png)

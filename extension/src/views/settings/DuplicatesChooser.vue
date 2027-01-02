@@ -307,13 +307,13 @@ async function keep(valueId: number): Promise<void> {
 }
 .cps-duplicates__newest {
     font-weight: var(--ceu-weight-strong);
-    color: var(--ceu-danger);
+    color: var(--ceu-danger-text);
 }
 .cps-duplicates__only-newest {
-    color: var(--ceu-danger);
+    color: var(--ceu-danger-text);
 }
 .cps-duplicates__flag {
-    color: var(--ceu-danger);
+    color: var(--ceu-danger-text);
 }
 .cps-duplicates__muted {
     color: var(--ceu-text-muted);

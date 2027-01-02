@@ -623,7 +623,7 @@ onBeforeUnmount(() => (alive = false));
     border-left: 3px solid var(--ceu-divider);
 }
 .cps-migration__grant-error {
-    color: var(--ceu-danger);
+    color: var(--ceu-danger-text);
     font-weight: var(--ceu-weight-strong);
 }
 </style>
