@@ -10,7 +10,8 @@ works with backend `0.1.x`.
 ### Changed
 
 - **New design** that fits into ChurchTools: one card for your own password, a sidebar for admins (a menu at the top on
-  a phone), light and dark mode as in ChurchTools, and every page works on a phone.
+  a phone), light and dark mode as in ChurchTools, and every page works on a phone. Buttons that create something new
+  have the green of the "Dienstplan" app.
 - **Login through ChurchTools.** The extension logs in to the backend with your ChurchTools account (OAuth). It no
   longer hands your ChurchTools login token to the backend.
 - **Admins through a group.** Whoever is a member of the admin group in ChurchTools is an admin of the extension; the

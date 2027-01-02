@@ -622,7 +622,8 @@ The design system comes from the library `ct-extension-utils`. The rules below a
 - The dialog has `role="alertdialog"`, `aria-modal`, a focus trap; Esc cancels; focus returns where it was.
 - Errors are tied to their field with `aria-describedby`; the rule list is `aria-live="polite"`.
 - `prefers-reduced-motion` turns off transitions.
-- Contrast at least WCAG AA, noted in the token comments.
+- Contrast at least WCAG AA, noted in the token comments. Exception: white text on the green „create“ buttons (3.2:1), so
+  that they look the same in all our extensions (`extension/src/theme.css`).
 
 ## 10. Languages
 

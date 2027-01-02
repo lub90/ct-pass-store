@@ -1,0 +1,10 @@
+/*
+ * The extension's own values for tokens of the design system; `main.ts` imports this file after the library's theme.css.
+ *
+ * Green of "create something new": the tone of `ct-extension-utils` v0.2.2 and of the "Dienstplan" app, the same in light
+ * and dark. White text reaches 3.2:1 on it, below AA on purpose (spec 9.4). Delete this file when the extension moves to
+ * v0.2.2 or later.
+ */
+.ceu {
+    --ceu-create: var(--color-green-600, oklch(62.7% 0.194 149.214));
+}
