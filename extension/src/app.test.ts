@@ -80,12 +80,16 @@ describe('frame by role (E3)', () => {
         expect(wrapper.find('footer').exists()).toBe(false);
     });
 
-    it('marks the parent entry on a nested route and routes on the dropdown', async () => {
+    it('marks the parent entry on a nested route and opens the same links from the phone menu', async () => {
         const { wrapper, router } = await start({ token: { admin: true }, path: '/manage/5' });
         expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Passwörter verwalten');
-        expect((wrapper.find('select').element as HTMLSelectElement).value).toBe('/manage');
-        await wrapper.find('select').setValue('/settings');
+        const menu = wrapper.find('button[aria-expanded]');
+        expect(menu.text()).toBe('Passwörter verwalten');
+        await menu.trigger('click');
+        expect(menu.attributes('aria-expanded')).toBe('true');
+        await wrapper.find('nav a[href="/settings"]').trigger('click');
         await settle();
+        expect(menu.attributes('aria-expanded')).toBe('false');
         expect(router.currentRoute.value.path).toBe('/settings');
         expect(wrapper.find('nav a[aria-current="page"]').text()).toBe('Einstellungen');
     });

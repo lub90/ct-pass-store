@@ -84,7 +84,7 @@ Open issues and planned improvements, roughly ordered by severity.
 
 ## Dependencies & Shared Code
 
-The extension uses `ct-utils` and `ct-extension-utils` by Git tag (addresses in [`extension/package.json`](extension/package.json); `ct-utils` `#v0.1.3`, `ct-extension-utils` `#v0.1.0`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
+The extension uses `ct-utils` and `ct-extension-utils` by Git tag (addresses in [`extension/package.json`](extension/package.json); `ct-utils` `#v0.1.3`, `ct-extension-utils` `#v0.2.2`); extension spec 5.2 and E2 explain the split, [`docs/architecture.md`](docs/architecture.md), "Shared libraries by Git tag", the reasons.
 
 - [ ] **Clean up the subtree leftovers in ct-radius**
   Replace the subtree copies in `extension/src/ct-utils/`, `extension/src/ct-extension-utils/` and `typescript/src/ct-utils/` with the tagged packages (part of the ct-radius rework), then remove the copies and their git remotes.

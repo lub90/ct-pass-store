@@ -67,10 +67,6 @@ const migrationWizard = computed(() => state.value === 'outdated-installation' &
 const footerLink = computed(() =>
     frame.value.mode === 'card' && view.value !== 'state' ? (route.path === '/about' ? { to: '/', label: t('nav.myPassword') } : { to: '/about', label: t('nav.about') }) : null,
 );
-
-function navigate(to: string): void {
-    void router.push(to);
-}
 </script>
 
 <template>
@@ -79,7 +75,6 @@ function navigate(to: string): void {
         :nav="nav"
         :nav-label="t('nav.label')"
         :current="current"
-        @navigate="navigate"
     >
         <StatusLine
             v-if="state === 'loading'"

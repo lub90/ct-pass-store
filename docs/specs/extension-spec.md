@@ -47,7 +47,7 @@
 | --- | --- | --- |
 | E1 | **Own design system instead of Vuetify** (`src/ui/`, a small `theme.css` plus about 12 components, icons from `@mdi/js`). | Native look, no collisions with ChurchTools' Tailwind, small bundle, no third-party churn across several extensions. Restyling Vuetify would mean maintaining overrides against its internals. |
 | E2 | **`src/ui/` is a strict boundary** and moves to `ct-extension-utils` once a second extension (ct-radius) uses it. It lives in `ct-extension-utils` (prefix `ceu`), see [`docs/architecture.md`](../architecture.md), "Shared libraries by Git tag". | The library's API is shaped by two real users instead of guesses; no `subtree push` for every change while it's young. |
-| E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a dropdown on phones). | Most people only ever see their own password. |
+| E3 | **Frame by role:** normal users get one centered card without navigation; admins get a sidebar (a menu button on phones). | Most people only ever see their own password. |
 | E4 | **Category `access`** holds the role groups (`groups`) and `machineClients`; `settings` keeps only the policy, `backendUrl` and `texts`. | Users must read `settings`, but not who's an admin; changing the policy doesn't imply controlling access. |
 | E5 | **Admin role from a ChurchTools group** (`groups.admins`), checked by the backend at login; replaces `adminUsers` completely. | Membership is managed in ChurchTools, visible only as ChurchTools allows. Answers backend Q22 (backend decision D9). |
 | E6 | **No `setupCompleted` category.** "Set up" means: valid `settings` with `backendUrl`, which the wizard writes last. Admins see the real health from `/v1/test`. | A flag can claim what it doesn't check; one category fewer to grant. |
@@ -592,7 +592,7 @@ The design system comes from the library `ct-extension-utils`. The rules below a
 
 | Component | Purpose |
 | --- | --- |
-| `PageFrame` | The user card or the admin sidebar frame; sidebar becomes a dropdown below 48rem |
+| `PageFrame` | The user card or the admin sidebar frame; sidebar becomes a menu button with the same links below 48rem |
 | `PageHeader` | Pale icon square, title, one or two sentences, actions on the right |
 | `Banner` | `info`, `warning`, `error`: 4 px left border, pale fill |
 | `Pill` | Status labels |
@@ -608,7 +608,7 @@ The design system comes from the library `ct-extension-utils`. The rules below a
 ### 9.3 Phone (below 48rem)
 
 - One column; the password card fills the width; 16 px side gutter.
-- The admin navigation is a dropdown at the top.
+- The admin navigation is a button at the top that names the current page and opens the links.
 - Form buttons stretch to full width.
 - Inputs use a 16 px font (prevents iOS zoom).
 - No horizontal scrolling at 375 px.
@@ -623,7 +623,7 @@ The design system comes from the library `ct-extension-utils`. The rules below a
 - Errors are tied to their field with `aria-describedby`; the rule list is `aria-live="polite"`.
 - `prefers-reduced-motion` turns off transitions.
 - Contrast at least WCAG AA, noted in the token comments. Exception: white text on the green „create“ buttons (3.2:1), so
-  that they look the same in all our extensions (`extension/src/theme.css`).
+  that they look the same in all our extensions.
 
 ## 10. Languages
 

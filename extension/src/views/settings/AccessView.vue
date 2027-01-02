@@ -799,7 +799,7 @@ async function remove(row: Row): Promise<void> {
     font-weight: var(--ceu-weight-strong);
 }
 .cps-access__group-error {
-    color: var(--ceu-danger);
+    color: var(--ceu-danger-text);
 }
 .cps-access__status {
     display: flex;

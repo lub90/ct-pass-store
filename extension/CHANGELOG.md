@@ -9,9 +9,9 @@ works with backend `0.1.x`.
 
 ### Changed
 
-- **New design** that fits into ChurchTools: one card for your own password, a sidebar for admins (a menu at the top on
-  a phone), light and dark mode as in ChurchTools, and every page works on a phone. Buttons that create something new
-  have the green of the "Dienstplan" app.
+- **New design** that fits into ChurchTools: one card for your own password, a sidebar for admins (a menu button at the
+  top on a phone), white cards on a grey ground, light and dark mode as in ChurchTools, and every page works on a phone.
+  Buttons that create something new have the green of the "Dienstplan" app.
 - **Login through ChurchTools.** The extension logs in to the backend with your ChurchTools account (OAuth). It no
   longer hands your ChurchTools login token to the backend.
 - **Admins through a group.** Whoever is a member of the admin group in ChurchTools is an admin of the extension; the
@@ -52,7 +52,7 @@ works with backend `0.1.x`.
 - **For developers:** node-forge is pinned to 1.6.0 (advisories in all versions before 1.6.0); the `package-lock.json` entry is edited by
   hand. `src/crypto/forge-upgrade.test.ts` checks stored keys, the PEM ReDoS, nested and sibling BIT STRINGs, and truncated keys.
 - **For developers:** the ChurchTools layer, the KV store, the fake ChurchTools and the design system now come from the
-  libraries `ct-utils` and `ct-extension-utils` (`ct-utils` v0.1.3, `ct-extension-utils` v0.1.0, pinned by tag) instead of `src/ct/`, `src/store/` and
+  libraries `ct-utils` and `ct-extension-utils` (`ct-utils` v0.1.3, `ct-extension-utils` v0.2.2, pinned by tag) instead of `src/ct/`, `src/store/` and
   `src/ui/`. The design system's CSS prefix changed from `cps-` to `ceu-`; the extension's own view classes keep
   `cps-`. See `docs/development.md`.
 - **For developers:** the contract sandbox accepts machine clients through `CPS_SANDBOX_MACHINE_CLIENTS`. Its entry

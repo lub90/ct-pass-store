@@ -121,7 +121,7 @@ Notes:
 The ChurchTools layer, the KV store and the fake come from `ct-utils`, the
 design system (prefix `ceu`) from `ct-extension-utils`. Both are
 pinned by tag in [`package.json`](../package.json), which names their repositories (`ct-utils` `#v0.1.3`,
-`ct-extension-utils` `#v0.1.0`); the lockfile records the commit. Entries:
+`ct-extension-utils` `#v0.2.2`); the lockfile records the commit. Entries:
 
 - `ct-utils`: `.` (production code), `./fake` (the fake, for dev and demo code; needs no vitest), `./testing` (contract
   helpers, only for tests).
