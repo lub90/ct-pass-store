@@ -1,4 +1,5 @@
 import 'ct-extension-utils/theme.css';
+import './theme.css';
 import { createApp } from 'vue';
 import App from './App.vue';
 import { createServices, provideServices } from './app/services';
